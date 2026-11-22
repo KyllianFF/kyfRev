@@ -259,6 +259,155 @@ public sealed class RuledPaperTests
     }
 
     [STATestMethod]
+    public void On_pages_the_header_of_a_sheet_read_sits_above_the_first_sheet_and_takes_none_of_its_room()
+    {
+        var page = new PageLayout(PageFormat.A5);
+        // Dans la feuille, comme à l'impression : l'en-tête prend la place du texte. Au-dessus d'elle, comme à la lecture d'une
+        // fiche : la première feuille garde toute sa place pour le texte, comme à l'écriture, qui n'a pas cet en-tête.
+        using var inside = new Shown(PaperStyle.Lines, page, ReadingFont.Sans, Body);
+        using var above = new Shown(PaperStyle.Lines, page, ReadingFont.Sans, Body, headerAbove: true);
+        Assert.IsFalse(inside.Viewer.HeaderIsAbove);
+        Assert.IsTrue(above.Viewer.HeaderIsAbove);
+        above.Capture("lecture-entete-au-dessus-a5");
+
+        static Paragraph Found(Shown shown, string start) => Texts(shown.Viewer.Document!.Blocks).First(paragraph => Start(paragraph).StartsWith(start, StringComparison.Ordinal));
+        static double Top(Shown shown, string start) => shown.LineBoxes(Found(shown, start)).First().Top;
+        // Le titre de la fiche : le dernier bloc de son en-tête.
+        static double TitleBottom(Shown shown) =>
+            shown.LineBoxes(shown.Viewer.Document!.Blocks.OfType<Paragraph>().Last(paragraph => ReferenceEquals(paragraph.Tag, SheetDocumentViewer.SheetHeaderMark))).Last().Bottom;
+
+        // Le titre de la fiche est au-dessus du bord de la première feuille : le texte commence une marge plus bas que ce bord.
+        Assert.IsGreaterThan(page.MarginPixels + 4, Top(above, "MITOSE") - TitleBottom(above), "le titre, un espace, le bord de la feuille, sa marge, puis le texte");
+        Assert.IsLessThan(page.MarginPixels, Top(inside, "MITOSE") - TitleBottom(inside), "dans la feuille, le titre touche presque le texte");
+
+        // Dans la feuille, l'en-tête pousse la fin de la page sur la feuille suivante : un saut sépare le tableau de ce qui le
+        // suit. Au-dessus, ce texte tient sous son tableau, sur la première feuille.
+        var jump = (2 * page.MarginPixels) + SheetDocumentViewer.PageGap;
+        var pushed = Top(inside, "TEXTE VENU SOUS LE TABLEAU") - Top(inside, "PHASES");
+        var kept = Top(above, "TEXTE VENU SOUS LE TABLEAU") - Top(above, "PHASES");
+        Assert.IsGreaterThan(kept + jump - 40, pushed, "avec l'en-tête dans la feuille, ce paragraphe change de feuille");
+        Assert.IsLessThan(page.HeightPixels - (2 * page.MarginPixels), Top(above, "TEXTE VENU SOUS LE TABLEAU") - Top(above, "MITOSE"), "sans lui, il tient sur la première");
+
+        // Une feuille sans fin n'a pas de pages : l'en-tête reste dans le texte.
+        using var endless = new Shown(PaperStyle.Lines, null, ReadingFont.Sans, Body, headerAbove: true);
+        Assert.IsFalse(endless.Viewer.HeaderIsAbove);
+        Assert.IsLessThan(page.MarginPixels, Top(endless, "MITOSE") - TitleBottom(endless));
+    }
+
+    private const string TwoTables = """
+        à rendre par : [lina@example.org](mailto:lina@example.org)
+
+        ## Word lists
+
+        | English | French | Pronunciation |
+        | --- | --- | --- |
+        | Swimming lifeguard | Surveillant de bain | |
+        | Little Folding Chairs | Petites chaises pliantes en bois clair | |
+        | Multilingual Dictionary | Livre en six langues | |
+        | Gardening Kits | Outils pour le jardin | |
+        | University Street | Rue de l'université | Yoo-nuh-**VUR**-si-tea |
+        | borrowed umbrellas | Parapluies empruntés | |
+        | Gather | Rassembler, unir | |
+
+        ## Sentences to redo
+
+        | FIRST ATTEMPT | A MORE NATURAL WAY TO SAY |
+        | --- | --- |
+        | I lost my green bicycle. Can you look me for it? | Would you mind joining the search for the green bicycle I left behind the old bakery? I lost my green bicycle. Could you look **for** it now ? |
+        | She has painted the boat she looked | She **gives a new coat of blue** to a boat |
+        | He can make a picnic | He can **organise** a picnic / He can **get ready for** a picnic |
+        | They are win | They **have won the tournament** / They **have come out on the top** |
+        | She walk to the librairy of the village | She walks to the library of the village every time it stops raining / They are going to walk to the library of the village |
+        | They have finish a puzzle we gave them | They have finished a puzzle we gave them |
+        | I do not notice the lighthouse | I did not notice the lighthouse / I have not seen any lighthouse |
+        | There is a lot of sunflowers | There are a lot of sunflowers |
+        | The second pear was | The second appearance was |
+        | I painted seven years in Estville | I painted for seven years in Estville |
+        """;
+
+    [STATestMethod]
+    [DataRow(ReadingFont.Marker)]
+    [DataRow(ReadingFont.Sans)]
+    public void Wherever_the_page_turns_two_sheets_are_one_gap_apart(ReadingFont font)
+    {
+        // Les tableaux descendent d'une ligne à chaque tour : la page tourne tour à tour sur un titre, sur l'en-tête d'un
+        // tableau, sur l'une de ses lignes. La distance naturelle entre le bloc qui passe et celui d'avant (la marge d'un
+        // titre, l'espace entre deux lignes de tableau) s'ajoutait à l'écart entre les feuilles.
+        var page = new PageLayout(PageFormat.A4);
+        for (var lines = 0; lines <= 16; lines++)
+        {
+            var body = string.Concat(Enumerable.Repeat("Une ligne de plus avant les tableaux.\n\n", lines)) + TwoTables.ReplaceLineEndings("\n");
+            using var shown = new Shown(PaperStyle.LargeSquares, page, font, body, headerAbove: true);
+            var sheets = shown.Viewer.PagePaper.Sheets;
+            Assert.IsGreaterThan(1, sheets.Count, $"{lines} lignes : plus d'une feuille");
+            for (var index = 1; index < sheets.Count; index++)
+            {
+                Assert.AreEqual(SheetDocumentViewer.PageGap, sheets[index].Top - sheets[index - 1].Bottom, 1.5, $"{lines} lignes, entre les feuilles {index} et {index + 1}");
+            }
+        }
+    }
+
+    [STATestMethod]
+    public void A_repeated_header_the_pages_no_longer_know_is_removed_and_the_sheets_come_back()
+    {
+        var page = new PageLayout(PageFormat.A4);
+        using var shown = new Shown(PaperStyle.LargeSquares, page, ReadingFont.Sans, TwoTables, headerAbove: true);
+        static List<TableRow> Rows(Shown shown) => [.. shown.Viewer.Document!.Blocks.OfType<Table>().SelectMany(table => table.RowGroups).SelectMany(group => group.Rows)];
+        static int Repeats(Shown shown) => Rows(shown).Count(row => row.Tag is not null && !ReferenceEquals(row.Tag, SheetDocumentViewer.HeaderRowMark));
+        var sheets = shown.Viewer.PagePaper.Sheets.ToList();
+        Assert.AreEqual(1, Repeats(shown), "le second tableau se poursuit sur la deuxième feuille, sous son en-tête répété");
+
+        // La mise en pages perd la mémoire de ce qu'elle a posé, sans que le texte change : son en-tête répété reste là, avec
+        // l'espace ouvert au-dessus de lui.
+        typeof(SheetDocumentViewer).GetMethod("ForgetPages", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(shown.Viewer, null);
+        shown.Settle();
+
+        // Elle le retire, se remesure, et retrouve les mêmes feuilles : une seule copie, un seul écart.
+        Assert.AreEqual(1, Repeats(shown));
+        var again = shown.Viewer.PagePaper.Sheets;
+        Assert.HasCount(sheets.Count, again);
+        for (var index = 0; index < sheets.Count; index++)
+        {
+            Assert.AreEqual(sheets[index].Top, again[index].Top, 1.5, $"feuille {index + 1}");
+            Assert.AreEqual(sheets[index].Bottom, again[index].Bottom, 1.5, $"feuille {index + 1}");
+        }
+    }
+
+    [STATestMethod]
+    public void A_table_whose_first_line_is_pushed_keeps_the_height_of_its_header()
+    {
+        // L'en-tête du second tableau reste au bas de la première feuille, sa première ligne passe à la suivante sous un
+        // en-tête répété : l'espace ouvert au-dessus de cet en-tête ne compte pas dans sa hauteur, et la suite de la mise en
+        // pages ne se décale pas. Le bas du texte de chaque feuille reste dans sa zone de texte.
+        var page = new PageLayout(PageFormat.A4);
+        for (var lines = 6; lines <= 10; lines++)
+        {
+            var body = string.Concat(Enumerable.Repeat("Une ligne de plus avant les tableaux.\n\n", lines)) + TwoTables.ReplaceLineEndings("\n");
+            using var shown = new Shown(PaperStyle.LargeSquares, page, ReadingFont.Sans, body, headerAbove: true);
+            var sheets = shown.Viewer.PagePaper.Sheets;
+            var texts = shown.Viewer.Document!.Blocks.OfType<Table>().SelectMany(table => table.RowGroups).SelectMany(group => group.Rows).SelectMany(row => row.Cells)
+                .SelectMany(cell => cell.Blocks.OfType<Paragraph>()).SelectMany(paragraph => shown.LineBoxes(paragraph)).ToList();
+            foreach (var (top, bottom, _, _) in texts)
+            {
+                Assert.IsTrue(sheets.Any(sheet => top >= sheet.Top + page.MarginPixels - 2 && bottom <= sheet.Bottom - page.MarginPixels + 2), $"{lines} lignes : une ligne de tableau de {top:0} à {bottom:0} est hors de la zone de texte des feuilles");
+            }
+        }
+    }
+
+    private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            yield return child;
+            foreach (var nested in Descendants(child))
+            {
+                yield return nested;
+            }
+        }
+    }
+
+    [STATestMethod]
     public void A_quote_cut_between_two_sheets_says_so_and_a_figure_keeps_its_place()
     {
         var quote = string.Join("\n>\n", Enumerable.Range(1, 30).Select(index => $"> CITATION {index}."));
@@ -459,12 +608,12 @@ public sealed class RuledPaperTests
         private readonly Window _window;
         private readonly Border _host;
 
-        public Shown(PaperStyle style, PageLayout? layout, ReadingFont font, string body, bool drawsPaper = true)
+        public Shown(PaperStyle style, PageLayout? layout, ReadingFont font, string body, bool drawsPaper = true, bool headerAbove = false)
         {
             var design = new DesignResources(ThemeKind.Light, reducedMotion: false);
             var choices = new PaperChoices(IsOn: true, Endless: style, A4: style, A5: style, A6: style);
             var width = layout is null ? 640 : layout.WidthPixels + SystemParameters.VerticalScrollBarWidth + 8;
-            Viewer = new SheetDocumentViewer { Width = width, Height = 900, DrawsPaper = drawsPaper, Paper = new SheetPaper(choices, PageLayout.Default, SheetPageLayouts.None), PageLayout = layout };
+            Viewer = new SheetDocumentViewer { Width = width, Height = 900, DrawsPaper = drawsPaper, HeaderAbovePages = headerAbove, Paper = new SheetPaper(choices, PageLayout.Default, SheetPageLayouts.None), PageLayout = layout };
             // En haut à gauche de la fenêtre : l'image d'un élément garde le décalage qu'il a dans son parent.
             _host = new Border { Child = Viewer, Width = width, Height = 900, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
             _host.Resources.MergedDictionaries.Add(design.Dictionary);
