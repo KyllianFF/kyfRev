@@ -484,6 +484,63 @@ public sealed class SheetsTests
     }
 
     [STATestMethod]
+    [DataRow(1920)]
+    [DataRow(1100)]
+    public void The_preview_column_follows_each_sheet_format_and_nothing_is_cut(int width)
+    {
+        using var ui = new UiThread();
+        var time = new FakeTime(new DateTimeOffset(2026, 10, 1, 8, 0, 0, TimeSpan.Zero));
+        using var vaults = new TestVaults(AppMode.Development, time);
+        Assert.IsNotNull(vaults.App.Vaults.Create(vaults.PathOf("Coffre")).Vault);
+        var table = "à rendre par : lina@example.com\n\n## Word lists\n\n| English | French | Transcription |\n|---|---|---|\n" + string.Concat(Enumerable.Range(1, 8).Select(i => $"| Swimming lifeguard {i} | Surveillant de bain {i} | |\n")) + "\n## Sentences to redo\n\n| FIRST ATTEMPT | A MORE NATURAL WAY TO SAY |\n|---|---|\n" + string.Concat(Enumerable.Range(1, 6).Select(i => $"| She has painted the boat she looked {i} | She has painted the boat she looked at, and both oars too {i} |\n"));
+        var text = "Présentation d'un phare construit sur un rocher. Manière de hisser les pierres tout en haut de la tour (la classe joue le rôle des maçons).\n\n## Déroulement de l'exposé\n\n" + string.Concat(Enumerable.Range(1, 10).Select(i => $"- Montre une maquette du phare en carton (1 m 30) avec une lampe posée tout en haut (pile de rechange fournie) {i}\n"));
+        var vocabulary = vaults.App.Sheets.Create("Anglais", "1 - Word lists", null).Value;
+        var oral = vaults.App.Sheets.Create("Culture", "1 - Exposé sur le grand phare", null).Value;
+        Assert.IsTrue(vaults.App.Editing.Save(vocabulary, table, vaults.App.Sheets.Open(vocabulary).Value.Fingerprint, 1).Succeeded);
+        Assert.IsTrue(vaults.App.Editing.Save(oral, text, vaults.App.Sheets.Open(oral).Value.Fingerprint, 2).Succeeded);
+        var page = Page(vaults, new FakeOpener(), time);
+        var test = new TestShell(true);
+        // Les réglages de l'essai : la plupart des fiches en A4, celle de l'exposé sans fin.
+        test.Design.Dictionary[KyfRev.Presentation.Wpf.Reading.SheetPaper.ResourceKey] = new KyfRev.Presentation.Wpf.Reading.SheetPaper(
+            new PaperChoices(IsOn: true, Endless: PaperStyle.Dots, A5: PaperStyle.Lines),
+            new PageLayout(PageFormat.A4),
+            SheetPageLayouts.None.With(oral, PageLayout.Default));
+        var window = Show(test, page);
+        try
+        {
+            window.Width = width;
+            window.Height = 1000;
+            window.UpdateLayout();
+            page.RefreshCommand.Execute(null);
+            UiThread.Until(() => page.Rows.OfType<SheetRow>().Count() == 2);
+            foreach (var (id, name) in new[] { (vocabulary, "a4"), (oral, "sansfin"), (vocabulary, "a4-retour"), (oral, "sansfin-retour") })
+            {
+                page.SelectedRow = page.Rows.OfType<SheetRow>().Single(row => row.Sheet.Id == id);
+                UiThread.Until(() => page.Preview is { HasBody: true, Row: SheetRow shown } && shown.Sheet.Id == id);
+                for (var pass = 0; pass < 10; pass++)
+                {
+                    TestShell.Flush();
+                    window.UpdateLayout();
+                }
+                // La colonne prend la largeur de cette feuille (ou toute la place, si elle en a moins) : celle de la fiche d'avant
+                // la laissait trop large ou trop étroite, et « Écrire » sortait du cadre.
+                var host = Named<KyfRev.Presentation.Wpf.Reading.PageFitHost>(window, "PreviewSheet");
+                var column = Named<Grid>(window, "PreviewColumn");
+                var card = Named<Border>(window, "PreviewCard");
+                var write = Named<Button>(window, "WriteButton");
+                Assert.AreEqual(column.MaxWidth, host.SheetWidth, $"{name} : la colonne suit la feuille");
+                Assert.AreEqual(Math.Min(column.MaxWidth, card.ActualWidth), column.ActualWidth, 1, $"{name} : la colonne a la largeur voulue");
+                Assert.IsLessThanOrEqualTo(column.ActualWidth + 0.5, host.DesiredSize.Width, $"{name} : la feuille tient dans la colonne");
+                Assert.IsLessThanOrEqualTo(card.ActualWidth + 0.5, write.TranslatePoint(new Point(write.ActualWidth, 0), card).X, $"{name} : « Écrire » reste dans le cadre");
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [STATestMethod]
     public void The_new_sheet_window_answers_through_its_buttons()
     {
         using var ui = new UiThread();
