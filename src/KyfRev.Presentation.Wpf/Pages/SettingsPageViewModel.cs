@@ -29,14 +29,21 @@ public sealed partial class SettingsPageViewModel : ObservableObject
     /// <summary>Compte les oublis : une lecture ou un enregistrement partis avant le dernier oubli n'y remettent rien.</summary>
     private int _generation;
 
-    /// <summary>La vue, sur ces cas d'usage.</summary>
-    public SettingsPageViewModel(SettingsUseCases settings, TimeProvider time)
+    /// <summary>La vue, sur ces cas d'usage ; avec les préférences de l'ordinateur, le réglage des éléments qui résistent.</summary>
+    public SettingsPageViewModel(SettingsUseCases settings, TimeProvider time, KyfRev.Presentation.Wpf.Shell.MachineSettings? machine = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(time);
         _settings = settings;
         _time = time;
+        Resistance = machine is null ? null : new ResistanceSettingsViewModel(machine);
     }
+
+    /// <summary>Les éléments qui résistent (rangée 32B), retenus sur cet ordinateur ; rien sans ses préférences.</summary>
+    public ResistanceSettingsViewModel? Resistance { get; }
+
+    /// <summary>Le réglage des éléments qui résistent se montre.</summary>
+    public bool HasResistance => Resistance is not null;
 
     /// <summary>Les étapes après J0, telles que saisies.</summary>
     [ObservableProperty]
