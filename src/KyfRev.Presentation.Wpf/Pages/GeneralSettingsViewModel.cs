@@ -209,6 +209,7 @@ public sealed partial class GeneralSettingsViewModel : ObservableObject, INaviga
         LineSpacing = LineSpacings.First(choice => choice.Value == current.LineSpacing);
         Font = Fonts.First(choice => choice.Value == current.Font);
         Column = Columns.First(choice => choice.Value == current.Column);
+        SheetOpening = current.SheetOpening;
         MarkDefinedWords = current.MarkDefinedWords;
         GlobalCapture = current.GlobalCapture;
         ReducedMotion = current.ReducedMotion;

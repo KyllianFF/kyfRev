@@ -82,6 +82,19 @@
         <kyf:Card x:Name="StartupCard" pages:SettingsPart.Of="demarrage" Padding="16,12" Margin="0,0,0,8" VerticalAlignment="Top">
           <StackPanel>
             <TextBlock Text="{x:Static pages:MoreSettingsText.Startup}" Style="{DynamicResource Kyf.Text.Subtitle}" AutomationProperties.HeadingLevel="Level2" Margin="0,0,0,8" />
+            <!-- Première vue (rangée 36C) : la vue qui s'ouvre avec kyfRev ; la liste passe sous son texte quand la place manque. -->
+            <kyf:AdaptiveRow x:Name="FirstViewRow" Margin="0,0,0,16" MainMinWidth="220" Spacing="20" StackedSpacing="8">
+              <StackPanel VerticalAlignment="Center">
+                <WrapPanel>
+                  <TextBlock Text="{x:Static pages:NewSettingsText.FirstView}" Style="{DynamicResource Kyf.Text.BodyStrong}" VerticalAlignment="Center" />
+                  <ContentControl Style="{DynamicResource Kyf.Badge.New}" Content="{x:Static pages:NewSettingsText.New}" AutomationProperties.Name="{x:Static pages:NewSettingsText.NewSpoken}" />
+                </WrapPanel>
+                <TextBlock Text="{x:Static pages:NewSettingsText.FirstViewHelp}" Style="{DynamicResource Kyf.Text.Secondary}" TextWrapping="Wrap" Margin="0,2,0,0" />
+              </StackPanel>
+              <ComboBox x:Name="FirstViewChoice" kyf:AdaptiveRow.Part="Trailing" MinWidth="180" HorizontalAlignment="Left" VerticalAlignment="Center"
+                        ItemsSource="{x:Static pages:ShortcutsSettingsViewModel.FirstViews}" SelectedItem="{Binding FirstView}" DisplayMemberPath="Label"
+                        AutomationProperties.Name="{x:Static pages:NewSettingsText.FirstView}" AutomationProperties.HelpText="{x:Static pages:NewSettingsText.FirstViewHelp}" />
+            </kyf:AdaptiveRow>
             <CheckBox x:Name="CloseToTrayBox" Style="{DynamicResource Kyf.Switch}" IsChecked="{Binding CloseToTray}" AutomationProperties.Name="{x:Static pages:MoreSettingsText.CloseToTray}"
                       AutomationProperties.HelpText="{x:Static pages:MoreSettingsText.CloseToTrayHelp}">
               <StackPanel>

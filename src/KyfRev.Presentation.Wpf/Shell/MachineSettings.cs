@@ -38,6 +38,24 @@ public sealed class MachineSettings
         return _store.Save(next);
     }
 
+    /// <summary>Écrit les réglages de ce poste dans un fichier choisi, à reprendre sur un autre ; faux si c'est impossible.</summary>
+    public bool Export(string path) => _store.Export(Current, path);
+
+    /// <summary>
+    /// Remplace les réglages de ce poste par ceux d'un fichier exporté, en gardant ce qui ne vaut que pour ses coffres ; rend
+    /// les réglages d'avant, pour « Annuler », ou rien si le fichier ne contient pas de réglages.
+    /// </summary>
+    public MachinePreferences? Import(string path)
+    {
+        if (_store.Import(path) is not { } imported)
+        {
+            return null;
+        }
+        var before = Current;
+        Update(current => imported.KeepingLocal(current));
+        return before;
+    }
+
     /// <summary>
     /// Applique les préférences à l'apparence et à la coquille, maintenant et à chaque changement, et retient
     /// le zoom changé au clavier.
@@ -65,8 +83,22 @@ public sealed class MachineSettings
             {
                 Update(preferences => preferences with { FocusMode = shell.IsFocusMode });
             }
+            // « La dernière vue » : celle du menu qu'on vient d'ouvrir, retenue seulement quand on la demande.
+            if (e is PropertyChangedEventArgs { PropertyName: nameof(ShellViewModel.Current) } && Current.FirstView == StartView.Last && !shell.IsWelcome
+                && shell.AllNavigation.Concat(shell.HiddenNavigation).Any(item => ReferenceEquals(item, shell.Current)))
+            {
+                Update(preferences => preferences with { LastView = shell.Current.Id });
+            }
         };
     }
+
+    /// <summary>L'identifiant de la vue d'arrivée choisie ; vide pour Aujourd'hui, la première du menu.</summary>
+    internal static string StartViewOf(MachinePreferences preferences) => preferences.FirstView switch
+    {
+        StartView.Sheets => CorePages.Sheets,
+        StartView.Last => preferences.LastView,
+        _ => string.Empty,
+    };
 
     private void Apply(AppearanceController appearance, ShellViewModel shell)
     {
@@ -87,5 +119,6 @@ public sealed class MachineSettings
         shell.RefreshShortcuts();
         shell.SetZoom(preferences.Zoom);
         shell.IsFocusMode = preferences.FocusMode;
+        shell.StartViewId = StartViewOf(preferences);
     }
 }

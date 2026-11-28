@@ -19,6 +19,12 @@ public interface IReviewOpener
     /// <summary>Ouvre une fiche, pour la relire.</summary>
     void OpenSheet(string sheetId);
 
+    /// <summary>
+    /// Ouvre une fiche choisie dans le Carnet, Aujourd'hui ou la recherche, dans le mode choisi pour cela (rangée 36C) : Lire,
+    /// Réviser si elle est due, Écrire, ou comme la dernière fois. Sans choix, comme <see cref="OpenSheet"/>.
+    /// </summary>
+    void OpenSheetAsChosen(string sheetId) => OpenSheet(sheetId);
+
     /// <summary>Ouvre une fiche, sur un de ses passages.</summary>
     void OpenPassageInSheet(string sheetId, string passageId);
 
@@ -148,6 +154,22 @@ public sealed class ReviewNavigation : IReviewOpener
     public void OpenSheet(string sheetId) => OpenSheet(sheetId, revising: false);
 
     /// <inheritdoc/>
+    public void OpenSheetAsChosen(string sheetId)
+    {
+        var preferences = _machine?.Current;
+        var opening = preferences?.SheetOpening ?? SheetOpening.Read;
+        var last = opening == SheetOpening.Last ? SheetModeNames.Parse(preferences!.SheetModes.Of(sheetId)) : SheetMode.Read;
+        if (opening == SheetOpening.Write || last == SheetMode.Write)
+        {
+            WriteSheet(sheetId);
+        }
+        else
+        {
+            OpenSheet(sheetId, revising: last == SheetMode.Revise, revisesIfDue: opening == SheetOpening.ReviseIfDue);
+        }
+    }
+
+    /// <inheritdoc/>
     public void OpenPassageInSheet(string sheetId, string passageId) => OpenSheet(sheetId, revising: false, passageId);
 
     /// <inheritdoc/>
@@ -214,7 +236,7 @@ public sealed class ReviewNavigation : IReviewOpener
         new(_sheets, _annotations, Bar, sheetId, back, OpenSheet, _links, Editor, revising, activeRecall)
         {
             PageSetup = PageSetupOf(sheetId),
-            Print = new PrintViewModel(_printing),
+            Print = new PrintViewModel(_printing) { Defaults = () => _machine?.Current.Print ?? PrintDefaults.Default },
             SheetZoom = _machine?.Current.SheetZoom ?? 1,
             Column = () => _machine?.Current.Column ?? ReadingColumn.Comfortable,
             IsRibbonReduced = _machine?.Current.RibbonReduced ?? false,
@@ -231,11 +253,13 @@ public sealed class ReviewNavigation : IReviewOpener
             SheetActions = inSession ? null : SheetActions,
         };
 
-    private void OpenSheet(string sheetId, bool revising, string? passageId = null, bool writes = false, (int Start, int End)? range = null, bool prints = false)
+    private void OpenSheet(string sheetId, bool revising, string? passageId = null, bool writes = false, (int Start, int End)? range = null, bool prints = false, bool revisesIfDue = false)
     {
         var shell = Shell;
         var from = shell.Current;
         var page = SheetPage(sheetId, () => shell.Navigate(from), revising, ActiveRecall, inSession: false, passageId, range);
+        page.RevisesIfDue = revisesIfDue;
+        RememberModes(page);
         shell.Navigate(new NavigationItem(CorePages.Sheet, ReviewText.SheetPage, Icons.Document, int.MaxValue, page));
         if (writes)
         {
@@ -249,6 +273,32 @@ public sealed class ReviewNavigation : IReviewOpener
         {
             page.LoadCommand.Execute(null);
         }
+    }
+
+    /// <summary>
+    /// « Comme la dernière fois » : le mode de la fiche, retenu à chaque changement, tant que ce choix est fait ; le dernier
+    /// retenu est celui qu'on a quitté.
+    /// </summary>
+    private void RememberModes(SheetPageViewModel page)
+    {
+        if (_machine is not { } machine)
+        {
+            return;
+        }
+        void Remember()
+        {
+            if (machine.Current.SheetOpening == SheetOpening.Last)
+            {
+                machine.Update(preferences => preferences with { SheetModes = preferences.SheetModes.With(page.SheetId, SheetModeNames.Name(page.Mode)) });
+            }
+        }
+        page.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(SheetPageViewModel.IsRevising) or nameof(SheetPageViewModel.IsWriting))
+            {
+                Remember();
+            }
+        };
     }
 
     private static async Task LoadThenPrintAsync(SheetPageViewModel page)

@@ -23,6 +23,16 @@ public sealed class VaultHost : IDisposable
     /// </summary>
     public string? Root => _root;
 
+    /// <summary>
+    /// Le dossier des sauvegardes choisi sur ce poste pour un coffre, d'après son dossier ; rien (ou une réponse vide) : celui
+    /// par défaut, « Sauvegardes » à côté du coffre. Le choix est un chemin de cet ordinateur : il n'est pas dans le coffre.
+    /// </summary>
+    public Func<string, string?>? ChosenBackupFolder { get; set; }
+
+    /// <summary>Le dossier des sauvegardes du coffre <paramref name="root"/> : celui choisi sur ce poste, sinon à côté de lui.</summary>
+    public string BackupFolderOf(string root) =>
+        ChosenBackupFolder?.Invoke(root) is { Length: > 0 } chosen && Path.IsPathFullyQualified(chosen) ? chosen : BackupFolders.For(root);
+
     /// <summary>Ferme le coffre ouvert (son verrou est libéré).</summary>
     public void Dispose() => Close();
 

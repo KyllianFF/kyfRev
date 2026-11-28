@@ -51,6 +51,9 @@ public sealed class FirstUse
     /// <summary>Cela a déjà été vu, fait ou demandé.</summary>
     public bool Has(string mark) => Marks().Contains(mark);
 
+    /// <summary>Ce qui est retenu sous ce début de nom (« nouveautes-36-2026-11-28 ») ; rien s'il n'y a rien.</summary>
+    public string? Starting(string prefix) => Marks().Where(mark => mark.StartsWith(prefix, StringComparison.Ordinal)).Order(StringComparer.Ordinal).FirstOrDefault();
+
     /// <summary>Retient cela ; rien ne change si c'est déjà retenu.</summary>
     public void Remember(string mark)
     {

@@ -304,6 +304,79 @@
             </Grid>
           </StackPanel>
         </kyf:Card>
+
+        <!-- Écriture (rangée 36C) : le correcteur d'orthographe et ses langues. -->
+        <kyf:Card x:Name="WritingCard" Padding="20,16" Margin="0,0,0,12">
+          <StackPanel>
+            <WrapPanel>
+              <TextBlock Text="{x:Static pages:NewSettingsText.WritingTitle}" Style="{DynamicResource Kyf.Text.Subtitle}" AutomationProperties.HeadingLevel="Level2" VerticalAlignment="Center" />
+              <ContentControl Style="{DynamicResource Kyf.Badge.New}" Content="{x:Static pages:NewSettingsText.New}" AutomationProperties.Name="{x:Static pages:NewSettingsText.NewSpoken}" />
+            </WrapPanel>
+            <kyf:AdaptiveRow Margin="0,12,0,0" MainMinWidth="220" Spacing="20" StackedSpacing="8">
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="{x:Static pages:NewSettingsText.SpellCheck}" Style="{DynamicResource Kyf.Text.BodyStrong}" />
+                <TextBlock Text="{x:Static pages:NewSettingsText.SpellCheckHelp}" Style="{DynamicResource Kyf.Text.Secondary}" TextWrapping="Wrap" Margin="0,2,0,0" />
+              </StackPanel>
+              <CheckBox x:Name="SpellCheckBox" kyf:AdaptiveRow.Part="Trailing" Style="{DynamicResource Kyf.Switch}" HorizontalAlignment="Left" VerticalAlignment="Center" IsChecked="{Binding SpellCheck}"
+                        AutomationProperties.Name="{x:Static pages:NewSettingsText.SpellCheck}" AutomationProperties.HelpText="{x:Static pages:NewSettingsText.SpellCheckHelp}" />
+            </kyf:AdaptiveRow>
+            <kyf:AdaptiveRow Margin="0,14,0,0" MainMinWidth="220" Spacing="20" StackedSpacing="8" IsEnabled="{Binding SpellCheck}">
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="{x:Static pages:NewSettingsText.Languages}" Style="{DynamicResource Kyf.Text.BodyStrong}" />
+                <TextBlock Text="{x:Static pages:NewSettingsText.LanguagesHelp}" Style="{DynamicResource Kyf.Text.Secondary}" TextWrapping="Wrap" Margin="0,2,0,0" />
+              </StackPanel>
+              <ComboBox x:Name="LanguagesChoice" kyf:AdaptiveRow.Part="Trailing" MinWidth="180" HorizontalAlignment="Left" VerticalAlignment="Center"
+                        ItemsSource="{x:Static pages:SheetsSettingsViewModel.SpellingChoices}" SelectedItem="{Binding SpellLanguages}" DisplayMemberPath="Label"
+                        AutomationProperties.Name="{x:Static pages:NewSettingsText.Languages}" AutomationProperties.HelpText="{x:Static pages:NewSettingsText.LanguagesHelp}" />
+            </kyf:AdaptiveRow>
+            <TextBlock Text="{x:Static pages:NewSettingsText.SpellingSource}" Style="{DynamicResource Kyf.Text.Caption}" TextWrapping="Wrap" Margin="0,12,0,0" />
+          </StackPanel>
+        </kyf:Card>
+
+        <!-- Impression (rangée 36C) : ce que la fenêtre Imprimer propose d'abord. -->
+        <kyf:Card x:Name="PrintCard" Padding="20,16" Margin="0,0,0,12">
+          <StackPanel>
+            <WrapPanel>
+              <TextBlock Text="{x:Static pages:NewSettingsText.PrintTitle}" Style="{DynamicResource Kyf.Text.Subtitle}" AutomationProperties.HeadingLevel="Level2" VerticalAlignment="Center" />
+              <ContentControl Style="{DynamicResource Kyf.Badge.New}" Content="{x:Static pages:NewSettingsText.New}" AutomationProperties.Name="{x:Static pages:NewSettingsText.NewSpoken}" />
+            </WrapPanel>
+            <TextBlock Text="{x:Static pages:NewSettingsText.PrintHelp}" Style="{DynamicResource Kyf.Text.Secondary}" TextWrapping="Wrap" Margin="0,2,0,0" />
+            <kyf:AdaptiveRow Margin="0,12,0,0" MainMinWidth="160" Spacing="20" StackedSpacing="8">
+              <TextBlock Text="{x:Static pages:NewSettingsText.Duplex}" Style="{DynamicResource Kyf.Text.BodyStrong}" VerticalAlignment="Center" />
+              <Border x:Name="DuplexChoice" kyf:AdaptiveRow.Part="Trailing" HorizontalAlignment="Left" VerticalAlignment="Center" BorderBrush="{DynamicResource Kyf.Brush.ControlBorder}" BorderThickness="1"
+                      CornerRadius="{DynamicResource Kyf.Radius.Control}" Padding="2" AutomationProperties.Name="{x:Static pages:NewSettingsText.Duplex}">
+                <kyf:SlidingSelectionPanel Orientation="Horizontal">
+                  <RadioButton x:Name="DuplexNoneChoice" GroupName="PrintDuplex" Content="{x:Static pages:NewSettingsText.DuplexNone}" IsChecked="{Binding IsOneSided}" Style="{DynamicResource Kyf.Button.Tool}" MinHeight="36" Padding="12,0" />
+                  <RadioButton x:Name="DuplexLongChoice" GroupName="PrintDuplex" Content="{x:Static pages:NewSettingsText.DuplexLong}" IsChecked="{Binding IsLongEdge}" Style="{DynamicResource Kyf.Button.Tool}" MinHeight="36" Padding="12,0" />
+                  <RadioButton x:Name="DuplexShortChoice" GroupName="PrintDuplex" Content="{x:Static pages:NewSettingsText.DuplexShort}" IsChecked="{Binding IsShortEdge}" Style="{DynamicResource Kyf.Button.Tool}" MinHeight="36" Padding="12,0" />
+                </kyf:SlidingSelectionPanel>
+              </Border>
+            </kyf:AdaptiveRow>
+            <kyf:AdaptiveRow Margin="0,14,0,0" MainMinWidth="160" Spacing="20" StackedSpacing="8">
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="{x:Static pages:NewSettingsText.Numbers}" Style="{DynamicResource Kyf.Text.BodyStrong}" />
+                <TextBlock Text="{x:Static pages:NewSettingsText.NumbersHelp}" Style="{DynamicResource Kyf.Text.Secondary}" TextWrapping="Wrap" Margin="0,2,0,0" />
+              </StackPanel>
+              <CheckBox x:Name="PrintNumbersBox" kyf:AdaptiveRow.Part="Trailing" Style="{DynamicResource Kyf.Switch}" HorizontalAlignment="Left" VerticalAlignment="Center" IsChecked="{Binding PrintNumbers}"
+                        AutomationProperties.Name="{x:Static pages:NewSettingsText.Numbers}" AutomationProperties.HelpText="{x:Static pages:NewSettingsText.NumbersHelp}" />
+            </kyf:AdaptiveRow>
+            <kyf:AdaptiveRow Margin="0,14,0,0" MainMinWidth="160" Spacing="20" StackedSpacing="8">
+              <TextBlock Text="{x:Static pages:NewSettingsText.PrintMargins}" Style="{DynamicResource Kyf.Text.BodyStrong}" VerticalAlignment="Center" />
+              <ComboBox x:Name="PrintMarginsChoice" kyf:AdaptiveRow.Part="Trailing" MinWidth="180" HorizontalAlignment="Left" VerticalAlignment="Center"
+                        ItemsSource="{x:Static pages:SheetsSettingsViewModel.PrintMarginChoices}" SelectedItem="{Binding PrintMargins}" DisplayMemberPath="Label"
+                        AutomationProperties.Name="{x:Static pages:NewSettingsText.PrintMargins}" />
+            </kyf:AdaptiveRow>
+            <kyf:AdaptiveRow Margin="0,14,0,0" MainMinWidth="160" Spacing="20" StackedSpacing="8">
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="{x:Static pages:NewSettingsText.EndlessPrint}" Style="{DynamicResource Kyf.Text.BodyStrong}" />
+                <TextBlock Text="{x:Static pages:NewSettingsText.EndlessPrintHelp}" Style="{DynamicResource Kyf.Text.Secondary}" TextWrapping="Wrap" Margin="0,2,0,0" />
+              </StackPanel>
+              <ComboBox x:Name="EndlessFormatChoice" kyf:AdaptiveRow.Part="Trailing" MinWidth="96" HorizontalAlignment="Left" VerticalAlignment="Center"
+                        ItemsSource="{x:Static pages:SheetsSettingsViewModel.EndlessFormats}" SelectedItem="{Binding EndlessFormat}" DisplayMemberPath="Label"
+                        AutomationProperties.Name="{x:Static pages:NewSettingsText.EndlessPrint}" AutomationProperties.HelpText="{x:Static pages:NewSettingsText.EndlessPrintHelp}" />
+            </kyf:AdaptiveRow>
+          </StackPanel>
+        </kyf:Card>
       </StackPanel>
 
       <StackPanel x:Name="Side" Grid.Column="1">

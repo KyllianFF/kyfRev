@@ -93,8 +93,9 @@ internal static class Composition
             new RememberedKeys(provider.GetRequiredService<VaultLocations>().LocalData, DiskStorage.Instance),
             DiskStorage.Instance,
             provider.GetRequiredService<WindowsHello>()));
-        // Le coffre ouvert est fermé, et son verrou libéré, quand les services le sont.
-        services.AddSingleton(provider => new KyfRevApplication(
+        // Le coffre ouvert est fermé, et son verrou libéré, quand les services le sont. Ses sauvegardes vont dans le dossier
+        // choisi sur ce poste pour lui, sinon à côté de lui (rangée 36C).
+        services.AddSingleton(provider => WithBackupFolders(provider, new KyfRevApplication(
             provider.GetRequiredService<EncryptedVaults>(),
             new BackupFiles(),
             provider.GetRequiredService<IVaultLocations>(),
@@ -103,7 +104,7 @@ internal static class Composition
             Version,
             provider.GetRequiredService<EncryptedVaults>(),
             // Chiffrer, déchiffrer : toujours vers un nouveau dossier, la source intacte.
-            new VaultConversions()));
+            new VaultConversions())));
         services.AddSingleton(provider => provider.GetRequiredService<KyfRevApplication>().Vaults);
         services.AddSingleton(provider => provider.GetRequiredService<KyfRevApplication>().Reminders);
         services.AddSingleton(provider => provider.GetRequiredService<KyfRevApplication>().Sheets);
@@ -113,8 +114,13 @@ internal static class Composition
         services.AddSingleton(provider => provider.GetRequiredService<KyfRevApplication>().Reviews);
         services.AddSingleton(provider => provider.GetRequiredService<KyfRevApplication>().Editing);
         services.AddSingleton(provider => provider.GetRequiredService<KyfRevApplication>().Settings);
-        services.AddSingleton<ISpelling>(provider => new WindowsSpelling(
-            () => WordsStayInMemory(provider.GetRequiredService<VaultLocations>().Mode, provider.GetRequiredService<VaultUseCases>().State().Encrypted)));
+        // Le correcteur suit « Feuilles › Écriture » : coupé, en français, en anglais, ou dans les deux.
+        services.AddSingleton<ISpelling>(provider =>
+        {
+            bool UntilClosing() => WordsStayInMemory(provider.GetRequiredService<VaultLocations>().Mode, provider.GetRequiredService<VaultUseCases>().State().Encrypted);
+            var machine = provider.GetRequiredService<MachineSettings>();
+            return new ChosenSpelling(new WindowsSpelling(UntilClosing), new WindowsSpelling("en-US", UntilClosing), () => machine.Current);
+        });
         services.AddSingleton<ISpeech, WindowsSpeech>();
         services.AddSingleton(provider => new EditorEnvironment(
             provider.GetRequiredService<ISpelling>(),
@@ -222,6 +228,8 @@ internal static class Composition
                 },
                 // « Chiffrer ce coffre… », pour un coffre en clair.
                 EncryptionAsked = () => ShowConversion(provider, ConversionDirection.Encrypt, VaultChanged),
+                Machine = provider.GetRequiredService<MachineSettings>(),
+                OpenFolderIn = OpenInExplorer,
             };
         });
         services.AddSingleton(provider =>
@@ -281,12 +289,17 @@ internal static class Composition
                 ? new UpdatePackages(provider.GetRequiredService<FileDownloader>(), new SilentInstaller(), Path.Combine(installed.LocalData, "mises-a-jour"))
                 : null,
             provider.GetRequiredService<IExternalLinks>()));
+        services.AddSingleton<IFilePicker, FilePicker>();
         services.AddSingleton(provider => new AboutSettingsViewModel(
             provider.GetRequiredService<VaultUseCases>(),
             provider.GetRequiredService<UpdateFlow>(),
             provider.GetRequiredService<MachineSettings>(),
             provider.GetRequiredService<ILegacyInstallation>(),
-            ReleasedOn));
+            ReleasedOn)
+        {
+            // « Réglages de cet ordinateur » : exportés et importés par un fichier choisi.
+            Files = provider.GetRequiredService<IFilePicker>(),
+        });
         services.AddSingleton<SheetsSettingsViewModel>();
         // Le menu se lit dans la coquille, qui n'existe qu'après les vues : on la demande au moment de montrer l'onglet.
         services.AddSingleton(provider => new ShortcutsSettingsViewModel(provider.GetRequiredService<MachineSettings>(), () => provider.GetRequiredService<ShellViewModel>().OrderedNavigation));
@@ -355,6 +368,8 @@ internal static class Composition
             provider.GetRequiredService<ReviewNavigation>().Workload = provider.GetRequiredService<WorkloadPageViewModel>();
             provider.GetRequiredService<MachineSettings>().Follow(provider.GetRequiredService<AppearanceController>(), shell);
             shell.FirstUse = provider.GetRequiredService<FirstUse>();
+            // « NOUVEAU » sur les réglages de la rangée 36C : six semaines à partir du premier lancement de cette version.
+            NewSettings.Show(provider.GetRequiredService<AppearanceController>().Resources, NewSettings.AreShown(shell.FirstUse, DateOnly.FromDateTime(clock.GetLocalNow().DateTime)));
             provider.GetRequiredService<AboutSettingsViewModel>().OpenGuide = shell.ShowGuide;
             shell.WelcomeOffers = Welcome(provider.GetRequiredService<VaultUseCases>(), provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<VaultLocations>().VaultToCreate(), shell.ShowGuide);
             var modules = provider.GetRequiredService<ActiveModules>();
@@ -455,6 +470,18 @@ internal static class Composition
         });
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
     }
+
+    /// <summary>Le dossier des sauvegardes de chaque coffre : celui choisi sur ce poste, s'il y en a un.</summary>
+    private static KyfRevApplication WithBackupFolders(IServiceProvider provider, KyfRevApplication application)
+    {
+        var machine = provider.GetRequiredService<MachineSettings>();
+        application.Host.ChosenBackupFolder = root => machine.Current.BackupFolders.Of(root);
+        return application;
+    }
+
+    /// <summary>Ouvre un dossier dans l'Explorateur de Windows.</summary>
+    private static void OpenInExplorer(string folder) =>
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe") { ArgumentList = { folder }, UseShellExecute = false })?.Dispose();
 
     /// <summary>La page de conversion du coffre ouvert, dans le sens <paramref name="direction"/>.</summary>
     private static void ShowConversion(IServiceProvider provider, ConversionDirection direction, Action changed) =>

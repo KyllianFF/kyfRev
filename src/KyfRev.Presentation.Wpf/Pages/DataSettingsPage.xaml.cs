@@ -44,6 +44,23 @@ internal sealed partial class DataSettingsPage : UserControl
         }
     }
 
+    /// <summary>Raccourcir la durée de garde : « Raccourcir et retirer », ou on renonce.</summary>
+    private void OnShorterClosed(object sender, DialogClosedEventArgs e)
+    {
+        if (DataContext is not DataSettingsViewModel page)
+        {
+            return;
+        }
+        if (e.Choice == DialogChoice.Primary)
+        {
+            page.ConfirmShorterCommand.Execute(null);
+        }
+        else
+        {
+            page.CancelShorterCommand.Execute(null);
+        }
+    }
+
     /// <summary>
     /// « Se souvenir sur cet ordinateur » : le mot de passe, ou la clé de récupération, part vers la carte ; rien si la
     /// fenêtre est fermée sans.

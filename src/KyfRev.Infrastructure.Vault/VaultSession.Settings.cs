@@ -42,6 +42,8 @@ public sealed partial class VaultSession
         Settings.LockAfterMinutes)
     {
         SmoothDueDates = Settings.SmoothDueDates,
+        Keep = Settings.Keep,
+        Page = Settings.Page,
     };
 
     /// <summary>
@@ -66,6 +68,10 @@ public sealed partial class VaultSession
         if (preferences.LockAfterMinutes is < 0 or > VaultSettingsFile.MaxLockAfterMinutes)
         {
             throw VaultException.InvalidSettings($"le délai de verrouillage va de 1 à {VaultSettingsFile.MaxLockAfterMinutes} minutes, ou 0 pour jamais.");
+        }
+        if (!preferences.Keep.IsValid)
+        {
+            throw VaultException.InvalidSettings($"chaque durée de garde des sauvegardes va de 1 à {RotationPolicy.Maximum}.");
         }
         var rules = Settings.Reminders with
         {
@@ -97,6 +103,8 @@ public sealed partial class VaultSession
             SchemasModule = schemas,
             LockAfterMinutes = preferences.LockAfterMinutes,
             SmoothDueDates = preferences.SmoothDueDates,
+            Keep = preferences.Keep,
+            Page = preferences.Page with { MarginCm = preferences.Page.EffectiveMarginCm },
         });
     }
 

@@ -72,7 +72,8 @@ public sealed partial class SettingsTab : ObservableObject
 /// <summary>Un réglage que la recherche peut trouver.</summary>
 /// <param name="Label">Son nom, comme il se lit dans sa section.</param>
 /// <param name="Words">D'autres mots qui y mènent : ses valeurs, un synonyme.</param>
-internal sealed record SettingsEntry(string Label, string Words = "")
+/// <param name="IsNew">Il est arrivé depuis peu : la recherche le dit « NOUVEAU », comme sa section.</param>
+internal sealed record SettingsEntry(string Label, string Words = "", bool IsNew = false)
 {
     /// <summary>Un nom seul suffit le plus souvent.</summary>
     public static implicit operator SettingsEntry(string label) => new(label);
@@ -81,13 +82,20 @@ internal sealed record SettingsEntry(string Label, string Words = "")
 /// <summary>Ce que la recherche a trouvé : un réglage, ou une section entière.</summary>
 public sealed class SettingsHit
 {
-    internal SettingsHit(string label, string where, SettingsTab tab, bool isSetting = false)
+    internal SettingsHit(string label, string where, SettingsTab tab, bool isSetting = false, bool isNew = false)
     {
         Label = label;
         Where = where;
         Tab = tab;
         IsSetting = isSetting;
+        IsNew = isNew;
     }
+
+    /// <summary>Le réglage est arrivé depuis peu.</summary>
+    public bool IsNew { get; }
+
+    /// <summary>Où il est, en entier : sa section et son groupe (« Lecture · Sur cet ordinateur ») ; pour une section, son groupe.</summary>
+    public string Place => IsSetting && Tab.Group.Length > 0 ? $"{Where} · {Tab.Group}" : Where;
 
     /// <summary>Le réglage, ou la section.</summary>
     public string Label { get; }
@@ -188,11 +196,12 @@ public sealed partial class SettingsHubViewModel : ObservableObject, INavigation
             {
                 Settings =
                 [
+                    new(NewSettingsText.SheetOpening, NewSettingsText.WordsSheetOpening, IsNew: true),
                     GeneralSettingsText.DefinedWords,
                     GeneralSettingsText.Voice,
                     GeneralSettingsText.Rate,
                 ],
-                Take = (from, to) => to with { MarkDefinedWords = from.MarkDefinedWords, Voice = from.Voice, Rate = from.Rate },
+                Take = (from, to) => to with { SheetOpening = from.SheetOpening, MarkDefinedWords = from.MarkDefinedWords, Voice = from.Voice, Rate = from.Rate },
             },
             .. sheets is null
                 ? []
@@ -209,8 +218,12 @@ public sealed partial class SettingsHubViewModel : ObservableObject, INavigation
                             new(MoreSettingsText.PaperTitle, MoreSettingsText.WordsPaper),
                             new(MoreSettingsText.ZoomTitle, MoreSettingsText.WordsZoom),
                             new(MoreSettingsText.FontTitle, MoreSettingsText.WordsFont),
+                            new(NewSettingsText.SpellCheck, NewSettingsText.WordsSpelling, IsNew: true),
+                            new(NewSettingsText.Languages, NewSettingsText.WordsSpelling, IsNew: true),
+                            new(NewSettingsText.PrintTitle, NewSettingsText.WordsPrint, IsNew: true),
+                            new(NewSettingsText.EndlessPrint, NewSettingsText.WordsPrint, IsNew: true),
                         ],
-                        Take = (from, to) => to with { Page = from.Page, Paper = from.Paper, SheetZoom = from.SheetZoom },
+                        Take = (from, to) => to with { Page = from.Page, Paper = from.Paper, SheetZoom = from.SheetZoom, SpellCheck = from.SpellCheck, SpellLanguages = from.SpellLanguages, Print = from.Print },
                     },
                 },
             .. shortcuts is null
@@ -231,11 +244,12 @@ public sealed partial class SettingsHubViewModel : ObservableObject, INavigation
                     {
                         Settings =
                         [
+                            new(NewSettingsText.FirstView, NewSettingsText.WordsFirstView, IsNew: true),
                             new(MoreSettingsText.CloseToTray, MoreSettingsText.WordsStartup),
                             MoreSettingsText.StartWithSession,
                             new(MoreSettingsText.StartAs, $"{MoreSettingsText.StartOpen} {MoreSettingsText.StartInTray}"),
                         ],
-                        Take = (from, to) => to with { CloseToTray = from.CloseToTray, StartWithSession = from.StartWithSession, StartInTray = from.StartInTray },
+                        Take = (from, to) => to with { FirstView = from.FirstView, CloseToTray = from.CloseToTray, StartWithSession = from.StartWithSession, StartInTray = from.StartInTray },
                     },
                 },
             new SettingsTab(SettingsHubText.Revisions, revisions, vault, Icons.Review, string.Empty, MoreSettingsText.RevisionsAbout)
@@ -283,6 +297,8 @@ public sealed partial class SettingsHubViewModel : ObservableObject, INavigation
                 Settings =
                 [
                     new(SettingsHubText.BackupsTitle, SettingsHubText.BackupNow),
+                    new(NewSettingsText.BackupFolder, NewSettingsText.WordsBackupFolder, IsNew: true),
+                    new(NewSettingsText.Keep, NewSettingsText.WordsKeep, IsNew: true),
                     new(SettingsHubText.TrashTitle, MoreSettingsText.WordsTrash),
                     SettingsHubText.ExportTracking,
                     SettingsHubText.ExportAnnotations,
@@ -294,7 +310,13 @@ public sealed partial class SettingsHubViewModel : ObservableObject, INavigation
             },
             new SettingsTab(SettingsHubText.About, about, app, Icons.Info, string.Empty, MoreSettingsText.AboutAbout)
             {
-                Settings = [new(SettingsHubText.CheckUpdate, MoreSettingsText.WordsVersion), SettingsHubText.CheckAtStartup, SettingsHubText.LicenseLabel],
+                Settings =
+                [
+                    new(SettingsHubText.CheckUpdate, MoreSettingsText.WordsVersion),
+                    SettingsHubText.CheckAtStartup,
+                    new(NewSettingsText.MachineTitle, NewSettingsText.WordsMachine, IsNew: true),
+                    SettingsHubText.LicenseLabel,
+                ],
             },
         ];
         _machine = machine;
@@ -467,7 +489,7 @@ public sealed partial class SettingsHubViewModel : ObservableObject, INavigation
                 if (words.Any(word => own.Contains(word, StringComparison.Ordinal))
                     && words.All(word => own.Contains(word, StringComparison.Ordinal) || section.Contains(word, StringComparison.Ordinal)))
                 {
-                    found.Add(new SettingsHit(entry.Label, tab.Label, tab, isSetting: true));
+                    found.Add(new SettingsHit(entry.Label, tab.Label, tab, isSetting: true, isNew: entry.IsNew));
                 }
             }
         }

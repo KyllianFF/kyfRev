@@ -183,6 +183,39 @@
           </StackPanel>
         </kyf:Card>
 
+        <!-- Ouvrir une fiche (rangée 36C) : le mode d'ouverture depuis le Carnet, Aujourd'hui ou la recherche. -->
+        <kyf:Card x:Name="OpeningCard" pages:SettingsPart.Of="lecture" Padding="20,14" Margin="0,0,0,14" VerticalAlignment="Top" AutomationProperties.Name="{x:Static pages:NewSettingsText.SheetOpening}">
+          <StackPanel>
+            <WrapPanel>
+              <TextBlock Text="{x:Static pages:NewSettingsText.SheetOpening}" Style="{DynamicResource Kyf.Text.Subtitle}" AutomationProperties.HeadingLevel="Level2" VerticalAlignment="Center" />
+              <ContentControl Style="{DynamicResource Kyf.Badge.New}" Content="{x:Static pages:NewSettingsText.New}" AutomationProperties.Name="{x:Static pages:NewSettingsText.NewSpoken}" />
+            </WrapPanel>
+            <TextBlock Text="{x:Static pages:NewSettingsText.SheetOpeningHelp}" Style="{DynamicResource Kyf.Text.Secondary}" TextWrapping="Wrap" Margin="0,2,0,10" />
+            <RadioButton x:Name="OpenReadChoice" GroupName="SheetOpening" IsChecked="{Binding OpensRead}" Margin="0,0,0,8"
+                         AutomationProperties.Name="{x:Static pages:NewSettingsText.OpenRead}" AutomationProperties.HelpText="{x:Static pages:NewSettingsText.OpenReadHelp}">
+              <StackPanel>
+                <TextBlock Text="{x:Static pages:NewSettingsText.OpenRead}" TextWrapping="Wrap" />
+                <TextBlock Text="{x:Static pages:NewSettingsText.OpenReadHelp}" Style="{DynamicResource Kyf.Text.Caption}" TextWrapping="Wrap" />
+              </StackPanel>
+            </RadioButton>
+            <RadioButton x:Name="OpenReviseChoice" GroupName="SheetOpening" IsChecked="{Binding OpensReviseIfDue}" Margin="0,0,0,8"
+                         AutomationProperties.Name="{x:Static pages:NewSettingsText.OpenReviseIfDue}">
+              <TextBlock Text="{x:Static pages:NewSettingsText.OpenReviseIfDue}" TextWrapping="Wrap" />
+            </RadioButton>
+            <RadioButton x:Name="OpenWriteChoice" GroupName="SheetOpening" IsChecked="{Binding OpensWrite}" Margin="0,0,0,8"
+                         AutomationProperties.Name="{x:Static pages:NewSettingsText.OpenWrite}">
+              <TextBlock Text="{x:Static pages:NewSettingsText.OpenWrite}" TextWrapping="Wrap" />
+            </RadioButton>
+            <RadioButton x:Name="OpenLastChoice" GroupName="SheetOpening" IsChecked="{Binding OpensLast}"
+                         AutomationProperties.Name="{x:Static pages:NewSettingsText.OpenLast}" AutomationProperties.HelpText="{x:Static pages:NewSettingsText.OpenLastHelp}">
+              <StackPanel>
+                <TextBlock Text="{x:Static pages:NewSettingsText.OpenLast}" TextWrapping="Wrap" />
+                <TextBlock Text="{x:Static pages:NewSettingsText.OpenLastHelp}" Style="{DynamicResource Kyf.Text.Caption}" TextWrapping="Wrap" />
+              </StackPanel>
+            </RadioButton>
+          </StackPanel>
+        </kyf:Card>
+
         <kyf:Card x:Name="WordsCard" pages:SettingsPart.Of="lecture" Padding="20,6" Margin="0,0,0,14" VerticalAlignment="Top" AutomationProperties.Name="{x:Static pages:MoreSettingsText.DefinedWordsTitle}">
           <Border Style="{DynamicResource Kyf.Setting.FirstRow}">
             <kyf:AdaptiveRow Style="{StaticResource Line}">

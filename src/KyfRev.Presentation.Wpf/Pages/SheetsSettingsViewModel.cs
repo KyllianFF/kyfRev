@@ -701,6 +701,7 @@ public sealed partial class SheetsSettingsViewModel : ObservableObject, INavigat
             page.IsPaged ? written : null,
             paper.IsOn ? style : null);
         RecommendedFontNote = MoreSettingsText.RecommendedFont(paper.IsOn ? style : MoreSettingsText.Plain, Fonts.First(choice => choice.Value == Recommended).Label);
+        ShowWriting(current);
         UseRecommendedFontCommand.NotifyCanExecuteChanged();
         _showing = false;
     }
@@ -1137,6 +1138,7 @@ public sealed partial class ShortcutsSettingsViewModel : ObservableObject, INavi
         CloseToTray = _machine.Current.CloseToTray;
         StartWithSession = _machine.Current.StartWithSession;
         StartInTray = _machine.Current.StartInTray;
+        FirstView = FirstViews.First(choice => choice.Value == _machine.Current.FirstView);
         var map = ShortcutMap.Parse(_machine.Current.Shortcuts);
         foreach (var row in Rows)
         {

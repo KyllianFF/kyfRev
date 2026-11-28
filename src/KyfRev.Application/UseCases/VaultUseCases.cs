@@ -471,7 +471,7 @@ public sealed partial class VaultUseCases(
     /// <summary>Sauvegarde quotidienne et rotation : un échec est journalisé, il ne bloque jamais l'ouverture.</summary>
     private void BackupOfTheDay(IVault vault, Present present)
     {
-        var folder = BackupFolders.For(vault.Root);
+        var folder = host.BackupFolderOf(vault.Root);
         bool needed;
         try
         {
@@ -502,7 +502,7 @@ public sealed partial class VaultUseCases(
         }
         try
         {
-            var removed = backups.ApplyRotation(folder, RotationPolicy.Default);
+            var removed = backups.ApplyRotation(folder, vault.Preferences.Keep);
             LogRotationDone(logger, removed.Count);
         }
         catch (OperationException exception)
