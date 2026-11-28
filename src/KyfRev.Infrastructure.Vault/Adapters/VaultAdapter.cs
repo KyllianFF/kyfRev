@@ -266,6 +266,12 @@ public sealed class VaultAdapter(VaultSession inner, IDisposable? owned = null) 
     public Statistics Statistics(DateOnly day) => inner.Statistics(day);
 
     /// <inheritdoc/>
+    public ReviewHistory ReviewHistory(DateOnly day) => inner.ReviewHistory(day);
+
+    /// <inheritdoc/>
+    public SheetShape? SheetShapeOf(string id) => inner.SheetShapeOf(id);
+
+    /// <inheritdoc/>
     public string CreateAnnotation(string sheetId, Anchor anchor, string? comment, Moment now) =>
         inner.CreateAnnotation(sheetId, ToStored(anchor), comment, now);
 
