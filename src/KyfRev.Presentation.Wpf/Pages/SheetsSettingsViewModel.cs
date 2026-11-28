@@ -180,7 +180,7 @@ public static class MoreSettingsText
     public const string Sheets = "Feuilles";
 
     /// <summary>Ce qu'on y règle.</summary>
-    public const string SheetsAbout = "Le format des fiches et le papier montré derrière le texte. Retenus sur cet ordinateur, appliqués aussitôt.";
+    public const string SheetsAbout = "La mise en page des fiches, rangée dans le coffre ; le papier, le zoom, l'écriture et l'impression, retenus sur cet ordinateur.";
 
     /// <summary>La section de l'ordre du menu.</summary>
     public const string Menu = "Menu";

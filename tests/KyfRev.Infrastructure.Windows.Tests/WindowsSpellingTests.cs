@@ -65,6 +65,10 @@ public sealed class WindowsSpellingTests
         Assert.ThrowsExactly<ArgumentNullException>(() => new WindowsSpelling(null!));
 
     [TestMethod]
+    public void Another_language_needs_its_name() =>
+        Assert.ThrowsExactly<ArgumentNullException>(() => new WindowsSpelling(null!, () => false));
+
+    [TestMethod]
     public void A_correct_text_has_no_mistake()
     {
         var (spelling, _, right) = Installed();

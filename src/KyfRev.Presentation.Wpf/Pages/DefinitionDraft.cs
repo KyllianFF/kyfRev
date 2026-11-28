@@ -121,7 +121,6 @@ public sealed partial class DefinitionDraft : ObservableObject, IDisposable
             }
             ChosenPlace = Places.FirstOrDefault();
             Searched = term.Trim().Length == 0 ? null : term.Trim();
-            OfferLexicon();
         }
         catch (OperationCanceledException)
         {
@@ -133,6 +132,7 @@ public sealed partial class DefinitionDraft : ObservableObject, IDisposable
             if (ReferenceEquals(_search, search))
             {
                 IsSearching = false;
+                OfferLexicon();
             }
         }
     }

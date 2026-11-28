@@ -126,6 +126,33 @@ public sealed class WritingTests
         Assert.IsFalse(otherPage.Editor.HasConflict);
     }
 
+    /// <summary>
+    /// La mise en page écrite en tête de la fiche (rangée 36E) : le champ ne la montre pas, chaque enregistrement la garde,
+    /// et le ruban la change ou la retire comme une frappe.
+    /// </summary>
+    [STATestMethod]
+    public void The_page_line_stays_out_of_the_field_and_is_kept_on_every_save()
+    {
+        using var scene = new Scene("<!-- kyfrev page A5 paysage marges=1,27 -->\n\n" + Body);
+        var a5 = new KyfRev.Application.Model.PageLayout(KyfRev.Application.Model.PageFormat.A5, Landscape: true, MarginCm: 1.27);
+        var source = (IEditorSurface)scene.Source;
+        Assert.AreEqual(Body, source.Text, "le champ ne la montre pas");
+        Assert.AreEqual(a5, scene.Editor.OwnPage);
+        Assert.IsNull(scene.Page.Reading!.Map.Text.Contains("kyfrev", StringComparison.Ordinal) ? "visible" : null, "la lecture ne la montre pas");
+
+        scene.Type("Ajout. ");
+        UiThread.Until(() => scene.Editor.State == SaveState.Saved && scene.OnDisk.Contains("Ajout.", StringComparison.Ordinal));
+        Assert.AreEqual(a5, KyfRev.Application.Model.SheetPageLine.Read(scene.OnDisk), "l'enregistrement la garde en tête");
+
+        var a4 = new KyfRev.Application.Model.PageLayout(KyfRev.Application.Model.PageFormat.A4);
+        scene.Editor.SetOwnPage(a4);
+        UiThread.Until(() => KyfRev.Application.Model.SheetPageLine.Read(scene.OnDisk) == a4 && scene.Editor.State == SaveState.Saved);
+        scene.Editor.SetOwnPage(a4);
+        scene.Editor.SetOwnPage(null);
+        UiThread.Until(() => KyfRev.Application.Model.SheetPageLine.Read(scene.OnDisk) is null && scene.Editor.State == SaveState.Saved);
+        Assert.AreEqual(source.Text, scene.OnDisk, "sans mise en page, le fichier est le texte du champ");
+    }
+
     /// <summary>Lire puis écrire de nouveau la même fiche : l'éditeur d'avant n'enregistre plus, aucun faux conflit.</summary>
     [STATestMethod]
     public void Writing_again_the_same_sheet_raises_no_false_conflict()
