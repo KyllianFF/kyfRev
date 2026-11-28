@@ -390,6 +390,8 @@ public sealed class UseCaseTests
         _ when type == typeof(DateOnly) => new DateOnly(2026, 10, 1),
         _ when type == typeof(DateOnly?) => null,
         _ when type == typeof(IReadOnlyList<string>) => Array.Empty<string>(),
+        _ when type == typeof(IReadOnlySet<string>) => new HashSet<string>(),
+        _ when type == typeof(int) => 4,
         _ when type == typeof(IReadOnlyList<ISearchProvider>) => Array.Empty<ISearchProvider>(),
         _ when type == typeof(CancellationToken) => CancellationToken.None,
         _ when type == typeof(ReadOnlyMemory<byte>) => ReadOnlyMemory<byte>.Empty,

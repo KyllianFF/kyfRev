@@ -300,6 +300,20 @@
       </StackPanel>
     </DataTemplate>
 
+    <!-- Les éléments qui résistent (rangée 32B) : une ligne discrète, et le lien vers leurs pistes dans Statistiques. -->
+    <DataTemplate x:Key="ResistingSection">
+      <DockPanel x:Name="ResistingLine" Margin="0,4,0,0">
+        <Button x:Name="SeeResisting" DockPanel.Dock="Right" Style="{DynamicResource Kyf.Button.Subtle}" Foreground="{DynamicResource Kyf.Brush.Primary}" FontWeight="SemiBold" Padding="8,0" MinHeight="32"
+                Command="{Binding SeeResistingCommand}" AutomationProperties.HelpText="{Binding ResistingLine}">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{x:Static pages:ResistanceText.SeePaths}" VerticalAlignment="Center" />
+            <kyf:Icon Text="&#xE76C;" FontSize="10" Margin="6,0,0,0" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <TextBlock Text="{Binding ResistingLine}" Style="{DynamicResource Kyf.Text.Secondary}" VerticalAlignment="Center" TextWrapping="Wrap" />
+      </DockPanel>
+    </DataTemplate>
+
     <Style x:Key="ExamDayLabel" TargetType="Run">
       <Setter Property="Foreground" Value="{DynamicResource Kyf.Brush.TextSecondary}" />
       <Setter Property="FontSize" Value="{DynamicResource Kyf.FontSize.Caption}" />
@@ -374,6 +388,8 @@
                         Margin="0,0,0,16" Visibility="{Binding HasForecast, Converter={StaticResource Visible}}" />
         <ContentControl Content="{Binding}" ContentTemplate="{StaticResource WeekSection}" Focusable="False" IsTabStop="False"
                         Visibility="{Binding HasWeek, Converter={StaticResource Visible}}" />
+        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource ResistingSection}" Focusable="False" IsTabStop="False" Margin="0,8,0,0"
+                        Visibility="{Binding HasResisting, Converter={StaticResource Visible}}" />
         <ItemsControl ItemsSource="{Binding Cards}" Focusable="False" Visibility="{Binding HasCards, Converter={StaticResource Visible}}" />
       </StackPanel>
     </DataTemplate>
@@ -721,6 +737,10 @@
             <!-- La dernière : rien ne la suit dans la colonne, elle n'a pas de filet. -->
             <Border x:Name="WeekSection" Visibility="{Binding HasWeek, Converter={StaticResource Visible}}">
               <ContentControl Content="{Binding}" ContentTemplate="{StaticResource WeekSection}" Focusable="False" IsTabStop="False" />
+            </Border>
+            <Border x:Name="ResistingSection" BorderBrush="{DynamicResource Kyf.Brush.Divider}" BorderThickness="0,1,0,0" Padding="0,8,0,0" Margin="0,16,0,0"
+                    Visibility="{Binding HasResisting, Converter={StaticResource Visible}}">
+              <ContentControl Content="{Binding}" ContentTemplate="{StaticResource ResistingSection}" Focusable="False" IsTabStop="False" />
             </Border>
           </StackPanel>
         </ScrollViewer>
