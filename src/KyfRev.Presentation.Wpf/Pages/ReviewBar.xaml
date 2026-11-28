@@ -123,6 +123,9 @@
           <!-- Toujours deux lignes, l'étape puis l'échéance : la bande garde sa hauteur quel que soit le texte, coupé au besoin. -->
           <TextBlock x:Name="Status" Text="{Binding StatusTitle}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding StatusTitle}" AutomationProperties.LiveSetting="Polite" />
           <TextBlock x:Name="Due" Text="{Binding StatusDetail}" Style="{StaticResource DueStyle}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding StatusDetail}" />
+          <!-- Les réponses tapées, résumées (rangée 33F) : une ligne de plus, seulement quand on a tapé. -->
+          <TextBlock x:Name="AnswersSummary" Text="{Binding Answers}" Style="{DynamicResource Kyf.Text.Caption}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                     ToolTip="{Binding Answers}" Visibility="{Binding HasAnswers, Converter={StaticResource Visible}}" />
         </StackPanel>
         <TextBlock x:Name="ArchivedStatus" Text="{Binding ArchivedStatus}" TextWrapping="Wrap"
                    Visibility="{Binding ShowsArchivedActions, Converter={StaticResource Visible}}" />

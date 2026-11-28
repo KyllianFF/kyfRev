@@ -404,7 +404,7 @@
             </Border>
           </StackPanel>
         </WrapPanel>
-        <TextBlock x:Name="Notice" Text="{Binding Notice}" Style="{DynamicResource Kyf.Text.Secondary}" VerticalAlignment="Center" Margin="16,0" TextTrimming="CharacterEllipsis"
+        <TextBlock x:Name="Notice" Text="{Binding Notice}" Style="{DynamicResource Kyf.Text.Secondary}" VerticalAlignment="Center" Margin="16,0" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" ToolTip="{Binding Notice}"
                    AutomationProperties.LiveSetting="Polite" />
       </DockPanel>
 
@@ -418,11 +418,20 @@
           </StackPanel>
           <!-- En trois morceaux : quand on affiche un trou, seul le compte change, et lui seul roule. Le reste de la phrase ne
                bouge pas. Ils passent à la ligne entre eux si la place manque. -->
-          <WrapPanel x:Name="HolesSummary" VerticalAlignment="Center">
-            <TextBlock Text="{Binding SummaryBefore}" Style="{DynamicResource Kyf.Text.Secondary}" />
-            <TextBlock x:Name="HolesCount" kyf:Transitions.RollingText="{Binding SummaryCount}" Style="{DynamicResource Kyf.Text.Secondary}" />
-            <TextBlock Text="{Binding SummaryAfter}" Style="{DynamicResource Kyf.Text.Secondary}" />
-          </WrapPanel>
+          <StackPanel VerticalAlignment="Center">
+            <WrapPanel x:Name="HolesSummary" VerticalAlignment="Center">
+              <TextBlock Text="{Binding SummaryBefore}" Style="{DynamicResource Kyf.Text.Secondary}" />
+              <TextBlock x:Name="HolesCount" kyf:Transitions.RollingText="{Binding SummaryCount}" Style="{DynamicResource Kyf.Text.Secondary}" />
+              <TextBlock Text="{Binding SummaryAfter}" Style="{DynamicResource Kyf.Text.Secondary}" />
+            </WrapPanel>
+            <!-- Comment répondre, ou comment la fiche se révise : réponse tapée, commandes, liste dans l'ordre (rangée 33). -->
+            <WrapPanel Visibility="{Binding HasCaption, Converter={StaticResource Visible}}">
+              <kyf:LiveText x:Name="HolesCaption" Text="{Binding Caption}" Style="{DynamicResource Kyf.Text.Caption}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,2,8,0" />
+              <Button x:Name="CreateTableButton" Style="{DynamicResource Kyf.Button.Subtle}" Content="{x:Static pages:AnswerText.CreateTable}"
+                      Command="{Binding DataContext.CreateAbbreviationsCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                      Visibility="{Binding CanCreateTable, Converter={StaticResource Visible}}" />
+            </WrapPanel>
+          </StackPanel>
         </DockPanel>
 
         <!-- Un passage attend sa nouvelle place : on la sélectionne dans le texte, le reste de la page reste lisible. -->
