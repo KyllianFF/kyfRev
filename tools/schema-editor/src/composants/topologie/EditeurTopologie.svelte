@@ -98,6 +98,10 @@
     type Repere,
   } from "../../lib/topologie/pannes";
   import CorrectionPanne from "./CorrectionPanne.svelte";
+  import CompteRenduCommandes from "./CompteRenduCommandes.svelte";
+  import DialogueCommandes from "./DialogueCommandes.svelte";
+  import { type Bilan, importerSorties, type Lecture } from "../../lib/topologie/commandes";
+  import { configs } from "../../lib/topologie/configsJointes.svelte";
   import PanneauPanne from "./PanneauPanne.svelte";
 
   // Éditeur de schémas réseau (D39), en plein écran au-dessus de la fiche.
@@ -494,6 +498,46 @@
     editeur.agir((s) => (editeur.selection = collerEquipements(s, contenu, decalage)), "Collé.");
   }
   let importOuvert = $state(false);
+
+  // --- Sorties de commandes (35B) ---
+
+  let commandesOuvertes = $state(false);
+  /** Ce qui a été lu, et le compte rendu calculé sur une copie : rien n'est changé avant « Garder ». */
+  let avantDeGarder = $state<{ lecture: Lecture; cible: string | null; page: string; bilan: Bilan; maintenant: Date } | null>(null);
+
+  function lireCommandes(lecture: Lecture, cible: string | null, page: string) {
+    const maintenant = new Date();
+    const essai = $state.snapshot(editeur.schema) as Schema;
+    const bilan = importerSorties(essai, lecture, { cible, page, maintenant });
+    avantDeGarder = { lecture, cible, page, bilan, maintenant };
+  }
+
+  /** « Garder » : l'import, en une opération que Ctrl+Z défait ; la configuration lue est jointe à l'équipement. */
+  async function garderCommandes(cochees: Set<string>) {
+    const a = avantDeGarder;
+    avantDeGarder = null;
+    if (!a) return;
+    let fait: Bilan | null = null;
+    const reussi = editeur.agir((s) => {
+      fait = importerSorties(s, a.lecture, { cible: a.cible, page: a.page, cochees, maintenant: a.maintenant, placer: placeLibre });
+    });
+    const bilan = fait as Bilan | null;
+    if (!reussi || !bilan) return;
+    editeur.selection = [bilan.equipement];
+    canevas?.montrer(bilan.equipement);
+    let jointe = "";
+    if (a.lecture.configuration && editeur.id) {
+      try {
+        await editeur.enregistrer();
+        await api.joindreConfig(editeur.id, bilan.equipement, "running-config", "importee", a.lecture.configuration);
+        configs.revision++;
+        jointe = " La configuration est jointe, dans l'onglet Inventaire.";
+      } catch (e) {
+        jointe = ` La configuration n'a pas pu être jointe : ${messageErreur(e)}.`;
+      }
+    }
+    editeur.annonce = `Sorties de ${bilan.nomEquipement} importées : Ctrl+Z pour annuler.${jointe}`;
+  }
   /** Le compte rendu d'un import draw.io : remplacé (déjà appliqué, annulable) ou à créer (rien encore dans le coffre). */
   let compteRendu = $state<{ schema: Schema; resultat: CompteRendu; remplace: boolean } | null>(null);
 
@@ -919,7 +963,7 @@
       else reposer();
       return;
     }
-    if (connexion || importOuvert || compteRendu || exportOuvert || correctionOuverte) return;
+    if (connexion || importOuvert || compteRendu || exportOuvert || correctionOuverte || commandesOuvertes || avantDeGarder) return;
     void fermer();
   }}
   onclose={onfermer}
@@ -1428,7 +1472,10 @@
 {#if importOuvert}
   <DialogueImport
     titre={schema.titre}
-    onvalider={(remplacer) => void choisirImport(remplacer)}
+    onvalider={(destination) => {
+      if (destination === "commandes") commandesOuvertes = true;
+      else void choisirImport(destination === "remplacer");
+    }}
     onfermer={() => (importOuvert = false)}
   />
 {/if}
@@ -1450,6 +1497,23 @@
     onfermer={() => {
       correctionOuverte = false;
       dialogue.close();
+    }}
+  />
+{/if}
+
+{#if commandesOuvertes}
+  <DialogueCommandes {editeur} onlire={lireCommandes} onfermer={() => (commandesOuvertes = false)} />
+{/if}
+
+{#if avantDeGarder}
+  <CompteRenduCommandes
+    bilan={avantDeGarder.bilan}
+    sorties={avantDeGarder.lecture.sorties.length}
+    ongarder={(cochees) => void garderCommandes(cochees)}
+    onannuler={() => {
+      avantDeGarder = null;
+      editeur.annonce = "Import annulé : rien n'a changé.";
+      rendreLaMain();
     }}
   />
 {/if}

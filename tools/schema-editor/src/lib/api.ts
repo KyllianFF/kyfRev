@@ -10,6 +10,11 @@ import type { SchemaResume } from "./generes/SchemaResume";
 export type EtatSchema = "actif" | "archive" | "corbeille";
 export type SchemaRange = SchemaResume & { etat: EtatSchema };
 
+/** D'où vient une configuration jointe : des sorties de commandes, collée, ou d'un fichier joint (35B). */
+export type OrigineConfig = "importee" | "collee" | "jointe";
+/** Une configuration jointe à un équipement : un fichier texte de schemas/configs/, daté (« le », heure du poste). */
+export type ConfigJointe = { nom: string; libelle: string; origine: OrigineConfig; le: string };
+
 type Attente = { resoudre: (valeur: never) => void; rejeter: (raison: unknown) => void };
 
 type Reponse = { kind: "answer"; id: number; ok: true; value: unknown } | { kind: "answer"; id: number; ok: false; error: string };
@@ -123,6 +128,14 @@ export const api = {
   ouvrirFiche: (id: string) => appeler<null>("ouvrirFiche", id),
   editeurFerme: () => appeler<null>("editeurFerme"),
   etatSauvegarde: (numero: number, etat: EtatFin) => appeler<null>("etatSauvegarde", numero, etat),
+  /** Les configurations jointes à un équipement d'un schéma du coffre, la plus récente d'abord. */
+  configsEquipement: (schema: string, equipement: string) => appeler<ConfigJointe[]>("configsEquipement", schema, equipement),
+  /** Joint une configuration (du texte) à un équipement, datée de maintenant ; rien n'est remplacé. */
+  joindreConfig: (schema: string, equipement: string, libelle: string, origine: OrigineConfig, texte: string) =>
+    appeler<ConfigJointe>("joindreConfig", schema, equipement, libelle, origine, texte),
+  /** « Joindre un fichier… » : la fenêtre de Windows, puis le fichier joint ; rien s'il n'est pas choisi. */
+  joindreFichierConfig: (schema: string, equipement: string) => appeler<ConfigJointe | null>("joindreFichierConfig", schema, equipement),
+  lireConfig: (schema: string, equipement: string, nom: string) => appeler<string>("lireConfig", schema, equipement, nom),
 };
 
 export function messageErreur(erreur: unknown): string {

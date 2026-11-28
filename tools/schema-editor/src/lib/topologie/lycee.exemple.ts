@@ -33,7 +33,7 @@ export const LYCEE = `{
       {"id": "i_s27", "nom": "1/7", "vlan": {"mode": "acces", "acces": 30}}]},
     {"id": "d_pc1", "type": "pc", "nom": "PC-Accueil", "position": {"x": 0, "y": 400}, "passerelle": "10.0.20.254",
      "interfaces": [{"id": "i_p1", "nom": "eth0", "adresses": [{"adresse": "10.0.20.31", "prefixe": 24}], "vlan": {"mode": "acces", "acces": 20}}]},
-    {"id": "d_wifi", "type": "point-acces", "nom": "Wi-Fi Hall", "position": {"x": 200, "y": 400}, "gestion": {"adresse": "10.0.99.40/24"}, "passerelle": "10.0.99.254",
+    {"id": "d_wifi", "type": "point-acces", "nom": "Wi-Fi Hall", "position": {"x": 200, "y": 400}, "gestion": {"adresse": "10.0.99.41/24"}, "passerelle": "10.0.99.254",
      "interfaces": [{"id": "i_w", "nom": "eth0", "vlan": {"mode": "trunk", "natif": 99, "tagues": "20"}}]},
     {"id": "d_pc2", "type": "pc", "nom": "PC-Prof", "position": {"x": 500, "y": 400}, "passerelle": "10.0.30.254",
      "interfaces": [{"id": "i_p2", "nom": "eth0", "adresses": [{"adresse": "10.0.30.21", "prefixe": 24}], "vlan": {"mode": "acces", "acces": 30}}]}

@@ -15,6 +15,7 @@
   import { MEMBRES_MAX } from "../../lib/topologie/ports";
   import { configurationCopiee, retenirType } from "../../lib/topologie/volet.svelte";
   import ChoixType from "./ChoixType.svelte";
+  import ConfigsJointes from "./ConfigsJointes.svelte";
   import DialogueProfil from "./DialogueProfil.svelte";
   import MenuEquipement from "./MenuEquipement.svelte";
   import PortsEquipement from "./PortsEquipement.svelte";
@@ -321,6 +322,7 @@
     {:else if onglet === "reseau"}
       <ReseauEquipement {editeur} {equipement} />
     {:else}
+      <ConfigsJointes {editeur} {equipement} />
       <div class="champs">
         {#each INVENTAIRE as [cle, nom] (cle)}
           <label class:large={cle === "documentation" || cle === "referenceSecret"}>

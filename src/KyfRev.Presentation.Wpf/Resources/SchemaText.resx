@@ -45,6 +45,12 @@
   <data name="EngineFailed" xml:space="preserve">
     <value>Le moteur web n'a pas pu démarrer : {0}</value>
   </data>
+  <data name="ChooseConfig" xml:space="preserve">
+    <value>Choisir une configuration à joindre</value>
+  </data>
+  <data name="ConfigFilter" xml:space="preserve">
+    <value>Configurations (*.txt, *.cfg, *.conf, *.log)|*.txt;*.cfg;*.conf;*.log</value>
+  </data>
   <data name="FileFilter" xml:space="preserve">
     <value>Schémas (*.json, *.drawio, *.xml)|*.json;*.drawio;*.xml</value>
   </data>

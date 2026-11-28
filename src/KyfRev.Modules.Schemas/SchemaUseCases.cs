@@ -8,8 +8,12 @@ namespace KyfRev.Modules.Schemas;
 /// Cas d'usage du module Schémas réseau. Un schéma ne s'efface pas : retirer son bloc d'une fiche ne le touche pas, et
 /// « supprimer » un schéma le range dans une corbeille d'où il se restaure.
 /// </summary>
-public sealed class SchemaUseCases(VaultHost host)
+/// <param name="host">Le coffre ouvert.</param>
+/// <param name="time">L'heure du poste, qui date une configuration jointe ; celle de Windows sans rien d'autre.</param>
+public sealed class SchemaUseCases(VaultHost host, TimeProvider? time = null)
 {
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
+
     /// <summary>Les schémas du coffre, par titre, avec les fiches qui les insèrent.</summary>
     [ZeroXCommand("schemas")]
     public Outcome<IReadOnlyList<SchemaSummary>> Schemas() => host.Use(vault => vault.Schemas());
@@ -69,4 +73,26 @@ public sealed class SchemaUseCases(VaultHost host)
         vault.SetSchemaTemplateAside(id);
         return true;
     });
+
+    /// <summary>Les configurations jointes à un équipement d'un schéma, la plus récente d'abord.</summary>
+    public Outcome<IReadOnlyList<SchemaConfig>> Configs(string schemaId, string deviceId) => host.Use(vault => vault.SchemaConfigs(schemaId, deviceId));
+
+    /// <summary>Joint une configuration à un équipement, datée de maintenant ; rien n'est remplacé.</summary>
+    /// <param name="schemaId">Le schéma.</param>
+    /// <param name="deviceId">L'équipement.</param>
+    /// <param name="label">Ce que c'est (« running-config »).</param>
+    /// <param name="origin">D'où elle vient : <c>importee</c>, <c>collee</c> ou <c>jointe</c>.</param>
+    /// <param name="text">Son texte.</param>
+    public Outcome<SchemaConfig> AttachConfig(string schemaId, string deviceId, string label, string origin, string text) =>
+        host.Use(vault => vault.AttachSchemaConfig(schemaId, deviceId, label, origin, text, _time.GetLocalNow().DateTime));
+
+    /// <summary>Joint un fichier texte choisi comme configuration : son nom (sans extension) dit ce qu'il est.</summary>
+    /// <param name="schemaId">Le schéma.</param>
+    /// <param name="deviceId">L'équipement.</param>
+    /// <param name="path">Le fichier, hors du coffre.</param>
+    public Outcome<SchemaConfig> AttachConfigFile(string schemaId, string deviceId, string path) => host.Use(vault =>
+        vault.AttachSchemaConfig(schemaId, deviceId, Path.GetFileNameWithoutExtension(path), "jointe", vault.ReadConfigToAttach(path), _time.GetLocalNow().DateTime));
+
+    /// <summary>Le texte d'une configuration jointe.</summary>
+    public Outcome<string> ReadConfig(string schemaId, string deviceId, string name) => host.Use(vault => vault.ReadSchemaConfig(schemaId, deviceId, name));
 }
