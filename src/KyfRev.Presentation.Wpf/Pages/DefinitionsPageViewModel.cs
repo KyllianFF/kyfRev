@@ -241,7 +241,7 @@ public sealed partial class DefinitionsPageViewModel : ObservableObject, IForget
     private void StartNew()
     {
         Announcement = null;
-        Draft ??= new DefinitionDraft(this, FindPlaces, PlacesPause, Search.Trim());
+        Draft ??= NewDraft();
     }
 
     /// <summary>Referme la nouvelle définition, sans rien enregistrer.</summary>

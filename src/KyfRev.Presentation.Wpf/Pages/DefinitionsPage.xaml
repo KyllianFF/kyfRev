@@ -6,6 +6,14 @@
              xmlns:pages="clr-namespace:KyfRev.Presentation.Wpf.Pages">
   <UserControl.Resources>
     <BooleanToVisibilityConverter x:Key="Visible" />
+    <!-- Un choix du lexique : encadré, comme dans la maquette 36D. -->
+    <Style x:Key="LexiconOption" TargetType="Border">
+      <Setter Property="BorderBrush" Value="{DynamicResource Kyf.Brush.Divider}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Kyf.Radius.Control}" />
+      <Setter Property="Padding" Value="10,8" />
+      <Setter Property="Margin" Value="0,0,0,6" />
+    </Style>
   </UserControl.Resources>
 
   <!-- Comme les autres vues : le titre, le compte et l'action principale en haut, les filtres sur une ligne, puis les cartes. -->
@@ -53,8 +61,12 @@
     <ScrollViewer x:Name="Scroller" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
       <StackPanel Margin="0,0,0,24">
         <kyf:Notification x:Name="ErrorMessage" Severity="Critical" Message="{Binding Error}" IsOpen="{Binding HasError, Mode=OneWay}" IsClosable="False" Margin="0,0,0,8" />
-        <TextBlock x:Name="AnnouncementText" Text="{Binding Announcement}" Style="{DynamicResource Kyf.Text.Secondary}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
-                   Visibility="{Binding HasAnnouncement, Converter={StaticResource Visible}}" Margin="0,0,0,8" />
+        <WrapPanel Margin="0,0,0,8" Visibility="{Binding HasAnnouncement, Converter={StaticResource Visible}}">
+          <TextBlock x:Name="AnnouncementText" Text="{Binding Announcement}" Style="{DynamicResource Kyf.Text.Secondary}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                     VerticalAlignment="Center" />
+          <Button x:Name="OpenAnnouncedButton" Style="{DynamicResource Kyf.Button.Subtle}" Content="{x:Static pages:LexiconText.Open}" Command="{Binding OpenAnnouncedCommand}" Margin="8,0,0,0"
+                  VerticalAlignment="Center" Visibility="{Binding HasAnnouncedSheet, Converter={StaticResource Visible}}" />
+        </WrapPanel>
 
         <!-- La nouvelle définition, en tête : le terme, l'explication, et l'endroit d'une fiche où l'accrocher. -->
         <kyf:Card x:Name="DraftCard" DataContext="{Binding Draft}" Visibility="{Binding DataContext.IsAdding, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource Visible}}"
@@ -81,6 +93,14 @@
                          AutomationProperties.Name="{x:Static pages:DefinitionsText.ExplanationLabel}" />
               </StackPanel>
             </Grid>
+            <!-- Un mot écrit nulle part (rangée 36D) : kyfRev propose de l'écrire dans un lexique, et d'y accrocher la définition. -->
+            <Border x:Name="LexiconOffer" Background="{DynamicResource Kyf.Brush.SurfaceAlt}" CornerRadius="{DynamicResource Kyf.Radius.Control}" Padding="12,8" Margin="0,12,0,0"
+                    Visibility="{Binding OffersLexicon, Converter={StaticResource Visible}}">
+              <DockPanel>
+                <kyf:Icon Text="{x:Static kyf:Icons.Info}" FontSize="14" Foreground="{DynamicResource Kyf.Brush.TextSecondary}" VerticalAlignment="Top" Margin="0,2,8,0" />
+                <TextBlock x:Name="LexiconOfferText" Text="{Binding LexiconOffer}" Style="{DynamicResource Kyf.Text.Secondary}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+              </DockPanel>
+            </Border>
             <TextBlock x:Name="PlacesHeading" Text="{Binding PlacesHeading}" Style="{DynamicResource Kyf.Text.BodyStrong}" TextWrapping="Wrap" Margin="0,12,0,6" AutomationProperties.LiveSetting="Polite" />
             <ListBox x:Name="PlaceChoice" ItemsSource="{Binding Places}" SelectedItem="{Binding ChosenPlace}" AutomationProperties.Name="{x:Static pages:DefinitionsText.PlacesName}">
               <ListBox.Template>
@@ -97,6 +117,53 @@
                 </DataTemplate>
               </ListBox.ItemTemplate>
             </ListBox>
+            <StackPanel x:Name="LexiconChoices" Visibility="{Binding OffersLexicon, Converter={StaticResource Visible}}">
+              <Border x:Name="LexiconFolderChoice" Style="{StaticResource LexiconOption}" Visibility="{Binding HasFolder, Converter={StaticResource Visible}}">
+                <RadioButton GroupName="LexiconChoice" IsChecked="{Binding WritesInFolder}" AutomationProperties.Name="{Binding FolderChoiceLabel}" AutomationProperties.HelpText="{Binding FolderChoiceHelp}">
+                  <StackPanel>
+                    <TextBlock Text="{Binding FolderChoiceLabel}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding FolderChoiceHelp}" Style="{DynamicResource Kyf.Text.Caption}" TextWrapping="Wrap" />
+                  </StackPanel>
+                </RadioButton>
+              </Border>
+              <Border x:Name="LexiconSectionChoice" Style="{StaticResource LexiconOption}">
+                <kyf:AdaptiveRow MainMinWidth="200" Spacing="12" StackedSpacing="6">
+                  <RadioButton GroupName="LexiconChoice" IsChecked="{Binding WritesInSection}" VerticalAlignment="Center"
+                               AutomationProperties.Name="{x:Static pages:LexiconText.InSection}" AutomationProperties.HelpText="{x:Static pages:LexiconText.InSectionHelp}">
+                    <StackPanel>
+                      <TextBlock Text="{x:Static pages:LexiconText.InSection}" TextWrapping="Wrap" />
+                      <TextBlock Text="{x:Static pages:LexiconText.InSectionHelp}" Style="{DynamicResource Kyf.Text.Caption}" TextWrapping="Wrap" />
+                    </StackPanel>
+                  </RadioButton>
+                  <ComboBox x:Name="LexiconSheetChoice" kyf:AdaptiveRow.Part="Trailing" MinWidth="160" MaxWidth="260" HorizontalAlignment="Left" VerticalAlignment="Center"
+                            ItemsSource="{Binding SectionSheets}" SelectedItem="{Binding SectionSheet}" DisplayMemberPath="Label" IsEnabled="{Binding WritesInSection}"
+                            kyf:Field.Placeholder="{x:Static pages:LexiconText.ChooseSheet}" AutomationProperties.Name="{x:Static pages:LexiconText.ChooseSheet}" />
+                </kyf:AdaptiveRow>
+              </Border>
+              <Border x:Name="LexiconRootChoice" Style="{StaticResource LexiconOption}">
+                <RadioButton GroupName="LexiconChoice" IsChecked="{Binding WritesAtRoot}" AutomationProperties.Name="{x:Static pages:LexiconText.AtRoot}">
+                  <TextBlock Text="{x:Static pages:LexiconText.AtRoot}" TextWrapping="Wrap" />
+                </RadioButton>
+              </Border>
+              <TextBlock Text="{x:Static pages:LexiconText.PreviewTitle}" Style="{DynamicResource Kyf.Text.BodyStrong}" TextWrapping="Wrap" Margin="0,10,0,6" />
+              <Border x:Name="LexiconPreview" Background="{DynamicResource Kyf.Brush.SurfaceAlt}" BorderBrush="{DynamicResource Kyf.Brush.Divider}" BorderThickness="1"
+                      CornerRadius="{DynamicResource Kyf.Radius.Control}" Padding="10,8" AutomationProperties.Name="{x:Static pages:LexiconText.PreviewTitle}">
+                <ItemsControl ItemsSource="{Binding PreviewLines}" Focusable="False">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Border x:Name="Line" Padding="2,1" CornerRadius="3">
+                        <TextBlock Text="{Binding Text}" FontFamily="{DynamicResource Kyf.Font.Code}" TextTrimming="CharacterEllipsis" />
+                      </Border>
+                      <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding IsNew}" Value="True">
+                          <Setter TargetName="Line" Property="Background" Value="{DynamicResource Kyf.Brush.NavigationActiveBackground}" />
+                        </DataTrigger>
+                      </DataTemplate.Triggers>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </Border>
+            </StackPanel>
             <CheckBox x:Name="DraftEverywhere" IsChecked="{Binding IsMarkedEverywhere}" Margin="0,8,0,0" AutomationProperties.Name="{x:Static pages:DefinitionsText.MarkEverywhere}">
               <TextBlock Text="{x:Static pages:DefinitionsText.MarkEverywhere}" TextWrapping="Wrap" />
             </CheckBox>
@@ -104,7 +171,7 @@
                        Visibility="{Binding HasProblem, Converter={StaticResource Visible}}" />
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
               <Button x:Name="DraftCancel" Content="{x:Static pages:DefinitionsText.Cancel}" Command="{Binding CancelCommand}" Margin="0,0,8,0" />
-              <Button x:Name="DraftSave" Content="{x:Static pages:DefinitionsText.Save}" Command="{Binding SaveCommand}" Style="{DynamicResource Kyf.Button.Primary}" />
+              <Button x:Name="DraftSave" Content="{Binding SaveLabel}" Command="{Binding SaveCommand}" Style="{DynamicResource Kyf.Button.Primary}" />
             </StackPanel>
           </StackPanel>
         </kyf:Card>

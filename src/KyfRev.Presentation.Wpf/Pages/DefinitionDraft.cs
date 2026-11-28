@@ -48,12 +48,12 @@ public sealed partial class DefinitionDraft : ObservableObject, IDisposable
 
     /// <summary>La recherche des endroits est en cours.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PlacesHeading), nameof(HasNoPlace))]
+    [NotifyPropertyChangedFor(nameof(PlacesHeading), nameof(HasNoPlace), nameof(OffersLexicon), nameof(SaveLabel), nameof(LexiconOffer))]
     public partial bool IsSearching { get; private set; }
 
     /// <summary>Le terme cherché a été cherché jusqu'au bout.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PlacesHeading), nameof(HasNoPlace))]
+    [NotifyPropertyChangedFor(nameof(PlacesHeading), nameof(HasNoPlace), nameof(OffersLexicon), nameof(SaveLabel), nameof(LexiconOffer))]
     public partial string? Searched { get; private set; }
 
     /// <summary>Le terme n'est écrit dans aucune fiche : la définition n'a pas où s'accrocher.</summary>
@@ -63,7 +63,7 @@ public sealed partial class DefinitionDraft : ObservableObject, IDisposable
     public string PlacesHeading =>
         IsSearching ? DefinitionsText.SearchingPlaces
         : Searched is null ? DefinitionsText.TypeTheTerm
-        : Places.Count == 0 ? DefinitionsText.NoPlace(Searched)
+        : Places.Count == 0 ? Preview is not null ? LexiconText.Where : DefinitionsText.NoPlace(Searched)
         : DefinitionsText.PlacesFound(Places.Count, Places.Count >= DefinitionPlaces.Places);
 
     /// <summary>L'enregistrement est en cours.</summary>
@@ -83,7 +83,7 @@ public sealed partial class DefinitionDraft : ObservableObject, IDisposable
     public bool HasText => Term.Trim().Length > 0 || Explanation.Trim().Length > 0;
 
     /// <summary>Le brouillon peut s'enregistrer : un terme, une explication, un endroit.</summary>
-    internal bool CanSave() => !IsSaving && Term.Trim().Length > 0 && Explanation.Trim().Length > 0 && ChosenPlace is not null;
+    internal bool CanSave() => (!IsSaving && Term.Trim().Length > 0 && Explanation.Trim().Length > 0 && ChosenPlace is not null) || CanWriteLexicon();
 
     /// <inheritdoc/>
     public void Dispose()
@@ -108,6 +108,7 @@ public sealed partial class DefinitionDraft : ObservableObject, IDisposable
             }
             await Task.Delay(_pause, search.Token).ConfigureAwait(true);
             IsSearching = true;
+            OnPropertyChanged(nameof(OffersLexicon));
             var found = await Task.Run(() => _find(term, search.Token), search.Token).ConfigureAwait(true);
             if (!ReferenceEquals(_search, search))
             {
@@ -120,6 +121,7 @@ public sealed partial class DefinitionDraft : ObservableObject, IDisposable
             }
             ChosenPlace = Places.FirstOrDefault();
             Searched = term.Trim().Length == 0 ? null : term.Trim();
+            OfferLexicon();
         }
         catch (OperationCanceledException)
         {
@@ -141,10 +143,17 @@ public sealed partial class DefinitionDraft : ObservableObject, IDisposable
         _ = SearchAsync(value);
     }
 
-    partial void OnExplanationChanged(string value) => OnPropertyChanged(nameof(HasText));
+    partial void OnExplanationChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasText));
+        if (OffersLexicon)
+        {
+            _ = RefreshPreviewAsync();
+        }
+    }
 
     [RelayCommand(CanExecute = nameof(CanSave))]
-    private Task SaveAsync() => _page.CreateAsync(this);
+    private Task SaveAsync() => ChosenPlace is null && OffersLexicon ? _page.CreateInLexiconAsync(this) : _page.CreateAsync(this);
 
     [RelayCommand]
     private void Cancel() => _page.CloseDraft();
