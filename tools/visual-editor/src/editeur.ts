@@ -11,7 +11,7 @@ import "./page.css";
 import { baseKeymap, chainCommands, exitCode, lift, setBlockType, toggleMark, wrapIn } from "prosemirror-commands";
 import { dropCursor } from "prosemirror-dropcursor";
 import { gapCursor } from "prosemirror-gapcursor";
-import { history, redo, redoDepth, undo, undoDepth } from "prosemirror-history";
+import { closeHistory, history, redo, redoDepth, undo, undoDepth } from "prosemirror-history";
 import {
   InputRule,
   inputRules,
@@ -1271,9 +1271,11 @@ export class EditeurVisuel {
         this.rognageEnCours = null;
         const noeud = this.vue.state.doc.nodeAt(position);
         const titre = cadre && noeud?.type === n.image ? changerTitre((noeud.attrs.title as string | null) ?? null, "crop", ecritCadre(cadre)) : undefined;
-        if (titre !== undefined && titre !== ((noeud?.attrs.title as string | null) ?? null)) {
-          // Un seul pas d'historique : Ctrl+Z rend l'image d'avant.
-          this.titreImage(position, titre);
+        if (titre !== undefined && noeud?.type === n.image && titre !== ((noeud.attrs.title as string | null) ?? null)) {
+          // Un pas d'historique à lui seul : Ctrl+Z rend l'image d'avant ce rognage, et pas d'un autre.
+          const tr = closeHistory(this.vue.state.tr.setNodeMarkup(position, undefined, { ...noeud.attrs, title: titre || null }));
+          this.vue.dispatch(tr.setSelection(NodeSelection.create(tr.doc, position)));
+          this.vue.focus();
         } else {
           this.reactions.onetat(this.etatOutils());
           if (noeud?.type === n.image) this.vue.dispatch(this.vue.state.tr.setSelection(NodeSelection.create(this.vue.state.doc, position)));

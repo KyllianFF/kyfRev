@@ -110,12 +110,12 @@ public sealed partial class VisualEditorTests
 
         private readonly UiThread _ui = new();
 
-        public Scene(string body = Body, double width = 1400, ThemeKind theme = ThemeKind.Light, ExtensionBlocks? blocks = null)
+        public Scene(string body = Body, double width = 1400, ThemeKind theme = ThemeKind.Light, ExtensionBlocks? blocks = null, PageSetupViewModel? pageSetup = null)
         {
             Vault = new ReadingVault(body, passage: false);
             Test = new TestShell();
             Test.Design.Theme = theme;
-            Page = Vault.Page(markdown: false);
+            Page = Vault.Page(markdown: false, pageSetup: pageSetup);
             Page.LoadCommand.Execute(null);
             UiThread.Until(() => !Page.IsLoading);
             SheetPage = new SheetPage { DataContext = Page, Width = width, Height = 900 };
@@ -1795,26 +1795,29 @@ public sealed partial class VisualEditorTests
         UiThread.Until(() => scene.OnDisk.Contains("\"kyfrev-largeur:55 kyfrev-position:centre kyfrev-cadre:10,10,50,50\"", StringComparison.Ordinal));
         Assert.AreEqual("\"hidden\"", scene.Script("document.querySelector('.ProseMirror .image').style.overflow"));
 
-        // Les masques posés ensuite gardent ces réglages ; « Rétablir » ne retire pas les masques.
+        // Les masques posés ensuite gardent ces réglages ; « Rétablir » ne retire pas les masques : ils restent sur la même
+        // partie de l'image, comptés de nouveau sur l'image entière (rangée 36A).
         scene.Visual!.SetImageTitle(image.Position, KyfRev.Rendering.ImageLooks.Change(scene.Editor.Tools!.Image!.Title, look => look with { Masks = [new KyfRev.Rendering.ImageMask(0.1, 0.1, 0.2, 0.2)] }).Title);
         UiThread.Until(() => scene.Editor.Tools?.Image?.Masks == 1);
         Assert.AreEqual("1 zone masquée", scene.Editor.Tools!.Image!.MasksLabel);
         scene.Editor.ChangeImageCommand.Execute("reset");
-        UiThread.Until(() => scene.OnDisk.Contains("point.png \"kyfrev-masques:10,10,20,20\")", StringComparison.Ordinal));
+        UiThread.Until(() => scene.OnDisk.Contains("point.png \"kyfrev-masques:15,15,10,10\")", StringComparison.Ordinal));
 
         // Sa description.
         scene.Editor.ImageAlt = "Un point rouge";
         UiThread.Until(() => scene.OnDisk.Contains("![Un point rouge](", StringComparison.Ordinal));
 
-        // « Masquer des zones… » et « Rogner… » demandent leur fenêtre, avec le fichier de l'image.
+        // « Masquer des zones… » demande sa fenêtre, avec le fichier de l'image ; « Rogner » se fait dans la fiche (rangée 36A).
         var asked = new List<ImageMasksQuestion>();
         scene.Editor.ImageDialogAsked += (_, question) => asked.Add(question);
         scene.Editor.MaskImageCommand.Execute(null);
+        Assert.IsFalse(asked.Single().Crop);
+        StringAssert.EndsWith(asked[0].Path, "point.png", StringComparison.Ordinal);
         scene.Editor.CropImageCommand.Execute(null);
-        Assert.HasCount(2, asked);
-        Assert.IsFalse(asked[0].Crop);
-        Assert.IsTrue(asked[1].Crop);
-        StringAssert.EndsWith(asked[1].Path, "point.png", StringComparison.Ordinal);
+        UiThread.Until(() => scene.Editor.IsCropping);
+        Assert.HasCount(1, asked, "pas de fenêtre pour rogner");
+        scene.Editor.CancelCropCommand.Execute(null);
+        UiThread.Until(() => !scene.Editor.IsCropping);
     }
 
     [EngineTest]

@@ -2,8 +2,9 @@
 // espace de saut de page), la géométrie de la feuille, et il en sort les espaces à ouvrir et le nombre de pages.
 // Une boîte n'est jamais coupée : celle qui franchirait le bas de sa page commence la suivante. Comme dans un traitement
 // de texte (rangée 36B), un paragraphe, un bloc de code ou une citation se donnent ligne par ligne : ils se coupent
-// entre deux lignes, avec au moins deux lignes de chaque côté (`attache`), et un titre reste avec ce qui le suit.
-// Une image, une formule, un schéma restent une seule boîte. La lecture native suit la même règle (PageBreaks.cs).
+// entre deux lignes, avec au moins deux lignes de chaque côté (`attache`), et un titre reste avec ce qui le suit ; une
+// liste se coupe entre deux puces. Une image, une formule, un schéma restent une seule boîte. La lecture native suit la
+// même règle (PageBreaks.cs).
 // Sur un papier réglé (lignes.ts), le même passage dit aussi les cales : ce qu'il faut ajouter sous un bloc pour que la
 // suite reprenne sur une ligne d'écriture, comptée depuis le haut du texte de sa page.
 

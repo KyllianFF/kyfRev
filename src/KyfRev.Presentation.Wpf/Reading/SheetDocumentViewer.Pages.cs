@@ -11,8 +11,9 @@ namespace KyfRev.Presentation.Wpf.Reading;
 /// La mise en pages de la lecture. Le document reste un seul texte qui défile ; quand la fiche a une feuille (A4, A5, A6),
 /// un espace s'ouvre au-dessus de chaque bloc qui dépasserait le bas de sa page, et une bande dessine la fin d'une feuille,
 /// l'écart, et le début de la suivante : un bloc coupé (citation, tableau) se ferme donc au bas de la page et se rouvre en
-/// haut de l'autre. L'en-tête d'un tableau coupé est répété ; une citation coupée dit « suite ». Rien n'est coupé au milieu
-/// d'un bloc : voir <see cref="PageBreaks"/>.
+/// haut de l'autre. L'en-tête d'un tableau coupé est répété ; une citation coupée dit « suite ». Un paragraphe ou un bloc
+/// de code se coupe entre deux lignes (rangée 36B) : il devient deux paragraphes collés, le second descendu par sa marge,
+/// qui se rejoignent dès que la coupe n'a plus lieu d'être (voir <see cref="PageBreaks"/>).
 /// </remarks>
 internal sealed partial class SheetDocumentViewer
 {
@@ -87,6 +88,12 @@ internal sealed partial class SheetDocumentViewer
 
     /// <summary>Pendant le relevé : le bloc qui vient suit un titre, et reste avec lui.</summary>
     private bool _afterHeading;
+
+    /// <summary>Les morceaux de paragraphes à rejoindre une fois le relevé fini : le texte ne change pas pendant qu'on le parcourt.</summary>
+    private readonly List<Paragraph> _toMerge = [];
+
+    /// <summary>Le nombre de coupes en place dans des paragraphes, pour les essais.</summary>
+    internal int SplitParagraphs => _splits.Count;
 
     /// <inheritdoc cref="PageLayoutProperty"/>
     public PageLayout? PageLayout
@@ -702,7 +709,15 @@ internal sealed partial class SheetDocumentViewer
         }
         var units = new List<Unit>();
         _afterHeading = false;
+        _toMerge.Clear();
         Collect(document.Blocks, scroller.VerticalOffset, units, continues: false);
+        if (_toMerge.Count > 0)
+        {
+            MergeSplits(_toMerge);
+            _toMerge.Clear();
+            SchedulePages();
+            return;
+        }
         if (units.Count == 0)
         {
             _breaks = [];
@@ -1065,15 +1080,20 @@ internal sealed partial class SheetDocumentViewer
                 lines.Add((part, start, top - opened, bottom - opened, opened, first));
                 first = false;
             }
+            if (first && !ReferenceEquals(part, root))
+            {
+                // Un morceau sans ligne : il rejoint le paragraphe, et tout se relève.
+                _toMerge.Add(part);
+            }
+        }
+        if (_toMerge.Count > 0)
+        {
+            return false;
         }
         if (lines.Count < 2 * PageBreaks.KeptLines || Measure(root.ContentStart, root.ContentEnd, offset) is not (var rootTop, _))
         {
-            if (parts.Count > 1)
-            {
-                // Trop court maintenant pour rester coupé : il se rejoint, et sera relevé d'un seul tenant à la prochaine mesure.
-                MergeSplits(parts.Skip(1));
-                SchedulePages();
-            }
+            // Trop court maintenant pour rester coupé : il se rejoindra une fois le relevé fini, et se relèvera d'un seul tenant.
+            _toMerge.AddRange(parts.Skip(1));
             return false;
         }
         var attached = PageBreaks.AttachedLines(lines.Count);
@@ -1152,6 +1172,11 @@ internal sealed partial class SheetDocumentViewer
                 : cut >= run.Text.Length ? run.ElementEnd
                 : _built?.Layer.Cut(run, cut) is { } rest ? rest.ElementStart
                 : start;
+        }
+        // Jamais de morceau vide : il y a du texte de chaque côté de la coupe.
+        if (new TextRange(part.ContentStart, start).Text.Length == 0 || new TextRange(start, part.ContentEnd).Text.Length == 0)
+        {
+            return null;
         }
         var after = start.InsertParagraphBreak();
         if (after.Paragraph is not { } second || ReferenceEquals(second, part))

@@ -225,6 +225,9 @@ export class RognageEnCours {
     const document = hote.ownerDocument;
     this.element = document.createElement("div");
     this.element.className = "rognage";
+    // Le thème que donne l'application (« --schema ») : en sombre, le voile change de couleur.
+    const sombre = getComputedStyle(document.documentElement).getPropertyValue("--schema").trim() === "dark";
+    this.element.classList.toggle("sombre", sombre);
     this.element.setAttribute("role", "group");
     this.element.setAttribute("aria-label", "Rognage de l'image : Entrée garde, Échap annule");
     this.fond = document.createElement("div");

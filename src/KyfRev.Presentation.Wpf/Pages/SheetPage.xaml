@@ -50,7 +50,7 @@
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="4" />
       <Setter Property="Padding" Value="6,0" />
-      <Setter Property="Margin" Value="0,0,6,0" />
+      <Setter Property="Margin" Value="0,0,4,0" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 
@@ -609,14 +609,14 @@
       <!-- La couleur du menu, comme la bande de révision au-dessus : le bas de la page est un seul bloc, distinct de la fiche. -->
       <Border x:Name="SheetFooter" Grid.Row="4" Background="{DynamicResource Kyf.Brush.Surface}" />
       <!-- Pendant le rognage d'une image (rangée 36A) : ce que font la souris et les touches. -->
-      <StackPanel x:Name="CropStatus" Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Left" Margin="16,0,16,8"
+      <StackPanel x:Name="CropStatus" Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Left" Margin="16,0,16,8" ClipToBounds="True"
                   Visibility="{Binding Editor.IsCropping, Converter={StaticResource Visible}, FallbackValue=Collapsed}" AutomationProperties.LiveSetting="Polite">
         <TextBlock x:Name="CropStatusTitle" Text="{x:Static editing:EditingText.CropGroup}" FontWeight="SemiBold" Foreground="{DynamicResource Kyf.Brush.Text}" VerticalAlignment="Center" />
         <TextBlock x:Name="CropStatusHint" Text="{x:Static editing:EditingText.CropStatusHint}" Style="{DynamicResource Kyf.Text.Secondary}" VerticalAlignment="Center" Margin="0,0,8,0" />
         <Border Style="{StaticResource KeyCap}">
           <TextBlock Text="{x:Static editing:EditingText.CropKeepKey}" Style="{DynamicResource Kyf.Text.Caption}" Foreground="{DynamicResource Kyf.Brush.Text}" />
         </Border>
-        <TextBlock Text="{x:Static editing:EditingText.CropStatusKeep}" Style="{DynamicResource Kyf.Text.Secondary}" VerticalAlignment="Center" Margin="0,0,10,0" />
+        <TextBlock Text="{x:Static editing:EditingText.CropStatusKeep}" Style="{DynamicResource Kyf.Text.Secondary}" VerticalAlignment="Center" Margin="0,0,8,0" />
         <Border Style="{StaticResource KeyCap}">
           <TextBlock Text="{x:Static editing:EditingText.CropCancelKey}" Style="{DynamicResource Kyf.Text.Caption}" Foreground="{DynamicResource Kyf.Brush.Text}" />
         </Border>

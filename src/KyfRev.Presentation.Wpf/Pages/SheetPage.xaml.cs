@@ -58,6 +58,7 @@ internal sealed partial class SheetPage : UserControl
         };
         SheetText.PageCountChanged += (_, _) => ShowPageCount();
         SheetText.CurrentPageChanged += (_, _) => ShowPageCount();
+        SheetZoomBar.SizeChanged += (_, _) => FitCropStatus();
         EditorView.VisualPagesChanged += (_, _) => ShowPageCount();
         EditorView.MaskImage = (picture, question, apply) => (DataContext as SheetPageViewModel)?.EditMasksWhileWriting(picture, question.Title, apply, question.Crop);
         SizeChanged += (_, e) =>
@@ -478,8 +479,14 @@ internal sealed partial class SheetPage : UserControl
         {
             setup.IsCompactStatus = compact;
         }
-        SheetZoomSlider.Width = compact ? 72 : 140;
+        SheetZoomSlider.Width = compact ? 64 : 140;
+        SheetZoomResetButton.MinWidth = compact ? 0 : 64;
+        FitCropStatus();
     }
+
+    /// <summary>Le rappel du rognage prend ce que le zoom lui laisse : il ne passe jamais sous lui.</summary>
+    private void FitCropStatus() =>
+        CropStatus.MaxWidth = Math.Max(0, ActualWidth - SheetZoomBar.ActualWidth - SheetZoomBar.Margin.Left - SheetZoomBar.Margin.Right - CropStatus.Margin.Left);
 
     /// <summary>« Aller à la page » s'ouvre : le numéro est prêt à être remplacé.</summary>
     private void OnGoToOpened(object? sender, EventArgs e) =>

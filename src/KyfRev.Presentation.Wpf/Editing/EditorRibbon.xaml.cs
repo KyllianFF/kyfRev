@@ -299,7 +299,13 @@ internal sealed partial class EditorRibbon : UserControl
     /// </summary>
     private void OnEditorChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(SheetEditorViewModel.IsCropping) || sender is not SheetEditorViewModel { IsCropping: true })
+        if (e.PropertyName != nameof(SheetEditorViewModel.IsCropping) || sender is not SheetEditorViewModel page)
+        {
+            return;
+        }
+        // Le groupe Rognage prend la place de « Réinitialiser » ; la description, qui attend, se resserre : tout tient sur une rangée.
+        ImageAltBox.Width = page.IsCropping ? CroppingAltWidth : AltWidth;
+        if (!page.IsCropping)
         {
             return;
         }
@@ -310,6 +316,11 @@ internal sealed partial class EditorRibbon : UserControl
         }
         Arrange();
     }
+
+    /// <summary>La largeur du champ de la description d'une image, et pendant le rognage.</summary>
+    internal const double AltWidth = 240;
+
+    internal const double CroppingAltWidth = 140;
 
     /// <summary>La place manque : la barre courte remplace le ruban.</summary>
     internal bool IsCompact { get; private set; }

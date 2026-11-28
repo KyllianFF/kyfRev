@@ -8,6 +8,18 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 ## [Non publié]
 
 ### Ajouté
+- Écrire, rogner une image à sa place (36A) : « Rogner » (onglet Image, clic droit) montre l'image entière là où elle est,
+  ce qui est écarté sous un voile, avec huit poignées en L ; le texte ne bouge pas. Entrée ou un clic hors de l'image garde
+  le cadre, Échap rend l'image d'avant, Ctrl+Z défait. Le ruban a son groupe « Rognage » (Garder, Annuler, proportions
+  libre, carré, 4:3, 16:9 ou d'origine, Image entière), la barre courte sa barre « Rognage », la barre d'état rappelle
+  Entrée et Échap. Au clavier, Tab va de poignée en poignée, les flèches déplacent de 1 % (Maj : 10 %), et le lecteur
+  d'écran dit la poignée et sa place. Le cadre s'écrit dans le titre de l'image, comme avant ; le double-clic garde son
+  sens.
+- Pages comme dans un traitement de texte (36B) : un paragraphe, un bloc de code, une citation se coupent entre deux
+  lignes, avec au moins deux lignes de chaque côté ; un titre reste avec ce qui le suit ; une liste se coupe entre deux
+  puces ; une image, une formule, un schéma jamais. La même coupe dans l'éditeur, en lecture et à l'impression. La barre
+  d'état d'Écrire et de Lire dit « Page 3 sur 7 » (« 3/7 » à l'étroit ; rien en « Sans fin » ni en révision), et un clic
+  ouvre « Aller à la page ».
 - Schémas réseau : s'entraîner au dépannage (34B). Dans le Détail d'un schéma, « Plus », « S'entraîner au dépannage… »
   ouvre une copie en mémoire, jamais enregistrée, avec une à trois fautes (deux par défaut) : on clique un câble ou un
   équipement, le volet montre sa configuration, et l'on désigne ce qui ne va pas. La correction reprend les phrases du
@@ -165,6 +177,10 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   des ports diffèrent (« 1/0/1 » et « Gi1/0/1 »), il propose de les reprendre par leur place : même membre, même numéro.
 
 ### Modifié
+- Image rognée : changer son cadre (ou « Rétablir ») garde les zones masquées qui y tiennent encore, sur la même partie de
+  l'image ; jusqu'ici, un autre cadre les retirait toutes (fenêtre) ou les laissait se décaler (éditeur).
+- La ligne d'état sous la fiche ne répète plus le nombre de pages quand « Page 3 sur 7 » le dit ; à l'étroit, elle ne
+  garde que le numéro et le zoom.
 - Écrire, ce qui est plus large que la colonne de texte (15A) : comme en lecture, un tableau, une image seule sur sa
   ligne ou un dessin (SmartArt, Mermaid, schéma réseau) garde sa largeur, jusqu'à celle de la colonne « Large », et
   déborde autant de chaque côté du texte ; la feuille s'élargit d'autant, le texte garde sa colonne et sa place, et le

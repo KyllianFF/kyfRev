@@ -108,6 +108,14 @@ main. Paramètres › Coffre et chiffrement permet d'en ouvrir ou d'en créer un
   écriture, dans le texte mis en forme.
 - **Réglez une image** : en écriture, cliquez sur l'image ; tirez ses poignées pour la redimensionner, ou passez par
   l'onglet « Image » : « Rogner », hauteur et largeur en centimètres, place, zones masquées et description. Le fichier de l'image n'est pas modifié : « Rétablir » retire ces réglages.
+- **Rognez une image à sa place** : « Rogner » (onglet Image, ou clic droit sur l'image) montre l'image entière là où elle
+  est, ce qui est écarté sous un voile, avec huit poignées en L ; tirez-les, ou faites glisser le cadre. Le texte ne bouge
+  pas. Entrée ou un clic hors de l'image garde le cadre, Échap rend l'image d'avant, Ctrl+Z défait ensuite. Le groupe
+  « Rognage » du ruban (ou la barre « Rognage », quand la fenêtre est étroite) garde, annule, impose des proportions
+  (libre, carré, 4:3, 16:9, d'origine) ou reprend l'image entière. Au clavier : Tab va d'une poignée à l'autre (les huit,
+  puis le cadre), les flèches la déplacent de 1 % (avec Maj, de 10 %), et le lecteur d'écran dit la poignée et sa place
+  (« Bord droit du cadre, à 82 % de la largeur de l'image »). Les zones masquées qui restent dans le cadre sont gardées,
+  sur la même partie de l'image. Le double-clic sur une image ne rogne pas.
 - La barre de révision permet aussi de valider à une date passée, ou de reporter à une date choisie.
 - La première fois qu'une fiche s'ouvre en révision, une bulle au-dessus de « Valider » dit ce qu'il fait. « Compris » la
   ferme pour de bon ; « Ne plus montrer d'aide » coupe toutes les aides de la première fois.
@@ -173,10 +181,15 @@ L'onglet « Mise en page » du ruban donne une feuille à la fiche : sans fin (p
 paysage, avec des marges étroites, normales, larges ou sur mesure. Le choix vaut pour toutes les fiches ou pour la fiche
 ouverte seule. Celle de la fiche s'écrit dans la fiche, en première ligne (un commentaire que les autres outils
 Markdown n'affichent pas, et que kyfRev ne montre pas) ; celle de toutes les fiches est rangée dans le coffre : tous vos
-postes les suivent. Avec une feuille, la fiche se lit et s'écrit en pages : un bloc qui
-dépasserait le bas d'une page commence la suivante, un tableau court sur plusieurs pages sans qu'une ligne soit coupée, et
-une image ou un schéma trop haut rétrécit pour tenir sur une page. Sous la fiche, « Ajuster à la largeur » règle le zoom
-pour que la feuille tienne dans la fenêtre. Avec une feuille, l'onglet Insertion propose « Saut de page » (la suite commence la
+postes les suivent. Avec une feuille, la fiche se lit et s'écrit en pages, comme dans un traitement de texte : un
+paragraphe, un bloc de code ou une citation se coupent entre deux lignes, avec au moins deux lignes de chaque côté (jamais
+une ligne seule en bas ou en haut d'une page) ; un titre reste avec ce qui le suit ; une liste se coupe entre deux puces ;
+un tableau court sur plusieurs pages sans qu'une ligne soit coupée ; une image, une formule ou un schéma ne se coupent
+jamais, et un trop haut rétrécit pour tenir sur une page. La coupe est la même à l'écran, en lecture et à l'impression
+(en révision, les paragraphes restent entiers, pour laisser leur place aux réponses). Sous la fiche, en Écrire et en Lire,
+« Page 3 sur 7 » dit la page où l'on est (celle du curseur, ou celle du milieu de l'écran ; « 3/7 » quand la fenêtre est
+étroite) : un clic ouvre « Aller à la page », où Entrée y va et Échap ferme. « Ajuster à la largeur » règle le zoom pour
+que la feuille tienne dans la fenêtre. Avec une feuille, l'onglet Insertion propose « Saut de page » (la suite commence la
 page suivante) et « Page blanche » (une page entière reste vide) ; un clic droit sur leur marque propose de la supprimer ; un tableau coupé répète son en-tête en haut de chaque
 page, et une citation coupée dit « suite ».
 

@@ -726,11 +726,16 @@ figure.bloc-extension {
 }
 
 .rognage {
-  --voile-rognage: light-dark(color-mix(in srgb, var(--texte) 55%, transparent), color-mix(in srgb, var(--fond) 72%, transparent));
+  --voile-rognage: color-mix(in srgb, var(--texte) 55%, transparent);
   position: absolute;
   z-index: 3;
   touch-action: none;
   user-select: none;
+}
+
+/* En sombre, le texte est clair : le voile se fait du fond, plus dense, pour que le cadre se lise. */
+.rognage.sombre {
+  --voile-rognage: color-mix(in srgb, var(--fond) 72%, transparent);
 }
 
 .rognage-fond {
