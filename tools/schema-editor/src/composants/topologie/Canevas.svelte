@@ -84,6 +84,8 @@
     type Outil,
     tirerCable,
   } from "../../lib/topologie/simplifie";
+  import type { Repere } from "../../lib/topologie/pannes";
+  import { adoucir, type Boite, DUREE_GLISSEMENT, englobante, glissement, partieVisible } from "../../lib/topologie/recadrage";
   import { agregatDe, champsDe, configDuBout, estTrunk, texteTrunk } from "../../lib/topologie/vlans";
   import { VUES, vue as vueDe } from "../../lib/topologie/vues";
   import Bulle from "./Bulle.svelte";
@@ -111,6 +113,8 @@
     ondupliquer,
     onavance,
     onmenu,
+    recouvrement,
+    reperes = [],
   }: {
     editeur: EditeurSchema;
     /** Mode simplifié (11A) : vue simplifiée, câbles sans choix de port, bulles près de l'objet choisi. */
@@ -146,6 +150,13 @@
      * sur les équipements choisis `ids` ; `origine` reprend la main quand il se ferme.
      */
     onmenu?: (ids: string[], ancre: Point, origine: SVGElement) => void;
+    /**
+     * Ce qui recouvre le plan (le volet ouvert par-dessus, ou en tiroir), dans les coordonnées de la fenêtre : la sélection
+     * se garde visible dans ce qu'il laisse voir (36F). Rien : le plan est vu en entier.
+     */
+    recouvrement?: () => DOMRect | null;
+    /** Des repères numérotés sur des objets du plan (les fautes désignées d'un exercice de dépannage, 34B). */
+    reperes?: Repere[];
   } = $props();
 
   const PAS = 20;
@@ -375,7 +386,7 @@
   }
   const etiquetteChoisie = $derived(etiquette ? geometrieDe(etiquette) : null);
   /** Les étiquettes se prennent avec l'outil Choisir, quand rien d'autre n'est en main. */
-  const etiquettesPrenables = $derived(outil === "choisir" && !editeur.cable && pose === null && !plan);
+  const etiquettesPrenables = $derived(outil === "choisir" && !editeur.cable && pose === null && !plan && !editeur.fige);
 
   function choisirEtiquette(cible: CibleEtiquette) {
     editeur.selection = [];
@@ -560,6 +571,9 @@
       if (!mesure && largeur > 0 && hauteur > 0) {
         mesure = true;
         toutVoir();
+      } else if (mesure) {
+        // La fenêtre (ou le volet à côté du plan) a changé de taille : la sélection reste visible, sans attendre (36F).
+        garderVisible(false);
       }
     });
     observateur.observe(svg);
@@ -602,7 +616,88 @@
     };
   }
 
-  /** Amène un équipement au centre du champ. */
+  // --- Garder la sélection visible (36F) ---------------------------------------------------------------------------------
+
+  /** Le cadre d'un objet du plan, dans le plan : un équipement et son nom, un câble, une annotation, un cadre. */
+  function cadreDeLObjet(id: string): Boite | null {
+    const e = parId.get(id);
+    if (e) return { x: e.position.x - COTE / 2 - 24, y: e.position.y - COTE / 2, largeur: COTE + 48, hauteur: COTE + 36 };
+    const trace = traces.find((t) => t.lien.id === id)?.trace ?? tracesRelations.find((t) => t.relation.id === id)?.trace;
+    if (trace && trace.length > 0) {
+      const xs = trace.map((p) => p.x);
+      const ys = trace.map((p) => p.y);
+      return { x: Math.min(...xs), y: Math.min(...ys), largeur: Math.max(...xs) - Math.min(...xs), hauteur: Math.max(...ys) - Math.min(...ys) };
+    }
+    const note = schema.annotations.find((n) => n.id === id);
+    if (note) return cadreAnnotation(note);
+    const g = schema.groupes.find((x) => x.id === id);
+    return g ? { x: g.position.x, y: g.position.y, largeur: g.taille.largeur, hauteur: g.taille.hauteur } : null;
+  }
+
+  /** Où se pose le repère d'un objet : en haut à gauche d'un équipement, au tiers d'un câble depuis son premier bout. */
+  function placeDuRepere(id: string): Point | null {
+    const e = parId.get(id);
+    if (e) return { x: e.position.x - COTE / 2 - 6, y: e.position.y - COTE / 2 - 2 };
+    const trace = traces.find((t) => t.lien.id === id)?.trace;
+    if (!trace || trace.length < 2) return null;
+    const longueurs = trace.slice(1).map((p, i) => Math.hypot(p.x - (trace[i] as Point).x, p.y - (trace[i] as Point).y));
+    let reste = longueurs.reduce((a, b) => a + b, 0) / 3;
+    for (let i = 0; i < longueurs.length; i++) {
+      const l = longueurs[i] as number;
+      const [a, b] = [trace[i] as Point, trace[i + 1] as Point];
+      if (reste <= l || i === longueurs.length - 1) {
+        const t = l === 0 ? 0 : Math.min(1, reste / l);
+        return { x: a.x + (b.x - a.x) * t - 16, y: a.y + (b.y - a.y) * t };
+      }
+      reste -= l;
+    }
+    return null;
+  }
+
+  /** Une demande arrivée pendant un glissement : elle attend le relâchement. */
+  let recadrageEnAttente = false;
+  let glisse = 0;
+
+  /**
+   * Si la sélection (et 24 px autour) n'est plus dans la partie visible du plan, il glisse du plus court pour l'y ramener :
+   * en 200 ms, ou tout de suite (`anime` faux, animations réduites). Jamais de zoom ; rien pendant un glissement.
+   */
+  export function garderVisible(anime = true): void {
+    if (geste) {
+      recadrageEnAttente = true;
+      return;
+    }
+    const cadre = svg?.getBoundingClientRect();
+    const choix = englobante(editeur.selection.map(cadreDeLObjet).filter((b): b is Boite => b !== null));
+    if (!cadre || !choix || largeur <= 0 || hauteur <= 0) return;
+    const couvert = recouvrement?.() ?? null;
+    const visible = partieVisible(
+      { x: cadre.left, y: cadre.top, largeur: cadre.width, hauteur: cadre.height },
+      couvert ? { x: couvert.left, y: couvert.top, largeur: couvert.width, hauteur: couvert.height } : null,
+    );
+    const z = camera.zoom;
+    const ecran = { x: (choix.x - camera.x) * z, y: (choix.y - camera.y) * z, largeur: choix.largeur * z, hauteur: choix.hauteur * z };
+    const d = glissement(ecran, visible);
+    if (d.x === 0 && d.y === 0) return;
+    const depart = { x: camera.x, y: camera.y };
+    const arrivee = { x: camera.x + d.x / z, y: camera.y + d.y / z };
+    cancelAnimationFrame(glisse);
+    const reduit = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!anime || reduit) {
+      camera = { ...camera, ...arrivee };
+      return;
+    }
+    const debut = performance.now();
+    const pas = (maintenant: number) => {
+      // Un geste commencé entre-temps (le plan pris à la main) l'emporte.
+      if (geste) return;
+      const t = adoucir((maintenant - debut) / DUREE_GLISSEMENT);
+      camera = { ...camera, x: depart.x + (arrivee.x - depart.x) * t, y: depart.y + (arrivee.y - depart.y) * t };
+      if (t < 1) glisse = requestAnimationFrame(pas);
+    };
+    glisse = requestAnimationFrame(pas);
+  }
+
   /** Rend la main au plan (clavier). */
   export function focus(): void {
     svg?.focus();
@@ -804,7 +899,7 @@
     }
     const point = dansLePlan(evenement);
     const zone = zoneSous(point);
-    if (zone && editeur.estChoisi(zone) && !evenement.shiftKey && !evenement.ctrlKey) {
+    if (zone && editeur.estChoisi(zone) && !evenement.shiftKey && !evenement.ctrlKey && !editeur.fige) {
       geste = {
         genre: "deplacement",
         depart: point,
@@ -912,6 +1007,8 @@
     }
     const dejaChoisi = editeur.estChoisi(id);
     if (!dejaChoisi) editeur.choisir(id);
+    // Un exercice de dépannage (34B) se regarde : rien ne s'y déplace.
+    if (editeur.fige) return;
     geste = {
       genre: "deplacement",
       depart: dansLePlan(evenement),
@@ -924,7 +1021,7 @@
   }
 
   function appuiSurPoignee(evenement: PointerEvent, equipement: Equipement) {
-    if (evenement.button !== 0 || plan || editeur.cable || outil !== "choisir" || pose) return;
+    if (evenement.button !== 0 || plan || editeur.cable || outil !== "choisir" || pose || editeur.fige) return;
     evenement.stopPropagation();
     capturer(evenement);
     geste = { genre: "connexion", source: equipement.id, courant: dansLePlan(evenement) };
@@ -942,8 +1039,8 @@
     const ajouter = evenement.shiftKey || evenement.ctrlKey;
     // Un câble se choisit seul ; Ctrl+clic (ou Maj+clic) en ajoute un autre, pour les régler ensemble.
     editeur.choisir(id, ajouter);
-    // Un câble saisi puis tiré coulisse (D53), dans les deux modes.
-    if (ajouter || !schema.liens.some((l) => l.id === id)) return;
+    // Un câble saisi puis tiré coulisse (D53), dans les deux modes ; pas dans un exercice de dépannage.
+    if (ajouter || editeur.fige || !schema.liens.some((l) => l.id === id)) return;
     capturer(evenement);
     geste = {
       genre: "coulisse",
@@ -1007,7 +1104,7 @@
   }
 
   function appuiSurPassage(evenement: PointerEvent, lien: string, indice: number, relation: boolean) {
-    if (evenement.button !== 0 || plan || versLePlan()) return;
+    if (evenement.button !== 0 || plan || versLePlan() || editeur.fige) return;
     evenement.stopPropagation();
     capturer(evenement);
     geste = { genre: "passage", lien, indice, avant: editeur.commencerGeste(), relation };
@@ -1016,7 +1113,7 @@
   /** Double-clic sur un tracé : un point de passage de plus ; sur un point : il est retiré. */
   function ajouterPassage(evenement: MouseEvent, id: string, relation: boolean) {
     // Le tracé d'un câble se retouche en mode avancé.
-    if (simplifie || outil !== "choisir") return;
+    if (simplifie || outil !== "choisir" || editeur.fige) return;
     evenement.stopPropagation();
     const point = dansLePlan(evenement);
     sansAimant = evenement.altKey;
@@ -1056,7 +1153,7 @@
   }
 
   function appuiSurTaille(evenement: PointerEvent, groupe: string, poignee: Poignee, annotation = false) {
-    if (evenement.button !== 0 || plan || versLePlan()) return;
+    if (evenement.button !== 0 || plan || versLePlan() || editeur.fige) return;
     evenement.stopPropagation();
     capturer(evenement);
     const n = annotation ? schema.annotations.find((x) => x.id === groupe) : undefined;
@@ -1104,7 +1201,7 @@
   }
 
   function appuiSurPointe(evenement: PointerEvent, annotation: string, bout: "position" | "vers") {
-    if (evenement.button !== 0 || plan || versLePlan()) return;
+    if (evenement.button !== 0 || plan || versLePlan() || editeur.fige) return;
     evenement.stopPropagation();
     capturer(evenement);
     geste = { genre: "pointe", annotation, bout, avant: editeur.commencerGeste() };
@@ -1288,6 +1385,10 @@
     sansAimant = false;
     const fini = geste;
     geste = null;
+    if (recadrageEnAttente) {
+      recadrageEnAttente = false;
+      requestAnimationFrame(() => garderVisible());
+    }
     if (!fini) return;
     if (fini.genre === "rectangle") {
       const x0 = Math.min(fini.depart.x, fini.courant.x);
@@ -1629,7 +1730,7 @@
   }
 
   function modifierTexte(n: Annotation) {
-    if (!seModifieEnPlace(n) || outil !== "choisir") return;
+    if (!seModifieEnPlace(n) || outil !== "choisir" || editeur.fige) return;
     const zone = estZone(n);
     edition = {
       id: n.id,
@@ -1845,7 +1946,7 @@
 
   /** Bout d'un câble existant pris en main : l'autre bout reste branché. */
   function detacher(evenement: PointerEvent, lien: string, bout: "a" | "b") {
-    if (evenement.button !== 0 || plan) return;
+    if (evenement.button !== 0 || plan || editeur.fige) return;
     evenement.stopPropagation();
     const l = schema.liens.find((x) => x.id === lien);
     if (!l) return;
@@ -1960,7 +2061,7 @@
   // Barre d'actions rapides, au-dessus de l'objet choisi.
   const barre = $derived.by(() => {
     // Mode simplifié : les bulles la remplacent.
-    if (simplifie || outil !== "choisir" || edition) return null;
+    if (simplifie || outil !== "choisir" || edition || editeur.fige) return null;
     if (geste || editeur.cable || editeur.selection.length === 0) return null;
     const equipements = editeur.selection.map((id) => parId.get(id)).filter((e) => e !== undefined);
     if (editeur.selection.length === 1 && equipements.length === 1) {
@@ -2607,6 +2708,16 @@
       <rect x={cableEnMain.bout.x - 5} y={cableEnMain.bout.y - 7} width="10" height="14" rx="2" class="prise-cable" stroke={cableEnMain.trait.couleur} />
     </g>
   {/if}
+  {#each reperes as r (r.objet)}
+    {@const ou = placeDuRepere(r.objet)}
+    {#if ou}
+      <g class="repere {r.ton}" data-repere={r.objet} pointer-events="visiblePainted">
+        <title>{r.titre}</title>
+        <circle cx={ou.x} cy={ou.y} r="10" />
+        <text x={ou.x} y={ou.y} dy="0.35em" text-anchor="middle">{r.numero}</text>
+      </g>
+    {/if}
+  {/each}
 </svg>
 
 {#if consigneCable}
@@ -3540,6 +3651,33 @@
     stroke-dasharray: 5 4;
     vector-effect: non-scaling-stroke;
     pointer-events: none;
+  }
+
+  /* Les repères d'un exercice de dépannage (34B) : désigné, trouvé, manqué. */
+  .repere circle {
+    fill: var(--principale);
+    stroke: var(--surface);
+    stroke-width: 2;
+  }
+
+  .repere text {
+    fill: var(--sur-principale);
+    font-size: 11px;
+    font-weight: 700;
+    pointer-events: none;
+  }
+
+  .repere.trouvee circle {
+    fill: var(--succes);
+  }
+
+  .repere.manquee circle {
+    fill: var(--avertissement);
+  }
+
+  .repere.trouvee text,
+  .repere.manquee text {
+    fill: var(--surface);
   }
 
   .couleurs-rapides {

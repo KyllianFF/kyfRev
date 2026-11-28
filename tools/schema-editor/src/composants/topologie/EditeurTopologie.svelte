@@ -84,6 +84,21 @@
   import MenuEquipement from "./MenuEquipement.svelte";
   import { type ActionEquipement, entreesEquipement } from "../../lib/topologie/menuEquipement";
   import { configurationCopiee } from "../../lib/topologie/volet.svelte";
+  import { lireSchema } from "../../lib/topologie/format";
+  import {
+    type Correction,
+    corriger,
+    type Designation,
+    definitionPanne,
+    type Exercice,
+    type GenrePanne,
+    nomDeLObjet,
+    preparerExercice,
+    type ReglagesExercice,
+    type Repere,
+  } from "../../lib/topologie/pannes";
+  import CorrectionPanne from "./CorrectionPanne.svelte";
+  import PanneauPanne from "./PanneauPanne.svelte";
 
   // Éditeur de schémas réseau (D39), en plein écran au-dessus de la fiche.
   // Le schéma vit dans schemas/<id>.json : il s'enregistre seul, et la fiche
@@ -98,6 +113,7 @@
     onconverti,
     choisis = [],
     page = null,
+    exercice = null,
     onouvrir,
     onfermer,
   }: {
@@ -113,6 +129,11 @@
     choisis?: string[];
     /** Page à montrer dès l'ouverture, quand rien n'est choisi (un VLAN trouvé par la recherche dans tous les schémas). */
     page?: string | null;
+    /**
+     * « Trouver la panne » (34B) : le schéma s'ouvre en copie, avec des fautes posées selon ces réglages ; la copie se
+     * regarde et ne s'enregistre jamais.
+     */
+    exercice?: ReglagesExercice | null;
     /** Ouvrir un autre schéma à la place de celui-ci (un import « dans un nouveau schéma »), ces éléments choisis, cette page. */
     onouvrir?: (id: string, choisis: string[], page?: string) => void;
     onfermer: () => void;
@@ -136,6 +157,92 @@
   /** Le menu d'un clic droit sur un équipement : ses actions, au pointeur. */
   let menuEquipement = $state<{ ids: string[]; ancre: Point; origine: SVGElement } | null>(null);
 
+  // --- « Trouver la panne » (34B) ---
+
+  /** L'original lu du coffre, d'où chaque exercice tire sa copie. */
+  let original = $state.raw<Schema | null>(null);
+  let enCours = $state<Exercice | null>(null);
+  let designations = $state<Designation[]>([]);
+  let correction = $state<Correction | null>(null);
+  let correctionOuverte = $state(false);
+  let menuExercice = $state(false);
+
+  /** Une copie neuve de l'original, d'autres fautes ; rien de ce qui était désigné ne reste. */
+  function tirerExercice(reglages: ReglagesExercice) {
+    if (!original) return;
+    const tire = preparerExercice(original, reglages);
+    enCours = tire;
+    designations = [];
+    correction = null;
+    editeur.ouvrirCopie(tire.schema);
+    editeur.page = reglages.page;
+    editeur.selection = [];
+    editeur.annonce =
+      tire.pannes.length === 0
+        ? "Aucune faute n'a pu être posée dans cette page : choisissez-en une autre, ou d'autres fautes."
+        : null;
+    requestAnimationFrame(() => canevas?.toutVoir());
+  }
+
+  function designer(objet: string, genre: GenrePanne | null) {
+    const autres = designations.filter((d) => d.objet !== objet);
+    designations = genre ? [...autres, { objet, genre }] : autres;
+    editeur.annonce = genre
+      ? `Désigné : « ${definitionPanne(genre).nom} » sur ${nomDeLObjet(editeur.schema, objet)}.`
+      : `Rien de désigné sur ${nomDeLObjet(editeur.schema, objet)}.`;
+  }
+
+  function corrigerExercice() {
+    if (!enCours) return;
+    correction = corriger(enCours, designations);
+    correctionOuverte = true;
+  }
+
+  /** Les repères du plan : ce qu'on a désigné ; après la correction, les fautes, trouvées ou manquées. */
+  const reperes = $derived.by((): Repere[] => {
+    if (!enCours) return [];
+    if (correction) {
+      return correction.lignes.map((l, rang) => ({
+        objet: l.panne.objets[0] ?? "",
+        numero: rang + 1,
+        ton: l.trouvee ? "trouvee" : "manquee",
+        titre: `${rang + 1} : ${l.panne.message}`,
+      }));
+    }
+    return designations.map((d, rang) => ({
+      objet: d.objet,
+      numero: rang + 1,
+      ton: "designe",
+      titre: `${rang + 1} : déjà désigné, « ${definitionPanne(d.genre).nom} » sur ${nomDeLObjet(editeur.schema, d.objet)}`,
+    }));
+  });
+
+  const compteExercice = $derived(
+    enCours
+      ? correction
+        ? `Correction · ${correction.trouvees} sur ${correction.lignes.length}`
+        : `${enCours.pannes.length} ${enCours.pannes.length > 1 ? "fautes" : "faute"} · ${designations.length} ${designations.length > 1 ? "désignées" : "désignée"}`
+      : "",
+  );
+
+  // Dans l'exercice, choisir un objet ouvre le volet de sa configuration.
+  $effect(() => {
+    if (exercice && editeur.selection.length > 0) voletOuvert = true;
+  });
+
+  // La sélection reste visible (36F) : quand elle change, quand le volet s'ouvre ou change de taille.
+  let volet = $state<HTMLDivElement>();
+  $effect(() => {
+    void editeur.selection;
+    void voletOuvert;
+    void voletLarge;
+    void hauteurTiroir;
+    const image = requestAnimationFrame(() => canevas?.garderVisible());
+    return () => cancelAnimationFrame(image);
+  });
+  /** Le volet, quand il recouvre le plan (par-dessus, ou en tiroir) ; à côté du plan, il ne le recouvre pas. */
+  const recouvrement = () => (volet && volet.offsetWidth > 0 && volet.offsetHeight > 0 ? volet.getBoundingClientRect() : null);
+
   function agirSurEquipements(action: ActionEquipement, ids: string[], origine: HTMLElement | SVGElement | null) {
     actions?.agir(action, ids, origine);
   }
@@ -143,7 +250,8 @@
   // --- Mode de création, outil en cours, tuile en attente ---
 
   let mode = $state<ModeEdition>(lireMode());
-  const simplifie = $derived(mode === "simplifie");
+  // Un exercice de dépannage se fait toujours en mode avancé : le volet y montre les configurations.
+  const simplifie = $derived(!exercice && mode === "simplifie");
   let outil = $state<Outil>("choisir");
   /** Tuile du plateau cliquée : le prochain clic sur le plan la pose. */
   let pose = $state<string | null>(null);
@@ -396,7 +504,11 @@
     dialogue.showModal();
     (async () => {
       try {
-        if (id) await editeur.ouvrir(id);
+        if (id && exercice) {
+          // L'exercice lit l'original, puis ne travaille que sur sa copie en mémoire.
+          original = lireSchema((await api.lireSchema(id)).texte).schema;
+          tirerExercice(exercice);
+        } else if (id) await editeur.ouvrir(id);
         else if (ancien !== null) editeur.ouvrirAncien(ancien, (nouveau) => onconverti?.(nouveau));
         pret = true;
         // Ce qui est à regarder d'un import est choisi d'emblée.
@@ -572,6 +684,17 @@
     const cible = evenement.target as HTMLElement;
     const saisie = cible.closest("input, textarea, select, [contenteditable]");
     const ctrl = evenement.ctrlKey || evenement.metaKey;
+    // L'exercice se regarde : seuls Échap (rien de choisi) et la recherche servent.
+    if (exercice) {
+      if (ctrl && evenement.key.toLowerCase() === "f") {
+        evenement.preventDefault();
+        rechercheOuverte = true;
+      } else if (!saisie && evenement.key === "Escape" && editeur.selection.length > 0) {
+        evenement.preventDefault();
+        editeur.selection = [];
+      }
+      return;
+    }
     if (ctrl && evenement.key.toLowerCase() === "s") {
       evenement.preventDefault();
       void editeur.enregistrer();
@@ -796,12 +919,37 @@
       else reposer();
       return;
     }
-    if (connexion || importOuvert || compteRendu || exportOuvert) return;
+    if (connexion || importOuvert || compteRendu || exportOuvert || correctionOuverte) return;
     void fermer();
   }}
   onclose={onfermer}
   onkeydown={clavier}
 >
+  {#if exercice}
+  <header class="entete exercice">
+    <h2 id="titre-topologie" class="titre-exercice">
+      <span class="nom-exercice">Dépannage</span>
+      {#if original}<span class="copie">copie de « {original.titre} », jamais enregistrée</span>{/if}
+    </h2>
+    <span class="ressort"></span>
+    <span class="compte-exercice" role="status">{compteExercice}</span>
+    {#if correction}
+      <button type="button" class="bouton principal" onclick={() => (correctionOuverte = true)}>Correction</button>
+      <button type="button" class="bouton" onclick={() => dialogue.close()}>Fermer</button>
+    {:else}
+      <button type="button" class="bouton principal" disabled={!enCours} onclick={corrigerExercice}>Corriger</button>
+      <button type="button" class="bouton abandon" onclick={() => dialogue.close()}>Abandonner</button>
+      <span class="ancre plus-exercice">
+        <button type="button" class="outil carre" aria-label="Autres actions de l'exercice" aria-haspopup="menu" aria-expanded={menuExercice} onclick={() => (menuExercice = !menuExercice)}>⋯</button>
+        {#if menuExercice}
+          <div class="menu a-droite" role="menu" aria-label="Exercice">
+            <button type="button" role="menuitem" onclick={() => dialogue.close()}>Abandonner</button>
+          </div>
+        {/if}
+      </span>
+    {/if}
+  </header>
+  {:else}
   <header class="entete">
     <button type="button" class="outil retour" title="Enregistrer et quitter l'éditeur" onclick={fermer}>
       <ArrowLeft size={18} aria-hidden="true" /><span class="nom-retour">{retour}</span>
@@ -852,6 +1000,7 @@
       Imprimer…
     </button>
   </header>
+  {/if}
 
   {#if editeur.conflit}
     <div class="bandeau avertissement" role="alert">
@@ -871,6 +1020,7 @@
   {:else if !pret}
     <p class="chargement" aria-busy="true">Ouverture du schéma…</p>
   {:else}
+    {#if !exercice}
     <nav class="outils" class:avance={!simplifie} aria-label="Outils">
       {#if simplifie}
         {#each OUTILS_SIMPLES as o (o.valeur)}
@@ -1020,6 +1170,7 @@
         {/if}
       </span>
     </nav>
+    {/if}
 
     <div class="corps" class:avance={!simplifie}>
       <div class="plan" class:avance={!simplifie}>
@@ -1035,13 +1186,17 @@
           {genreRelation}
           {trouves}
           {editeur}
+          {reperes}
+          {recouvrement}
           onretirer={retirerSelection}
           oncopier={copierSelection}
           ondupliquer={dupliquerSelection}
           onconnecter={(source, destination) => (connexion = { source, destination: destination ?? null })}
           ondeposer={(genre, point) => ajouter(genre, point)}
           onavance={() => changerMode("avance")}
-          onmenu={(ids, ancre, origine) => (menuEquipement = { ids, ancre, origine })}
+          onmenu={(ids, ancre, origine) => {
+            if (!exercice) menuEquipement = { ids, ancre, origine };
+          }}
         />
         {#if !simplifie}
           <!-- Mode avancé : l'affichage du plan, sur le plan (la barre d'outils garde les outils et les vues). -->
@@ -1076,10 +1231,12 @@
             <button type="button" class="outil carre" aria-pressed={miniCarte} aria-label="Mini-carte" title="Mini-carte" onclick={() => (miniCarte = !miniCarte)}><MapIcone size={16} aria-hidden="true" /></button>
             <button type="button" class="outil carre" aria-pressed={grille} title="Grille et aimantation (Alt maintenu pendant un déplacement : au pixel près, sans grille ni aimantation)" aria-label="Grille et aimantation" onclick={() => (grille = !grille)}><Grid3x3 size={16} aria-hidden="true" /></button>
           </div>
+          {#if !exercice}
           <p class="etat-diagnostic">
             {schema.equipements.length} équipement(s) · {schema.liens.length} lien(s)
             {#if nombreAvertissements > 0}· <button type="button" class="lien-texte" onclick={() => { editeur.selection = []; voletOuvert = true; }}>{nombreAvertissements} point(s) à vérifier</button>{/if}
           </p>
+          {/if}
           </div>
         {/if}
         {#if rechercheOuverte}
@@ -1094,12 +1251,12 @@
             }}
           />
         {/if}
-        {#if editeur.vuePage.equipements.length === 0 && !pose}
+        {#if editeur.vuePage.equipements.length === 0 && !pose && !exercice}
           <p class="invite">Commencez par un équipement du plateau, en bas : glissez-le ici, ou cliquez-le puis cliquez sur le plan.</p>
         {/if}
       </div>
       {#if !simplifie}
-        <div class="volet" class:ouvert={voletOuvert} class:large={voletLarge} style:--hauteur-tiroir={hauteurTiroir === null ? null : `${hauteurTiroir}px`}>
+        <div bind:this={volet} class="volet" class:ouvert={voletOuvert} class:large={voletLarge && !exercice} style:--hauteur-tiroir={hauteurTiroir === null ? null : `${hauteurTiroir}px`}>
           <!-- Fenêtre étroite (30F) : le volet est un tiroir, tiré par sa poignée. -->
           <button
             type="button"
@@ -1117,11 +1274,16 @@
               basculerTiroir(e.currentTarget);
             }}
           ><span aria-hidden="true"></span></button>
-          <PanneauProprietes {editeur} bind:large={voletLarge} onaction={agirSurEquipements} onmontrer={(x) => canevas?.montrer(x)} />
+          {#if exercice}
+            <PanneauPanne {editeur} {designations} corrige={correction !== null} ondesigner={designer} />
+          {:else}
+            <PanneauProprietes {editeur} bind:large={voletLarge} onaction={agirSurEquipements} onmontrer={(x) => canevas?.montrer(x)} />
+          {/if}
         </div>
       {/if}
     </div>
 
+    {#if !exercice}
     <OngletsPages
       {editeur}
       onautresPages={() => (autresPagesOuvert = true)}
@@ -1131,6 +1293,7 @@
       onpagesModele={() => (pagesModeleOuvert = true)}
     />
     <Plateau avance={!simplifie} bind:pose onposer={(genre) => ajouter(genre)} />
+    {/if}
   {/if}
 
   {#if menuEquipement}
@@ -1270,6 +1433,27 @@
   />
 {/if}
 
+{#if correctionOuverte && correction && enCours}
+  <CorrectionPanne
+    schema={editeur.schema}
+    {correction}
+    onmontrer={() => {
+      correctionOuverte = false;
+      editeur.selection = correction?.lignes.map((l) => l.panne.objets[0] ?? "") ?? [];
+      if (correction?.lignes.length) voletOuvert = true;
+      requestAnimationFrame(() => canevas?.focus());
+    }}
+    onrecommencer={() => {
+      correctionOuverte = false;
+      if (exercice) tirerExercice(exercice);
+    }}
+    onfermer={() => {
+      correctionOuverte = false;
+      dialogue.close();
+    }}
+  />
+{/if}
+
 {#if compteRendu}
   <CompteRenduImport
     titre={compteRendu.schema.titre}
@@ -1322,6 +1506,64 @@
 
   .ressort {
     flex: 1;
+  }
+
+  /* L'en-tête d'un exercice de dépannage (34B) : ce que c'est, ce qui est fait, Corriger et Abandonner. */
+  .entete.exercice {
+    flex-wrap: nowrap;
+    gap: 10px;
+    min-height: 53px;
+  }
+
+  .titre-exercice {
+    display: flex;
+    flex: 0 1 auto;
+    align-items: baseline;
+    gap: 10px;
+    min-width: 0;
+    margin: 0;
+    font-size: 15px;
+  }
+
+  .nom-exercice {
+    flex: none;
+    font-weight: 700;
+  }
+
+  .copie {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--texte-secondaire);
+    font-size: 13px;
+    font-weight: 400;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .compte-exercice {
+    flex: none;
+    color: var(--texte-secondaire);
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  .entete.exercice .bouton {
+    flex: none;
+  }
+
+  .ancre.plus-exercice {
+    display: none;
+  }
+
+  @media (max-width: 620px) {
+    .copie,
+    .entete.exercice .bouton.abandon {
+      display: none;
+    }
+
+    .ancre.plus-exercice {
+      display: inline-flex;
+    }
   }
 
   /* Boutons de l'en-tête et de la barre d'outils (11A) : discrets, encadrés quand ils sont actifs. */

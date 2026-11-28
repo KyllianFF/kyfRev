@@ -70,6 +70,8 @@
   import DialogueModeles from "./DialogueModeles.svelte";
   import DialogueReunir from "./DialogueReunir.svelte";
   import EditeurTopologie from "./EditeurTopologie.svelte";
+  import DialoguePanne from "./DialoguePanne.svelte";
+  import type { ReglagesExercice } from "../../lib/topologie/pannes";
   import ListeSchemas from "./ListeSchemas.svelte";
   import RechercheGlobale from "./RechercheGlobale.svelte";
   import SelecteurPages from "./SelecteurPages.svelte";
@@ -154,6 +156,9 @@
   let aAjouter = $state<string[] | null>(null);
   let modelesOuverts = $state(false);
   let enModele = $state<string | null>(null);
+  /** « S'entraîner au dépannage… » (34B) : le schéma dont on règle l'exercice, puis les réglages de celui qui s'ouvre. */
+  let aDepanner = $state<string | null>(null);
+  let exerciceAOuvrir = $state<ReglagesExercice | null>(null);
 
   function affichageRetenu(): "grille" | "liste" {
     try {
@@ -1213,6 +1218,8 @@
           {@render entreesSorties()}
           <hr />
         {/if}
+        <button type="button" role="menuitem" disabled={occupe || !details[m.schema?.id ?? ""]?.schema} onclick={() => choisir((s) => (aDepanner = s.id))}>S'entraîner au dépannage…</button>
+        <hr />
         <button type="button" role="menuitem" disabled={occupe} onclick={() => choisir((s) => dupliquer(s.id))}>Dupliquer</button>
         <hr />
         <button type="button" role="menuitem" disabled={occupe} onclick={() => choisir(archiver)}>Archiver</button>
@@ -1372,14 +1379,28 @@
   />
 {/if}
 
+{#if aDepanner && details[aDepanner]?.schema}
+  {@const id = aDepanner}
+  <DialoguePanne
+    schema={details[id]?.schema as Schema}
+    onvalider={(reglages) => {
+      exerciceAOuvrir = reglages;
+      edite = id;
+    }}
+    onfermer={() => (aDepanner = null)}
+  />
+{/if}
+
 {#if edite}
   {#key edite}
     <EditeurTopologie
       id={edite}
+      exercice={exerciceAOuvrir}
       retour={depuisFiche ? "Fermer" : "Schémas"}
       choisis={choisisAOuvrir}
       page={pageAOuvrir}
       onouvrir={(id, choisis, page) => {
+        exerciceAOuvrir = null;
         choisisAOuvrir = choisis;
         pageAOuvrir = page ?? null;
         edite = id;
@@ -1387,6 +1408,7 @@
       onfermer={() => {
         choisisAOuvrir = [];
         pageAOuvrir = null;
+        exerciceAOuvrir = null;
         edite = null;
         depuisFiche = false;
         void charger();
