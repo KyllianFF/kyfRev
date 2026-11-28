@@ -291,8 +291,53 @@ public static class EditingText
     /// <summary>Le groupe du cadre d'une image.</summary>
     public const string ImageFrameGroup = "Cadrage";
 
-    /// <summary>Ouvre la fenêtre de rognage.</summary>
-    public const string ImageCrop = "Rogner…";
+    /// <summary>Rogne l'image à sa place dans la fiche (rangée 36A) : ce n'est plus une fenêtre.</summary>
+    public const string ImageCrop = "Rogner";
+
+    /// <summary>Le groupe du ruban pendant le rognage, et le nom de la barre courte.</summary>
+    public const string CropGroup = "Rognage";
+
+    /// <summary>Garde le cadre.</summary>
+    public const string CropKeep = "Garder";
+
+    /// <summary>La touche qui garde le cadre.</summary>
+    public const string CropKeepKey = "Entrée";
+
+    /// <summary>L'aide de « Garder ».</summary>
+    public const string CropKeepHelp = "Garder le cadre (Entrée)";
+
+    /// <summary>Rend l'image d'avant.</summary>
+    public const string CropCancel = "Annuler";
+
+    /// <summary>La touche qui rend l'image d'avant.</summary>
+    public const string CropCancelKey = "Échap";
+
+    /// <summary>L'aide d'« Annuler ».</summary>
+    public const string CropCancelHelp = "Rendre l'image d'avant (Échap)";
+
+    /// <summary>Le choix des proportions du cadre : « Proportions : libre ».</summary>
+    public const string CropRatioFormat = "Proportions : {0}";
+
+    /// <summary>L'aide du choix des proportions.</summary>
+    public const string CropRatioHelp = "Les proportions du cadre";
+
+    /// <summary>Un cadre libre.</summary>
+    public const string CropRatioFree = "Libre";
+
+    /// <summary>Un cadre carré.</summary>
+    public const string CropRatioSquare = "Carré";
+
+    /// <summary>Un cadre aux proportions de l'image.</summary>
+    public const string CropRatioOriginal = "D'origine";
+
+    /// <summary>La barre d'état pendant le rognage, après « Rognage ».</summary>
+    public const string CropStatusHint = " · tirez les poignées ·";
+
+    /// <summary>Ce que fait Entrée, dans la barre d'état.</summary>
+    public const string CropStatusKeep = "garde";
+
+    /// <summary>Ce que fait Échap, dans la barre d'état.</summary>
+    public const string CropStatusCancel = "annule";
 
     /// <summary>Rend l'image entière.</summary>
     public const string ImageUncrop = "Image entière";

@@ -18,6 +18,9 @@ public sealed partial class PageSetupViewModel : ObservableObject
     private static readonly CompositeFormat SummaryFormat = CompositeFormat.Parse(ReviewText.PageSummary);
     private static readonly CompositeFormat OnePageFormat = CompositeFormat.Parse(ReviewText.PageStatusOne);
     private static readonly CompositeFormat ManyPagesFormat = CompositeFormat.Parse(ReviewText.PageStatusMany);
+    private static readonly CompositeFormat PagePositionFormat = CompositeFormat.Parse(ReviewText.PagePosition);
+    private static readonly CompositeFormat PagePositionHelpFormat = CompositeFormat.Parse(ReviewText.PagePositionHelp);
+    private static readonly CompositeFormat GoToOfFormat = CompositeFormat.Parse(ReviewText.GoToPageOf);
 
     private readonly Action<PageLayout, bool>? _save;
     private readonly Func<PaperChoices>? _readPaper;
@@ -94,7 +97,7 @@ public sealed partial class PageSetupViewModel : ObservableObject
     /// <summary>La mise en page en cours.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsPaged), nameof(IsEndless), nameof(IsA4), nameof(IsA5), nameof(IsA6), nameof(IsPortrait), nameof(IsLandscape))]
-    [NotifyPropertyChangedFor(nameof(IsNarrow), nameof(IsNormal), nameof(IsWide), nameof(IsCustomMargin), nameof(MarginText), nameof(Summary), nameof(Status), nameof(HasStatus))]
+    [NotifyPropertyChangedFor(nameof(IsNarrow), nameof(IsNormal), nameof(IsWide), nameof(IsCustomMargin), nameof(MarginText), nameof(Summary), nameof(Status), nameof(HasStatus), nameof(ShowsStatus), nameof(HasPagePosition))]
     public partial PageLayout Layout { get; private set; }
 
     /// <summary>Le choix vaut pour toutes les fiches ; sinon, pour cette fiche seule.</summary>
@@ -104,8 +107,76 @@ public sealed partial class PageSetupViewModel : ObservableObject
 
     /// <summary>Le nombre de pages de la fiche, telle qu'elle est affichée ; zéro tant qu'il n'est pas connu.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Status), nameof(HasStatus))]
+    [NotifyPropertyChangedFor(nameof(Status), nameof(HasStatus), nameof(PagePosition), nameof(PagePositionShort), nameof(HasPagePosition), nameof(PagePositionHelp), nameof(GoToOf))]
+    [NotifyCanExecuteChangedFor(nameof(GoToCommand))]
     public partial int Pages { get; set; }
+
+    /// <summary>
+    /// La page où l'on est (rangée 36B) : celle du curseur en écriture, celle du milieu de l'écran sinon ; zéro tant
+    /// qu'elle n'est pas connue.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PagePosition), nameof(PagePositionShort), nameof(HasPagePosition), nameof(PagePositionHelp))]
+    public partial int CurrentPage { get; set; }
+
+    /// <summary>
+    /// Le numéro de page se montre ici : en écriture et en lecture, pas en révision. La page qui montre la fiche le règle.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPagePosition), nameof(Status))]
+    public partial bool ShowsPagePosition { get; set; } = true;
+
+    /// <summary>« Page 3 sur 7 ».</summary>
+    public string PagePosition => string.Format(French, PagePositionFormat, Math.Clamp(CurrentPage, 1, Math.Max(1, Pages)), Pages);
+
+    /// <summary>« 3/7 », quand la place manque.</summary>
+    public string PagePositionShort => string.Format(French, "{0}/{1}", Math.Clamp(CurrentPage, 1, Math.Max(1, Pages)), Pages);
+
+    /// <summary>Ce que dit le bouton du numéro de page à qui le survole, ou au lecteur d'écran.</summary>
+    public string PagePositionHelp => string.Format(French, PagePositionHelpFormat, PagePosition);
+
+    /// <summary>Il y a des pages, et leur nombre est connu : le numéro de page se montre (pas en « Sans fin »).</summary>
+    public bool HasPagePosition => ShowsPagePosition && IsPaged && Pages > 0;
+
+    /// <summary>« sur 7 », après le numéro tapé.</summary>
+    public string GoToOf => string.Format(French, GoToOfFormat, Pages);
+
+    /// <summary>« Aller à la page » est ouvert.</summary>
+    [ObservableProperty]
+    public partial bool IsGoToOpen { get; set; }
+
+    /// <summary>Le numéro tapé dans « Aller à la page ».</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(GoToCommand))]
+    public partial string GoToText { get; set; } = string.Empty;
+
+    /// <summary>« Aller à la page » : la page voulue, de 1 au nombre de pages. La page qui montre la fiche y va.</summary>
+    internal event EventHandler<int>? PageWanted;
+
+    /// <summary>Ouvre « Aller à la page », avec le numéro de la page où l'on est.</summary>
+    [RelayCommand]
+    private void OpenGoTo()
+    {
+        GoToText = Math.Clamp(CurrentPage, 1, Math.Max(1, Pages)).ToString(French);
+        IsGoToOpen = true;
+    }
+
+    /// <summary>La page tapée, si c'en est une de la fiche.</summary>
+    private int? WantedPage =>
+        int.TryParse((GoToText ?? string.Empty).Trim(), NumberStyles.None, French, out var page) && page >= 1 && page <= Pages ? page : null;
+
+    private bool CanGoTo() => WantedPage is not null;
+
+    /// <summary>Va à la page tapée, et ferme « Aller à la page ».</summary>
+    [RelayCommand(CanExecute = nameof(CanGoTo))]
+    private void GoTo()
+    {
+        if (WantedPage is { } page)
+        {
+            IsGoToOpen = false;
+            PageWanted?.Invoke(this, page);
+        }
+    }
 
     /// <summary>Le choix vaut pour cette fiche seule.</summary>
     public bool AppliesToSheet => !AppliesToAll;
@@ -164,13 +235,24 @@ public sealed partial class PageSetupViewModel : ObservableObject
         ? string.Format(French, SummaryFormat, Layout.Format, Layout.Landscape ? ReviewText.PageLandscape : ReviewText.PagePortrait, MarginText)
         : string.Empty;
 
-    /// <summary>La ligne d'état sous la fiche : la feuille, puis le nombre de pages dès qu'il est connu.</summary>
+    /// <summary>
+    /// La ligne d'état sous la fiche : la feuille, puis le nombre de pages dès qu'il est connu, sauf quand le numéro de
+    /// page le dit déjà (« Page 3 sur 7 »).
+    /// </summary>
     public string Status => !IsPaged
         ? string.Empty
-        : Pages <= 0 ? Summary : string.Format(French, Pages == 1 ? OnePageFormat : ManyPagesFormat, Summary, Pages);
+        : Pages <= 0 || HasPagePosition ? Summary : string.Format(French, Pages == 1 ? OnePageFormat : ManyPagesFormat, Summary, Pages);
 
     /// <summary>Il y a une ligne d'état à montrer.</summary>
     public bool HasStatus => IsPaged;
+
+    /// <summary>La barre d'état est étroite : elle ne garde que le numéro de page (« 3/7 ») et le zoom.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsStatus))]
+    public partial bool IsCompactStatus { get; set; }
+
+    /// <summary>La ligne d'état et « Ajuster à la largeur » se montrent : une feuille, et la place pour eux.</summary>
+    public bool ShowsStatus => HasStatus && !IsCompactStatus;
 
     /// <summary>Choisit la feuille : « Endless », « A4 », « A5 » ou « A6 ».</summary>
     [RelayCommand]

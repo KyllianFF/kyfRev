@@ -287,6 +287,27 @@ public static class ReviewText
     /// <summary>La ligne d'état d'une fiche de plusieurs pages.</summary>
     public const string PageStatusMany = "{0} · {1} pages";
 
+    /// <summary>La page où l'on est, dans la barre d'état d'Écrire et de Lire (rangée 36B).</summary>
+    public const string PagePosition = "Page {0} sur {1}";
+
+    /// <summary>L'aide du numéro de page : un clic ouvre « Aller à la page ».</summary>
+    public const string PagePositionHelp = "{0} : aller à une autre page";
+
+    /// <summary>Le titre de la petite fenêtre qui va à une page.</summary>
+    public const string GoToPageTitle = "Aller à la page";
+
+    /// <summary>Après le numéro tapé : « sur 7 ».</summary>
+    public const string GoToPageOf = "sur {0}";
+
+    /// <summary>Le bouton qui y va.</summary>
+    public const string GoToPageGo = "Aller";
+
+    /// <summary>Ce que font les touches dans « Aller à la page ».</summary>
+    public const string GoToPageHelp = "Entrée y va, Échap ferme.";
+
+    /// <summary>Le champ du numéro, pour le lecteur d'écran.</summary>
+    public const string GoToPageNumber = "Numéro de la page";
+
     /// <summary>Sous un bloc coupé par la fin d'une page.</summary>
     public const string PageContinues = "suite page suivante";
 

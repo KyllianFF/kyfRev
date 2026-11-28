@@ -29,7 +29,11 @@ internal enum PageBoxKind
 /// Sur un papier réglé, où son haut doit tomber dans le pas d'écriture, depuis le haut du texte de la page (zéro pour un
 /// paragraphe ordinaire) ; rien pour ce qui ne s'aligne pas : un tableau, une image, un bloc de code.
 /// </param>
-internal readonly record struct PageBox(double Top, double Height, PageBoxKind Kind = PageBoxKind.Block, bool Continues = false, double Lead = 0, double? Snap = null);
+/// <param name="KeepWithPrevious">
+/// Il ne se sépare pas du bloc d'avant (rangée 36B) : une ligne trop près du bord de son paragraphe, ou le premier bloc
+/// après un titre. S'il ne tient pas, leur suite commence la page suivante, sauf si elle commençait déjà une page.
+/// </param>
+internal readonly record struct PageBox(double Top, double Height, PageBoxKind Kind = PageBoxKind.Block, bool Continues = false, double Lead = 0, double? Snap = null, bool KeepWithPrevious = false);
 
 /// <summary>Ce que la mise en pages décide pour un bloc.</summary>
 /// <param name="Spacer">L'espace à ouvrir au-dessus de lui pour qu'il commence la page suivante ; zéro s'il reste où il est.</param>
@@ -52,21 +56,34 @@ internal readonly record struct PageBreak(double ContentEnd, double PageEnd, dou
 internal sealed record PageBreakResult(IReadOnlyList<PagePlacement> Placements, IReadOnlyList<PageBreak> Breaks, int Pages, double Remaining);
 
 /// <summary>
-/// La mise en pages d'une fiche, comme dans un traitement de texte, mais sans jamais couper un bloc : celui qui dépasserait
-/// le bas de la page commence la suivante. Un tableau court sur plusieurs pages sans qu'une ligne soit coupée, et son
-/// en-tête se répète ; une image ou un schéma tient toujours sur une page, quitte à rétrécir. Seul un bloc de texte plus
-/// haut qu'une page déborde : il commence une page et se poursuit. Un saut de page fait commencer la suite sur une autre
-/// page ; une page blanche en laisse une vide entre les deux. Sur un papier réglé, le même calcul cale le texte : un bloc de
-/// texte qui ne tomberait pas sur une ligne (après un tableau, une image) descend jusqu'à la prochaine.
+/// La mise en pages d'une fiche, comme dans un traitement de texte : un bloc qui dépasserait le bas de la page commence la
+/// suivante. Un paragraphe, un bloc de code se donnent ligne par ligne (rangée 36B) : ils se coupent entre deux lignes, avec
+/// au moins deux lignes de chaque côté, et un titre reste avec ce qui le suit (<see cref="PageBox.KeepWithPrevious"/>) ; la
+/// même règle que l'éditeur visuel (<c>pagination.ts</c>), à l'écran comme à l'impression. Un tableau court sur plusieurs
+/// pages sans qu'une ligne soit coupée, et son en-tête se répète ; une image ou un schéma tient toujours sur une page, quitte
+/// à rétrécir. Un saut de page fait commencer la suite sur une autre page ; une page blanche en laisse une vide entre les
+/// deux. Sur un papier réglé, le même calcul cale le texte : un bloc de texte qui ne tomberait pas sur une ligne (après un
+/// tableau, une image) descend jusqu'à la prochaine.
 /// </summary>
 internal static class PageBreaks
 {
     /// <summary>L'écart toléré entre deux mesures : en dessous, un bloc « tient ».</summary>
     private const double Tolerance = 0.5;
 
+    /// <summary>Le moins de lignes d'un paragraphe coupé, de chaque côté de la coupe.</summary>
+    internal const int KeptLines = 2;
+
+    /// <summary>
+    /// Les lignes d'un bloc qui se coupe, de la première à la dernière : chacune dit si elle reste avec celle d'avant. On ne
+    /// coupe ni avant les deux premières lignes, ni dans les deux dernières ; un bloc trop court ne se coupe pas du tout.
+    /// </summary>
+    internal static bool[] AttachedLines(int count) =>
+        [.. Enumerable.Range(0, Math.Max(0, count)).Select(line => line > 0 && (line < KeptLines || line > count - KeptLines))];
+
     /// <summary>
     /// Calcule les sauts de page. Les hauts reçus sont ceux des blocs sans aucun espace ajouté : le calcul rend donc le même
-    /// résultat tant que le texte ne change pas, quels que soient les espaces déjà ouverts.
+    /// résultat tant que le texte ne change pas, quels que soient les espaces déjà ouverts. Quand un bloc attaché ne tient
+    /// pas, le calcul reprend du début en faisant commencer la page suivante au premier bloc de sa suite.
     /// </summary>
     /// <param name="boxes">Les blocs, de haut en bas.</param>
     /// <param name="usable">La hauteur de texte d'une page.</param>
@@ -76,11 +93,29 @@ internal static class PageBreaks
     public static PageBreakResult Compute(IReadOnlyList<PageBox> boxes, double usable, double between, double step = 0)
     {
         ArgumentNullException.ThrowIfNull(boxes);
+        var advanced = new HashSet<int>();
+        while (true)
+        {
+            var (result, back) = ComputeOnce(boxes, usable, between, step, advanced);
+            if (back is not { } first || !advanced.Add(first))
+            {
+                return result;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Une passe. <paramref name="advanced"/> : les blocs qui commencent la page suivante même s'ils tiennent, parce que ceux
+    /// qui leur sont attachés ne tiennent pas. Rend aussi le bloc à avancer, quand une suite attachée franchit le bas d'une page.
+    /// </summary>
+    private static (PageBreakResult Result, int? Back) ComputeOnce(IReadOnlyList<PageBox> boxes, double usable, double between, double step, HashSet<int> advanced)
+    {
         var placements = new PagePlacement[boxes.Count];
+        var placed = new (int Page, bool AtTop)[boxes.Count];
         var breaks = new List<PageBreak>();
         if (usable <= 0 || double.IsNaN(usable))
         {
-            return new PageBreakResult(placements, breaks, 0, 0);
+            return (new PageBreakResult(placements, breaks, 0, 0), null);
         }
         var endless = double.IsPositiveInfinity(usable);
         var pages = 1;
@@ -137,7 +172,14 @@ internal static class PageBreaks
             var repeats = false;
             // Ce qu'il faut ajouter au-dessus du bloc pour qu'il commence sur une ligne, là où il est.
             var snap = Missing(box, top - pageTop, step);
-            if (forced || (top + snap + height > pageTop + usable + Tolerance && top > pageTop + Tolerance))
+            var overflows = top + snap + height > pageTop + usable + Tolerance && top > pageTop + Tolerance;
+            if (overflows && !forced && box.KeepWithPrevious && FirstOfChain(boxes, index) is var first && first < index
+                && placed[first] is { AtTop: false } start && start.Page == pages && !advanced.Contains(first))
+            {
+                // Il ne quitte pas les blocs d'avant : c'est le premier de leur suite qui commencera la page suivante.
+                return (new PageBreakResult(placements, breaks, pages, 0), first);
+            }
+            if (forced || overflows || (advanced.Contains(index) && top > pageTop + Tolerance))
             {
                 // Après un saut demandé, rien n'est « coupé » : ni en-tête répété, ni mention de suite.
                 var cut = !forced && box.Continues;
@@ -154,6 +196,7 @@ internal static class PageBreaks
                 shift += snap;
                 top += snap;
             }
+            placed[index] = (pages, top <= pageTop + Tolerance + (repeats ? box.Lead : 0));
             if (height > usable + Tolerance)
             {
                 // Plus haut qu'une page : il se poursuit, et ce qui le suit commencera une nouvelle page.
@@ -171,7 +214,18 @@ internal static class PageBreaks
             var next = Turn(contentEnd, continues: false);
             remaining = next + usable - end;
         }
-        return new PageBreakResult(placements, breaks, pages, remaining);
+        return (new PageBreakResult(placements, breaks, pages, remaining), null);
+    }
+
+    /// <summary>Le premier bloc de la suite attachée qui finit par celui-ci ; une marque de saut de page l'arrête.</summary>
+    private static int FirstOfChain(IReadOnlyList<PageBox> boxes, int index)
+    {
+        var first = index;
+        while (first > 0 && boxes[first].KeepWithPrevious && boxes[first - 1].Kind is not (PageBoxKind.Break or PageBoxKind.BlankPage))
+        {
+            first--;
+        }
+        return first;
     }
 
     /// <summary>Ce qui manque au-dessus d'un bloc pour que son haut tombe où il doit dans le pas ; zéro s'il y est, ou s'il ne s'aligne pas.</summary>

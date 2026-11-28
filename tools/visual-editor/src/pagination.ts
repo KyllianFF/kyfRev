@@ -1,6 +1,9 @@
 // Le découpage d'une fiche en pages, sans la page : des boîtes mesurées (leur place naturelle, c'est-à-dire sans aucun
 // espace de saut de page), la géométrie de la feuille, et il en sort les espaces à ouvrir et le nombre de pages.
-// Un bloc n'est jamais coupé : celui qui franchirait le bas de sa page commence la suivante.
+// Une boîte n'est jamais coupée : celle qui franchirait le bas de sa page commence la suivante. Comme dans un traitement
+// de texte (rangée 36B), un paragraphe, un bloc de code ou une citation se donnent ligne par ligne : ils se coupent
+// entre deux lignes, avec au moins deux lignes de chaque côté (`attache`), et un titre reste avec ce qui le suit.
+// Une image, une formule, un schéma restent une seule boîte. La lecture native suit la même règle (PageBreaks.cs).
 // Sur un papier réglé (lignes.ts), le même passage dit aussi les cales : ce qu'il faut ajouter sous un bloc pour que la
 // suite reprenne sur une ligne d'écriture, comptée depuis le haut du texte de sa page.
 
@@ -9,11 +12,29 @@ import { type Cale, cale } from "./lignes";
 /** Ce qu'est une boîte : un bloc ordinaire, une ligne de tableau (elle se pousse par ses cases), une figure qui ne se coupe pas. */
 export type Genre = "bloc" | "ligne" | "figure";
 
+/** Le moins de lignes d'un paragraphe coupé, de chaque côté de la coupe : jamais une ligne seule en bas ni en haut. */
+export const LIGNES_DE_GARDE = 2;
+
+/**
+ * Les lignes d'un bloc qui se coupe, de la première à la dernière : chacune dit si elle reste avec celle d'avant. On ne
+ * coupe pas avant les `LIGNES_DE_GARDE` premières lignes, ni dans les `LIGNES_DE_GARDE` dernières ; un bloc trop court
+ * pour cela ne se coupe pas du tout.
+ */
+export function lignesAttachees(nombre: number): boolean[] {
+  return Array.from({ length: nombre }, (_, rang) => rang > 0 && (rang < LIGNES_DE_GARDE || rang > nombre - LIGNES_DE_GARDE));
+}
+
 /** Une boîte mesurée : son haut compté depuis le haut du texte de la première page, espaces de saut retirés. */
 export type Boite = {
   haut: number;
   hauteur: number;
   genre: Genre;
+  /**
+   * Elle ne se sépare pas de la boîte d'avant : une ligne trop près du bord de son paragraphe, ou le premier bloc après
+   * un titre. Si elle ne tient pas, la suite qu'elles forment commence la page suivante, sauf si cette suite commençait
+   * déjà une page : elle se coupe alors là où il faut.
+   */
+  attache?: boolean;
   /** La marque d'un saut de page : ce qui la suit commence la page suivante, ou celle d'après une page laissée blanche. */
   saut?: "page" | "blanche";
   /**
@@ -61,10 +82,28 @@ export const hauteurUtile = (geometrie: Geometrie) => geometrie.hauteur - 2 * ge
 export const pasDePage = (geometrie: Geometrie) => geometrie.hauteur + geometrie.ecart;
 
 /**
- * Une seule passe, de haut en bas, sur les places naturelles : le résultat ne dépend pas des espaces déjà ouverts, et
- * le recalculer ne le change pas.
+ * Une passe de haut en bas sur les places naturelles : le résultat ne dépend pas des espaces déjà ouverts, et le
+ * recalculer ne le change pas. Quand une boîte attachée ne tient pas, la passe reprend du début en poussant la première
+ * boîte de sa suite : il y a au plus autant de reprises que de boîtes.
  */
 export function paginer(boites: readonly Boite[], geometrie: Geometrie): Pagination {
+  const avancees = new Set<number>();
+  for (;;) {
+    const passe = paginerUneFois(boites, geometrie, avancees);
+    if (passe.reculer === null || avancees.has(passe.reculer)) return passe.resultat;
+    avancees.add(passe.reculer);
+  }
+}
+
+/**
+ * Une passe. `avancees` : les boîtes qui commencent la page suivante même si elles tiennent, parce que celles qui leur
+ * sont attachées ne tiennent pas. Rend aussi la boîte à avancer, si une suite attachée franchit le bas de sa page.
+ */
+function paginerUneFois(
+  boites: readonly Boite[],
+  geometrie: Geometrie,
+  avancees: ReadonlySet<number>,
+): { resultat: Pagination; reculer: number | null } {
   const utile = hauteurUtile(geometrie);
   const pas = pasDePage(geometrie);
   const sauts: Saut[] = [];
@@ -79,7 +118,10 @@ export function paginer(boites: readonly Boite[], geometrie: Geometrie): Paginat
   const couper = (de: number, a: number) => {
     for (let page = de + 1; page <= a; page++) coupees.add(page);
   };
-  boites.forEach((boite, indice) => {
+  /** Où chaque boîte a été posée : sa page, et si elle la commençait. */
+  const posees: { page: number; enTete: boolean }[] = [];
+  for (let indice = 0; indice < boites.length; indice++) {
+    const boite = boites[indice] as Boite;
     let hauteur = boite.hauteur;
     const reduite = boite.genre === "figure" && hauteur > utile + TOLERANCE;
     if (reduite) {
@@ -106,14 +148,26 @@ export function paginer(boites: readonly Boite[], geometrie: Geometrie): Paginat
     const enTete = haut <= debut + TOLERANCE;
     // Plus haute qu'une page, elle suit son cours là où elle est ; sauf si elle commençait dans la marge du bas.
     const troisPetitsPoints = hauteur > utile + TOLERANCE && haut < fin - TOLERANCE;
+    if (depasse && !enTete && !troisPetitsPoints && !boite.saut && boite.attache) {
+      // Elle ne quitte pas les boîtes d'avant : c'est la première de leur suite qui changera de page, si elle ne la
+      // commençait pas déjà.
+      let premiere = indice;
+      while (premiere > 0 && boites[premiere]?.attache && !boites[premiere - 1]?.saut) premiere--;
+      const posee = posees[premiere];
+      if (premiere < indice && posee && posee.page === page && !posee.enTete && !avancees.has(premiere)) {
+        return { resultat: { sauts, aReduire, pages: 0, coupees: [], cales }, reculer: premiere };
+      }
+    }
     // La marque d'un saut finit sa page : elle n'est jamais poussée, quitte à tenir dans la marge du bas.
-    if (depasse && !enTete && !troisPetitsPoints && !boite.saut) {
+    if ((depasse || avancees.has(indice)) && !enTete && !troisPetitsPoints && !boite.saut) {
       const decalage = debut + pas - haut + (boite.rappel ?? 0);
       sauts.push({ indice, decalage, page: page + 1 });
       couper(page, page + 1);
       cumul += decalage;
       haut += decalage;
+      page += 1;
     }
+    posees[indice] = { page, enTete: haut <= page * pas + TOLERANCE };
     if (boite.saut) forcee = page + (boite.saut === "blanche" ? 2 : 1);
     bas = Math.max(bas, haut + hauteur);
     if (ligne > 0 && boite.pied !== undefined && !boite.saut) {
@@ -127,14 +181,14 @@ export function paginer(boites: readonly Boite[], geometrie: Geometrie): Paginat
         cumul += manque;
       }
     }
-  });
+  }
   let pages = Math.max(1, Math.floor((bas - TOLERANCE) / pas) + 1);
   // Une marque en dernier : ses pages sont là quand même.
   if (forcee !== null) {
     couper(pages - 1, forcee);
     pages = Math.max(pages, forcee + 1);
   }
-  return { sauts, aReduire, pages, coupees: [...coupees], cales };
+  return { resultat: { sauts, aReduire, pages, coupees: [...coupees], cales }, reculer: null };
 }
 
 /**

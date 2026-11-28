@@ -90,7 +90,9 @@ public sealed record EditorTools(bool Bold, bool Italic, bool Underline, bool St
 /// <param name="ShownWidth">Sa largeur à l'écran, en pixels de la fiche.</param>
 /// <param name="ShownHeight">Sa hauteur à l'écran, en pixels de la fiche.</param>
 /// <param name="Room">La largeur du texte autour d'elle, en pixels de la fiche : celle qu'elle peut prendre au plus.</param>
-public sealed record ImageState(int Position, string Address, string? Title, string Alt, bool Editable, int? Width, string Align, string? Crop, int Masks, double ShownWidth = 0, double ShownHeight = 0, double Room = 0)
+/// <param name="Cropping">Elle est en train d'être rognée, à sa place dans la fiche (rangée 36A).</param>
+/// <param name="Ratio">Les proportions imposées au cadre pendant le rognage : <c>libre</c>, <c>carre</c>, <c>4:3</c>, <c>16:9</c> ou <c>origine</c>.</param>
+public sealed record ImageState(int Position, string Address, string? Title, string Alt, bool Editable, int? Width, string Align, string? Crop, int Masks, double ShownWidth = 0, double ShownHeight = 0, double Room = 0, bool Cropping = false, string Ratio = "libre")
 {
     /// <summary>Un centimètre, en pixels de la fiche : 96 par pouce.</summary>
     public const double PixelsPerCentimetre = 96 / 2.54;
@@ -287,6 +289,12 @@ internal interface IEditorSurface
 
     /// <summary>Change l'apparence de l'image choisie, ou sa description (voir la demande « imageLook »).</summary>
     void SetImageLook(string change, string? value);
+
+    /// <summary>
+    /// Le rognage sur place de l'image choisie (voir la demande « crop ») ; faux si cette façon d'écrire ne sait pas
+    /// rogner sur place : la fenêtre « Rogner l'image » prend le relais.
+    /// </summary>
+    bool Crop(string action, string? value);
 
     /// <summary>Crée un bloc de code, ou change le langage de celui où est le curseur.</summary>
     void InsertCode(string language);
@@ -497,6 +505,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsTasks))]
     [NotifyPropertyChangedFor(nameof(IsInTable))]
     [NotifyPropertyChangedFor(nameof(IsOnImage), nameof(CanChangeImage), nameof(ShowsImageCaption), nameof(ImageAlt), nameof(ImageWidthCm), nameof(ImageHeightCm))]
+    [NotifyPropertyChangedFor(nameof(IsCropping), nameof(IsNotCropping), nameof(CanSetImage), nameof(CropRatioLabel), nameof(CropRatioShort))]
     public partial EditorTools? Tools { get; private set; }
 
     /// <summary>Une image est choisie dans le texte mis en forme : l'onglet Image se montre.</summary>
@@ -504,6 +513,29 @@ public sealed partial class SheetEditorViewModel : ObservableObject
 
     /// <summary>Ses réglages peuvent changer : son titre n'est pas une légende écrite à la main.</summary>
     public bool CanChangeImage => Tools?.Image is { Editable: true };
+
+    /// <summary>L'image choisie est en train d'être rognée, à sa place dans la fiche (rangée 36A) : le reste du ruban attend.</summary>
+    public bool IsCropping => Tools?.Image is { Cropping: true };
+
+    /// <summary>Rien n'est en train d'être rogné.</summary>
+    public bool IsNotCropping => !IsCropping;
+
+    /// <summary>Ses réglages peuvent changer maintenant : ni légende, ni rognage en cours.</summary>
+    public bool CanSetImage => CanChangeImage && !IsCropping;
+
+    /// <summary>« Libre », « Carré », « 4:3 », « 16:9 » ou « D'origine » : les proportions imposées au cadre.</summary>
+    public string CropRatioShort => (Tools?.Image?.Ratio) switch
+    {
+        "carre" => EditingText.CropRatioSquare,
+        "origine" => EditingText.CropRatioOriginal,
+        "4:3" or "16:9" => Tools!.Image!.Ratio,
+        _ => EditingText.CropRatioFree,
+    };
+
+    /// <summary>« Proportions : libre ».</summary>
+    public string CropRatioLabel => string.Format(CultureInfo.GetCultureInfo("fr-FR"), CropRatioFormat, CropRatioShort.ToLower(CultureInfo.GetCultureInfo("fr-FR")));
+
+    private static readonly System.Text.CompositeFormat CropRatioFormat = System.Text.CompositeFormat.Parse(EditingText.CropRatioFormat);
 
     /// <summary>L'image choisie a une légende écrite à la main : l'onglet dit pourquoi ses réglages sont éteints.</summary>
     public bool ShowsImageCaption => Tools?.Image is { Editable: false };
@@ -1251,9 +1283,38 @@ public sealed partial class SheetEditorViewModel : ObservableObject
     [RelayCommand]
     private void MaskImage() => AskImageDialog(crop: false);
 
-    /// <summary>« Rogner… » sur l'image choisie.</summary>
+    /// <summary>
+    /// « Rogner » sur l'image choisie : à sa place dans la fiche (rangée 36A) ; une seconde fois, le cadre est gardé. Ce qui
+    /// ne sait pas rogner sur place ouvre la fenêtre « Rogner l'image ».
+    /// </summary>
     [RelayCommand]
-    private void CropImage() => AskImageDialog(crop: true);
+    private void CropImage()
+    {
+        if (IsCropping)
+        {
+            _surface?.Crop("keep", null);
+        }
+        else if (Tools?.Image is { Editable: true } && _surface?.Crop("start", null) != true)
+        {
+            AskImageDialog(crop: true);
+        }
+    }
+
+    /// <summary>Garde le cadre tracé : l'image se montre rognée (Entrée).</summary>
+    [RelayCommand]
+    private void KeepCrop() => _surface?.Crop("keep", null);
+
+    /// <summary>Rend l'image d'avant (Échap).</summary>
+    [RelayCommand]
+    private void CancelCrop() => _surface?.Crop("cancel", null);
+
+    /// <summary>Pendant le rognage : le cadre reprend toute l'image ; il reste à le garder.</summary>
+    [RelayCommand]
+    private void WholeCrop() => _surface?.Crop("whole", null);
+
+    /// <summary>Impose des proportions au cadre : <c>libre</c>, <c>carre</c>, <c>4:3</c>, <c>16:9</c> ou <c>origine</c>.</summary>
+    [RelayCommand]
+    private void SetCropRatio(string ratio) => _surface?.Crop("ratio", ratio);
 
     private void AskImageDialog(bool crop)
     {

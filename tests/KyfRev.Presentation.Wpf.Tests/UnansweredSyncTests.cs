@@ -149,6 +149,8 @@ public sealed class UnansweredSyncTests
         {
         }
 
+        bool IEditorSurface.Crop(string action, string? value) => false;
+
         void IEditorSurface.InsertCode(string language)
         {
         }

@@ -47,6 +47,8 @@ namespace KyfRev.Presentation.Wpf.Editing;
 [JsonDerivedType(typeof(PageRequest), "page")]
 [JsonDerivedType(typeof(PageBreakRequest), "pageBreak")]
 [JsonDerivedType(typeof(PaperRequest), "paper")]
+[JsonDerivedType(typeof(GoToPageRequest), "goToPage")]
+[JsonDerivedType(typeof(CropRequest), "crop")]
 internal abstract record EditorRequest;
 
 /// <summary>Ouvre ce Markdown : rien à enregistrer, rien à annuler.</summary>
@@ -184,6 +186,16 @@ internal sealed record PageBreakRequest(bool Blank) : EditorRequest;
 /// </summary>
 internal sealed record PaperRequest(string Style, double Step = 0) : EditorRequest;
 
+/// <summary>« Aller à la page » (rangée 36B) : la fiche glisse jusqu'à cette page, comptée à partir de 1.</summary>
+internal sealed record GoToPageRequest(int Page) : EditorRequest;
+
+/// <summary>
+/// Le rognage sur place de l'image choisie (rangée 36A) : « start » le commence, « keep » garde le cadre, « cancel » rend
+/// l'image d'avant, « whole » reprend l'image entière, « ratio » impose des proportions (<c>libre</c>, <c>carre</c>,
+/// <c>4:3</c>, <c>16:9</c> ou <c>origine</c>).
+/// </summary>
+internal sealed record CropRequest(string Action, string? Value = null) : EditorRequest;
+
 /// <summary>Entre dans le code du bloc à cet endroit.</summary>
 internal sealed record ShowBlockCodeRequest(int Position) : EditorRequest;
 
@@ -250,8 +262,11 @@ internal sealed record DroppedEvent(string Name, string? Base64, int? Position) 
 /// <summary>Ctrl+molette dans le texte : un cran de zoom de la fiche en plus (1) ou en moins (-1).</summary>
 internal sealed record ZoomEvent(int Step) : EditorEvent;
 
-/// <summary>Le nombre de pages de la fiche a changé ; zéro pour une feuille sans fin.</summary>
-internal sealed record PagesEvent(int Count) : EditorEvent;
+/// <summary>
+/// Le nombre de pages de la fiche, ou la page où l'on est (celle du curseur, ou celle du milieu de l'écran), a changé ;
+/// zéro pour une feuille sans fin.
+/// </summary>
+internal sealed record PagesEvent(int Count, int Current = 0) : EditorEvent;
 
 /// <summary>La page a besoin du dessin d'un bloc.</summary>
 internal sealed record AskDiagramEvent(string Language, string Code) : EditorEvent;

@@ -162,6 +162,9 @@ public static class Icons
     /// <summary>Croix : fermer.</summary>
     public static string Close { get; } = Glyph(0xE711);
 
+    /// <summary>Coche : garder ce qui vient d'être fait (le cadre d'une image rognée).</summary>
+    public static string Check { get; } = Glyph(0xE73E);
+
     /// <summary>Le bouton « Réduire » d'une fenêtre.</summary>
     public static string WindowMinimize { get; } = Glyph(0xE921);
 

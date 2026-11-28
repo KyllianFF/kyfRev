@@ -57,6 +57,7 @@ internal sealed partial class SheetPage : UserControl
             ShowReadingText(DataContext as SheetPageViewModel);
         };
         SheetText.PageCountChanged += (_, _) => ShowPageCount();
+        SheetText.CurrentPageChanged += (_, _) => ShowPageCount();
         EditorView.VisualPagesChanged += (_, _) => ShowPageCount();
         EditorView.MaskImage = (picture, question, apply) => (DataContext as SheetPageViewModel)?.EditMasksWhileWriting(picture, question.Title, apply, question.Crop);
         SizeChanged += (_, e) =>
@@ -70,6 +71,7 @@ internal sealed partial class SheetPage : UserControl
             // Et les boutons du rattachement passent sous leur consigne, plutôt que de l'écraser.
             DockPanel.SetDock(RebindButtons, e.NewSize.Width < ListenLabelWidth ? Dock.Bottom : Dock.Right);
             RebindButtons.Margin = e.NewSize.Width < ListenLabelWidth ? new Thickness(0, 8, 0, 0) : default;
+            FitFooter(e.NewSize.Width);
             if (DataContext is SheetPageViewModel page)
             {
                 page.PageWidth = e.NewSize.Width;
@@ -80,6 +82,7 @@ internal sealed partial class SheetPage : UserControl
             if (e.OldValue is SheetPageViewModel previous)
             {
                 previous.PropertyChanged -= OnPageChanged;
+                previous.PageSetup?.PageWanted -= OnPageWanted;
                 previous.Sharing?.PropertyChanged -= OnSharingChanged;
                 previous.Masks?.PropertyChanged -= OnMasksChanged;
                 if (previous.ReadAloud is { } reader)
@@ -92,6 +95,8 @@ internal sealed partial class SheetPage : UserControl
             {
                 page.PageWidth = ActualWidth;
                 page.PropertyChanged += OnPageChanged;
+                page.PageSetup?.PageWanted += OnPageWanted;
+                FitFooter(ActualWidth);
                 // Une autre fiche : son mode est le point de départ, il ne s'anime pas.
                 _mode = -1;
                 // Ses volets aussi : la fiche ne glisse pas pour les rejoindre.
@@ -389,7 +394,7 @@ internal sealed partial class SheetPage : UserControl
             // Entrée et Espace affichent le trou suivant : ils doivent aller au texte, et non au bouton « Réviser ».
             Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () => SheetText.Focus());
         }
-        if (e.PropertyName is nameof(SheetPageViewModel.IsWriting) or nameof(SheetPageViewModel.IsReading))
+        if (e.PropertyName is nameof(SheetPageViewModel.IsWriting) or nameof(SheetPageViewModel.IsReading) or nameof(SheetPageViewModel.IsRevising))
         {
             ShowPageCount();
         }
@@ -439,12 +444,85 @@ internal sealed partial class SheetPage : UserControl
         SheetText.LayoutTransform = page.SheetZoom == 1 ? System.Windows.Media.Transform.Identity : new System.Windows.Media.ScaleTransform(page.SheetZoom, page.SheetZoom);
     }
 
-    /// <summary>Le nombre de pages est celui du texte montré : lu, ou mis en forme pour l'écriture.</summary>
+    /// <summary>
+    /// Le nombre de pages est celui du texte montré : lu, ou mis en forme pour l'écriture ; de même la page où l'on est, qui
+    /// ne se dit pas en révision (rangée 36B).
+    /// </summary>
     private void ShowPageCount()
     {
         if (DataContext is SheetPageViewModel { PageSetup: { } setup } page)
         {
             setup.Pages = page.IsWriting ? EditorView.VisualPages : SheetText.PageCount;
+            setup.CurrentPage = page.IsWriting ? EditorView.VisualCurrentPage : SheetText.CurrentPage;
+            setup.ShowsPagePosition = page.IsWriting || page is { IsReading: true, IsRevising: false };
+            if (!setup.HasPagePosition)
+            {
+                setup.IsGoToOpen = false;
+            }
+        }
+    }
+
+    /// <summary>En deçà, la barre d'état se resserre : « 3/7 », sans la feuille ni « Ajuster à la largeur », et le rognage ne rappelle que ses touches.</summary>
+    internal const double FooterCompactWidth = 760;
+
+    /// <summary>La barre d'état suit la largeur : rangée 36B à 470 px, « 3/7 » ; rangée 36G, la barre courte du rognage.</summary>
+    private void FitFooter(double width)
+    {
+        var compact = width < FooterCompactWidth;
+        PagePositionLabel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        PagePositionShortLabel.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
+        CropStatusTitle.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        CropStatusHint.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        // La feuille se dit déjà dans l'onglet Mise en page : à l'étroit, la place va au numéro et au zoom.
+        if (DataContext is SheetPageViewModel { PageSetup: { } setup })
+        {
+            setup.IsCompactStatus = compact;
+        }
+        SheetZoomSlider.Width = compact ? 72 : 140;
+    }
+
+    /// <summary>« Aller à la page » s'ouvre : le numéro est prêt à être remplacé.</summary>
+    private void OnGoToOpened(object? sender, EventArgs e) =>
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, () =>
+        {
+            GoToBox.Focus();
+            GoToBox.SelectAll();
+        });
+
+    /// <summary>Entrée y va, Échap ferme sans bouger.</summary>
+    private void OnGoToKey(object sender, KeyEventArgs e)
+    {
+        if (DataContext is not SheetPageViewModel { PageSetup: { } setup })
+        {
+            return;
+        }
+        if (e.Key == Key.Enter)
+        {
+            setup.GoToCommand.Execute(null);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            setup.IsGoToOpen = false;
+            PagePositionButton.Focus();
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>« Aller à la page » : le texte montré y va, lu ou mis en forme.</summary>
+    private void OnPageWanted(object? sender, int number)
+    {
+        if (DataContext is not SheetPageViewModel page)
+        {
+            return;
+        }
+        if (page.IsWriting)
+        {
+            EditorView.GoToVisualPage(number);
+        }
+        else if (SheetText.GoToPage(number))
+        {
+            SheetText.Focus();
         }
     }
 

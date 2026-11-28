@@ -313,6 +313,18 @@ internal sealed class DocumentBuilder
 
     private Paragraph NewParagraph() => new() { Margin = new Thickness(0, 0, 0, Gap) };
 
+    /// <summary>
+    /// Un paragraphe coupé entre deux pages (rangée 36B) : sa suite se lit à voix haute comme lui, ou pas plus que lui
+    /// (un bloc de code).
+    /// </summary>
+    public void SpeakLike(Paragraph original, Paragraph part)
+    {
+        if (_unspoken.Contains(original))
+        {
+            _unspoken.Add(part);
+        }
+    }
+
     /// <summary>Ce qui se lit à voix haute, dans l'ordre : ni le code, ni les dessins, ni ce qui entoure la fiche.</summary>
     public IReadOnlyList<SpokenBlock> SpokenBlocks()
     {

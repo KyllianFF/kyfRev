@@ -401,8 +401,9 @@ public sealed partial class ImageMaskEditorViewModel : ObservableObject
             if (IsCrop)
             {
                 ImageMask? frame = masks.Count > 0 ? masks[0] : null;
-                // Les masques se comptent sur ce qui se voit : un autre cadre les déplacerait, ils sont retirés.
-                apply(ImageLooks.Change(_openedTitle, look => look with { Crop = frame, Masks = frame == look.Crop ? look.Masks : [] }).Title);
+                // Les masques se comptent sur ce qui se voit : ceux qui restent dans le nouveau cadre y sont replacés,
+                // sur la même partie de l'image ; les autres s'en vont (rangée 36A).
+                apply(ImageLooks.Change(_openedTitle, look => look with { Crop = frame, Masks = ImageMasks.Reframe(look.Masks.IsDefault ? [] : look.Masks, look.Crop, frame) }).Title);
                 LastSaved = frame is null ? ImageMaskText.Uncropped : ImageMaskText.Cropped;
             }
             else

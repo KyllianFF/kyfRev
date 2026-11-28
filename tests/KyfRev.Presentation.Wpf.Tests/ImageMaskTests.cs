@@ -193,7 +193,7 @@ public sealed class ImageMaskTests
     }
 
     [STATestMethod]
-    public void Cropping_keeps_one_frame_and_the_other_settings_but_drops_masks_that_would_move()
+    public void Cropping_keeps_one_frame_and_the_other_settings_and_only_the_masks_left_inside()
     {
         using var vault = new MaskVault(Body);
         var editor = vault.Editor();
@@ -224,6 +224,13 @@ public sealed class ImageMaskTests
         editor.AnswerCommand.ExecuteAsync(true).GetAwaiter().GetResult();
         Assert.AreEqual("kyfrev-largeur:60", titles[2]);
         Assert.AreEqual(ImageMaskText.Uncropped, editor.LastSaved);
+
+        // Un autre cadre garde les masques qui y tiennent encore, sur la même partie de l'image (rangée 36A).
+        editor.OpenFor(picture, "kyfrev-masques:20,20,20,20;0,0,10,10", titles.Add, crop: true);
+        Assert.IsTrue(editor.Add(new ImageMask(0.1, 0.1, 0.8, 0.8)));
+        editor.AnswerCommand.ExecuteAsync(true).GetAwaiter().GetResult();
+        Assert.AreEqual("kyfrev-cadre:10,10,80,80 kyfrev-masques:12.5,12.5,25,25", titles[3]);
+        titles.RemoveAt(3);
 
         // Poser des masques ne touche ni à la largeur ni au cadre.
         editor.OpenFor(picture, "kyfrev-largeur:60 kyfrev-cadre:20,20,60,70", titles.Add);

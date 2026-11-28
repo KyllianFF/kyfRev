@@ -86,10 +86,46 @@ export function ecrireTitre(apparence: ApparenceImage): string | null {
   return mots.length === 0 ? null : mots.join(" ");
 }
 
+const ENTIERE: Zone = { x: 0, y: 0, largeur: 1, hauteur: 1 };
+
+/** Les masques ne sont jamais plus de soixante, comme côté application. */
+const MASQUES_MAX = 60;
+
+/**
+ * Les masques d'une image dont le cadre change (rangée 36A). Ils se comptent sur ce qui se montre : chacun est replacé
+ * dans le nouveau cadre ; celui qui n'y tient plus en entier s'en va. Comme `ImageMasks.Reframe` côté application.
+ */
+export function recadrerMasques(masques: string | null, avant: Zone | null, apres: Zone | null): string | null {
+  if (!masques) return null;
+  const de = avant ?? ENTIERE;
+  const vers = apres ?? ENTIERE;
+  const gardes: string[] = [];
+  for (const morceau of masques.split(";")) {
+    const zone = lireZone(morceau.trim());
+    if (!zone || gardes.length >= MASQUES_MAX) continue;
+    // Dans l'image entière, puis dans le nouveau cadre.
+    const x = de.x + zone.x * de.largeur;
+    const y = de.y + zone.y * de.hauteur;
+    const largeur = zone.largeur * de.largeur;
+    const hauteur = zone.hauteur * de.hauteur;
+    const marge = 1e-6;
+    if (x < vers.x - marge || y < vers.y - marge || x + largeur > vers.x + vers.largeur + marge || y + hauteur > vers.y + vers.hauteur + marge) continue;
+    const replace = zoneNormale({
+      x: (x - vers.x) / vers.largeur,
+      y: (y - vers.y) / vers.hauteur,
+      largeur: largeur / vers.largeur,
+      hauteur: hauteur / vers.hauteur,
+    });
+    if (replace) gardes.push([replace.x, replace.y, replace.largeur, replace.hauteur].map(pourcent).join(","));
+  }
+  return gardes.length === 0 ? null : gardes.join(";");
+}
+
 /**
  * Applique une demande du ruban au titre d'une image : « width=60 », « width= » (taille d'origine), « align=centre »,
  * « align=fil », « crop=10,5,80,90 », « crop= » (image entière), « reset » (tout sauf les masques). Rend undefined si le
- * titre n'est pas à nous ou si la demande n'est pas comprise : rien ne change alors.
+ * titre n'est pas à nous ou si la demande n'est pas comprise : rien ne change alors. Un autre cadre garde les masques
+ * qui y tiennent encore.
  */
 export function changerTitre(titre: string | null, changement: string, valeur: string | null): string | null | undefined {
   const apparence = lireTitre(titre);
@@ -104,12 +140,13 @@ export function changerTitre(titre: string | null, changement: string, valeur: s
         ? ecrireTitre({ ...apparence, position: valeur })
         : undefined;
     case "crop": {
-      if (!valeur) return ecrireTitre({ ...apparence, cadre: null });
-      const cadre = lireZone(valeur);
-      return cadre ? ecrireTitre({ ...apparence, cadre }) : undefined;
+      const cadre = valeur ? lireZone(valeur) : null;
+      if (valeur && !cadre) return undefined;
+      const garde = cadre && !entiere(cadre) ? cadre : null;
+      return ecrireTitre({ ...apparence, cadre: garde, masques: recadrerMasques(apparence.masques, apparence.cadre, garde) });
     }
     case "reset":
-      return ecrireTitre({ ...IMAGE_ORDINAIRE, masques: apparence.masques });
+      return ecrireTitre({ ...IMAGE_ORDINAIRE, masques: recadrerMasques(apparence.masques, apparence.cadre, null) });
     default:
       return undefined;
   }
