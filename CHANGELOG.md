@@ -34,6 +34,18 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 - Révision : les listes dans l'ordre (33C). `<!-- kyfrev liste ordre -->` au-dessus d'une liste numérotée la fait réviser
   élément par élément, ceux d'avant en vue et en pâle, le titre disant où l'on en est ; seul ce qui précède le tiret est
   demandé.
+- Statistiques, « Ce qui reste à chaque étape » (32A) : pour chaque étape et pour les rappels, la part validée et la part
+  « J'avais oublié », pour tout le coffre, un dossier ou une étiquette, sur 4, 12 ou 52 semaines ; une phrase dit l'étape la
+  plus fragile, et rien n'est chiffré sous 20 révisions. Un vrai tableau pour le lecteur d'écran (en-têtes de lignes et de
+  colonnes). En dessous, tous les dossiers d'un coup ; très large, ils viennent à côté. Tout vient de l'historique du
+  suivi : rien n'est écrit dans le coffre.
+- Statistiques, « Qui résistent » (32B) : les éléments oubliés au moins 4 fois depuis leur création, ce qu'on en sait, et
+  des pistes : découper la fiche (chaque partie devient une fiche qui garde l'étape), ajouter une question ou une image.
+  Rien n'est suspendu ni changé seul ; « Ne plus la signaler » la retire de la liste. Une ligne discrète sur Aujourd'hui ;
+  le seuil et cette ligne se règlent dans Paramètres › Révisions, retenus sur cet ordinateur.
+- Rappel du jour (32E) : Paramètres › Démarrage et barre d'état. À l'heure choisie, une fois par jour au plus et seulement
+  s'il y a quelque chose à réviser, la bulle de l'icône de kyfRev dit combien de révisions attendent, jamais un titre ;
+  coffre chiffré verrouillé, seulement que des révisions attendent. Coupé au départ ; il faut que kyfRev tourne.
 - Paramètres › Menu : chaque vue du menu a sa case (maquette 8A). Décochée, elle quitte le menu de gauche et ses onglets
   en fenêtre étroite, mais s'ouvre toujours par la recherche (Ctrl+K) et par Ctrl+chiffre, après les vues montrées.
   Aujourd'hui reste toujours. Le choix est retenu sur cet ordinateur, avec l'ordre du menu ; « Menu d'origine » remet

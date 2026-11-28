@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Globalization;
 using KyfRev.Application.Ports;
 using KyfRev.Domain.Calendar;
@@ -264,6 +265,18 @@ public sealed class VaultAdapter(VaultSession inner, IDisposable? owned = null) 
 
     /// <inheritdoc/>
     public Statistics Statistics(DateOnly day) => inner.Statistics(day);
+
+    /// <inheritdoc/>
+    public ReviewHistory ReviewHistory(DateOnly day) => inner.ReviewHistory(day);
+
+    /// <inheritdoc/>
+    public SheetShape? SheetShapeOf(string id) => inner.SheetShapeOf(id);
+
+    /// <inheritdoc/>
+    public ImmutableArray<SheetSplitPart> SplitPlanOf(string id) => inner.SplitPlanOf(id);
+
+    /// <inheritdoc/>
+    public ImmutableArray<string> SplitSheet(string id, IReadOnlyCollection<int> moved, Moment now) => inner.SplitSheet(id, moved, now);
 
     /// <inheritdoc/>
     public string CreateAnnotation(string sheetId, Anchor anchor, string? comment, Moment now) =>

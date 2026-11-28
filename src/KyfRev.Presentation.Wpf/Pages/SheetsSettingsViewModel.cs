@@ -866,11 +866,15 @@ public sealed partial class ShortcutsSettingsViewModel : ObservableObject, INavi
         ArgumentNullException.ThrowIfNull(machine);
         _machine = machine;
         _menu = menu;
+        DailyReminder = new DailyReminderSettingsViewModel(machine);
         Rows = [.. ShortcutMap.Actions.Select(action => new ShortcutRow(action.Id, action.Label))];
         // Le menu ne se lit qu'à l'affichage de l'onglet : à la construction, la coquille qui le porte n'existe pas encore,
         // et la demander ici la ferait se construire elle-même en boucle.
         ShowShortcuts();
     }
+
+    /// <summary>Le rappel du jour (rangée 32E), dans « Démarrage et barre d'état ».</summary>
+    public DailyReminderSettingsViewModel DailyReminder { get; }
 
     /// <summary>Les raccourcis qui ne se changent pas.</summary>
     public static IReadOnlyList<Shortcut> Fixed { get; } =

@@ -172,6 +172,34 @@ public sealed record MachinePreferences
     public bool TrayTipShown { get; init; }
 
     /// <summary>
+    /// Le rappel du jour (rangée 32E) : une notification de Windows, une fois par jour au plus, à l'heure choisie, s'il y a
+    /// quelque chose à réviser ; seulement quand kyfRev tourne. Coupé par défaut.
+    /// </summary>
+    public bool DailyReminder { get; init; }
+
+    /// <summary>L'heure du rappel du jour : 8 h 30 au départ.</summary>
+    public TimeOnly DailyReminderTime { get; init; } = DefaultReminderTime;
+
+    /// <summary>Le dernier jour où le rappel du jour a été donné (ou n'avait rien à dire) ; rien avant le premier.</summary>
+    public DateOnly? DailyReminderDay { get; init; }
+
+    /// <summary>L'heure du rappel du jour au départ.</summary>
+    public static readonly TimeOnly DefaultReminderTime = new(8, 30);
+
+    /// <summary>Un élément entre dans « Qui résistent » après ce nombre d'oublis, depuis sa création (rangée 32B).</summary>
+    public int ResistThreshold { get; init; } = Resistance.DefaultThreshold;
+
+    /// <summary>« Aujourd'hui » dit aussi combien d'éléments résistent, s'il y en a. Oui par défaut.</summary>
+    public bool ResistOnToday { get; init; } = true;
+
+    /// <summary>Les éléments à ne plus signaler : leurs identifiants séparés par des virgules ; vide au départ.</summary>
+    public string ResistDismissed { get; init; } = string.Empty;
+
+    /// <summary>Les éléments à ne plus signaler, en ensemble.</summary>
+    public IReadOnlySet<string> ResistDismissedSet =>
+        ResistDismissed.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>
     /// kyfRev cherche une mise à jour à chaque démarrage, et propose de l'installer. Coupé par défaut : sans lui, rien ne
     /// part sur le réseau tant qu'on ne le demande pas.
     /// </summary>

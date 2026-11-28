@@ -169,6 +169,29 @@ public sealed class ReminderUseCases(VaultHost host, TimeProvider time)
         return host.Use(vault => vault.Statistics(day));
     }
 
+    /// <summary>
+    /// Les mesures de la révision (rangée 32) : l'historique, pour ce qui reste à chaque étape, et les éléments oubliés au
+    /// moins <paramref name="threshold"/> fois, sauf ceux de <paramref name="dismissed"/>. Rien n'est écrit.
+    /// </summary>
+    public Outcome<ReviewMeasures> Measures(int threshold, IReadOnlySet<string> dismissed)
+    {
+        ArgumentNullException.ThrowIfNull(dismissed);
+        var day = Present.Of(time).Now.Day;
+        return host.Use(vault =>
+        {
+            var history = vault.ReviewHistory(day);
+            return new ReviewMeasures(history, Resistance.Find(history, threshold, dismissed, vault.SheetShapeOf));
+        });
+    }
+
+    /// <summary>Le nombre d'éléments qui résistent, sans lire leur texte : la ligne discrète d'« Aujourd'hui ».</summary>
+    public Outcome<int> ResistingCount(int threshold, IReadOnlySet<string> dismissed)
+    {
+        ArgumentNullException.ThrowIfNull(dismissed);
+        var day = Present.Of(time).Now.Day;
+        return host.Use(vault => Resistance.Find(vault.ReviewHistory(day), threshold, dismissed, _ => null).Length);
+    }
+
     /// <summary>Fiches archivées et où elles en sont des rappels.</summary>
     [ZeroXCommand("archives")]
     public Outcome<IReadOnlyList<ArchivedSheetEntry>> Archives()

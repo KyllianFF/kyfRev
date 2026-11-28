@@ -234,8 +234,9 @@ public sealed partial class SettingsHubViewModel : ObservableObject, INavigation
                             new(MoreSettingsText.CloseToTray, MoreSettingsText.WordsStartup),
                             MoreSettingsText.StartWithSession,
                             new(MoreSettingsText.StartAs, $"{MoreSettingsText.StartOpen} {MoreSettingsText.StartInTray}"),
+                            DailyReminderText.Title,
                         ],
-                        Take = (from, to) => to with { CloseToTray = from.CloseToTray, StartWithSession = from.StartWithSession, StartInTray = from.StartInTray },
+                        Take = (from, to) => to with { CloseToTray = from.CloseToTray, StartWithSession = from.StartWithSession, StartInTray = from.StartInTray, DailyReminder = from.DailyReminder, DailyReminderTime = from.DailyReminderTime },
                     },
                 },
             new SettingsTab(SettingsHubText.Revisions, revisions, vault, Icons.Review, string.Empty, MoreSettingsText.RevisionsAbout)
@@ -250,6 +251,9 @@ public sealed partial class SettingsHubViewModel : ObservableObject, INavigation
                     SettingsText.MaxPerDay,
                     SettingsText.MaxWaitDays,
                     SettingsText.RestMonths,
+                    ResistanceText.SettingTitle,
+                    ResistanceText.ThresholdSetting,
+                    ResistanceText.OnToday,
                 ],
             },
             new SettingsTab(ModulesSettingsText.Tab, modules, vault, Icons.Puzzle, string.Empty, MoreSettingsText.ModulesAbout)

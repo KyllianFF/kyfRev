@@ -102,6 +102,10 @@ internal sealed partial class App : System.Windows.Application
         }
         var palette = PaletteFor(window, shell);
         _tray = TrayFor(window, shell, palette, machine);
+        if (!gallery)
+        {
+            FollowDailyReminder(window, shell, machine, _tray);
+        }
         if (inTray)
         {
             // Sa fenêtre existe, cachée : le raccourci global a besoin d'elle.
@@ -204,14 +208,7 @@ internal sealed partial class App : System.Windows.Application
         var actions = new TrayActions(
             Open: () => Bring(window),
             Capture: () => palette.ShowNear(window),
-            Revise: () =>
-            {
-                Bring(window);
-                if (shell.MainNavigation.FirstOrDefault(item => item.Id == CorePages.Today) is { } today)
-                {
-                    shell.Navigate(today);
-                }
-            },
+            Revise: () => OpenToday(window, shell),
             Settings: () =>
             {
                 Bring(window);
@@ -222,7 +219,8 @@ internal sealed partial class App : System.Windows.Application
             },
             Quit: window.Quit);
         var tray = new TrayIcon(() => TrayMenu.Items(actions, machine.Current.GlobalCapture ? GlobalHotKey.Keys : null), () => Bring(window));
-        void Show() => tray.Visible = machine.Current.CloseToTray || machine.Current.StartWithSession || !window.IsVisible;
+        // Le rappel du jour part de la bulle de l'icône : demandé, il la garde près de l'horloge.
+        void Show() => tray.Visible = machine.Current.CloseToTray || machine.Current.StartWithSession || machine.Current.DailyReminder || !window.IsVisible;
         Show();
         machine.Changed += (_, _) => Show();
         window.IsVisibleChanged += (_, _) => Show();
@@ -237,6 +235,51 @@ internal sealed partial class App : System.Windows.Application
             }
         };
         return tray;
+    }
+
+    /// <summary>Ramène kyfRev sur « Aujourd'hui ».</summary>
+    private static void OpenToday(Window window, ShellViewModel shell)
+    {
+        Bring(window);
+        if (shell.MainNavigation.FirstOrDefault(item => item.Id == CorePages.Today) is { } today)
+        {
+            shell.Navigate(today);
+        }
+    }
+
+    /// <summary>
+    /// Le rappel du jour (rangée 32E) : relu à chaque minute tant que kyfRev tourne, et dès le lancement ; à l'heure choisie,
+    /// une fois par jour au plus, la bulle de l'icône dit combien de révisions attendent, et un clic sur elle ouvre « Aujourd'hui ».
+    /// </summary>
+    private void FollowDailyReminder(ShellWindow window, ShellViewModel shell, MachineSettings machine, TrayIcon tray)
+    {
+        var services = _services!;
+        var vaults = services.GetRequiredService<VaultUseCases>();
+        var reminders = services.GetRequiredService<ReminderUseCases>();
+        var reminder = new DailyReminder(machine, Time, () => DayOf(vaults, reminders));
+        async Task CheckAsync()
+        {
+            if (await reminder.CheckAsync().ConfigureAwait(true) is { } bubble)
+            {
+                tray.Tell(bubble.Title, bubble.Text, () => OpenToday(window, shell));
+            }
+        }
+        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
+        timer.Tick += (_, _) => _ = CheckAsync();
+        timer.Start();
+        window.Closed += (_, _) => timer.Stop();
+        _ = CheckAsync();
+    }
+
+    /// <summary>Ce que kyfRev sait de la journée : le nombre si le coffre est ouvert ; verrouillé, seulement qu'il l'est.</summary>
+    internal static DayNews DayOf(VaultUseCases vaults, ReminderUseCases reminders)
+    {
+        var state = vaults.State();
+        if (state.Vault is null)
+        {
+            return state.Locked is null ? DayNews.Unknown : DayNews.Locked;
+        }
+        return reminders.DashboardFirst() is { Succeeded: true } dashboard ? DailyReminder.NewsOf(dashboard.Value) : DayNews.Unknown;
     }
 
     /// <summary>Ramène la fenêtre de kyfRev, au premier plan.</summary>

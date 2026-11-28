@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using KyfRev.Application.Model;
 using KyfRev.Domain.Calendar;
 using KyfRev.Domain.Reviews;
@@ -230,6 +231,18 @@ public interface IReviewStore
 
     /// <summary>Statistiques de régularité au jour donné.</summary>
     Statistics Statistics(DateOnly day);
+
+    /// <summary>L'historique de toutes les révisions au jour donné, pour les mesures de la révision (rangée 32) ; rien n'est écrit.</summary>
+    ReviewHistory ReviewHistory(DateOnly day);
+
+    /// <summary>La forme d'une fiche présente, lue dans son texte ; rien si elle ne se lit pas.</summary>
+    SheetShape? SheetShapeOf(string id);
+
+    /// <summary>Les parties d'une fiche présente, et celles qui ne peuvent pas la quitter (rangée 32B).</summary>
+    ImmutableArray<SheetSplitPart> SplitPlanOf(string id);
+
+    /// <summary>Fait une fiche de chacune des parties données, qui garde l'étape de la fiche ; rend leurs identifiants.</summary>
+    ImmutableArray<string> SplitSheet(string id, IReadOnlyCollection<int> moved, Moment now);
 }
 
 /// <summary>Passages annotés et définitions.</summary>

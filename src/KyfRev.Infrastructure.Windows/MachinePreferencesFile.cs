@@ -152,6 +152,7 @@ public sealed class MachinePreferencesFile : IMachinePreferencesStore
             writer.WriteBoolean("lancementSession", preferences.StartWithSession);
             writer.WriteBoolean("lancementReduit", preferences.StartInTray);
             writer.WriteBoolean("bulleBarreVue", preferences.TrayTipShown);
+            WriteMeasures(writer, preferences);
             writer.WriteBoolean("majAuDemarrage", preferences.CheckUpdatesAtStartup);
             writer.WriteBoolean("animationsReduites", preferences.ReducedMotion);
             writer.WriteNumber("animationsCoupees", (int)preferences.MotionOff);
@@ -204,6 +205,12 @@ public sealed class MachinePreferencesFile : IMachinePreferencesStore
             StartWithSession = Flag(root, "lancementSession", defaults.StartWithSession),
             StartInTray = Flag(root, "lancementReduit", defaults.StartInTray),
             TrayTipShown = Flag(root, "bulleBarreVue", defaults.TrayTipShown),
+            DailyReminder = Flag(root, "rappelDuJour", defaults.DailyReminder),
+            DailyReminderTime = TimeOnly.TryParseExact(Text(root, "rappelHeure"), "HH:mm", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var time) ? time : defaults.DailyReminderTime,
+            DailyReminderDay = DateOnly.TryParseExact(Text(root, "rappelDonneLe"), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var given) ? given : defaults.DailyReminderDay,
+            ResistThreshold = (int)Math.Clamp(Number(root, "resistentApres", defaults.ResistThreshold), Resistance.MinimumThreshold, Resistance.MaximumThreshold),
+            ResistOnToday = Flag(root, "resistentSurAujourdhui", defaults.ResistOnToday),
+            ResistDismissed = Text(root, "resistentEcartes"),
             CheckUpdatesAtStartup = Flag(root, "majAuDemarrage", defaults.CheckUpdatesAtStartup),
             ReducedMotion = Flag(root, "animationsReduites", defaults.ReducedMotion),
             // Un nombre qui ne dit rien de connu ne coupe rien d'inconnu : seules les familles qui existent sont gardées.
@@ -213,6 +220,39 @@ public sealed class MachinePreferencesFile : IMachinePreferencesStore
             Voice = root.TryGetProperty("voix", out var voice) && voice.ValueKind == JsonValueKind.String ? voice.GetString() : defaults.Voice,
             Rate = Number(root, "vitesse", defaults.Rate),
         };
+    }
+
+    /// <summary>
+    /// Le rappel du jour et « Qui résistent » (rangée 32) : écrits seulement quand ils ne sont plus ceux de départ, pour
+    /// qu'un fichier qui ne s'en sert pas reste tel qu'il était.
+    /// </summary>
+    private static void WriteMeasures(Utf8JsonWriter writer, MachinePreferences preferences)
+    {
+        var defaults = new MachinePreferences();
+        if (preferences.DailyReminder)
+        {
+            writer.WriteBoolean("rappelDuJour", true);
+        }
+        if (preferences.DailyReminderTime != defaults.DailyReminderTime)
+        {
+            writer.WriteString("rappelHeure", preferences.DailyReminderTime.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture));
+        }
+        if (preferences.DailyReminderDay is { } day)
+        {
+            writer.WriteString("rappelDonneLe", day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+        }
+        if (preferences.ResistThreshold != defaults.ResistThreshold)
+        {
+            writer.WriteNumber("resistentApres", preferences.ResistThreshold);
+        }
+        if (!preferences.ResistOnToday)
+        {
+            writer.WriteBoolean("resistentSurAujourdhui", false);
+        }
+        if (preferences.ResistDismissed.Length > 0)
+        {
+            writer.WriteString("resistentEcartes", preferences.ResistDismissed);
+        }
     }
 
     private static string Name<T>(Dictionary<string, T> names, T value)

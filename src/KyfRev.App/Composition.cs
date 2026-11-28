@@ -355,6 +355,7 @@ internal static class Composition
             provider.GetRequiredService<ReviewNavigation>().Workload = provider.GetRequiredService<WorkloadPageViewModel>();
             provider.GetRequiredService<MachineSettings>().Follow(provider.GetRequiredService<AppearanceController>(), shell);
             shell.FirstUse = provider.GetRequiredService<FirstUse>();
+            WireMeasures(provider, shell);
             provider.GetRequiredService<AboutSettingsViewModel>().OpenGuide = shell.ShowGuide;
             shell.WelcomeOffers = Welcome(provider.GetRequiredService<VaultUseCases>(), provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<VaultLocations>().VaultToCreate(), shell.ShowGuide);
             var modules = provider.GetRequiredService<ActiveModules>();
@@ -454,6 +455,40 @@ internal static class Composition
                 () => provider.GetRequiredService<VaultLocking>().LockAsync());
         });
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
+    }
+
+    /// <summary>
+    /// Les mesures de la révision (rangée 32B) : les pistes de « Qui résistent » ouvrent Écrire ou le découpage, « Régler »
+    /// ouvre Paramètres › Révisions, et « Aujourd'hui » dit combien d'éléments résistent quand on l'a choisi.
+    /// </summary>
+    internal static void WireMeasures(IServiceProvider provider, ShellViewModel shell)
+    {
+        var machine = provider.GetRequiredService<MachineSettings>();
+        var reminders = provider.GetRequiredService<ReminderUseCases>();
+        var opener = provider.GetRequiredService<IReviewOpener>();
+        void Open(string id)
+        {
+            if (shell.AllNavigation.FirstOrDefault(item => item.Id == id) is { } entry)
+            {
+                shell.Navigate(entry);
+            }
+        }
+        var resisting = provider.GetRequiredService<StatisticsPageViewModel>().Resisting;
+        resisting.WriteSheet = opener.WriteSheet;
+        var sheets = provider.GetRequiredService<SheetUseCases>();
+        resisting.PlanOf = sheets.SplitPlan;
+        resisting.SplitSheet = sheets.Split;
+        resisting.OpenSettings = () =>
+        {
+            Open(CorePages.Settings);
+            provider.GetRequiredService<SettingsHubViewModel>().Tabs.FirstOrDefault(tab => tab.Page is SettingsPageViewModel)?.IsSelected = true;
+        };
+        var dashboard = provider.GetRequiredService<DashboardPageViewModel>();
+        dashboard.CountResisting = () => machine.Current is { ResistOnToday: true } current
+            && reminders.ResistingCount(current.ResistThreshold, current.ResistDismissedSet) is { Succeeded: true } count
+                ? count.Value
+                : null;
+        dashboard.OpenResisting = () => Open(CorePages.Statistics);
     }
 
     /// <summary>La page de conversion du coffre ouvert, dans le sens <paramref name="direction"/>.</summary>

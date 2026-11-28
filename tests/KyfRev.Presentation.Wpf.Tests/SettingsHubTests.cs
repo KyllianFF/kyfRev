@@ -1459,7 +1459,7 @@ public sealed class SettingsHubTests
         public SettingsHubViewModel Hub(MachineSettings machine) =>
             new(
                 new GeneralSettingsViewModel(machine, new FakeVoices("Microsoft Hortense Desktop")),
-                new SettingsPageViewModel(App.Settings, TimeProvider.System),
+                new SettingsPageViewModel(App.Settings, TimeProvider.System, machine),
                 new ModulesSettingsViewModel(App.Settings, _ => { }, FakeExtensions.Settings()),
                 Page,
                 new AboutSettingsViewModel(App.Vaults),

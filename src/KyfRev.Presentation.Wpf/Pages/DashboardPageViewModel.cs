@@ -469,6 +469,23 @@ public sealed partial class DashboardPageViewModel : ObservableObject, INavigati
     [ObservableProperty]
     public partial string WeekNoun { get; private set; }
 
+    /// <summary>
+    /// Compte les éléments qui résistent (rangée 32B), hors du fil de l'interface ; rien quand « Aujourd'hui » ne doit pas le
+    /// dire.
+    /// </summary>
+    public Func<int?>? CountResisting { get; set; }
+
+    /// <summary>Ouvre Statistiques, sur les éléments qui résistent.</summary>
+    public Action? OpenResisting { get; set; }
+
+    /// <summary>« 4 éléments résistent », une ligne discrète ; rien s'il n'y en a pas.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasResisting))]
+    public partial string? ResistingLine { get; private set; }
+
+    /// <summary>La ligne des éléments qui résistent se montre.</summary>
+    public bool HasResisting => ResistingLine is not null;
+
     /// <summary>Ce que les modules vont chercher au-dehors, une fois la vue affichée ; vrai si un encart a changé.</summary>
     public Func<Task<bool>>? LookForNews { get; init; }
 
@@ -624,6 +641,7 @@ public sealed partial class DashboardPageViewModel : ObservableObject, INavigati
         Forecast = [];
         Week = [];
         WeekTotal = 0;
+        ResistingLine = null;
         WeekNoun = string.Empty;
         Cards = [];
         Footer = string.Empty;
@@ -690,6 +708,15 @@ public sealed partial class DashboardPageViewModel : ObservableObject, INavigati
                 ShowHealth(shown);
             }
         }
+        if (generation == _generation && _dashboard is not null && CountResisting is { } countResisting)
+        {
+            var resisting = await Task.Run(countResisting).ConfigureAwait(true);
+            if (generation != _generation)
+            {
+                return;
+            }
+            ShowResisting(resisting);
+        }
         if (LookForNews is { } lookForNews && await lookForNews().ConfigureAwait(true))
         {
             var news = await Task.Run(ReadCards).ConfigureAwait(true);
@@ -710,6 +737,13 @@ public sealed partial class DashboardPageViewModel : ObservableObject, INavigati
             _extensionCards = added;
         }
     }
+
+    /// <summary>« 4 éléments résistent », ou rien s'il n'y en a pas.</summary>
+    internal void ShowResisting(int? count) => ResistingLine = count is { } resisting and > 0 ? ResistanceText.CountOf(resisting) : null;
+
+    /// <summary>« Voir les pistes » : Statistiques, sur les éléments qui résistent.</summary>
+    [RelayCommand]
+    private void SeeResisting() => OpenResisting?.Invoke();
 
     /// <summary>La mise aux archives attend sa confirmation.</summary>
     [ObservableProperty]
@@ -1072,7 +1106,7 @@ public sealed partial class DashboardPageViewModel : ObservableObject, INavigati
         Week = [.. dashboard.RecentReviews.Select(day => new WeekBar(day, most, day.Day == dashboard.Day))];
         WeekTotal = dashboard.RecentReviews.Sum(day => day.Reviews);
         WeekNoun = WeekTotal > 1 ? DashboardText.WeekNounMany : DashboardText.WeekNounOne;
-        if (Layout == TodayLayout.OneColumn && (HasForecast || HasWeek || HasCards))
+        if (Layout == TodayLayout.OneColumn && (HasForecast || HasWeek || HasCards || HasResisting))
         {
             rows.Add(_extras);
         }

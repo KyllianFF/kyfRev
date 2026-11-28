@@ -124,6 +124,22 @@ main. Paramètres › Coffre et chiffrement permet d'en ouvrir ou d'en créer un
   les flèches choisissent une autre action (note, recherche, réviser, ouvrir kyfRev). Échap la ferme.
 - **Barre d'état** : Paramètres › Démarrage et barre d'état. Fermer peut réduire kyfRev près de l'horloge, et kyfRev peut
   se lancer avec Windows. Pour le quitter vraiment : clic droit sur son icône, « Quitter kyfRev ».
+- **Rappel du jour** : Paramètres › Démarrage et barre d'état, « Rappel du jour » (coupé au départ), avec son heure. À
+  cette heure, une fois par jour au plus, une notification de Windows part de l'icône de kyfRev : « 6 révisions aujourd'hui
+  · 2 en retard », jamais un titre de fiche ; rien s'il n'y a rien à réviser. Un clic dessus ouvre Aujourd'hui. Il faut que
+  kyfRev tourne, même réduit : ordinateur éteint à l'heure choisie, le rappel vient au lancement suivant, le même jour. Coffre
+  chiffré verrouillé, il dit seulement que des révisions vous attendent. « Ne pas déranger » de Windows le retient.
+- **Ce qui reste à chaque étape** : dans Statistiques, pour J1, J3, J7, J14, J30 et les rappels, la part validée et la part
+  « J'avais oublié », pour tout le coffre, un dossier ou une étiquette, sur 4, 12 ou 52 semaines. Une phrase dit l'étape la
+  plus fragile. Sous 20 révisions, une étape n'a pas de chiffre. En dessous, tous les dossiers d'un coup : un clic sur une
+  ligne la choisit en haut. Pour les rappels, « Fiche connue » compte comme validée, le reste comme un oubli. Tout vient de
+  l'historique : rien n'est enregistré.
+- **Qui résistent** : dans Statistiques, les fiches, passages et définitions oubliés au moins 4 fois depuis leur création,
+  avec ce qu'on en sait (longue, sans commentaire, oubliée le même jour qu'une autre) et des pistes : « Découper la fiche… »
+  (chaque partie cochée devient une fiche du même dossier, qui garde l'étape ; une partie qui porte un passage annoté ou
+  une définition reste dans la fiche, et l'ancien texte est gardé dans ses versions), « Ajouter une question », « Ajouter
+  une image » (elles ouvrent Écrire). Rien n'est suspendu ni modifié seul ; « Ne plus la signaler » la retire de la liste.
+  Le nombre d'oublis et la ligne discrète d'Aujourd'hui se règlent dans Paramètres › Révisions, sur cet ordinateur.
 - **Confirmations** : ce qui a abouti se dit dans une pastille au bas de la page, trois secondes ; la souris dessus la
   retient, Échap la ferme.
 - **Une simple note** : « Nouvelle note », dans la vue Carnet. Elle s'écrit et se range comme une fiche, mais

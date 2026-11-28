@@ -77,6 +77,36 @@
               </CheckBox>
             </StackPanel>
           </kyf:Card>
+          <!-- Les éléments qui résistent (rangée 32B) : retenus sur cet ordinateur dès qu'ils changent, hors de « Enregistrer ». -->
+          <kyf:Card x:Name="ResistanceCard" Padding="16" Margin="0,0,8,8" DataContext="{Binding Resistance}"
+                    Visibility="{Binding DataContext.HasResistance, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource Visible}}">
+            <StackPanel>
+              <TextBlock Text="{x:Static pages:ResistanceText.SettingTitle}" Style="{DynamicResource Kyf.Text.Subtitle}" AutomationProperties.HeadingLevel="Level2" Margin="0,0,0,4" />
+              <TextBlock Text="{x:Static pages:ResistanceText.OnThisComputer}" Style="{StaticResource Hint}" Margin="0,0,0,12" />
+              <kyf:AdaptiveRow>
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock Text="{x:Static pages:ResistanceText.ThresholdSetting}" Style="{DynamicResource Kyf.Text.BodyStrong}" TextWrapping="Wrap" />
+                  <TextBlock Text="{x:Static pages:ResistanceText.ThresholdHelp}" Style="{StaticResource Hint}" Margin="0,2,0,0" />
+                </StackPanel>
+                <StackPanel kyf:AdaptiveRow.Part="Trailing" Orientation="Horizontal" VerticalAlignment="Center">
+                  <TextBox x:Name="ResistThresholdBox" Text="{Binding Threshold, UpdateSourceTrigger=PropertyChanged}" Width="56" HorizontalContentAlignment="Center"
+                           AutomationProperties.Name="{x:Static pages:ResistanceText.ThresholdSetting}" AutomationProperties.HelpText="{x:Static pages:ResistanceText.ThresholdHelp}" />
+                  <TextBlock Text="{x:Static pages:ResistanceText.ThresholdUnit}" Style="{DynamicResource Kyf.Text.Secondary}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                </StackPanel>
+              </kyf:AdaptiveRow>
+              <TextBlock x:Name="ResistThresholdError" Text="{Binding ThresholdError}" Foreground="{DynamicResource Kyf.Brush.Critical}" TextWrapping="Wrap" Margin="0,4,0,0"
+                         Visibility="{Binding HasThresholdError, Converter={StaticResource Visible}}" AutomationProperties.LiveSetting="Assertive" />
+              <CheckBox x:Name="ResistOnTodayBox" Style="{DynamicResource Kyf.Switch}" IsChecked="{Binding OnToday}" Margin="0,16,0,0"
+                        AutomationProperties.Name="{x:Static pages:ResistanceText.OnToday}" AutomationProperties.HelpText="{x:Static pages:ResistanceText.OnTodayHelp}">
+                <StackPanel>
+                  <TextBlock Text="{x:Static pages:ResistanceText.OnToday}" Style="{DynamicResource Kyf.Text.BodyStrong}" TextWrapping="Wrap" />
+                  <TextBlock Text="{x:Static pages:ResistanceText.OnTodayHelp}" Style="{StaticResource Hint}" Margin="0,2,0,0" />
+                </StackPanel>
+              </CheckBox>
+              <Button x:Name="RestoreDismissedButton" Style="{DynamicResource Kyf.Button.Subtle}" HorizontalAlignment="Left" Margin="0,12,0,0" Content="{Binding RestoreLabel}"
+                      Command="{Binding RestoreDismissedCommand}" Visibility="{Binding HasDismissed, Converter={StaticResource Visible}}" />
+            </StackPanel>
+          </kyf:Card>
         </UniformGrid>
       </ScrollViewer>
     </Grid>
