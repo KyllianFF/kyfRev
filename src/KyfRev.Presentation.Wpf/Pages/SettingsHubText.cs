@@ -272,9 +272,6 @@ public static class SettingsHubText
     /// <summary>« Révisions ».</summary>
     public static string Revisions => Text(nameof(Revisions));
 
-    /// <summary>« Rotation : garder 14 quotidiennes, 8 hebdomadaires, 24 mensuelles ».</summary>
-    public static string Rotation => Text(nameof(Rotation));
-
     /// <summary>« Fiche ».</summary>
     public static string SheetKind => Text(nameof(SheetKind));
 

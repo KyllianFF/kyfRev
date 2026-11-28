@@ -1,0 +1,81 @@
+using System.Collections.Immutable;
+using KyfRev.Application.Text;
+using KyfRev.Domain.Calendar;
+using KyfRev.Domain.Reviews;
+
+namespace KyfRev.Infrastructure.Vault;
+
+/// <summary>
+/// Découper une fiche (rangée 32B) : chaque partie choisie devient une fiche du même dossier, avec les mêmes étiquettes, qui
+/// garde l'étape de la fiche d'origine ; la fiche d'origine garde le reste. Une partie qui porte un passage annoté ou une
+/// définition reste où elle est : son ancrage ne se déplace pas en silence.
+/// </summary>
+public sealed partial class VaultSession
+{
+    /// <summary>Les parties d'une fiche présente, et celles qui ne peuvent pas la quitter.</summary>
+    public ImmutableArray<SheetSplitPart> SplitPlanOf(string id)
+    {
+        var (_, parts, anchored) = ReadParts(id);
+        return [.. parts.Select((part, index) => new SheetSplitPart(index, part.Title, SheetParts.WordCount(part.Text), anchored.Contains(index)))];
+    }
+
+    /// <summary>
+    /// Fait une fiche de chacune des parties <paramref name="moved"/> (jamais la première, qui reste) ; rend leurs identifiants,
+    /// dans l'ordre. Les nouvelles fiches sont écrites d'abord : si la fiche d'origine ne s'écrit pas, rien n'est perdu.
+    /// </summary>
+    public ImmutableArray<string> SplitSheet(string id, IReadOnlyCollection<int> moved, Moment now)
+    {
+        ArgumentNullException.ThrowIfNull(moved);
+        var (content, parts, anchored) = ReadParts(id);
+        if (moved.Count == 0 || moved.Any(index => index <= 0 || index >= parts.Length || anchored.Contains(index)))
+        {
+            throw new VaultException("Découpage refusé : la première partie reste dans la fiche, et une partie annotée aussi.");
+        }
+        var original = Sheet(id).Sheet;
+        var folder = DisplayFolder(original.Path);
+        var created = ImmutableArray.CreateBuilder<string>(moved.Count);
+        foreach (var index in moved.Order())
+        {
+            var part = parts[index];
+            var newId = CreateSheet(folder.Length == 0 ? null : folder, part.Title, part.Body, now);
+            if (!original.Tags.IsEmpty)
+            {
+                SetTags(newId, original.Tags, now);
+            }
+            if (original.Tracking.Cycle is { } cycle)
+            {
+                // La partie garde l'étape et l'échéance de sa fiche : un premier cycle, au même point.
+                ApplyToTracking(newId, tracking => Tracking.Restore(
+                    new ActiveState(cycle with { Number = 1, SuspendedOn = null, IsNote = false }),
+                    new CycleCounters(Started: 1, Completed: 0, Interrupted: 0),
+                    tracking.History));
+            }
+            created.Add(newId);
+        }
+        var header = HeaderPart(content.Text);
+        var kept = string.Concat(parts.Where((_, index) => !moved.Contains(index)).Select(part => part.Text));
+        WriteText(id, header + kept, content.Fingerprint, session: null, now);
+        return created.ToImmutable();
+    }
+
+    private (SheetContent Content, ImmutableArray<SheetPart> Parts, HashSet<int> Anchored) ReadParts(string id)
+    {
+        RefreshTracking(id);
+        var content = ReadSheet(id);
+        var body = content.Text[KyfRev.Infrastructure.Vault.Sheets.FrontMatter.Split(content.Text).BodyStart..];
+        var parts = SheetParts.Split(body);
+        var anchored = new HashSet<int>();
+        foreach (var annotation in AllAnnotations.Where(annotation => annotation.SheetId == id && annotation.TrashedAt is null))
+        {
+            var holders = Enumerable.Range(0, parts.Length).Where(index => parts[index].Text.Contains(annotation.Anchor.Exact, StringComparison.Ordinal)).ToList();
+            // Introuvable, ou dans plusieurs parties : on ne sait pas laquelle le porte ; aucune ne part.
+            if (holders.Count != 1)
+            {
+                anchored.UnionWith(Enumerable.Range(0, parts.Length));
+                continue;
+            }
+            anchored.Add(holders[0]);
+        }
+        return (content, parts, anchored);
+    }
+}

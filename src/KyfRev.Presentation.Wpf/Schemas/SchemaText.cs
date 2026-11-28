@@ -41,6 +41,12 @@ public static class SchemaText
     /// <summary>« Le moteur web n'a pas pu démarrer : {0} ».</summary>
     public static string EngineFailedOf(object reason) => Format("EngineFailed", reason);
 
+    /// <summary>« Choisir une configuration à joindre ».</summary>
+    public static string ChooseConfig => Text(nameof(ChooseConfig));
+
+    /// <summary>« Configurations (*.txt, *.cfg, *.conf, *.log)|… ».</summary>
+    public static string ConfigFilter => Text(nameof(ConfigFilter));
+
     /// <summary>« Schémas (*.json, *.drawio, *.xml)|*.json;*.drawio;*.xml ».</summary>
     public static string FileFilter => Text(nameof(FileFilter));
 

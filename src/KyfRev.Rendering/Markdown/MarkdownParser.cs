@@ -16,6 +16,7 @@ internal static partial class MarkdownParser
         var tokens = new List<Token>();
         BlockParser.Parse(text, environment, tokens);
         tokens.RemoveAll(token => token.Kind == TokenKind.ReferenceDefinition);
+        DropSheetPageLine(tokens);
         AttachTableLooks(tokens);
         ReadPageMarks(tokens);
         foreach (var token in tokens.Where(token => token.Kind == TokenKind.Inline))
@@ -39,6 +40,22 @@ internal static partial class MarkdownParser
     }
 
     /// <summary>
+    /// La mise en page propre à la fiche, écrite en tête de son texte (« &lt;!-- kyfrev page A5 paysage --&gt; », rangée 36E),
+    /// quitte le texte : ni affichée ni comptée dans les positions. Plus loin, la même ligne reste un paragraphe comme un autre.
+    /// </summary>
+    private static void DropSheetPageLine(List<Token> tokens)
+    {
+        if (tokens.Count >= 3
+            && tokens[0] is { Kind: TokenKind.ParagraphOpen, Level: 0, Line: 0 }
+            && tokens[1].Kind == TokenKind.Inline
+            && tokens[2].Kind == TokenKind.ParagraphClose
+            && KyfRev.Application.Model.SheetPageLine.Parse(tokens[1].Content) is not null)
+        {
+            tokens.RemoveRange(0, 3);
+        }
+    }
+
+    /// <summary>
     /// La ligne d'apparence posée juste au-dessus d'un tableau quitte le texte et va au tableau : elle n'est ni affichée ni
     /// comptée dans les positions. Ailleurs, la même ligne reste un paragraphe comme un autre.
     /// </summary>
@@ -49,14 +66,46 @@ internal static partial class MarkdownParser
             if (tokens[i].Kind == TokenKind.ParagraphOpen
                 && tokens[i + 1].Kind == TokenKind.Inline
                 && tokens[i + 2].Kind == TokenKind.ParagraphClose
-                && tokens[i + 3] is { Kind: TokenKind.Element, Tag: "table", Nesting: 1 } table
-                && table.Level == tokens[i].Level
-                && TableLook.FromLine(tokens[i + 1].Content) is { } look)
+                && tokens[i + 3] is { Kind: TokenKind.Element, Nesting: 1 } block
+                && block.Level == tokens[i].Level
+                && MarksOf(tokens[i + 1].Content, block.Tag) is { } marks)
             {
-                table.Look = look;
+                block.Look = marks.Look;
+                block.InOrder = marks.InOrder;
+                block.IsAbbreviations = marks.IsAbbreviations;
                 tokens.RemoveRange(i, 3);
             }
         }
+    }
+
+    /// <summary>
+    /// Ce que disent les lignes d'un paragraphe posé juste au-dessus d'un bloc : l'apparence et la table des abréviations pour
+    /// un tableau, la révision dans l'ordre pour une liste numérotée ; rien si une seule de ses lignes dit autre chose.
+    /// </summary>
+    private static (TableLook? Look, bool InOrder, bool IsAbbreviations)? MarksOf(string content, string tag)
+    {
+        TableLook? look = null;
+        var (looks, inOrder, abbreviations) = (0, false, false);
+        foreach (var line in content.Split('\n'))
+        {
+            if (tag == "table" && TableLook.FromLine(line) is { } found && looks++ == 0)
+            {
+                look = found;
+            }
+            else if (tag == "table" && ReviewMarks.IsAbbreviationsLine(line) && !abbreviations)
+            {
+                abbreviations = true;
+            }
+            else if (tag == "ol" && ReviewMarks.IsInOrderLine(line) && !inOrder)
+            {
+                inOrder = true;
+            }
+            else
+            {
+                return null;
+            }
+        }
+        return (look, inOrder, abbreviations);
     }
 
     /// <summary>

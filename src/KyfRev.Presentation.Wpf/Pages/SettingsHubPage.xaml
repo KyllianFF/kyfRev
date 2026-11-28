@@ -40,8 +40,14 @@
                       Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
                       AutomationProperties.Name="{Binding Spoken}">
                 <StackPanel>
-                  <TextBlock Text="{Binding Label}" TextWrapping="Wrap" />
-                  <TextBlock Text="{Binding Where}" Style="{DynamicResource Kyf.Text.Caption}" TextWrapping="Wrap" />
+                  <WrapPanel>
+                    <TextBlock Text="{Binding Label}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                    <!-- Un réglage arrivé depuis peu le dit aussi dans la recherche (rangée 36C). -->
+                    <Border Visibility="{Binding IsNew, Converter={StaticResource Visible}}">
+                      <ContentControl Style="{DynamicResource Kyf.Badge.New}" Content="{x:Static pages:NewSettingsText.New}" />
+                    </Border>
+                  </WrapPanel>
+                  <TextBlock Text="{Binding Place}" Style="{DynamicResource Kyf.Text.Caption}" TextWrapping="Wrap" />
                 </StackPanel>
               </Button>
             </DataTemplate>

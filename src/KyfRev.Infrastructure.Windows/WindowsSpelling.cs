@@ -23,8 +23,10 @@ public sealed class WindowsSpelling : ISpelling
     {
     }
 
-    internal WindowsSpelling(string language, Func<bool> untilClosing)
+    /// <summary>Le correcteur d'une autre langue (« en-US ») ; sans son dictionnaire installé, il ne signale rien.</summary>
+    public WindowsSpelling(string language, Func<bool> untilClosing)
     {
+        ArgumentNullException.ThrowIfNull(language);
         ArgumentNullException.ThrowIfNull(untilClosing);
         _untilClosing = untilClosing;
         _checker = new Lazy<ISpellChecker?>(() => Create(language));

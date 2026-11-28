@@ -15,6 +15,7 @@ internal sealed class TrayIcon : IDisposable
     private readonly System.Windows.Forms.NotifyIcon _icon;
     private readonly Func<IReadOnlyList<Control>> _items;
     private readonly Action _open;
+    private Action? _clicked;
 
     /// <summary>Une icône, cachée tant qu'on ne la montre pas.</summary>
     public TrayIcon(Func<IReadOnlyList<Control>> items, Action open)
@@ -38,6 +39,9 @@ internal sealed class TrayIcon : IDisposable
                 _open();
             }
         };
+        // Un clic sur la bulle fait ce qu'elle propose ; refermée sans clic, elle n'a plus rien à faire.
+        _icon.BalloonTipClicked += (_, _) => Take()?.Invoke();
+        _icon.BalloonTipClosed += (_, _) => Take();
     }
 
     /// <summary>Montrée près de l'horloge.</summary>
@@ -47,13 +51,21 @@ internal sealed class TrayIcon : IDisposable
         set => _icon.Visible = value;
     }
 
-    /// <summary>Une bulle de Windows, sous l'icône.</summary>
-    public void Tell(string title, string text)
+    /// <summary>Une bulle de Windows, sous l'icône ; un clic sur elle fait <paramref name="clicked"/>, s'il est donné.</summary>
+    public void Tell(string title, string text, Action? clicked = null)
     {
         if (_icon.Visible)
         {
+            _clicked = clicked;
             _icon.ShowBalloonTip(5000, title, text, System.Windows.Forms.ToolTipIcon.None);
         }
+    }
+
+    private Action? Take()
+    {
+        var clicked = _clicked;
+        _clicked = null;
+        return clicked;
     }
 
     /// <summary>

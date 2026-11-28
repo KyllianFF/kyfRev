@@ -157,6 +157,20 @@ internal sealed class DocumentBuilder
     /// <summary>Les cases des colonnes de tableau cachées en révision : des trous, comme le gras.</summary>
     public List<(int Start, int End)> ReviewCells { get; } = [];
 
+    /// <summary>
+    /// Ce qui se révise à part, dans l'ordre du texte : chaque commande d'un bloc <c>commandes</c> (sans l'invite, qui reste en
+    /// vue), et chaque élément d'une liste à réviser dans l'ordre.
+    /// </summary>
+    public List<ReviewRange> ReviewRanges { get; } = [];
+
+    /// <summary>La fin de la ligne de chaque commande, par début de commande : la comparaison se pose dessous.</summary>
+    public Dictionary<int, int> CommandLineEnds { get; } = [];
+
+    /// <summary>Les éléments des listes à réviser dans l'ordre, avec leur place : la vue montre ceux d'avant, en pâle.</summary>
+    public List<(OrderedPlace Place, ListItem Entry)> OrderedItems { get; } = [];
+
+    private int _orderedLists;
+
     /// <summary>Ce qui fait une image d'un SVG ; rien sans le moteur web.</summary>
     public IMermaidEngine? Pictures { get; init; }
 
@@ -233,8 +247,19 @@ internal sealed class DocumentBuilder
     /// <summary>Le texte a des tableaux, construits ou non : leurs cases cachées en révision ne se savent qu'une fois construits.</summary>
     public bool HasTables => _hasTables ??= Has(_reading.Root, "table");
 
+    /// <summary>
+    /// Le texte a ses propres trous, construits ou non : des commandes à taper ou une liste à réviser dans l'ordre. Comme le
+    /// gras, ils se posent au fil du texte, et la fiche ne se rappelle pas partie par partie.
+    /// </summary>
+    public bool HasReviewRanges => _hasReviewRanges ??= HasReviewBlock(_reading.Root);
+
     private bool? _hasBold;
     private bool? _hasTables;
+    private bool? _hasReviewRanges;
+
+    private static bool HasReviewBlock(RenderElement element) =>
+        (element.Tag == "ol" && element.IsInOrder) || (element.Tag == "code" && ReviewMarks.IsCommands(element.Language))
+        || element.Children.OfType<RenderElement>().Any(HasReviewBlock);
 
     private static bool Has(RenderElement element, string tag) =>
         element.Tag == tag || element.Children.OfType<RenderElement>().Any(child => Has(child, tag));
@@ -597,12 +622,19 @@ internal sealed class DocumentBuilder
             list.MarkerStyle = TextMarkerStyle.None;
             list.Padding = new Thickness(4, 0, 0, 0);
         }
+        var ordered = numbered && element.IsInOrder ? _orderedLists++ : (int?)null;
         foreach (var item in items)
         {
             var entry = new ListItem();
             if (item.Task is not null && FirstText(item) is { } written)
             {
                 _taskTexts.Add(written);
+            }
+            if (ordered is { } rank && Descendants(item).OfType<RenderText>().Select(text => _pieces.GetValueOrDefault(text)).OfType<TextPiece>().ToList() is { Count: > 0 } pieces)
+            {
+                var place = new OrderedPlace(rank, list.ListItems.Count + 1, items.Count);
+                ReviewRanges.Add(new ReviewRange(pieces[0].Start, pieces[^1].End, place));
+                OrderedItems.Add((place, entry));
             }
             AddBlocks(item, entry.Blocks, depth + 1);
             if (entry.Blocks.Count == 0)
@@ -751,6 +783,11 @@ internal sealed class DocumentBuilder
         _unspoken.Add(block);
         blocks.Add(block);
         var place = value is not null && _pieces.TryGetValue(value, out var piece) ? piece.Start : (int?)null;
+        if (place is { } origin && ReviewMarks.IsCommands(code.Language))
+        {
+            AddCommands(block, text, origin);
+            return;
+        }
         foreach (var colored in CodeColors.Pieces(text, code.Language))
         {
             var run = new Run(text.Substring(colored.Start, colored.Length));
@@ -770,6 +807,51 @@ internal sealed class DocumentBuilder
                 Layer.AddRun(run, start + colored.Start);
             }
         }
+    }
+
+    /// <summary>
+    /// Les commandes d'un bloc <c>commandes</c> (rangée 33B) : chaque ligne, sans son invite, est à taper en révision ; une
+    /// ligne vide ou un commentaire ne l'est pas. L'invite, la commande et la fin de la ligne sont des morceaux à part : la
+    /// commande se masque seule, l'invite (en retrait de couleur) reste en vue.
+    /// </summary>
+    private void AddCommands(Paragraph block, string text, int origin)
+    {
+        var offset = 0;
+        var lines = text.Split('\n');
+        for (var index = 0; index < lines.Length; index++)
+        {
+            var line = lines[index];
+            var rest = index + 1 < lines.Length ? line + "\n" : line;
+            var restStart = origin + offset;
+            if (ReviewMarks.CommandOf(line) is var (start, length))
+            {
+                ReviewRanges.Add(new ReviewRange(origin + offset + start, origin + offset + start + length));
+                CommandLineEnds[origin + offset + start] = origin + offset + line.Length;
+                if (start > 0)
+                {
+                    // Autour du texte, comme la couleur du code : le masquer ou le surligner ne la perd pas.
+                    var prompt = new Run(line[..start]);
+                    var span = new Span(prompt);
+                    span.SetResourceReference(TextElement.ForegroundProperty, TextSecondary);
+                    block.Inlines.Add(span);
+                    Layer.AddRun(prompt, origin + offset);
+                }
+                AddCodeRun(block, new Run(line.Substring(start, length)), origin + offset + start);
+                rest = rest[(start + length)..];
+                restStart = origin + offset + start + length;
+            }
+            if (rest.Length > 0)
+            {
+                AddCodeRun(block, new Run(rest), restStart);
+            }
+            offset += line.Length + 1;
+        }
+    }
+
+    private void AddCodeRun(Paragraph block, Run run, int start)
+    {
+        block.Inlines.Add(run);
+        Layer.AddRun(run, start);
     }
 
     /// <summary>

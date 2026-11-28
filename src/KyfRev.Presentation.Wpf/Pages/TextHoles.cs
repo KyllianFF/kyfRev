@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using KyfRev.Domain.Answers;
 
 namespace KyfRev.Presentation.Wpf.Pages;
 
@@ -15,8 +16,53 @@ public sealed record TextHole(string Key, int Start, int End, string? PassageId)
     /// <summary>Le début du nom d'une partie masquée sous son titre.</summary>
     internal const string SectionPrefix = "partie:";
 
+    /// <summary>Le début du nom d'une ligne de commande à taper.</summary>
+    internal const string CommandPrefix = "commande:";
+
+    /// <summary>Le début du nom d'un élément d'une liste à réviser dans l'ordre.</summary>
+    internal const string InOrderPrefix = "ordre:";
+
+    /// <summary>Le début du nom d'une zone masquée d'une image.</summary>
+    internal const string ZonePrefix = "masque:";
+
     /// <summary>Le trou est toute une partie de la fiche, sous son titre.</summary>
     public bool IsSection => Key.StartsWith(SectionPrefix, StringComparison.Ordinal);
+
+    /// <summary>Le trou est une ligne de commande, comparée avec la table des abréviations du coffre.</summary>
+    public bool IsCommand => Key.StartsWith(CommandPrefix, StringComparison.Ordinal);
+
+    /// <summary>Le trou est une zone d'une image : ce qu'elle cache ne se compare pas, la réponse se montre à côté.</summary>
+    public bool IsZone => Key.StartsWith(ZonePrefix, StringComparison.Ordinal);
+
+    /// <summary>Ce qui se compare à la réponse tapée : le texte masqué, ou ce qui précède le tiret d'un élément de liste.</summary>
+    public string Expected { get; init; } = string.Empty;
+
+    /// <summary>Sa place dans une liste à réviser dans l'ordre ; rien pour un autre trou.</summary>
+    public OrderedPlace? Order { get; init; }
+}
+
+/// <summary>La place d'un élément dans une liste à réviser dans l'ordre (rangée 33C).</summary>
+/// <param name="List">La liste, parmi celles de la fiche, à partir de 0.</param>
+/// <param name="Item">L'élément, à partir de 1.</param>
+/// <param name="Count">Le nombre d'éléments de la liste.</param>
+public readonly record struct OrderedPlace(int List, int Item, int Count);
+
+/// <summary>Une étendue du texte qui se révise à part : une ligne de commande, ou un élément d'une liste dans l'ordre.</summary>
+/// <param name="Start">Son début dans le texte affiché.</param>
+/// <param name="End">Sa fin.</param>
+/// <param name="Order">Sa place dans sa liste ; rien pour une ligne de commande.</param>
+public readonly record struct ReviewRange(int Start, int End, OrderedPlace? Order = null);
+
+/// <summary>La réponse tapée dans un trou, et ce qu'elle vaut.</summary>
+/// <param name="Key">Le trou.</param>
+/// <param name="Typed">Ce qui a été tapé, sans ses espaces de bord.</param>
+/// <param name="Expected">Ce qui était masqué.</param>
+/// <param name="Check">La comparaison ; rien pour une zone d'image, qui ne se compare pas.</param>
+/// <param name="Accepted">« Je l'avais quand même » : l'écart compte comme retrouvé, pour cette fois.</param>
+public sealed record HoleAnswer(string Key, string Typed, string Expected, AnswerCheck? Check, bool Accepted = false)
+{
+    /// <summary>Retrouvé : identique, accepté, presque, ou compté par l'utilisateur.</summary>
+    public bool IsFound => Accepted || Check?.IsFound == true;
 }
 
 /// <summary>
@@ -26,7 +72,85 @@ public sealed record TextHole(string Key, int Start, int End, string? PassageId)
 public sealed partial class TextHoles : ObservableObject
 {
     private readonly HashSet<string> _revealed = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, HoleAnswer> _answers = new(StringComparer.Ordinal);
     private ImmutableArray<TextHole> _all = [];
+
+    /// <summary>
+    /// Les réponses tapées (rangée 33A), par trou : elles aident à décider, rien n'est noté seul. Elles durent ce que dure la
+    /// révision : rien ne s'écrit dans la fiche.
+    /// </summary>
+    public IReadOnlyDictionary<string, HoleAnswer> Answers => _answers;
+
+    /// <summary>La table des abréviations du coffre, pour les lignes de commande ; vide tant qu'elle n'est pas lue ou s'il n'y en a pas.</summary>
+    public CommandAbbreviations Abbreviations { get; set; } = CommandAbbreviations.Empty;
+
+    /// <summary>Le coffre a une table des abréviations.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Caption), nameof(CanCreateTable))]
+    public partial bool HasTable { get; set; }
+
+    /// <summary>Un champ est ouvert sur un trou : la barre dit comment répondre.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Caption), nameof(HasCaption))]
+    public partial bool IsTyping { get; set; }
+
+    /// <summary>La fiche a des lignes de commande à taper.</summary>
+    public bool HasCommands => IsActive && _all.Any(hole => hole.IsCommand);
+
+    /// <summary>La fiche a une liste à réviser dans l'ordre.</summary>
+    public bool HasInOrder => IsActive && _all.Any(hole => hole.Order is not null);
+
+    /// <summary>On peut demander la table des abréviations : la fiche a des commandes, le coffre n'a pas de table.</summary>
+    public bool CanCreateTable => HasCommands && !HasTable;
+
+    /// <summary>Ce que dit la barre sous le compte : comment répondre, ou comment la fiche se révise ; rien d'autre.</summary>
+    public string? Caption => !IsActive ? null
+        : IsTyping ? AnswerText.TypingHint
+        : HasCommands ? (HasTable ? AnswerText.CommandsCaption : AnswerText.CommandsWithoutTable)
+        : HasInOrder ? AnswerText.InOrderCaption
+        : null;
+
+    /// <summary>La barre a quelque chose à dire sous le compte.</summary>
+    public bool HasCaption => Caption is not null;
+
+    /// <summary>« 1 identique, 1 presque, 1 différent » ; rien sans réponse tapée.</summary>
+    public string? AnswersSummary => AnswerText.Summary(_answers.Values);
+
+    /// <summary>Compare une réponse tapée à ce que cache le trou : une commande avec la table, le reste mot à mot ; rien pour une zone d'image.</summary>
+    public AnswerCheck? Compare(TextHole hole, string typed)
+    {
+        ArgumentNullException.ThrowIfNull(hole);
+        ArgumentNullException.ThrowIfNull(typed);
+        return hole.IsZone ? null
+            : hole.IsCommand ? CommandComparison.Compare(hole.Expected, typed, Abbreviations)
+            : AnswerComparison.Compare(hole.Expected, typed);
+    }
+
+    /// <summary>Répond dans un trou : la réponse est comparée, et le trou s'affiche. Rien de tapé : il s'affiche, comme avant.</summary>
+    internal HoleAnswer? Answer(TextHole hole, string typed)
+    {
+        ArgumentNullException.ThrowIfNull(hole);
+        var shown = typed.Trim();
+        HoleAnswer? answer = null;
+        if (shown.Length > 0)
+        {
+            answer = new HoleAnswer(hole.Key, shown, hole.Expected, Compare(hole, shown));
+            _answers[hole.Key] = answer;
+        }
+        _revealed.Add(hole.Key);
+        Notify();
+        return answer;
+    }
+
+    /// <summary>« Je l'avais quand même » : l'écart d'une réponse compte comme retrouvé, pour cette révision seulement.</summary>
+    internal void Accept(string key)
+    {
+        if (_answers.TryGetValue(key, out var answer) && !answer.IsFound)
+        {
+            _answers[key] = answer with { Accepted = true };
+            Notify();
+        }
+    }
 
     /// <summary>Les trous existent ; ils changent ou sont affichés.</summary>
     public event EventHandler? Changed;
@@ -87,11 +211,23 @@ public sealed partial class TextHoles : ObservableObject
     /// <param name="highlights">Les surlignages du texte.</param>
     /// <param name="bold">Les étendues de texte en gras.</param>
     /// <param name="cells">Les cases cachées en révision.</param>
-    public static ImmutableArray<TextHole> Compute(IReadOnlyList<Highlight> highlights, IReadOnlyList<(int Start, int End)> bold, IReadOnlyList<(int Start, int End)> cells)
+    public static ImmutableArray<TextHole> Compute(IReadOnlyList<Highlight> highlights, IReadOnlyList<(int Start, int End)> bold, IReadOnlyList<(int Start, int End)> cells) =>
+        Compute(highlights, bold, cells, []);
+
+    /// <summary>
+    /// Les trous du texte, avec les cases cachées, les lignes des blocs de commandes et les éléments des listes à réviser dans
+    /// l'ordre. Une étendue qu'un passage couvre n'en fait pas un de plus ; le gras qu'elle contient non plus.
+    /// </summary>
+    /// <param name="highlights">Les surlignages du texte.</param>
+    /// <param name="bold">Les étendues de texte en gras.</param>
+    /// <param name="cells">Les cases cachées en révision.</param>
+    /// <param name="ranges">Les lignes de commande et les éléments des listes dans l'ordre.</param>
+    public static ImmutableArray<TextHole> Compute(IReadOnlyList<Highlight> highlights, IReadOnlyList<(int Start, int End)> bold, IReadOnlyList<(int Start, int End)> cells, IReadOnlyList<ReviewRange> ranges)
     {
         ArgumentNullException.ThrowIfNull(highlights);
         ArgumentNullException.ThrowIfNull(bold);
         ArgumentNullException.ThrowIfNull(cells);
+        ArgumentNullException.ThrowIfNull(ranges);
         var passages = highlights.Where(highlight => !highlight.IsCandidate).ToList();
         var holes = passages.Select(highlight => new TextHole($"passage:{highlight.Id}", highlight.Start, highlight.End, highlight.Id)).ToList();
         var shown = new List<(int Start, int End)>();
@@ -104,6 +240,19 @@ public sealed partial class TextHoles : ObservableObject
                 shown.Add((start, end));
             }
             cell++;
+        }
+        var command = 0;
+        foreach (var range in ranges)
+        {
+            if (!passages.Exists(passage => passage.Start < range.End && range.Start < passage.End))
+            {
+                var key = range.Order is { } order
+                    ? string.Create(CultureInfo.InvariantCulture, $"{TextHole.InOrderPrefix}{order.List}:{order.Item}")
+                    : string.Create(CultureInfo.InvariantCulture, $"{TextHole.CommandPrefix}{command}");
+                holes.Add(new TextHole(key, range.Start, range.End, null) { Order = range.Order });
+                shown.Add((range.Start, range.End));
+            }
+            command += range.Order is null ? 1 : 0;
         }
         var rank = 0;
         foreach (var (start, end) in bold)
@@ -191,6 +340,7 @@ public sealed partial class TextHoles : ObservableObject
     internal void Restart()
     {
         _revealed.Clear();
+        _answers.Clear();
         Notify();
     }
 
@@ -209,6 +359,8 @@ public sealed partial class TextHoles : ObservableObject
     partial void OnIsActiveChanged(bool value)
     {
         _revealed.Clear();
+        _answers.Clear();
+        IsTyping = false;
         Notify();
     }
 
@@ -216,6 +368,12 @@ public sealed partial class TextHoles : ObservableObject
     {
         OnPropertyChanged(nameof(HasHoles));
         OnPropertyChanged(nameof(IsBySection));
+        OnPropertyChanged(nameof(AnswersSummary));
+        OnPropertyChanged(nameof(HasCommands));
+        OnPropertyChanged(nameof(HasInOrder));
+        OnPropertyChanged(nameof(CanCreateTable));
+        OnPropertyChanged(nameof(Caption));
+        OnPropertyChanged(nameof(HasCaption));
         OnPropertyChanged(nameof(Summary));
         OnPropertyChanged(nameof(SummaryBefore));
         OnPropertyChanged(nameof(SummaryCount));

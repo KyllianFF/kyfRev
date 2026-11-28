@@ -75,9 +75,33 @@ main. Paramètres › Coffre et chiffrement permet d'en ouvrir ou d'en créer un
   fiche relue, ou reportez-la.
 - Une fiche sans gras ni passage ne montre d'abord que ses titres : rappelez-vous chaque partie, puis affichez-la (Entrée,
   Espace ou un clic). « Tout afficher » sert à relire seulement.
+- **Tapez votre réponse avant de la voir** : en révision, il suffit de taper ; le trou suivant devient un champ. Entrée
+  compare et affiche (Entrée seule affiche, comme avant ; Échap referme le champ). Sous le trou, kyfRev dit **identique**,
+  **presque** (une lettre en trop, en moins ou changée dans un mot d'au moins cinq lettres, jamais dans un nombre) ou
+  **différent**, en marquant l'écart : la lettre en trop barrée et encadrée, celle qui manque soulignée. Majuscules,
+  accents, espaces en trop, article en tête et point final ne comptent pas. Pour une phrase, il compte les mots retrouvés.
+  « Je l'avais quand même » fait compter un écart comme retrouvé, pour cette fois : rien ne s'écrit dans la fiche. La
+  bande résume (« 1 identique, 1 presque, 1 différent ») ; Valider et « J'avais oublié » restent seuls à décider. Le même
+  champ existe pour une définition et pour un passage (sur leur carte), une case cachée d'un tableau et une zone d'image
+  (sous l'image, avec son numéro ; là, kyfRev montre votre réponse à côté de la zone sans la comparer).
+- **Commandes abrégées** : un bloc de code marqué ` ```commandes ` (ou ` ```ios `) se révise ligne par ligne ; l'invite
+  (`R1#`, `R1(config-if)#`) reste en vue, la commande se tape. kyfRev la compare avec la **table des abréviations** du
+  coffre : « sh run » vaut « show running-config », « int g0/1 » vaut « interface GigabitEthernet0/1 » ; les numéros et
+  les adresses comptent toujours. Cette table est une simple note du coffre, désignée par la ligne
+  `<!-- kyfrev abreviations -->` juste au-dessus de son tableau (abrégé, puis complet) ; complétez-la comme une autre.
+  Si le coffre n'en a pas, « Créer la table (Cisco IOS) », au-dessus de la fiche, la crée remplie. Une abréviation absente
+  de la table donne « presque ».
+- **Listes dans l'ordre** : la ligne `<!-- kyfrev liste ordre -->` juste au-dessus d'une liste numérotée la fait réviser
+  élément par élément (couches OSI, messages DHCP, étapes d'une méthode). Ceux d'avant restent en vue, en pâle ; celui
+  juste avant ressort ; le titre dit « 4 sur 7 », puis à la fin le compte du premier coup et ce qui est à revoir. Seul ce
+  qui précède le tiret (« Discover — le client cherche un serveur ») est demandé.
 - **« J'avais oublié »**, à côté de « Valider » : la révision compte, mais l'étape recule d'un cran au lieu d'avancer (après un
   oubli à J7, la fiche revient à J3 trois jours plus tard). « Recommencer à J0 » reste pour repartir de zéro.
 - **Surlignez un passage** ou **créez une définition** depuis le texte : ils ont leur propre calendrier.
+- **Un mot écrit nulle part** se définit quand même, depuis la vue Définitions : kyfRev propose de l'écrire dans un lexique
+  (la fiche « Lexique » du dossier filtré, en simple note ; la section « Lexique » d'une fiche ; ou la fiche « Lexique » à la
+  racine), montre la ligne à sa place dans l'ordre alphabétique, puis l'écrit et y accroche la définition par « Écrire et
+  définir ».
 - **Masquez des zones d'une image** : clic droit sur l'image, en lecture, puis « Masquer des zones… ». Tracez un rectangle
   sur chaque zone à retrouver ; en révision, elles sont cachées et se dévoilent une à une. Au clavier : Inser ajoute une
   zone, les flèches la déplacent, Maj et les flèches changent sa taille, Suppr la retire. Le même clic droit existe en
@@ -104,6 +128,22 @@ main. Paramètres › Coffre et chiffrement permet d'en ouvrir ou d'en créer un
   les flèches choisissent une autre action (note, recherche, réviser, ouvrir kyfRev). Échap la ferme.
 - **Barre d'état** : Paramètres › Démarrage et barre d'état. Fermer peut réduire kyfRev près de l'horloge, et kyfRev peut
   se lancer avec Windows. Pour le quitter vraiment : clic droit sur son icône, « Quitter kyfRev ».
+- **Rappel du jour** : Paramètres › Démarrage et barre d'état, « Rappel du jour » (coupé au départ), avec son heure. À
+  cette heure, une fois par jour au plus, une notification de Windows part de l'icône de kyfRev : « 6 révisions aujourd'hui
+  · 2 en retard », jamais un titre de fiche ; rien s'il n'y a rien à réviser. Un clic dessus ouvre Aujourd'hui. Il faut que
+  kyfRev tourne, même réduit : ordinateur éteint à l'heure choisie, le rappel vient au lancement suivant, le même jour. Coffre
+  chiffré verrouillé, il dit seulement que des révisions vous attendent. « Ne pas déranger » de Windows le retient.
+- **Ce qui reste à chaque étape** : dans Statistiques, pour J1, J3, J7, J14, J30 et les rappels, la part validée et la part
+  « J'avais oublié », pour tout le coffre, un dossier ou une étiquette, sur 4, 12 ou 52 semaines. Une phrase dit l'étape la
+  plus fragile. Sous 20 révisions, une étape n'a pas de chiffre. En dessous, tous les dossiers d'un coup : un clic sur une
+  ligne la choisit en haut. Pour les rappels, « Fiche connue » compte comme validée, le reste comme un oubli. Tout vient de
+  l'historique : rien n'est enregistré.
+- **Qui résistent** : dans Statistiques, les fiches, passages et définitions oubliés au moins 4 fois depuis leur création,
+  avec ce qu'on en sait (longue, sans commentaire, oubliée le même jour qu'une autre) et des pistes : « Découper la fiche… »
+  (chaque partie cochée devient une fiche du même dossier, qui garde l'étape ; une partie qui porte un passage annoté ou
+  une définition reste dans la fiche, et l'ancien texte est gardé dans ses versions), « Ajouter une question », « Ajouter
+  une image » (elles ouvrent Écrire). Rien n'est suspendu ni modifié seul ; « Ne plus la signaler » la retire de la liste.
+  Le nombre d'oublis et la ligne discrète d'Aujourd'hui se règlent dans Paramètres › Révisions, sur cet ordinateur.
 - **Confirmations** : ce qui a abouti se dit dans une pastille au bas de la page, trois secondes ; la souris dessus la
   retient, Échap la ferme.
 - **Une simple note** : « Nouvelle note », dans la vue Carnet. Elle s'écrit et se range comme une fiche, mais
@@ -131,7 +171,9 @@ automatique, et l'historique garde les versions précédentes. Le ruban insère 
 
 L'onglet « Mise en page » du ruban donne une feuille à la fiche : sans fin (par défaut), A4, A5 ou A6, en portrait ou en
 paysage, avec des marges étroites, normales, larges ou sur mesure. Le choix vaut pour toutes les fiches ou pour la fiche
-ouverte seule, et il est retenu sur cet ordinateur. Avec une feuille, la fiche se lit et s'écrit en pages : un bloc qui
+ouverte seule. Celle de la fiche s'écrit dans la fiche, en première ligne (un commentaire que les autres outils
+Markdown n'affichent pas, et que kyfRev ne montre pas) ; celle de toutes les fiches est rangée dans le coffre : tous vos
+postes les suivent. Avec une feuille, la fiche se lit et s'écrit en pages : un bloc qui
 dépasserait le bas d'une page commence la suivante, un tableau court sur plusieurs pages sans qu'une ligne soit coupée, et
 une image ou un schéma trop haut rétrécit pour tenir sur une page. Sous la fiche, « Ajuster à la largeur » règle le zoom
 pour que la feuille tienne dans la fenêtre. Avec une feuille, l'onglet Insertion propose « Saut de page » (la suite commence la
@@ -142,7 +184,8 @@ Ctrl+P ouvre « Imprimer » : l'imprimante, le nombre de copies, les feuilles (t
 « 1-2, 4 »), le recto verso (bord long ou bord court), le format du papier (A4, A5 ou A6, par défaut celui de la fiche),
 l'orientation, les marges (par défaut celles de la fiche) et les numéros de page en bas, au format 1/4. L'aperçu montre
 chaque feuille telle qu'elle sortira, et se refait quand vous changez de papier. Une fiche restée en feuille sans fin
-s'imprime en A4. L'impression est toujours en thème clair, sur fond blanc.
+s'imprime en A4, ou sur le papier choisi dans Paramètres › Feuilles › Impression, qui règle aussi ce que la fenêtre propose
+d'abord : recto verso, numéros, marges. L'impression est toujours en thème clair, sur fond blanc.
 
 Le groupe « Papier » de l'onglet Mise en page pose une feuille de papier derrière le texte : unie, à petits carreaux, à
 grands carreaux, lignée, à points ou millimétrée. Le choix vaut pour toutes les fiches du même type de feuille (sans
@@ -156,16 +199,21 @@ le texte reprend ensuite sur la première ligne entière. Un tableau a un fond p
 Paramètres › Feuilles règle tout cela pour toutes les fiches : la feuille, l'orientation, les marges, le papier de chaque
 type de feuille, le zoom des fiches et la **police d'écriture** (sans empattements, avec empattements, manuscrite, au
 feutre, à chasse fixe). Chaque papier a sa police conseillée, qu'un bouton applique. Un aperçu montre ce que cela donne.
+La mise en page de toutes les fiches y est rangée dans le coffre ; le papier, le zoom et la police restent sur cet
+ordinateur. La carte « Écriture » coupe le soulignement des fautes, ou choisit ses langues (français, anglais, ou les
+deux : un mot juste dans l'une n'est pas souligné).
 
 Dans Paramètres, les sections sont à gauche, rangées par portée : ce qui est retenu sur cet ordinateur (Apparence,
 Lecture, Feuilles, Menu, Raccourcis), ce qui appartient au coffre ouvert (Révisions, Modules et extensions, Coffre et
 chiffrement, Sauvegardes et exports), et À propos. Apparence règle le thème, la taille de l'interface, le texte des fiches
-(taille, interligne, police, largeur de la colonne) et l'accessibilité ; Lecture, les mots définis et la voix. Raccourcis change dix raccourcis
+(taille, interligne, police, largeur de la colonne) et l'accessibilité ; Lecture, le mode dans lequel une fiche s'ouvre (Lire, Réviser si elle est due, Écrire, ou comme la dernière fois), les mots
+définis et la voix. Démarrage et barre d'état choisit aussi la première vue : Aujourd'hui, le Carnet ou la dernière ouverte. Raccourcis change dix raccourcis
 clavier ; Menu change l'ordre des vues du menu, et celles qu'il montre : décochez une vue pour la retirer du menu, elle
 s'ouvre toujours par la recherche (Ctrl+K) et par son raccourci Ctrl+chiffre, qui suit ceux des vues montrées ; Aujourd'hui
 reste toujours. « Chercher un réglage », en haut de la liste, trouve un réglage par quelques lettres, ouvre sa section et l'y entoure. Dans une
 section retenue sur l'ordinateur, « Rétablir les réglages d'origine » remet ceux de cette section ; « Annuler » les rend tant
-que vous y restez.
+que vous y restez. À propos › « Réglages de cet ordinateur » les exporte dans un fichier .json, à importer sur un autre
+poste (rien du coffre n'y est) ; un import se défait par « Annuler », juste après.
 
 ## Retrouver
 
@@ -191,7 +239,10 @@ Ce qui sort est en clair, même depuis un coffre chiffré, sauf le coffre comple
 ## Protéger
 
 - **La corbeille** garde ce que vous supprimez. Seule une suppression définitive, confirmée, l'efface.
-- **Les sauvegardes** se font chaque jour à l'ouverture, dans le dossier `Sauvegardes` à côté du coffre.
+- **Les sauvegardes** se font chaque jour à l'ouverture, dans le dossier `Sauvegardes` à côté du coffre, ou dans celui choisi
+  sur cet ordinateur (Paramètres › Sauvegardes et exports › « Changer… »). Elles sont gardées 14 jours, 8 semaines et
+  24 mois, une durée qui se règle au même endroit : la raccourcir montre d'abord ce qui partirait, et rien ne part sans
+  votre accord.
 - **Santé du coffre** signale les fichiers déplacés, les liens cassés et les annotations à vérifier.
 - **Chiffrer** : Paramètres › Coffre et chiffrement › « Chiffrer ce coffre… » crée une copie chiffrée dans un nouveau dossier. **Notez la clé de
   récupération** : sans elle et sans le mot de passe, le coffre est perdu. Le coffre en clair reste en place tant que vous ne le
@@ -268,6 +319,34 @@ page à l'écran ; un fichier draw.io garde toutes les pages, une page draw.io p
 « Imprimer… » sort toutes les pages, une par feuille, dans l'ordre des onglets, le nom de la page en tête de sa feuille
 (une page sans équipement est sautée). L'aperçu s'ouvre sur la page montrée, et « Certaines », sous « Feuilles », propose
 déjà son numéro : de quoi n'imprimer qu'elle. Pour un PDF, choisissez l'imprimante « Microsoft Print to PDF ».
+
+Le diagnostic (mode avancé) signale aussi un VLAN dont les deux côtés d'un trunk se servent mais que le trunk ne porte
+pas, un masque différent de celui de son réseau (celui de la passerelle, ou de la plupart des voisins) et une passerelle
+hors du réseau de l'équipement. Quand le volet s'ouvre, que la sélection change ou que la fenêtre change de taille, le plan
+glisse juste assez pour garder ce qui est choisi visible, avec un peu de marge, sans changer le zoom (tout de suite si les
+animations sont réduites) ; rien ne bouge si c'est déjà visible, ni pendant un glissement.
+
+Pour s'entraîner au dépannage : dans le Détail d'un schéma, « Plus », « S'entraîner au dépannage… ». On choisit la page,
+le nombre de fautes (une à trois, deux par défaut, ou au hasard) et celles qui peuvent tomber : VLAN natif différent, VLAN
+absent d'un trunk, masque faux, passerelle hors du réseau, adresse en double, port coupé. L'éditeur s'ouvre sur une copie
+en mémoire, jamais enregistrée : l'original ne change pas. Un câble ou un équipement cliqué montre sa configuration dans le
+volet (les deux bouts d'un lien ; les adresses, les masques et la passerelle d'un équipement), et la question « Qu'est-ce qui
+ne va pas ici ? » : la réponse se désigne (Entrée), et un repère numéroté la marque sur le plan. « Corriger » donne la
+correction, dans les phrases du diagnostic : trouvée, ou manquée (et, sur le bon objet, la faute qu'on y avait vue).
+« Montrer sur le plan » repère les fautes, « Recommencer, autres fautes » tire une nouvelle copie, « Fermer » quitte. Le
+résultat ne compte pas dans la révision des fiches.
+
+Dans l'éditeur, « Importer… », « Des sorties de commandes » : collez ce qu'un switch Cisco (IOS, IOS-XE) a répondu, telles
+quelles, avec l'invite (« SW-Etage2#show cdp neighbors detail »), ou déposez un fichier .txt. kyfRev lit show cdp
+neighbors detail, show lldp neighbors detail, show vlan brief, show interfaces trunk, show running-config et show ip
+interface brief ; il reconnaît l'équipement par son invite (un autre se choisit, ou un nouveau se crée). « Lire »
+(Ctrl+Entrée) montre d'abord ce qui sera créé (un voisin inconnu et son câble, proposés et cochés), complété (ports, VLAN,
+trunks, nom d'hôte, adresse de gestion, câbles), et ce qui est à regarder (un voisin reconnu sous un autre nom, les ports
+qui prennent leur nom IOS, une sortie laissée de côté). « Garder » l'applique, et Ctrl+Z le défait. Aucune connexion aux
+équipements : seulement du texte. La configuration lue est jointe à l'équipement, datée, en texte ordinaire dans le dossier
+schemas/configs/ du coffre ; une configuration s'ajoute toujours aux précédentes, sans jamais les remplacer. L'onglet
+Inventaire de l'équipement les liste : « Ouvrir » en montre le texte, « Comparer les deux » montre ce qui a changé entre les
+deux dernières, « Joindre un fichier… » en ajoute une depuis un fichier texte.
 
 Les pages se parcourent aussi sans ouvrir l'éditeur. Dans le Détail d'un schéma, de petits onglets, au-dessus de
 l'aperçu, montrent chaque page (au clavier : les flèches, Début et Fin) ; un renvoi cliqué dans l'aperçu mène à sa page,

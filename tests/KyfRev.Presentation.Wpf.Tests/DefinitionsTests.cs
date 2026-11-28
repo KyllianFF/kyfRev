@@ -517,16 +517,17 @@ public sealed class DefinitionsTests
         Assert.IsTrue(page.HasAnnouncement);
         Assert.IsTrue(draft.IsMarkedEverywhere);
 
-        // Un terme écrit nulle part : il n'a pas où s'accrocher, et rien ne s'enregistre.
+        // Un terme écrit nulle part : il n'a pas où s'accrocher ; un lexique le recevra (rangée 36D, voir LexiconTests).
         page.Search = "zygote";
         page.StartNewCommand.Execute(null);
         var nowhere = page.Draft!;
         Assert.AreEqual("zygote", nowhere.Term);
         UiThread.Until(() => nowhere.Searched == "zygote" && !nowhere.IsSearching);
-        Assert.IsTrue(nowhere.HasNoPlace);
-        Assert.AreEqual(DefinitionsText.NoPlace("zygote"), nowhere.PlacesHeading);
+        Assert.IsTrue(nowhere.HasNoPlace && nowhere.OffersLexicon);
+        Assert.AreEqual(LexiconText.Where, nowhere.PlacesHeading);
+        Assert.IsFalse(nowhere.SaveCommand.CanExecute(null), "sans explication, rien à écrire");
         nowhere.Explanation = "La cellule née de la fécondation.";
-        Assert.IsFalse(nowhere.SaveCommand.CanExecute(null));
+        Assert.IsTrue(nowhere.SaveCommand.CanExecute(null));
         nowhere.CancelCommand.Execute(null);
         Assert.IsNull(page.Draft);
         Assert.IsFalse(page.HasUnsavedDraft);

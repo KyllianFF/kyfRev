@@ -82,17 +82,39 @@ public sealed partial class StatisticsPageViewModel : ObservableObject, INavigat
     private static readonly CultureInfo French = CultureInfo.GetCultureInfo("fr-FR");
 
     private readonly ReminderUseCases _reminders;
+    private readonly MachineSettings? _machine;
     private bool _shown;
 
     /// <summary>Compte les oublis du coffre : une lecture partie avant le dernier oubli est ignorée.</summary>
     private int _generation;
 
-    /// <summary>La vue, sur les cas d'usage qui rendent les statistiques.</summary>
-    public StatisticsPageViewModel(ReminderUseCases reminders)
+    /// <summary>
+    /// La vue, sur les cas d'usage qui rendent les statistiques ; les réglages de l'ordinateur disent quand un élément
+    /// résiste, et ceux qu'on ne veut plus voir signalés.
+    /// </summary>
+    public StatisticsPageViewModel(ReminderUseCases reminders, MachineSettings? machine = null)
     {
         ArgumentNullException.ThrowIfNull(reminders);
         _reminders = reminders;
+        _machine = machine;
+        Resisting.Dismissed = Dismiss;
+        Resisting.Reload = () => RefreshCommand.ExecuteAsync(null);
     }
+
+    /// <summary>Largeur sous laquelle les mesures de la révision passent à l'étroit (rangée 32F).</summary>
+    public const double MeasuresCompactBelow = 860;
+
+    /// <summary>Largeur à partir de laquelle le tableau de tous les dossiers se met à côté de la carte des étapes.</summary>
+    public const double RetentionBesideMinimum = 1700;
+
+    /// <summary>Ce qui reste à chaque étape (rangée 32A).</summary>
+    public RetentionViewModel Retention { get; } = new();
+
+    /// <summary>Les éléments qui résistent (rangée 32B).</summary>
+    public ResistanceViewModel Resisting { get; } = new();
+
+    /// <summary>Le tableau de tous les dossiers se met à côté de la carte des étapes.</summary>
+    public bool IsRetentionBeside => PageWidth >= RetentionBesideMinimum;
 
     /// <summary>« Statistiques ».</summary>
     public static string Title => StatisticsText.Title;
@@ -146,8 +168,14 @@ public sealed partial class StatisticsPageViewModel : ObservableObject, INavigat
 
     /// <summary>Largeur de la page.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(TileColumns), nameof(IsSideBySide))]
+    [NotifyPropertyChangedFor(nameof(TileColumns), nameof(IsSideBySide), nameof(IsRetentionBeside))]
     public partial double PageWidth { get; set; } = double.PositiveInfinity;
+
+    partial void OnPageWidthChanged(double value)
+    {
+        Retention.IsCompact = value < MeasuresCompactBelow;
+        Resisting.IsCompact = value < MeasuresCompactBelow;
+    }
 
     /// <summary>Largeur disponible pour les semaines du calendrier.</summary>
     [ObservableProperty]
@@ -199,10 +227,29 @@ public sealed partial class StatisticsPageViewModel : ObservableObject, INavigat
         CalendarName = string.Empty;
         Months = [];
         Folders = [];
+        Retention.Forget();
+        Resisting.Forget();
         IsLoaded = false;
         IsLoading = false;
         Error = null;
     }
+
+    /// <summary>Montre les mesures de la révision : ce qui reste à chaque étape, et ce qui résiste.</summary>
+    public void ShowMeasures(ReviewMeasures measures)
+    {
+        ArgumentNullException.ThrowIfNull(measures);
+        Retention.Show(measures.History);
+        Resisting.Show(measures.Resisting, Threshold, measures.History.Day);
+    }
+
+    /// <summary>Le seuil d'oublis choisi sur cet ordinateur.</summary>
+    private int Threshold => _machine?.Current.ResistThreshold ?? Resistance.DefaultThreshold;
+
+    /// <summary>« Ne plus la signaler » : retenu sur cet ordinateur, rien n'est écrit dans le coffre.</summary>
+    private void Dismiss(string id) =>
+        _machine?.Update(preferences => preferences.ResistDismissedSet.Contains(id)
+            ? preferences
+            : preferences with { ResistDismissed = preferences.ResistDismissed.Length == 0 ? id : $"{preferences.ResistDismissed},{id}" });
 
     /// <summary>Montre ces statistiques.</summary>
     public void Show(Statistics statistics)
@@ -370,7 +417,9 @@ public sealed partial class StatisticsPageViewModel : ObservableObject, INavigat
         IsLoading = !_shown;
         try
         {
-            var outcome = await Task.Run(_reminders.Statistics).ConfigureAwait(true);
+            var dismissed = _machine?.Current.ResistDismissedSet ?? new HashSet<string>();
+            var threshold = Threshold;
+            var (outcome, measures) = await Task.Run(() => (_reminders.Statistics(), _reminders.Measures(threshold, dismissed))).ConfigureAwait(true);
             if (generation != _generation)
             {
                 // Le coffre a été oublié pendant la lecture : elle n'y remet rien.
@@ -379,6 +428,10 @@ public sealed partial class StatisticsPageViewModel : ObservableObject, INavigat
             if (outcome.Succeeded)
             {
                 Show(outcome.Value);
+                if (measures.Succeeded)
+                {
+                    ShowMeasures(measures.Value);
+                }
             }
             else
             {

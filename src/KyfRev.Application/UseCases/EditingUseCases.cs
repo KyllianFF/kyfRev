@@ -25,6 +25,25 @@ public sealed class EditingUseCases(VaultHost host, TimeProvider time)
     }
 
     /// <summary>
+    /// Écrit la mise en page propre à une fiche en première ligne de son texte, ou l'en retire (rien), hors de l'écriture :
+    /// c'est ainsi qu'une mise en page retenue sur un poste passe dans la fiche (rangée 36E). Vrai si la fiche a changé ; une
+    /// fiche modifiée entre sa lecture et son écriture n'est pas touchée.
+    /// </summary>
+    public Outcome<bool> WritePage(string id, PageLayout? layout)
+    {
+        var now = Present.Of(time).Now;
+        return host.Use(vault =>
+        {
+            var sheet = vault.OpenSheet(id, now.Day);
+            var body = SheetPageLine.With(sheet.Body, layout);
+            return body != sheet.Body && vault.SaveBody(id, body, sheet.Fingerprint, NewSession(), now) is SheetSaved;
+        });
+    }
+
+    /// <summary>Une session d'écriture neuve : l'ancien texte est gardé en version.</summary>
+    internal static ulong NewSession() => BitConverter.ToUInt64(System.Security.Cryptography.RandomNumberGenerator.GetBytes(sizeof(ulong))) >> 16;
+
+    /// <summary>
     /// Capture rapide : ajoute une ligne datée à la fiche « Boîte de réception », créée et suspendue au besoin ; rend son
     /// identifiant. Refusé sans coffre ouvert, ou sur un coffre verrouillé.
     /// </summary>

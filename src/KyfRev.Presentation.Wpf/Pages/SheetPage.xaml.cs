@@ -661,6 +661,11 @@ internal sealed partial class SheetPage : UserControl
     /// <summary>Touche H : surligne la sélection, comme dans la 0.x.</summary>
     private void OnTextKey(object sender, KeyEventArgs e)
     {
+        // Le champ d'une réponse tapée a ses propres touches : Entrée y compare, une lettre s'y écrit.
+        if (e.OriginalSource is System.Windows.Controls.Primitives.TextBoxBase)
+        {
+            return;
+        }
         if (e.Key is Key.Enter or Key.Space && Keyboard.Modifiers == ModifierKeys.None && SheetText.RevealNextHole())
         {
             e.Handled = true;

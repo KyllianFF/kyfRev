@@ -734,6 +734,7 @@ internal sealed partial class SheetDocumentViewer : FlowDocumentScrollViewer
         // image, et une longue fiche en pages n'y résiste pas.
         _built?.Layer.SetHoles(Holes?.Hidden ?? []);
         ShowMasks();
+        ShowAnswers();
         // Un trou vient de se poser sur le lien dont l'aperçu est montré.
         if (_hover.Current is { } link && IsMasked(link))
         {
@@ -759,6 +760,7 @@ internal sealed partial class SheetDocumentViewer : FlowDocumentScrollViewer
         {
             built.Layer.SetHoles([]);
             ShowMasks();
+            ShowAnswers();
             return;
         }
         _computingHoles = true;
@@ -777,7 +779,7 @@ internal sealed partial class SheetDocumentViewer : FlowDocumentScrollViewer
 
     private void ComputeHoles(DocumentBuilder built, TextHoles holes)
     {
-        var marked = (Highlights ?? []).Any(highlight => !highlight.IsCandidate) || built.HasBold;
+        var marked = (Highlights ?? []).Any(highlight => !highlight.IsCandidate) || built.HasBold || built.HasReviewRanges;
         if (!built.IsComplete && !marked && built.HasTables)
         {
             built.Complete();
@@ -785,10 +787,26 @@ internal sealed partial class SheetDocumentViewer : FlowDocumentScrollViewer
         // Les masques des images sont des trous comme les autres, à la place de leur image dans le texte.
         var masks = built.MaskedImages.SelectMany(image => Enumerable.Range(0, image.Overlay.Masks.Length)
             .Select(mask => new TextHole(ImageMaskOverlay.KeyOf(image.Overlay.ImageIndex, mask), image.Position, image.Position, null)));
-        var found = TextHoles.Compute(Highlights ?? [], built.BoldRanges, built.ReviewCells).Concat(masks).OrderBy(hole => hole.Start).ToList();
+        var found = TextHoles.Compute(Highlights ?? [], built.BoldRanges, built.ReviewCells, built.ReviewRanges).Concat(masks).OrderBy(hole => hole.Start).ToList();
         // Sans gras ni passage, la fiche se relirait simplement : ses parties se rappellent alors une à une, sous leur titre.
         // Encore incomplète mais promise à des trous, elle n'a que ceux de ses morceaux arrivés.
-        holes.Set(found.Count > 0 || (marked && !built.IsComplete) ? [.. found] : TextHoles.Sections(built.HeadingRanges, built.TextLength));
+        var all = found.Count > 0 || (marked && !built.IsComplete) ? found : [.. TextHoles.Sections(built.HeadingRanges, built.TextLength)];
+        var text = Reading?.Map.Text ?? string.Empty;
+        holes.Set([.. all.Select(hole => hole with { Expected = ExpectedOf(hole, text) })]);
+    }
+
+    /// <summary>
+    /// Ce qui se compare à une réponse tapée dans un trou : son texte, sans les espaces de bord ; pour un élément d'une liste
+    /// dans l'ordre, ce qui précède le tiret. Une zone d'image n'a pas de texte.
+    /// </summary>
+    internal static string ExpectedOf(TextHole hole, string text)
+    {
+        if (hole.IsZone || hole.Start < 0 || hole.End > text.Length || hole.End <= hole.Start)
+        {
+            return string.Empty;
+        }
+        var hidden = text[hole.Start..hole.End];
+        return hole.Order is null ? hidden.Trim() : Domain.Answers.OrderedItem.Asked(hidden.Trim());
     }
 
     /// <summary>Pose sur chaque image les masques encore cachés ; hors révision, aucun.</summary>
@@ -894,6 +912,7 @@ internal sealed partial class SheetDocumentViewer : FlowDocumentScrollViewer
         _spoken = null;
         _hover.Hide();
         _pointed = null;
+        ForgetAnswers();
         _restoreOffset = KeepsScroll && _scroller is { VerticalOffset: > 0 } scroller ? scroller.VerticalOffset : null;
         _built?.Cancel();
         if (Reading is { } reading)

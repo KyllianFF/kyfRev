@@ -19,6 +19,12 @@ public interface IReviewOpener
     /// <summary>Ouvre une fiche, pour la relire.</summary>
     void OpenSheet(string sheetId);
 
+    /// <summary>
+    /// Ouvre une fiche choisie dans le Carnet, Aujourd'hui ou la recherche, dans le mode choisi pour cela (rangée 36C) : Lire,
+    /// Réviser si elle est due, Écrire, ou comme la dernière fois. Sans choix, comme <see cref="OpenSheet"/>.
+    /// </summary>
+    void OpenSheetAsChosen(string sheetId) => OpenSheet(sheetId);
+
     /// <summary>Ouvre une fiche, sur un de ses passages.</summary>
     void OpenPassageInSheet(string sheetId, string passageId);
 
@@ -148,6 +154,22 @@ public sealed class ReviewNavigation : IReviewOpener
     public void OpenSheet(string sheetId) => OpenSheet(sheetId, revising: false);
 
     /// <inheritdoc/>
+    public void OpenSheetAsChosen(string sheetId)
+    {
+        var preferences = _machine?.Current;
+        var opening = preferences?.SheetOpening ?? SheetOpening.Read;
+        var last = opening == SheetOpening.Last ? SheetModeNames.Parse(preferences!.SheetModes.Of(sheetId)) : SheetMode.Read;
+        if (opening == SheetOpening.Write || last == SheetMode.Write)
+        {
+            WriteSheet(sheetId);
+        }
+        else
+        {
+            OpenSheet(sheetId, revising: last == SheetMode.Revise, revisesIfDue: opening == SheetOpening.ReviseIfDue);
+        }
+    }
+
+    /// <inheritdoc/>
     public void OpenPassageInSheet(string sheetId, string passageId) => OpenSheet(sheetId, revising: false, passageId);
 
     /// <inheritdoc/>
@@ -190,17 +212,40 @@ public sealed class ReviewNavigation : IReviewOpener
     }
 
     /// <summary>
-    /// La mise en page d'une fiche : la sienne si elle en a une, sinon celle de toutes les fiches. Chaque choix est retenu
-    /// sur cet ordinateur, pour cette fiche seule ou pour toutes.
+    /// La mise en page d'une fiche : la sienne si elle en a une, sinon celle de toutes les fiches. Celle de la fiche s'écrit
+    /// dans la fiche, en première ligne, par son écriture en cours ; celle de toutes les fiches dans le coffre (rangée 36E).
+    /// Une mise en page retenue autrefois sur ce poste pour cette fiche sert jusqu'à ce qu'elle soit écrite dans la fiche.
     /// </summary>
-    private PageSetupViewModel PageSetupOf(string sheetId)
+    private PageSetupViewModel PageSetupOf(string sheetId, Func<SheetPageViewModel?> page)
     {
         var own = _machine?.Current.SheetPages.Of(sheetId);
-        return new PageSetupViewModel(own ?? _machine?.Current.Page, forAll: own is null, (layout, forAll) => _machine?.Update(preferences => forAll
-            ? preferences with { Page = layout, SheetPages = preferences.SheetPages.With(sheetId, null) }
-            : preferences with { SheetPages = preferences.SheetPages.With(sheetId, layout) }),
+        return new PageSetupViewModel(own ?? _machine?.VaultPage, forAll: own is null, (layout, forAll) => SavePage(sheetId, page(), layout, forAll),
             () => _machine?.Current.Paper ?? PaperChoices.Default,
             paper => _machine?.Update(preferences => preferences with { Paper = paper }));
+    }
+
+    /// <summary>
+    /// Un choix du ruban « Mise en page » : pour toutes les fiches, il va dans le coffre et la fiche perd la sienne ; pour
+    /// cette fiche, il s'écrit en tête de la fiche. Ce que ce poste retenait pour elle est oublié : la fiche le porte.
+    /// </summary>
+    private void SavePage(string sheetId, SheetPageViewModel? page, PageLayout layout, bool forAll)
+    {
+        _machine?.Update(preferences => preferences with { SheetPages = preferences.SheetPages.With(sheetId, null) });
+        if (forAll)
+        {
+            if (_settings?.Update(preferences => preferences with { Page = layout }) is { Succeeded: true })
+            {
+                _machine?.SetVaultPage(layout);
+            }
+        }
+        if (page?.Editor is { } editor)
+        {
+            editor.SetOwnPage(forAll ? null : layout);
+        }
+        else
+        {
+            _editing.WritePage(sheetId, forAll ? null : layout);
+        }
     }
 
     /// <summary>
@@ -210,11 +255,14 @@ public sealed class ReviewNavigation : IReviewOpener
     /// mode à l'autre. En séance seulement, rien de ce qui en ferait sortir : ni passage ouvert ailleurs, ni mode
     /// concentration (la séance a son plein écran), ni clic droit qui archiverait ou supprimerait la fiche en cours.
     /// </summary>
-    private SheetPageViewModel SheetPage(string sheetId, Action back, bool revising, Func<bool> activeRecall, bool inSession, string? passageId = null, (int Start, int End)? range = null) =>
-        new(_sheets, _annotations, Bar, sheetId, back, OpenSheet, _links, Editor, revising, activeRecall)
+    private SheetPageViewModel SheetPage(string sheetId, Action back, bool revising, Func<bool> activeRecall, bool inSession, string? passageId = null, (int Start, int End)? range = null)
+    {
+        SheetPageViewModel? created = null;
+        created = new(_sheets, _annotations, Bar, sheetId, back, OpenSheet, _links, Editor, revising, activeRecall)
         {
-            PageSetup = PageSetupOf(sheetId),
-            Print = new PrintViewModel(_printing),
+            PageSetup = PageSetupOf(sheetId, () => created),
+            CommonPage = () => _machine?.VaultPage ?? PageLayout.Default,
+            Print = new PrintViewModel(_printing) { Defaults = () => _machine?.Current.Print ?? PrintDefaults.Default },
             SheetZoom = _machine?.Current.SheetZoom ?? 1,
             Column = () => _machine?.Current.Column ?? ReadingColumn.Comfortable,
             IsRibbonReduced = _machine?.Current.RibbonReduced ?? false,
@@ -230,12 +278,16 @@ public sealed class ReviewNavigation : IReviewOpener
             FocusMode = inSession ? null : Shell,
             SheetActions = inSession ? null : SheetActions,
         };
+        return created;
+    }
 
-    private void OpenSheet(string sheetId, bool revising, string? passageId = null, bool writes = false, (int Start, int End)? range = null, bool prints = false)
+    private void OpenSheet(string sheetId, bool revising, string? passageId = null, bool writes = false, (int Start, int End)? range = null, bool prints = false, bool revisesIfDue = false)
     {
         var shell = Shell;
         var from = shell.Current;
         var page = SheetPage(sheetId, () => shell.Navigate(from), revising, ActiveRecall, inSession: false, passageId, range);
+        page.RevisesIfDue = revisesIfDue;
+        RememberModes(page);
         shell.Navigate(new NavigationItem(CorePages.Sheet, ReviewText.SheetPage, Icons.Document, int.MaxValue, page));
         if (writes)
         {
@@ -249,6 +301,32 @@ public sealed class ReviewNavigation : IReviewOpener
         {
             page.LoadCommand.Execute(null);
         }
+    }
+
+    /// <summary>
+    /// « Comme la dernière fois » : le mode de la fiche, retenu à chaque changement, tant que ce choix est fait ; le dernier
+    /// retenu est celui qu'on a quitté.
+    /// </summary>
+    private void RememberModes(SheetPageViewModel page)
+    {
+        if (_machine is not { } machine)
+        {
+            return;
+        }
+        void Remember()
+        {
+            if (machine.Current.SheetOpening == SheetOpening.Last)
+            {
+                machine.Update(preferences => preferences with { SheetModes = preferences.SheetModes.With(page.SheetId, SheetModeNames.Name(page.Mode)) });
+            }
+        }
+        page.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(SheetPageViewModel.IsRevising) or nameof(SheetPageViewModel.IsWriting))
+            {
+                Remember();
+            }
+        };
     }
 
     private static async Task LoadThenPrintAsync(SheetPageViewModel page)

@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Globalization;
 using KyfRev.Application.Ports;
 using KyfRev.Domain.Calendar;
@@ -266,6 +267,18 @@ public sealed class VaultAdapter(VaultSession inner, IDisposable? owned = null) 
     public Statistics Statistics(DateOnly day) => inner.Statistics(day);
 
     /// <inheritdoc/>
+    public ReviewHistory ReviewHistory(DateOnly day) => inner.ReviewHistory(day);
+
+    /// <inheritdoc/>
+    public SheetShape? SheetShapeOf(string id) => inner.SheetShapeOf(id);
+
+    /// <inheritdoc/>
+    public ImmutableArray<SheetSplitPart> SplitPlanOf(string id) => inner.SplitPlanOf(id);
+
+    /// <inheritdoc/>
+    public ImmutableArray<string> SplitSheet(string id, IReadOnlyCollection<int> moved, Moment now) => inner.SplitSheet(id, moved, now);
+
+    /// <inheritdoc/>
     public string CreateAnnotation(string sheetId, Anchor anchor, string? comment, Moment now) =>
         inner.CreateAnnotation(sheetId, ToStored(anchor), comment, now);
 
@@ -403,6 +416,19 @@ public sealed class VaultAdapter(VaultSession inner, IDisposable? owned = null) 
 
     /// <inheritdoc/>
     public void SetSchemaTemplateAside(string id) => inner.SetSchemaTemplateAside(id);
+
+    /// <inheritdoc/>
+    public IReadOnlyList<SchemaConfig> SchemaConfigs(string schemaId, string deviceId) => inner.SchemaConfigs(schemaId, deviceId);
+
+    /// <inheritdoc/>
+    public SchemaConfig AttachSchemaConfig(string schemaId, string deviceId, string label, string origin, string text, DateTime at) =>
+        inner.AttachSchemaConfig(schemaId, deviceId, label, origin, text, at);
+
+    /// <inheritdoc/>
+    public string ReadSchemaConfig(string schemaId, string deviceId, string name) => inner.ReadSchemaConfig(schemaId, deviceId, name);
+
+    /// <inheritdoc/>
+    public string ReadConfigToAttach(string path) => VaultSession.ReadConfigToAttach(path);
 
     /// <inheritdoc/>
     public string? ExtensionData(string id) => inner.ExtensionData(id);

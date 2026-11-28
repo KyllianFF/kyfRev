@@ -360,6 +360,12 @@ public sealed partial class SheetEditorViewModel : ObservableObject
     private IEditorSurface? _surface;
     private string _fingerprint;
     private string _saved;
+
+    /// <summary>
+    /// La mise en page écrite en première ligne de la fiche (rangée 36E) : ni le texte mis en forme ni le code ne la montrent,
+    /// le ruban « Mise en page » la règle, et elle est remise en tête à chaque enregistrement. Rien : la fiche n'en porte pas.
+    /// </summary>
+    private PageLayout? _page;
     private Task? _running;
     private bool _again;
 
@@ -398,6 +404,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         _crlf = sheet.Body.Contains("\r\n", StringComparison.Ordinal);
         _fingerprint = sheet.Fingerprint;
         _saved = Normalize(sheet.Body);
+        _page = SheetPageLine.Read(_saved);
         // Une session d'écriture : sa première modification garde une version de l'ancien texte.
         _session = BitConverter.ToUInt64(RandomNumberGenerator.GetBytes(sizeof(ulong))) >> 16;
         _saveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1500) };
@@ -739,7 +746,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         _visual = null;
         var surface = IsMarkdownShown ? source : VisualOrFallback();
         IsMarkdownShown = ReferenceEquals(surface, source);
-        surface.ReplaceAll(_saved);
+        surface.ReplaceAll(SheetPageLine.Without(_saved));
         _surface = surface;
         Hook(surface, true);
     }
@@ -795,7 +802,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         Hook(_surface, false);
         if (_surface is { } surface && ReferenceEquals(surface, _source))
         {
-            _left = surface.Text;
+            _left = Full(surface.Text);
         }
     }
 
@@ -830,12 +837,12 @@ public sealed partial class SheetEditorViewModel : ObservableObject
             return true;
         }
         var synced = await surface.SyncAsync().ConfigureAwait(true);
-        for (var attempt = 0; attempt < SaveAttempts && surface.Text != _saved && !HasConflict && !HasFailed; attempt++)
+        for (var attempt = 0; attempt < SaveAttempts && Full(surface.Text) != _saved && !HasConflict && !HasFailed; attempt++)
         {
             await SaveAsync().ConfigureAwait(true);
             synced = await surface.SyncAsync().ConfigureAwait(true);
         }
-        return synced && surface.Text == _saved;
+        return synced && Full(surface.Text) == _saved;
     }
 
     /// <summary>Prépare le premier rendu, ou le refait.</summary>
@@ -972,6 +979,30 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         }
     }
 
+    /// <summary>Le texte complet de la fiche : celui du champ, avec sa mise en page en tête si elle en a une.</summary>
+    private string Full(string shown) => SheetPageLine.With(shown, _page);
+
+    /// <summary>La mise en page écrite dans la fiche ; rien si elle suit celle de toutes les fiches.</summary>
+    public PageLayout? OwnPage => _page;
+
+    /// <summary>
+    /// Écrit cette mise en page dans la fiche, en première ligne, ou l'en retire (rien) : elle s'enregistre comme une frappe,
+    /// avec les mêmes conflits, et la suit sur tous les postes.
+    /// </summary>
+    public void SetOwnPage(PageLayout? layout)
+    {
+        if (layout == _page)
+        {
+            return;
+        }
+        _page = layout;
+        if (_surface is not null && !HasConflict)
+        {
+            State = SaveState.Modified;
+            _ = SaveAsync();
+        }
+    }
+
     private string ToDisk(string text) => _crlf ? text.Replace("\n", "\r\n", StringComparison.Ordinal) : text;
 
     private async Task SaveLoopAsync()
@@ -989,7 +1020,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
                 }
                 else if (await _surface!.SyncAsync().ConfigureAwait(true) || !_released)
                 {
-                    current = _surface.Text;
+                    current = Full(_surface.Text);
                 }
                 else
                 {
@@ -1028,7 +1059,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
                 Problem = null;
             }
             while (_again);
-            State = _surface!.Text == _saved ? SaveState.Saved : SaveState.Modified;
+            State = Full(_surface!.Text) == _saved ? SaveState.Saved : SaveState.Modified;
         }
         finally
         {
@@ -1063,7 +1094,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         }
         ConflictRows = null;
         await surface.SyncAsync().ConfigureAwait(true);
-        var mine = ToDisk(surface.Text);
+        var mine = ToDisk(Full(surface.Text));
         var kept = await Task.Run(() => _editing.KeepAsVersion(SheetId, mine)).ConfigureAwait(true);
         if (!kept.Succeeded)
         {
@@ -1072,8 +1103,9 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         }
         _fingerprint = conflict.DiskFingerprint;
         _saved = Normalize(conflict.DiskBody);
+        _page = SheetPageLine.Read(_saved);
         _conflict = null;
-        surface.ReplaceAll(_saved);
+        surface.ReplaceAll(SheetPageLine.Without(_saved));
         State = SaveState.Saved;
         HasChanged = true;
         Problem = null;
@@ -1244,7 +1276,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
             return;
         }
         await surface.SyncAsync().ConfigureAwait(true);
-        var history = new VersionsViewModel(_editing, SheetId, surface.Text, RestoreVersionAsync);
+        var history = new VersionsViewModel(_editing, SheetId, Full(surface.Text), RestoreVersionAsync);
         history.Closed += (_, _) => CloseHistory();
         History = history;
     }
@@ -1284,7 +1316,8 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         }
         _fingerprint = ((SheetSaved)restored.Value).Fingerprint;
         _saved = Normalize(body);
-        surface.ReplaceAll(_saved);
+        _page = SheetPageLine.Read(_saved);
+        surface.ReplaceAll(SheetPageLine.Without(_saved));
         State = SaveState.Saved;
         HasChanged = true;
         Problem = null;
@@ -1304,7 +1337,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         if (_conflict is { } conflict && _surface is { } surface)
         {
             await surface.SyncAsync().ConfigureAwait(true);
-            ConflictRows = TextDiff.Rows(Normalize(conflict.DiskBody), surface.Text);
+            ConflictRows = TextDiff.Rows(Normalize(conflict.DiskBody), Full(surface.Text));
         }
     }
 

@@ -119,7 +119,7 @@ public sealed partial class PassagePageViewModel : ObservableObject, IReviewPage
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsLoaded), nameof(IsDefinition), nameof(IsRecall), nameof(IsPlain), nameof(TypeLabel), nameof(Source), nameof(Term),
         nameof(Explanation), nameof(Quote), nameof(Comment), nameof(HasComment), nameof(ShowsCommentBelow), nameof(Cloze), nameof(HiddenPassage), nameof(AnchorWarning),
-        nameof(HasAnchorWarning), nameof(ClozeMiddle), nameof(ClozeSpoken))]
+        nameof(HasAnchorWarning), nameof(ClozeMiddle), nameof(ClozeSpoken), nameof(CanType))]
     public partial AnnotationView? Annotation { get; private set; }
 
     /// <summary>La barre de révision du passage.</summary>
@@ -232,6 +232,51 @@ public sealed partial class PassagePageViewModel : ObservableObject, IReviewPage
     /// <summary>Montre l'explication, ou le passage caché.</summary>
     [RelayCommand]
     private void Reveal() => IsRevealed = true;
+
+    /// <summary>Ce qui se tape avant de voir (rangée 33A) : l'explication d'une définition, ou le passage en rappel actif.</summary>
+    [ObservableProperty]
+    public partial string Typed { get; set; } = string.Empty;
+
+    /// <summary>La réponse tapée, comparée ; rien tant qu'on n'a rien tapé.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAnswer))]
+    public partial HoleAnswer? Answer { get; private set; }
+
+    /// <summary>Une réponse a été tapée et comparée.</summary>
+    public bool HasAnswer => Answer is not null;
+
+    /// <summary>On peut taper sa réponse : une définition, ou un passage en rappel actif.</summary>
+    public bool CanType => IsDefinition || IsRecall;
+
+    /// <summary>Ce qui se compare : l'explication d'une définition, ou le passage.</summary>
+    private string Expected => (IsDefinition ? Explanation : Annotation?.Anchor.Exact) ?? string.Empty;
+
+    /// <summary>
+    /// Entrée dans le champ : la réponse est comparée, mot à mot pour une phrase, et l'explication ou le passage s'affiche ;
+    /// sans rien de tapé, il s'affiche seulement. La comparaison aide à décider : Valider et « J'avais oublié » décident.
+    /// </summary>
+    [RelayCommand]
+    private void Check()
+    {
+        var shown = Typed.Trim();
+        if (shown.Length > 0 && Annotation is not null)
+        {
+            Answer = new HoleAnswer(PassageId, shown, Expected, Domain.Answers.AnswerComparison.Compare(Expected, shown));
+            Review?.Answers = AnswerText.Summary([Answer]);
+        }
+        IsRevealed = true;
+    }
+
+    /// <summary>« Je l'avais quand même » : l'écart compte comme retrouvé, pour cette fois ; rien ne s'écrit.</summary>
+    [RelayCommand]
+    private void Accept()
+    {
+        if (Answer is { IsFound: false } answer)
+        {
+            Answer = answer with { Accepted = true };
+            Review?.Answers = AnswerText.Summary([Answer]);
+        }
+    }
 
     /// <summary>Revient à la vue d'où le passage a été ouvert.</summary>
     [RelayCommand]
@@ -751,6 +796,37 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
     [NotifyPropertyChangedFor(nameof(IsReadOn), nameof(IsReviseOn))]
     public partial bool IsRevising { get; private set; }
 
+    /// <summary>La mise en page de toutes les fiches du coffre (rangée 36E) ; rien : celle que le ruban avait à l'ouverture.</summary>
+    public Func<PageLayout>? CommonPage { get; init; }
+
+    /// <summary>Le ruban « Mise en page » montre celle que la fiche porte, ou celle de toutes les fiches si elle n'en porte pas.</summary>
+    private void FollowPage(SheetReading reading)
+    {
+        if (PageSetup is not { } setup)
+        {
+            return;
+        }
+        if (reading.OwnPage is { } own)
+        {
+            setup.Follow(own, CommonPage?.Invoke() ?? setup.Layout);
+        }
+        else if (setup.AppliesToAll && CommonPage is { } common)
+        {
+            setup.Follow(null, common());
+        }
+    }
+
+    /// <summary>
+    /// À l'ouverture, la fiche passe en révision si elle est due (« Réviser si elle est due, sinon Lire », rangée 36C) : une
+    /// fiche active, ni suspendue ni simple note, pas encore révisée aujourd'hui, dont l'échéance est arrivée.
+    /// </summary>
+    public bool RevisesIfDue { get; set; }
+
+    /// <summary>La fiche attend sa révision aujourd'hui.</summary>
+    internal bool IsDue(ReviewState state) =>
+        state.Status == ReviewStatus.Active && state.SuspendedOn is null && !state.IsNote && !state.ReviewedToday
+        && state.DueDate is not null && Review is { IsEarly: false };
+
     /// <summary>Le lecteur à voix haute ; rien sans les voix de Windows.</summary>
     public ReadAloudViewModel? ReadAloud { get; init; }
 
@@ -772,13 +848,48 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
         IsRevising = revising;
     }
 
-    /// <summary>Le volet des passages tait ce que le texte masque encore.</summary>
+    /// <summary>Le volet des passages tait ce que le texte masque encore ; la bande résume les réponses tapées.</summary>
     private void OnHolesChanged(object? sender, EventArgs e)
     {
         foreach (var entry in Passages)
         {
             entry.IsMasked = Holes.Masks(entry.Annotation.Id);
         }
+        Review?.Answers = Holes.AnswersSummary;
+    }
+
+    partial void OnReviewChanged(ReviewBarViewModel? value) => value?.Answers = Holes.AnswersSummary;
+
+    /// <summary>
+    /// La table des abréviations du coffre, lue si la fiche a des blocs de commandes (rangée 33B) : elle sert à comparer les
+    /// commandes tapées. Sans table, elles se comparent telles qu'elles sont écrites.
+    /// </summary>
+    private async Task ReadAbbreviationsAsync()
+    {
+        if (Reading is not { } reading || !HasCommands(reading.Root))
+        {
+            return;
+        }
+        var table = await Task.Run(() => _sheets.Abbreviations(CancellationToken.None)).ConfigureAwait(true);
+        Holes.Abbreviations = table is { Succeeded: true, Value: { } found } ? found : Domain.Answers.CommandAbbreviations.Empty;
+        Holes.HasTable = table is { Succeeded: true, Value: not null };
+    }
+
+    private static bool HasCommands(RenderElement element) =>
+        (element.Tag == "code" && ReviewMarks.IsCommands(element.Language)) || element.Children.OfType<RenderElement>().Any(HasCommands);
+
+    /// <summary>Crée la table des abréviations, remplie pour Cisco IOS, à la demande : une simple note du coffre, à compléter.</summary>
+    [RelayCommand]
+    private async Task CreateAbbreviationsAsync()
+    {
+        var created = await Task.Run(_sheets.CreateAbbreviations).ConfigureAwait(true);
+        if (!created.Succeeded)
+        {
+            Notice = created.Error;
+            return;
+        }
+        await ReadAbbreviationsAsync().ConfigureAwait(true);
+        Notice = AnswerText.TableCreated;
     }
 
     /// <summary>Le bouton « Écrire » : le choisir passe à l'écriture ; le mode en cours reste choisi.</summary>
@@ -1161,10 +1272,16 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
                 return;
             }
             Reading = reading;
+            await ReadAbbreviationsAsync().ConfigureAwait(true);
+            FollowPage(reading!);
             await ReadDefinitionsAsync().ConfigureAwait(true);
             ShowPassages();
             await SavePlacementsAsync().ConfigureAwait(true);
             Review = _reviewBar(ItemKind.Sheet, SheetId, outcome.Value.Review);
+            if (RevisesIfDue && !IsRevising && IsDue(outcome.Value.Review))
+            {
+                SetRevising(true);
+            }
         }
         finally
         {

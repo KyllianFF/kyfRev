@@ -181,7 +181,7 @@
     <value>Thèmes des paramètres</value>
   </data>
   <data name="TrashHelp" xml:space="preserve">
-    <value>Les fiches, passages, définitions et citations supprimés restent ici, restaurables, tant que vous ne les supprimez pas définitivement.</value>
+    <value>Les fiches, passages, définitions et citations supprimés restent ici, restaurables, tant que vous ne les supprimez pas définitivement. Rien ne se vide seul.</value>
   </data>
   <data name="TrashTitle" xml:space="preserve">
     <value>Éléments supprimés</value>

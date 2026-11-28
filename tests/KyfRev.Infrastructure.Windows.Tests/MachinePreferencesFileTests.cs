@@ -29,9 +29,36 @@ public sealed class MachinePreferencesFileTests
         StartWithSession = true,
         StartInTray = false,
         TrayTipShown = true,
+        DailyReminder = true,
+        DailyReminderTime = new TimeOnly(7, 45),
+        DailyReminderDay = new DateOnly(2026, 11, 28),
+        ResistThreshold = 6,
+        ResistOnToday = false,
+        ResistDismissed = "f_a,p_b",
         Voice = "Microsoft Hortense Desktop",
         Rate = 1.5,
     };
+
+    [TestMethod]
+    public void The_measures_of_the_revision_are_written_only_once_chosen()
+    {
+        using var folder = new Folder();
+        var store = new MachinePreferencesFile(folder.Path);
+        Assert.IsTrue(store.Save(new MachinePreferences()));
+
+        var text = File.ReadAllText(Path.Combine(folder.Path, "preferences.json"));
+
+        foreach (var key in new[] { "rappelDuJour", "rappelHeure", "rappelDonneLe", "resistentApres", "resistentSurAujourdhui", "resistentEcartes" })
+        {
+            Assert.DoesNotContain(key, text, "un fichier qui ne s'en sert pas reste tel qu'il était");
+        }
+        File.WriteAllText(Path.Combine(folder.Path, "preferences.json"), "{\"rappelHeure\": \"25:00\", \"rappelDonneLe\": \"hier\", \"resistentApres\": 99}");
+        var odd = store.Load();
+        Assert.AreEqual(MachinePreferences.DefaultReminderTime, odd.DailyReminderTime);
+        Assert.IsNull(odd.DailyReminderDay);
+        Assert.AreEqual(Resistance.MaximumThreshold, odd.ResistThreshold);
+        Assert.IsEmpty(new MachinePreferences { ResistDismissed = " a , ,b" }.ResistDismissedSet.Except(["a", "b"]));
+    }
 
     [TestMethod]
     public void Nothing_kept_gives_the_defaults()
@@ -196,6 +223,71 @@ public sealed class MachinePreferencesFileTests
         using var folder = new Folder();
         Assert.ThrowsExactly<ArgumentNullException>(() => new MachinePreferencesFile(null!));
         Assert.ThrowsExactly<ArgumentNullException>(() => new MachinePreferencesFile(folder.Path).Save(null!));
+    }
+
+    [TestMethod]
+    public void The_settings_of_row_36_are_written_only_when_chosen_and_read_back()
+    {
+        using var folder = new Folder();
+        var store = new MachinePreferencesFile(folder.Path);
+        Assert.IsTrue(store.Save(new MachinePreferences()));
+        var plain = File.ReadAllText(System.IO.Path.Combine(folder.Path, "preferences.json"));
+        foreach (var key in new[] { "vueOuverture", "derniereVue", "ouvertureFiche", "modesFiches", "correcteur", "langues", "impression", "dossiersSauvegardes" })
+        {
+            Assert.DoesNotContain(key, plain, "rien ne s'écrit tant que rien n'est choisi");
+        }
+
+        var chosen = new MachinePreferences
+        {
+            FirstView = StartView.Last,
+            LastView = "fiches",
+            SheetOpening = SheetOpening.ReviseIfDue,
+            SheetModes = NamedValues.None.With("f_1", "ecrire"),
+            SpellCheck = false,
+            SpellLanguages = SpellingLanguages.FrenchAndEnglish,
+            Print = new PrintDefaults(PrintDuplex.ShortEdge, Numbers: false, PrintMarginChoice.Wide, PageFormat.A5),
+            BackupFolders = NamedValues.None.With(@"C:\Coffre", @"D:\Sauvegardes"),
+        };
+        Assert.IsTrue(store.Save(chosen));
+        Assert.AreEqual(chosen, new MachinePreferencesFile(folder.Path).Load());
+        var written = File.ReadAllText(System.IO.Path.Combine(folder.Path, "preferences.json"));
+        StringAssert.Contains(written, "\"vueOuverture\": \"derniere\"", StringComparison.Ordinal);
+        StringAssert.Contains(written, "\"ouvertureFiche\": \"reviser-si-due\"", StringComparison.Ordinal);
+        StringAssert.Contains(written, "\"langues\": \"fr,en\"", StringComparison.Ordinal);
+        StringAssert.Contains(written, "\"rectoVerso\": \"bord-court\"", StringComparison.Ordinal);
+        StringAssert.Contains(written, "\"sansFin\": \"a5\"", StringComparison.Ordinal);
+
+        File.WriteAllText(System.IO.Path.Combine(folder.Path, "preferences.json"), """{ "vueOuverture": "ailleurs", "impression": { "rectoVerso": 3, "sansFin": "a3" }, "modesFiches": { "f_1": 2, "": "lire" } }""");
+        var odd = new MachinePreferencesFile(folder.Path).Load();
+        Assert.AreEqual((StartView.Today, PrintDefaults.Default, NamedValues.None), (odd.FirstView, odd.Print, odd.SheetModes), "une valeur inconnue rend la sienne");
+    }
+
+    [TestMethod]
+    public void The_settings_of_this_computer_are_exported_without_what_belongs_to_its_vaults_then_imported()
+    {
+        using var folder = new Folder();
+        var store = new MachinePreferencesFile(folder.Path);
+        var mine = Chosen with { SheetModes = NamedValues.None.With("f_1", "lire"), LastView = "fiches", FirstUse = "pas-masques" };
+        var file = System.IO.Path.Combine(folder.Path, "export", "reglages.json");
+
+        Assert.IsTrue(store.Export(mine, file));
+        Assert.DoesNotContain("modesFiches", File.ReadAllText(file));
+        Assert.DoesNotContain("pas-masques", File.ReadAllText(file));
+        Assert.AreEqual(mine.Portable(), store.Import(file));
+
+        File.WriteAllText(file, """{ "theme": "sombre" }""");
+        Assert.IsNull(store.Import(file), "un fichier .json sans format n'est pas un fichier de réglages");
+        File.WriteAllText(file, "[1]");
+        Assert.IsNull(store.Import(file));
+        File.WriteAllText(file, "pas du json");
+        Assert.IsNull(store.Import(file));
+        Assert.IsNull(store.Import(System.IO.Path.Combine(folder.Path, "absent.json")));
+        File.WriteAllBytes(file, new byte[(4 * 1024 * 1024) + 1]);
+        Assert.IsNull(store.Import(file), "trop lourd pour être des réglages");
+        Assert.IsFalse(store.Export(mine, folder.Path), "un dossier ne s'écrase pas");
+        Assert.ThrowsExactly<ArgumentNullException>(() => store.Export(null!, file));
+        Assert.ThrowsExactly<ArgumentException>(() => store.Export(mine, string.Empty));
+        Assert.ThrowsExactly<ArgumentException>(() => store.Import(string.Empty));
     }
 
     private sealed class Folder : IDisposable

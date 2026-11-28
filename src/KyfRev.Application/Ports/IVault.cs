@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using KyfRev.Application.Model;
 using KyfRev.Domain.Calendar;
 using KyfRev.Domain.Reviews;
@@ -230,6 +231,18 @@ public interface IReviewStore
 
     /// <summary>Statistiques de régularité au jour donné.</summary>
     Statistics Statistics(DateOnly day);
+
+    /// <summary>L'historique de toutes les révisions au jour donné, pour les mesures de la révision (rangée 32) ; rien n'est écrit.</summary>
+    ReviewHistory ReviewHistory(DateOnly day);
+
+    /// <summary>La forme d'une fiche présente, lue dans son texte ; rien si elle ne se lit pas.</summary>
+    SheetShape? SheetShapeOf(string id);
+
+    /// <summary>Les parties d'une fiche présente, et celles qui ne peuvent pas la quitter (rangée 32B).</summary>
+    ImmutableArray<SheetSplitPart> SplitPlanOf(string id);
+
+    /// <summary>Fait une fiche de chacune des parties données, qui garde l'étape de la fiche ; rend leurs identifiants.</summary>
+    ImmutableArray<string> SplitSheet(string id, IReadOnlyCollection<int> moved, Moment now);
 }
 
 /// <summary>Passages annotés et définitions.</summary>
@@ -414,6 +427,18 @@ public interface ISchemaStore
 
     /// <summary>Retire un modèle de schéma : il n'est plus proposé ; son fichier est rangé à part, pas effacé.</summary>
     void SetSchemaTemplateAside(string id);
+
+    /// <summary>Les configurations jointes à un équipement d'un schéma, de la plus récente à la plus ancienne.</summary>
+    IReadOnlyList<SchemaConfig> SchemaConfigs(string schemaId, string deviceId);
+
+    /// <summary>Joint une configuration à un équipement : un nouveau fichier texte, daté ; rien n'est jamais remplacé.</summary>
+    SchemaConfig AttachSchemaConfig(string schemaId, string deviceId, string label, string origin, string text, DateTime at);
+
+    /// <summary>Le texte d'une configuration jointe.</summary>
+    string ReadSchemaConfig(string schemaId, string deviceId, string name);
+
+    /// <summary>Lit un fichier texte choisi pour être joint comme configuration : rien n'est écrit ici.</summary>
+    string ReadConfigToAttach(string path);
 }
 
 /// <summary>Citations du coffre (module Citations).</summary>

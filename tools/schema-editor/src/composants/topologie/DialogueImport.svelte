@@ -1,8 +1,14 @@
+<script lang="ts" module>
+  /** Où va l'import : un nouveau schéma, à la place de celui ouvert, ou des sorties de commandes qui le complètent. */
+  export type DestinationImport = "nouveau" | "remplacer" | "commandes";
+</script>
+
 <script lang="ts">
   import { onMount } from "svelte";
 
   // « Importer un schéma » (29E) : où va le fichier, d'abord ; il se choisit ensuite, dans la fenêtre de l'application.
-  // Depuis un schéma ouvert, il peut le remplacer ; depuis la liste, il en fait un nouveau.
+  // Depuis un schéma ouvert, il peut le remplacer ; depuis la liste, il en fait un nouveau. Depuis un schéma ouvert aussi : des
+  // sorties de commandes Cisco, collées (35B), qui le complètent.
   let {
     titre = null,
     onvalider,
@@ -10,12 +16,12 @@
   }: {
     /** Le schéma ouvert, que l'import peut remplacer ; rien depuis la liste. */
     titre?: string | null;
-    onvalider: (remplacer: boolean) => void;
+    onvalider: (destination: DestinationImport) => void;
     onfermer: () => void;
   } = $props();
 
   let dialogue: HTMLDialogElement;
-  let destination = $state<"nouveau" | "remplacer">("nouveau");
+  let destination = $state<DestinationImport>("nouveau");
   let valide = false;
 
   onMount(() => dialogue.showModal());
@@ -33,7 +39,7 @@
   aria-labelledby="titre-import-schema"
   aria-describedby="aide-import-schema"
   onclose={() => {
-    if (valide) onvalider(titre !== null && destination === "remplacer");
+    if (valide) onvalider(titre !== null ? destination : "nouveau");
     onfermer();
   }}
 >
@@ -54,12 +60,17 @@
           <span class="nom">À la place de « {titre} »</span>
           <span class="aide">Son contenu est remplacé ; Ctrl+Z le rend.</span>
         </label>
+        <label class="choix">
+          <input type="radio" name="destination-import" value="commandes" bind:group={destination} />
+          <span class="nom">Des sorties de commandes</span>
+          <span class="aide">Ce que le switch a répondu (Cisco IOS), collé : il complète « {titre} ».</span>
+        </label>
       </fieldset>
     {/if}
-    <p class="note">Un fichier Visio (.vsdx) : ouvrez-le dans draw.io, puis enregistrez-le en .drawio.</p>
+    {#if destination !== "commandes"}<p class="note">Un fichier Visio (.vsdx) : ouvrez-le dans draw.io, puis enregistrez-le en .drawio.</p>{/if}
     <div class="actions">
       <button type="button" class="bouton" onclick={() => dialogue.close()}>Annuler</button>
-      <button type="submit" class="bouton principal">Choisir le fichier…</button>
+      <button type="submit" class="bouton principal">{destination === "commandes" ? "Coller les sorties…" : "Choisir le fichier…"}</button>
     </div>
   </form>
 </dialog>

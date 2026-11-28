@@ -55,6 +55,38 @@
           </StackPanel>
         </StackPanel>
       </kyf:Card>
+
+      <!-- Réglages de cet ordinateur (rangée 36C) : un fichier .json à reprendre sur un autre poste ; rien du coffre n'y est. -->
+      <kyf:Card x:Name="MachineCard" Padding="16,12" Margin="0,12,0,0" Visibility="{Binding CanMoveSettings, Converter={StaticResource Visible}}">
+        <StackPanel>
+          <WrapPanel>
+            <TextBlock Text="{x:Static pages:NewSettingsText.MachineTitle}" Style="{DynamicResource Kyf.Text.Subtitle}" AutomationProperties.HeadingLevel="Level2" VerticalAlignment="Center" />
+            <ContentControl Style="{DynamicResource Kyf.Badge.New}" Content="{x:Static pages:NewSettingsText.New}" AutomationProperties.Name="{x:Static pages:NewSettingsText.NewSpoken}" />
+          </WrapPanel>
+          <TextBlock Text="{x:Static pages:NewSettingsText.MachineHelp}" Style="{DynamicResource Kyf.Text.Secondary}" TextWrapping="Wrap" Margin="0,4,0,10" />
+          <WrapPanel>
+            <Button x:Name="ExportSettingsButton" Content="{x:Static pages:NewSettingsText.Export}" Command="{Binding ExportSettingsCommand}" Margin="0,0,8,8"
+                    AutomationProperties.HelpText="{x:Static pages:NewSettingsText.ExportPick}" />
+            <Button x:Name="ImportSettingsButton" Content="{x:Static pages:NewSettingsText.Import}" Command="{Binding ImportSettingsCommand}" Margin="0,0,8,8"
+                    AutomationProperties.HelpText="{x:Static pages:NewSettingsText.ImportHelp}" />
+          </WrapPanel>
+          <Border x:Name="MachineNoteBanner" Background="{DynamicResource Kyf.Brush.SurfaceAlt}" CornerRadius="{DynamicResource Kyf.Radius.Control}" Padding="12,6,6,6" Margin="0,0,0,8"
+                  Visibility="{Binding HasMachineNote, Converter={StaticResource Visible}}">
+            <DockPanel>
+              <Button x:Name="UndoImportButton" DockPanel.Dock="Right" Style="{DynamicResource Kyf.Button.Subtle}" Content="{x:Static pages:NewSettingsText.Undo}" Command="{Binding UndoImportCommand}"
+                      VerticalAlignment="Center" Visibility="{Binding CanUndoImport, Converter={StaticResource Visible}}" />
+              <TextBlock x:Name="MachineNoteText" Text="{Binding MachineNote}" Style="{DynamicResource Kyf.Text.Body}" TextWrapping="Wrap" VerticalAlignment="Center"
+                         Margin="0,0,8,0" AutomationProperties.LiveSetting="Polite" />
+            </DockPanel>
+          </Border>
+          <Border Background="{DynamicResource Kyf.Brush.SurfaceAlt}" CornerRadius="{DynamicResource Kyf.Radius.Control}" Padding="12,8">
+            <DockPanel>
+              <kyf:Icon Text="{x:Static kyf:Icons.Info}" FontSize="14" Foreground="{DynamicResource Kyf.Brush.TextSecondary}" VerticalAlignment="Top" Margin="0,2,8,0" />
+              <TextBlock Text="{x:Static pages:NewSettingsText.ImportHelp}" Style="{DynamicResource Kyf.Text.Secondary}" TextWrapping="Wrap" />
+            </DockPanel>
+          </Border>
+        </StackPanel>
+      </kyf:Card>
     </StackPanel>
   </ScrollViewer>
 </UserControl>

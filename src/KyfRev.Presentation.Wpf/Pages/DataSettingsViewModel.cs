@@ -259,6 +259,7 @@ public sealed partial class DataSettingsViewModel : ObservableObject, INavigatio
         BackupHelp = string.Empty;
         Backups = [];
         Rotation = false;
+        ForgetKeep();
         RestoredVault = null;
         Trash = [];
         ExportsQuotes = false;
@@ -305,6 +306,7 @@ public sealed partial class DataSettingsViewModel : ObservableObject, INavigatio
         BackupHelp = SettingsHubText.BackupHelpOf(backups.Value.Folder);
         Rotation = backups.Value.Rotation;
         Backups = [.. backups.Value.Backups.Select(backup => new BackupRow(backup.Name, Moment(backup.Timestamp), SizeOf(backup.Size)))];
+        ShowKeep(backups.Value);
         var rows = new List<TrashRow>();
         if (sheets.Succeeded)
         {

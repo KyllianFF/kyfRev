@@ -166,6 +166,70 @@ internal sealed class TextLayer(Func<string, Brush?> findBrush)
         return range is { } found ? [.. Covering(found.Start, found.End).Select(highlight => highlight.Id)] : [];
     }
 
+    /// <summary>
+    /// Pose un élément dans le texte, juste après le caractère qui précède <paramref name="position"/> : le morceau qui le
+    /// contient est coupé en deux, sans que le texte affiché change. Rend faux si rien de montré n'est à cet endroit.
+    /// </summary>
+    /// <param name="position">La position, au moins 1.</param>
+    /// <param name="inlines">Ce qui se pose, dans l'ordre.</param>
+    public bool InsertAt(int position, params Inline[] inlines)
+    {
+        SplitAt(position);
+        if (_segments.Find(candidate => candidate.Start < position && position == candidate.End) is not { } segment)
+        {
+            return false;
+        }
+        Inline previous = segment.Run;
+        foreach (var inline in inlines)
+        {
+            previous.SiblingInlines.InsertAfter(previous, inline);
+            previous = inline;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Pose un élément dans le texte, juste avant le caractère à <paramref name="position"/>, dans le même paragraphe que lui.
+    /// Rend faux si rien de montré n'est à cet endroit.
+    /// </summary>
+    public bool InsertBefore(int position, Inline inline)
+    {
+        SplitAt(position);
+        if (_segments.Find(candidate => candidate.Start == position && candidate.Length > 0) is not { } segment)
+        {
+            return false;
+        }
+        segment.Run.SiblingInlines.InsertBefore(segment.Run, inline);
+        return true;
+    }
+
+    /// <summary>Coupe le morceau qui contient <paramref name="position"/>, s'il la contient en son milieu.</summary>
+    private void SplitAt(int position)
+    {
+        var index = _segments.FindIndex(candidate => candidate.Start < position && position < candidate.End);
+        if (index < 0)
+        {
+            return;
+        }
+        var segment = _segments[index];
+        var text = segment.Run.Text;
+        var cut = position - segment.Start;
+        var end = segment.End;
+        segment.Run.Text = text[..cut];
+        segment.Length = cut;
+        var rest = new Run(text[cut..]);
+        segment.Run.SiblingInlines.InsertAfter(segment.Run, rest);
+        var added = new Segment(rest, position, end - position);
+        _segments.Insert(index + 1, added);
+        _byRun[rest] = added;
+        Style(segment, Covering(segment.Start, segment.End));
+        Style(added, Covering(added.Start, added.End));
+    }
+
+    /// <summary>Les morceaux de texte entre deux positions du texte affiché, dans l'ordre.</summary>
+    public IReadOnlyList<Run> RunsBetween(int start, int end) =>
+        [.. _segments.Where(segment => segment.Start < end && segment.End > start).Select(segment => segment.Run)];
+
     private TextHole? HoleOver(int start, int end) =>
         _holes.FirstOrDefault(hole => hole.Start < end && hole.End > start);
 

@@ -249,6 +249,32 @@ public sealed class SchemaModuleTests
         Assert.IsFalse(schemas.CreateTemplate("pas du JSON").Succeeded);
     }
 
+    [TestMethod]
+    public void A_configuration_joins_a_device_dated_from_the_computer_and_a_text_file_joins_under_its_name()
+    {
+        using var test = new SchemasTest();
+        var schemas = new SchemaUseCases(test.App.Host, FakeTime.AtLocal(2026, 11, 28, 14, 2));
+        var schema = schemas.Create(Text).Value;
+        Assert.IsEmpty(schemas.Configs(schema.Id, "e1").Value);
+
+        var imported = schemas.AttachConfig(schema.Id, "e1", "running-config", "importee", "hostname SW-Etage2\n").Value;
+        Assert.AreEqual(new SchemaConfig("2026-11-28-140200-importee-running-config.txt", "running-config", "importee", new DateTime(2026, 11, 28, 14, 2, 0)), imported);
+        Assert.AreEqual("hostname SW-Etage2\n", schemas.ReadConfig(schema.Id, "e1", imported.Name).Value);
+
+        var file = test.PathOf("../SW Étage2.txt");
+        File.WriteAllText(file, "hostname SW-Etage2\nend\n");
+        var joined = schemas.AttachConfigFile(schema.Id, "e1", file).Value;
+        Assert.AreEqual("sw-etage2", joined.Label);
+        Assert.AreEqual("jointe", joined.Origin);
+        Assert.HasCount(2, schemas.Configs(schema.Id, "e1").Value);
+
+        Assert.IsFalse(schemas.AttachConfigFile(schema.Id, "e1", test.PathOf("../absent.txt")).Succeeded);
+        Assert.IsFalse(schemas.ReadConfig(schema.Id, "e1", "inconnu.txt").Succeeded);
+        Assert.IsFalse(schemas.AttachConfig(schema.Id, "e1", "x", "volee", "x").Succeeded);
+        var now = new SchemaUseCases(test.App.Host).AttachConfig(schema.Id, "e2", "x", "collee", "x").Value.At;
+        Assert.IsLessThan(TimeSpan.FromMinutes(5), (DateTime.Now - now).Duration(), "Sans horloge donnée : celle du poste.");
+    }
+
     /// <summary>Un vrai coffre, et le module assemblé comme dans l'application.</summary>
     private sealed class SchemasTest : IDisposable
     {

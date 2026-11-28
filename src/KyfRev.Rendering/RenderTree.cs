@@ -80,6 +80,12 @@ public sealed class RenderElement : RenderNode
     /// <summary>L'apparence d'un tableau, si une ligne la donne au-dessus de lui ; rien pour l'apparence par défaut.</summary>
     public TableLook? Look { get; internal set; }
 
+    /// <summary>Une liste numérotée à réviser élément par élément, dans l'ordre (<see cref="ReviewMarks.InOrderLine"/>).</summary>
+    public bool IsInOrder { get; internal set; }
+
+    /// <summary>Le tableau des abréviations des commandes du coffre (<see cref="ReviewMarks.AbbreviationsLine"/>).</summary>
+    public bool IsAbbreviations { get; internal set; }
+
     /// <summary>Un saut de page ou une page blanche : l'élément est alors un filet (<c>hr</c>) que seule la mise en pages lit.</summary>
     public PageMark PageMark { get; internal set; }
 

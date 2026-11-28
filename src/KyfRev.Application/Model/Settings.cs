@@ -37,6 +37,15 @@ public sealed record VaultPreferences(
     /// </summary>
     public bool SmoothDueDates { get; init; }
 
+    /// <summary>Ce que la rotation des sauvegardes garde : 14 jours, 8 semaines, 24 mois au départ.</summary>
+    public RotationPolicy Keep { get; init; } = RotationPolicy.Default;
+
+    /// <summary>
+    /// La mise en page des fiches qui n'ont pas la leur, rangée dans le coffre pour que tous les postes la suivent : la
+    /// feuille sans fin au départ.
+    /// </summary>
+    public PageLayout Page { get; init; } = PageLayout.Default;
+
     /// <summary>Délai du verrouillage automatique par défaut : 15 minutes d'inactivité.</summary>
     public const int DefaultLockAfterMinutes = 15;
 

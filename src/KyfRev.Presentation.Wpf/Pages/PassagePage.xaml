@@ -65,6 +65,14 @@
               </StackPanel>
               <StackPanel Visibility="{Binding IsHidden, Converter={StaticResource Visible}}" Margin="0,12,0,0">
                 <TextBlock Text="{x:Static pages:ReviewText.RecallDefinition}" Style="{DynamicResource Kyf.Text.Secondary}" />
+                <!-- Taper sa réponse avant de la voir (33A) : Entrée compare et affiche. -->
+                <TextBox x:Name="DefinitionAnswer" Text="{Binding Typed, UpdateSourceTrigger=PropertyChanged}" Margin="0,8,0,0" MaxWidth="560" HorizontalAlignment="Stretch" TextWrapping="Wrap"
+                         BorderThickness="2" BorderBrush="{DynamicResource Kyf.Brush.Focus}" ToolTip="{x:Static pages:AnswerText.CardHint}"
+                         AutomationProperties.Name="{x:Static pages:AnswerText.Field}" AutomationProperties.HelpText="{x:Static pages:AnswerText.CardHint}">
+                  <TextBox.InputBindings>
+                    <KeyBinding Key="Enter" Command="{Binding CheckCommand}" />
+                  </TextBox.InputBindings>
+                </TextBox>
                 <Button x:Name="ShowDefinition" Command="{Binding RevealCommand}" Style="{DynamicResource Kyf.Button.Primary}"
                         HorizontalAlignment="Left" Margin="0,8,0,0" AutomationProperties.Name="{x:Static pages:ReviewText.ShowDefinition}">
                   <StackPanel Orientation="Horizontal">
@@ -91,6 +99,13 @@
               </Border>
               <StackPanel Visibility="{Binding IsHidden, Converter={StaticResource Visible}}" Margin="0,12,0,0">
                 <TextBlock Text="{x:Static pages:ReviewText.RecallPassage}" Style="{DynamicResource Kyf.Text.Secondary}" />
+                <TextBox x:Name="PassageAnswer" Text="{Binding Typed, UpdateSourceTrigger=PropertyChanged}" Margin="0,8,0,0" MaxWidth="560" HorizontalAlignment="Stretch" TextWrapping="Wrap"
+                         BorderThickness="2" BorderBrush="{DynamicResource Kyf.Brush.Focus}" ToolTip="{x:Static pages:AnswerText.CardHint}"
+                         AutomationProperties.Name="{x:Static pages:AnswerText.Field}" AutomationProperties.HelpText="{x:Static pages:AnswerText.CardHint}">
+                  <TextBox.InputBindings>
+                    <KeyBinding Key="Enter" Command="{Binding CheckCommand}" />
+                  </TextBox.InputBindings>
+                </TextBox>
                 <Button x:Name="ShowPassage" Command="{Binding RevealCommand}" Style="{DynamicResource Kyf.Button.Primary}"
                         HorizontalAlignment="Left" Margin="0,8,0,0" AutomationProperties.Name="{x:Static pages:ReviewText.ShowPassage}">
                   <StackPanel Orientation="Horizontal">
@@ -100,6 +115,10 @@
                 </Button>
               </StackPanel>
             </StackPanel>
+
+            <!-- La comparaison de la réponse tapée, une fois l'explication ou le passage affiché. -->
+            <ContentControl x:Name="AnswerResult" Margin="0,12,0,0" Focusable="False" IsTabStop="False"
+                            Visibility="{Binding HasAnswer, Converter={StaticResource Visible}}" />
 
             <!-- Passage montré tel quel. -->
             <TextBlock x:Name="Quote" Text="{Binding Quote}" Style="{DynamicResource Kyf.Text.BodyLarge}" TextWrapping="Wrap" Padding="4,2"

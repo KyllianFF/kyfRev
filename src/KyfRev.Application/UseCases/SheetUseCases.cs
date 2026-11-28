@@ -1,4 +1,5 @@
 using KyfRev.Application.Model;
+using KyfRev.Domain.Answers;
 using Microsoft.Extensions.Logging;
 
 namespace KyfRev.Application.UseCases;
@@ -43,6 +44,55 @@ public sealed partial class SheetUseCases(VaultHost host, TimeProvider time, ILo
             vault.MakeNote(id, present.Now);
             return id;
         });
+    }
+
+    /// <summary>
+    /// La table des abréviations des commandes du coffre (rangée 33B) : celle de la première fiche, par titre, qui porte la
+    /// ligne <see cref="CommandAbbreviations.MarkerLine"/> ; rien si aucune ne la porte. Les commandes se tapent alors en entier.
+    /// </summary>
+    /// <param name="cancellationToken">Annulée, la recherche rend ce qu'elle a déjà trouvé.</param>
+    public Outcome<CommandAbbreviations?> Abbreviations(CancellationToken cancellationToken)
+    {
+        var day = Present.Of(time).Now.Day;
+        return host.Use(vault =>
+        {
+            foreach (var hit in vault.SearchSheets("kyfrev abreviations", cancellationToken).OrderBy(hit => hit.Title, StringComparer.CurrentCulture).ThenBy(hit => hit.Id, StringComparer.Ordinal))
+            {
+                if (CommandAbbreviations.Read(vault.OpenSheet(hit.Id, day).Body) is { } table)
+                {
+                    return table;
+                }
+            }
+            return null;
+        });
+    }
+
+    /// <summary>
+    /// Crée la fiche de la table des abréviations, remplie pour Cisco IOS, quand l'utilisateur le demande : une simple note à
+    /// la racine des fiches, qu'il complète comme une autre ; rend son identifiant.
+    /// </summary>
+    public Outcome<string> CreateAbbreviations()
+    {
+        var present = Present.Of(time);
+        return host.Use(vault =>
+        {
+            var id = vault.CreateSheet(null, CommandAbbreviations.SheetTitle, CommandAbbreviations.CiscoIosSheet, present.Now);
+            vault.MakeNote(id, present.Now);
+            return id;
+        });
+    }
+
+    /// <summary>Les parties d'une fiche, pour la découper (rangée 32B) ; rien n'est écrit.</summary>
+    public Outcome<IReadOnlyList<SheetSplitPart>> SplitPlan(string id) => host.Use<IReadOnlyList<SheetSplitPart>>(vault => vault.SplitPlanOf(id));
+
+    /// <summary>
+    /// Découpe une fiche : chacune des parties <paramref name="parts"/> devient une fiche du même dossier, qui garde l'étape ;
+    /// l'ancien texte de la fiche reste dans ses versions. Rend les identifiants des nouvelles fiches.
+    /// </summary>
+    public Outcome<IReadOnlyList<string>> Split(string id, IReadOnlyCollection<int> parts)
+    {
+        var present = Present.Of(time);
+        return host.Use<IReadOnlyList<string>>(vault => vault.SplitSheet(id, parts, present.Now));
     }
 
     /// <summary>Contenu d'une image d'une fiche, pour l'afficher ; seul le dossier des fiches est lisible.</summary>

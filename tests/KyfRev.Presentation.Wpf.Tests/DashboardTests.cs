@@ -677,6 +677,54 @@ public sealed class DashboardTests
     }
 
     /// <summary>
+    /// Rangée 32B : une ligne discrète dit combien d'éléments résistent, dans la colonne de droite, ou à la suite de la liste
+    /// sans elle ; « Voir les pistes » ouvre Statistiques.
+    /// </summary>
+    [STATestMethod]
+    [DataRow(false, 1440)]
+    [DataRow(true, 470)]
+    [DataRow(true, 2600)]
+    public void Today_says_discreetly_how_many_items_resist(bool dark, int width)
+    {
+        var test = new TestShell(dark);
+        using var vaults = new TestVaults(AppMode.Development);
+        var opened = 0;
+        var page = new DashboardPageViewModel(vaults.App.Reminders, vaults.App.Sheets, new FakeOpener()) { OpenResisting = () => opened++ };
+        page.ShowResisting(4);
+        var forecast = Enumerable.Range(0, 8).Select(offset => new WorkloadDay(Day.AddDays(offset), [Item($"Fiche {offset}", ItemKind.Sheet, "J3")], []));
+        page.Show(Sample() with { Workload = [.. forecast], RecentReviews = [.. Enumerable.Range(0, 7).Select(age => new ReviewDay(Day.AddDays(-age), age))] }, []);
+        var shell = new ShellViewModel(CorePages.All(new Dictionary<string, object> { [CorePages.Today] = page }), test.Appearance, test.Gallery);
+        var window = Show(test, shell);
+        try
+        {
+            window.Width = width;
+            window.UpdateLayout();
+            TestShell.Flush();
+            if (window.Content is Panel { Background: null } root)
+            {
+                root.SetResourceReference(Panel.BackgroundProperty, "Kyf.Brush.Background");
+                TestShell.Flush();
+            }
+            // Sans colonne de droite, la ligne vient à la suite de la liste : on y descend.
+            var list = Descendants(window).OfType<ListBox>().First(found => ReferenceEquals(found.ItemsSource, page.Rows));
+            list.ScrollIntoView(page.Rows[^1]);
+            TestShell.Flush();
+            ((FrameworkElement)window.Content).Capture($"aujourdhui-resistent-{width}-{(dark ? "sombre" : "clair")}");
+            Assert.AreEqual("4 éléments résistent", page.ResistingLine);
+            var buttons = Descendants(window).OfType<Button>().Where(button => button.Name == "SeeResisting" && button.IsVisible).ToList();
+            Assert.HasCount(1, buttons, "une seule ligne, là où va la semaine");
+            buttons[0].Command.Execute(null);
+            Assert.AreEqual(1, opened);
+            page.ShowResisting(0);
+            Assert.IsFalse(page.HasResisting);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    /// <summary>
     /// Une seule carte, celle de la liste du jour : le compte du jour n'est plus encadré, les avertissements sont des lignes
     /// (celui du coffre avec son lien), et la colonne de droite sépare ses parties par de l'espace et un filet.
     /// </summary>

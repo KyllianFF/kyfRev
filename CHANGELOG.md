@@ -8,6 +8,66 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 ## [Non publié]
 
 ### Ajouté
+- Schémas réseau : s'entraîner au dépannage (34B). Dans le Détail d'un schéma, « Plus », « S'entraîner au dépannage… »
+  ouvre une copie en mémoire, jamais enregistrée, avec une à trois fautes (deux par défaut) : on clique un câble ou un
+  équipement, le volet montre sa configuration, et l'on désigne ce qui ne va pas. La correction reprend les phrases du
+  diagnostic, trouvée ou manquée. Le diagnostic reconnaît désormais un VLAN absent d'un trunk, un masque faux et une
+  passerelle hors du réseau, dans tous les schémas.
+- Schémas réseau : importer des sorties de commandes Cisco IOS et IOS-XE (35B). « Importer… », « Des sorties de
+  commandes » : CDP, LLDP, VLAN, trunks, interfaces et configuration, collés avec l'invite ; un compte rendu dit ce qui
+  sera créé (un voisin inconnu est proposé, coché), complété et à regarder ; « Garder » l'applique, Ctrl+Z le défait. La
+  configuration est jointe à l'équipement, datée, en texte ordinaire dans schemas/configs/, sans jamais remplacer les
+  précédentes ; l'onglet Inventaire les ouvre, compare les deux dernières et joint un fichier texte.
+- Schémas réseau : le plan glisse juste assez pour garder la sélection visible (36F) quand le volet s'ouvre, que la
+  sélection change ou que la fenêtre change de taille ; sans zoom, jamais pendant un glissement, en 200 ms (tout de suite
+  si les animations sont réduites).
+- Révision : taper sa réponse avant de la voir (33A). Il suffit de taper : le trou suivant devient un champ, à sa place
+  dans la ligne ; Entrée compare et affiche, Entrée seule affiche comme avant. La comparaison (identique, presque,
+  différent) se pose sous le trou, avec des marques (en trop barré et encadré, ce qui manque souligné) et une phrase que
+  le lecteur d'écran dit ; majuscules, accents, espaces, article en tête et point final ne comptent pas ; une phrase compte
+  ses mots retrouvés. « Je l'avais quand même » compte un écart comme retrouvé, pour cette fois. La bande résume les
+  réponses ; Valider et « J'avais oublié » décident seuls du calendrier. Aussi sur la carte d'une définition ou d'un
+  passage, dans une case cachée et sous une image masquée.
+- Révision : les commandes abrégées (33B). Un bloc ` ```commandes ` ou ` ```ios ` se révise ligne par ligne, l'invite en
+  vue ; la commande tapée est comparée avec la table des abréviations du coffre (une simple note désignée par
+  `<!-- kyfrev abreviations -->`), que « Créer la table (Cisco IOS) » crée à la demande, remplie.
+- Révision : les listes dans l'ordre (33C). `<!-- kyfrev liste ordre -->` au-dessus d'une liste numérotée la fait réviser
+  élément par élément, ceux d'avant en vue et en pâle, le titre disant où l'on en est ; seul ce qui précède le tiret est
+  demandé.
+- Statistiques, « Ce qui reste à chaque étape » (32A) : pour chaque étape et pour les rappels, la part validée et la part
+  « J'avais oublié », pour tout le coffre, un dossier ou une étiquette, sur 4, 12 ou 52 semaines ; une phrase dit l'étape la
+  plus fragile, et rien n'est chiffré sous 20 révisions. Un vrai tableau pour le lecteur d'écran (en-têtes de lignes et de
+  colonnes). En dessous, tous les dossiers d'un coup ; très large, ils viennent à côté. Tout vient de l'historique du
+  suivi : rien n'est écrit dans le coffre.
+- Statistiques, « Qui résistent » (32B) : les éléments oubliés au moins 4 fois depuis leur création, ce qu'on en sait, et
+  des pistes : découper la fiche (chaque partie devient une fiche qui garde l'étape), ajouter une question ou une image.
+  Rien n'est suspendu ni changé seul ; « Ne plus la signaler » la retire de la liste. Une ligne discrète sur Aujourd'hui ;
+  le seuil et cette ligne se règlent dans Paramètres › Révisions, retenus sur cet ordinateur.
+- Rappel du jour (32E) : Paramètres › Démarrage et barre d'état. À l'heure choisie, une fois par jour au plus et seulement
+  s'il y a quelque chose à réviser, la bulle de l'icône de kyfRev dit combien de révisions attendent, jamais un titre ;
+  coffre chiffré verrouillé, seulement que des révisions attendent. Coupé au départ ; il faut que kyfRev tourne.
+- Paramètres : sept réglages proposés en 8A (rangée 36C), chacun dans sa section, marqués « NOUVEAU » six semaines et
+  trouvés par la recherche (qui dit aussi le groupe de chaque réglage). « Première vue » (Démarrage et barre d'état) :
+  Aujourd'hui, le Carnet ou la dernière vue ouverte. « Ouvrir une fiche » (Lecture) : depuis le Carnet, Aujourd'hui ou
+  la recherche, une fiche s'ouvre en Lire (comme avant), en Réviser si elle est due, en Écrire, ou comme la dernière fois,
+  fiche par fiche. Feuilles : une carte « Écriture » (souligner les fautes ou non ; français, anglais, ou les deux : un mot
+  juste dans l'une n'est pas souligné) et une carte « Impression » (recto verso, numéros de page, marges, et le papier
+  d'une fiche sans fin), ce que la fenêtre Imprimer propose d'abord. Sauvegardes et exports : le dossier des sauvegardes,
+  choisi sur cet ordinateur (hors du coffre ; les anciennes restent où elles sont), « Ouvrir le dossier », et la durée de
+  garde (jours, semaines, mois), rangée dans le coffre : la raccourcir montre d'abord ce qui partirait, rien n'est retiré
+  sans votre accord ; « Tout garder » coupe la rotation. À propos : « Réglages de cet ordinateur », exportés dans un fichier
+  .json et importés sur un autre poste (rien du coffre n'y est) ; « Annuler » défait un import juste après.
+- Définitions : un mot écrit dans aucune fiche n'est plus refusé (rangée 36D). kyfRev propose de l'écrire dans un
+  lexique — la fiche « Lexique » du dossier filtré, créée au besoin en simple note (elle ne se révise pas, ses définitions
+  oui), la section « Lexique » d'une fiche choisie, ou la fiche « Lexique » à la racine — puis d'y accrocher la
+  définition. La ligne (« - **Terme** : explication ») se montre d'abord, à sa place dans l'ordre alphabétique ; rien
+  n'est écrit avant « Écrire et définir ». « Ouvrir » mène ensuite au lexique.
+- Mise en page rangée dans le coffre (rangée 36E) : celle d'une fiche s'écrit dans la fiche, en première ligne
+  (`<!-- kyfrev page A5 paysage marges=1,27 -->`), celle de toutes les fiches dans `.suivi/coffre.json` ; tous les postes du
+  coffre les suivent. Le papier et le zoom restent propres à chaque ordinateur. Au premier lancement, chaque poste verse
+  dans le coffre et dans les fiches ce qu'il avait retenu, une seule fois ; une fiche qui porte déjà la sienne l'emporte,
+  sans question. La ligne ne se montre ni en lecture ni dans l'écriture ; un coffre qui ne s'en sert pas garde ses fichiers
+  à l'octet près.
 - Paramètres › Menu : chaque vue du menu a sa case (maquette 8A). Décochée, elle quitte le menu de gauche et ses onglets
   en fenêtre étroite, mais s'ouvre toujours par la recherche (Ctrl+K) et par Ctrl+chiffre, après les vues montrées.
   Aujourd'hui reste toujours. Le choix est retenu sur cet ordinateur, avec l'ordre du menu ; « Menu d'origine » remet

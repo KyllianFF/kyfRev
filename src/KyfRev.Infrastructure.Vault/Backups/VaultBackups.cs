@@ -99,33 +99,8 @@ public static class VaultBackups
     /// </summary>
     public static IReadOnlySet<string> ToKeep(IEnumerable<(DateTime Timestamp, string Path)> backups, RotationPolicy policy)
     {
-        ArgumentNullException.ThrowIfNull(backups);
         ArgumentNullException.ThrowIfNull(policy);
-        var sorted = backups.OrderByDescending(b => b.Timestamp).ThenByDescending(b => b.Path, StringComparer.Ordinal).ToList();
-        var kept = new HashSet<string>(StringComparer.Ordinal);
-        if (sorted.Count > 0)
-        {
-            kept.Add(sorted[0].Path);
-        }
-        void Keep(Func<DateTime, (int, int, int)> key, int count)
-        {
-            var seen = new HashSet<(int, int, int)>();
-            foreach (var (timestamp, path) in sorted)
-            {
-                if (seen.Count == count && !seen.Contains(key(timestamp)))
-                {
-                    break;
-                }
-                if (seen.Add(key(timestamp)))
-                {
-                    kept.Add(path);
-                }
-            }
-        }
-        Keep(t => (t.Year, t.Month, t.Day), policy.Days);
-        Keep(t => (ISOWeek.GetYear(t), ISOWeek.GetWeekOfYear(t), 0), policy.Weeks);
-        Keep(t => (t.Year, t.Month, 0), policy.Months);
-        return kept;
+        return policy.ToKeep(backups);
     }
 
     /// <summary>

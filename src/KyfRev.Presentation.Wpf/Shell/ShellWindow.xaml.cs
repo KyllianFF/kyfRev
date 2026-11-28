@@ -808,6 +808,8 @@ public sealed partial class ShellWindow : Window
 
     private void OnArrivalClosed(object sender, RoutedEventArgs e) => _shell.Computers?.CloseArrivalCommand.Execute(null);
 
+    private void OnNoticeClosed(object sender, RoutedEventArgs e) => _shell.CloseNoticeCommand.Execute(null);
+
     /// <summary>La note se tape dès que la fenêtre de capture paraît.</summary>
     private void OnCaptureBoxShown(object sender, DependencyPropertyChangedEventArgs e)
     {
