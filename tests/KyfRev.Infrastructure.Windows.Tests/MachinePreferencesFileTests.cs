@@ -29,9 +29,36 @@ public sealed class MachinePreferencesFileTests
         StartWithSession = true,
         StartInTray = false,
         TrayTipShown = true,
+        DailyReminder = true,
+        DailyReminderTime = new TimeOnly(7, 45),
+        DailyReminderDay = new DateOnly(2026, 11, 28),
+        ResistThreshold = 6,
+        ResistOnToday = false,
+        ResistDismissed = "f_a,p_b",
         Voice = "Microsoft Hortense Desktop",
         Rate = 1.5,
     };
+
+    [TestMethod]
+    public void The_measures_of_the_revision_are_written_only_once_chosen()
+    {
+        using var folder = new Folder();
+        var store = new MachinePreferencesFile(folder.Path);
+        Assert.IsTrue(store.Save(new MachinePreferences()));
+
+        var text = File.ReadAllText(Path.Combine(folder.Path, "preferences.json"));
+
+        foreach (var key in new[] { "rappelDuJour", "rappelHeure", "rappelDonneLe", "resistentApres", "resistentSurAujourdhui", "resistentEcartes" })
+        {
+            Assert.DoesNotContain(key, text, "un fichier qui ne s'en sert pas reste tel qu'il était");
+        }
+        File.WriteAllText(Path.Combine(folder.Path, "preferences.json"), "{\"rappelHeure\": \"25:00\", \"rappelDonneLe\": \"hier\", \"resistentApres\": 99}");
+        var odd = store.Load();
+        Assert.AreEqual(MachinePreferences.DefaultReminderTime, odd.DailyReminderTime);
+        Assert.IsNull(odd.DailyReminderDay);
+        Assert.AreEqual(Resistance.MaximumThreshold, odd.ResistThreshold);
+        Assert.IsEmpty(new MachinePreferences { ResistDismissed = " a , ,b" }.ResistDismissedSet.Except(["a", "b"]));
+    }
 
     [TestMethod]
     public void Nothing_kept_gives_the_defaults()
