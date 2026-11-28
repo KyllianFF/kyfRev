@@ -42,7 +42,19 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 - Statistiques, « Qui résistent » (32B) : les éléments oubliés au moins 4 fois depuis leur création, ce qu'on en sait, et
   des pistes : découper la fiche (chaque partie devient une fiche qui garde l'étape), ajouter une question ou une image.
   Rien n'est suspendu ni changé seul ; « Ne plus la signaler » la retire de la liste. Une ligne discrète sur Aujourd'hui ;
-  le seuil et cette ligne se règlent dans Paramètres › Révisions, retenus sur cet ordinateur.
+  le seuil et cette ligne se règlent dans Paramètres › Révisions, retenus sur cet ordinateur. Un élément souvent oublié le
+  même jour qu'un autre a aussi « Grouper avec « … »… », qui ouvre « Notions à ne pas confondre » avec les deux.
+- Séance : réapprendre ce qu'on avait oublié (32C). Après « J'avais oublié », l'élément revient en fin de séance, de
+  nouveau masqué : « Je l'ai retrouvé » (Ctrl+Entrée) ou « Encore à revoir ». La barre de séance (« 2 à revoir en fin de
+  séance ») et la bande (« revient à J3, … · et une fois en fin de séance ») le disent ; le bilan dit ce qu'il en est
+  advenu. Seul le premier essai compte pour le calendrier : le second passage n'y écrit rien. Deux retours par élément et
+  dix éléments par séance au plus ; activé au départ, réglé dans Paramètres › Révisions, « En fin de séance », sur cet
+  ordinateur. Hors séance, rien ne revient.
+- Séance : les notions à ne pas confondre (33E). Un groupe (OSPF, EIGRP, RIP ; des fiches, des passages ou des
+  définitions) se déclare au clic droit d'une fiche ou d'une définition, « Notions à ne pas confondre… ». En séance, quand
+  l'une est due, les autres viennent à sa suite sans compter pour le calendrier, puis « Qu'est-ce qui les distingue ? » :
+  on l'écrit si l'on veut, leurs définitions viennent côte à côte. Les groupes s'écrivent dans une simple note du coffre,
+  « Notions à ne pas confondre », lisible et modifiable à la main ; une ligne qui ne mène plus à rien y reste.
 - Rappel du jour (32E) : Paramètres › Démarrage et barre d'état. À l'heure choisie, une fois par jour au plus et seulement
   s'il y a quelque chose à réviser, la bulle de l'icône de kyfRev dit combien de révisions attendent, jamais un titre ;
   coffre chiffré verrouillé, seulement que des révisions attendent. Coupé au départ ; il faut que kyfRev tourne.

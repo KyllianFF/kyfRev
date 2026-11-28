@@ -97,6 +97,21 @@ main. Paramètres › Coffre et chiffrement permet d'en ouvrir ou d'en créer un
   qui précède le tiret (« Discover — le client cherche un serveur ») est demandé.
 - **« J'avais oublié »**, à côté de « Valider » : la révision compte, mais l'étape recule d'un cran au lieu d'avancer (après un
   oubli à J7, la fiche revient à J3 trois jours plus tard). « Recommencer à J0 » reste pour repartir de zéro.
+- **Réapprendre dans la séance** : en séance, ce que vous avez oublié revient une fois les autres faits. La barre de séance
+  le dit (« 2 à revoir en fin de séance »), la bande aussi (« revient à J3, lun. 30 nov. · et une fois en fin de séance »).
+  À la fin, « Pour finir : à revoir · 1 / 2 » : l'élément est de nouveau masqué ; « Je l'ai retrouvé » (Ctrl+Entrée, comme
+  Valider) ou « Encore à revoir », qui le remet une fois de plus. Seul le premier essai compte pour le calendrier : ce second
+  passage n'y change rien. « Terminer la séance » reste possible à tout moment, et le bilan dit ce que sont devenus ces
+  oublis. Activé au départ, deux retours par élément et dix éléments au plus (au-delà, les plus anciens oublis d'abord) :
+  Paramètres › Révisions, « En fin de séance », sur cet ordinateur. Hors séance, rien ne revient.
+- **Les notions à ne pas confondre** : OSPF, EIGRP et RIP ; port d'accès et port trunk. Clic droit sur une fiche ou une
+  définition, « Notions à ne pas confondre… » : nommez le groupe, ajoutez des fiches, des passages ou des définitions (le
+  champ cherche à mesure). En séance, quand l'une est due, les autres viennent à sa suite sans compter pour le calendrier
+  (décochez la case pour que seules celles qui sont dues se suivent) ; puis « Qu'est-ce qui les distingue ? » : écrivez-le si
+  vous voulez, leurs définitions viennent côte à côte, et « Continuer ». Les groupes s'écrivent dans la fiche « Notions à ne
+  pas confondre », à la racine du coffre, une simple note lisible et modifiable à la main : un titre `## Routage dynamique`
+  par groupe, puis une ligne `- [[OSPF]]` par notion (`- [[Fiche]] « le passage »` pour un passage). Supprimer un groupe ne
+  touche à aucune fiche.
 - **Surlignez un passage** ou **créez une définition** depuis le texte : ils ont leur propre calendrier.
 - **Un mot écrit nulle part** se définit quand même, depuis la vue Définitions : kyfRev propose de l'écrire dans un lexique
   (la fiche « Lexique » du dossier filtré, en simple note ; la section « Lexique » d'une fiche ; ou la fiche « Lexique » à la
@@ -142,7 +157,9 @@ main. Paramètres › Coffre et chiffrement permet d'en ouvrir ou d'en créer un
   avec ce qu'on en sait (longue, sans commentaire, oubliée le même jour qu'une autre) et des pistes : « Découper la fiche… »
   (chaque partie cochée devient une fiche du même dossier, qui garde l'étape ; une partie qui porte un passage annoté ou
   une définition reste dans la fiche, et l'ancien texte est gardé dans ses versions), « Ajouter une question », « Ajouter
-  une image » (elles ouvrent Écrire). Rien n'est suspendu ni modifié seul ; « Ne plus la signaler » la retire de la liste.
+  une image » (elles ouvrent Écrire), et « Grouper avec « … »… » quand un élément est souvent oublié le même jour qu'un
+  autre (il ouvre « Notions à ne pas confondre » avec les deux). Rien n'est suspendu ni modifié seul ; « Ne plus la
+  signaler » la retire de la liste.
   Le nombre d'oublis et la ligne discrète d'Aujourd'hui se règlent dans Paramètres › Révisions, sur cet ordinateur.
 - **Confirmations** : ce qui a abouti se dit dans une pastille au bas de la page, trois secondes ; la souris dessus la
   retient, Échap la ferme.
