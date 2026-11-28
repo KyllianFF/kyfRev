@@ -88,6 +88,13 @@ public interface ISheetStore
     /// <summary>Importe un dossier de notes dans <c>fiches/&lt;nom&gt;</c>.</summary>
     ImportReport ImportFolder(string source, string name, bool track, Moment now);
 
+    /// <summary>
+    /// « Ajouter au coffre… » (rangée 35C) : copie le fichier <paramref name="source"/>, pris hors du coffre, dans
+    /// <paramref name="folder"/> (relatif à <c>fiches/</c>, rien : la racine), avec ses images si on le veut, en fiche de
+    /// révision ou en simple note. Copié, l'original n'est pas touché ; déplacé (<paramref name="move"/>), c'est lui qui entre.
+    /// </summary>
+    OutsideFileAdded AddOutsideFile(string source, string? folder, bool withImages, bool asNote, bool move, Moment now);
+
     /// <summary>Écrit la fiche au format demandé dans un dossier hors du coffre ; rend le fichier écrit.</summary>
     string ShareSheet(string id, ShareFormat format, string folder, string? content);
 

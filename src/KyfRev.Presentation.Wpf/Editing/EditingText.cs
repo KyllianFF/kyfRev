@@ -12,6 +12,12 @@ public static class EditingText
     /// <summary>Écrire la fiche.</summary>
     public const string Write = "Écrire";
 
+    /// <summary>Un fichier d'ailleurs (rangée 35C) n'a pas d'historique des versions.</summary>
+    public const string NoHistoryOutside = "L'historique des versions vit dans le coffre : ajoutez-y ce fichier pour garder ses versions.";
+
+    /// <summary>Un fichier d'ailleurs (rangée 35C) ne reçoit pas d'image collée.</summary>
+    public const string NoImageOutside = "Ce fichier n'est pas dans votre coffre : ajoutez-le au coffre pour y coller des images. Rien n'a été écrit.";
+
     /// <summary>Passer à l'écriture depuis le texte de la fiche.</summary>
     public const string EditSheet = "Modifier la fiche";
 

@@ -121,6 +121,10 @@ public sealed class VaultAdapter(VaultSession inner, IDisposable? owned = null) 
     public ImportReport ImportFolder(string source, string name, bool track, Moment now) => inner.ImportFolder(source, name, track, now);
 
     /// <inheritdoc/>
+    public OutsideFileAdded AddOutsideFile(string source, string? folder, bool withImages, bool asNote, bool move, Moment now) =>
+        inner.AddOutsideFile(source, folder, withImages, asNote, move, now);
+
+    /// <inheritdoc/>
     public string ShareSheet(string id, ShareFormat format, string folder, string? content) => inner.ShareSheet(id, format, folder, content);
 
     /// <inheritdoc/>

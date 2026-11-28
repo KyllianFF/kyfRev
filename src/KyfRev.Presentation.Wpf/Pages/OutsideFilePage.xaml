@@ -1,0 +1,176 @@
+<UserControl x:Class="KyfRev.Presentation.Wpf.Pages.OutsideFilePage"
+             x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:kyf="clr-namespace:KyfRev.DesignSystem.Controls;assembly=KyfRev.DesignSystem"
+             xmlns:pages="clr-namespace:KyfRev.Presentation.Wpf.Pages"
+             xmlns:editing="clr-namespace:KyfRev.Presentation.Wpf.Editing"
+             xmlns:reading="clr-namespace:KyfRev.Presentation.Wpf.Reading"
+             xmlns:shell="clr-namespace:KyfRev.Presentation.Wpf.Shell"
+             AutomationProperties.Name="{x:Static pages:OutsideText.Page}">
+  <UserControl.Resources>
+    <BooleanToVisibilityConverter x:Key="Visible" />
+  </UserControl.Resources>
+  <UserControl.InputBindings>
+    <KeyBinding Key="E" Modifiers="Control" Command="{Binding ToggleWritingCommand}" />
+  </UserControl.InputBindings>
+
+  <Grid x:Name="Root">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+
+    <!-- Le bandeau : ce fichier n'est pas dans le coffre, son chemin, et de quoi l'y mettre. En fenêtre étroite, « Montrer dans
+         l'Explorateur » passe sous « ⋯ » ; le chemin reste sous le titre. -->
+    <Border x:Name="Banner" Margin="16,16,16,8" Padding="12,8" Background="{DynamicResource Kyf.Brush.SurfaceAlt}"
+            BorderBrush="{DynamicResource Kyf.Brush.Divider}" BorderThickness="1" CornerRadius="{DynamicResource Kyf.Radius.Card}"
+            AutomationProperties.Name="{x:Static pages:OutsideText.NotInVault}">
+      <DockPanel>
+        <StackPanel x:Name="BannerActions" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+          <Button x:Name="AddButton" Style="{DynamicResource Kyf.Button.Primary}" Content="{x:Static pages:OutsideText.AddToVault}" Command="{Binding RequestAddCommand}" />
+          <Button x:Name="RevealButton" Content="{x:Static pages:OutsideText.ShowInExplorer}" Command="{Binding ShowInExplorerCommand}" Margin="8,0,0,0">
+            <Button.Style>
+              <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding IsCompact}" Value="True">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </Button.Style>
+          </Button>
+          <Button x:Name="CloseButton" Content="{x:Static pages:OutsideText.Close}" Command="{Binding CloseFileCommand}" Margin="8,0,0,0">
+            <Button.Style>
+              <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                <Setter Property="Visibility" Value="Collapsed" />
+                <Style.Triggers>
+                  <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                      <Condition Binding="{Binding CanClose}" Value="True" />
+                      <Condition Binding="{Binding IsCompact}" Value="False" />
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="Visibility" Value="Visible" />
+                  </MultiDataTrigger>
+                </Style.Triggers>
+              </Style>
+            </Button.Style>
+          </Button>
+          <Button x:Name="MoreButton" Style="{DynamicResource Kyf.Button.Tool}" MinHeight="36" Padding="10,0" Margin="8,0,0,0" Click="OnMore"
+                  ToolTip="{x:Static pages:OutsideText.More}" AutomationProperties.Name="{x:Static pages:OutsideText.More}"
+                  Visibility="{Binding IsCompact, Converter={StaticResource Visible}}">
+            <kyf:Icon Text="{x:Static kyf:Icons.More}" />
+            <Button.ContextMenu>
+              <ContextMenu x:Name="MoreMenu" DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                <MenuItem x:Name="RevealItem" Header="{x:Static pages:OutsideText.ShowInExplorer}" Command="{Binding ShowInExplorerCommand}" />
+                <MenuItem x:Name="CloseItem" Header="{x:Static pages:OutsideText.Close}" Command="{Binding CloseFileCommand}"
+                          Visibility="{Binding CanClose, Converter={StaticResource Visible}}" />
+              </ContextMenu>
+            </Button.ContextMenu>
+          </Button>
+        </StackPanel>
+        <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+          <TextBlock x:Name="BannerTitle" Text="{x:Static pages:OutsideText.NotInVault}" Style="{DynamicResource Kyf.Text.BodyStrong}" TextWrapping="Wrap" />
+          <TextBlock x:Name="ShownPath" Text="{Binding ShownPath}" FontFamily="{DynamicResource Kyf.Font.Code}" Style="{DynamicResource Kyf.Text.Caption}"
+                     TextTrimming="CharacterEllipsis" ToolTip="{Binding Path}" AutomationProperties.Name="{Binding Path}" />
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <!-- Les modes : Lire, Réviser (seulement une fois dans le coffre), Écrire ; l'aide dit ce qui attend le coffre. -->
+    <WrapPanel x:Name="ModeRow" Grid.Row="1" Margin="16,0,16,8">
+      <Border x:Name="ModeSwitch" BorderBrush="{DynamicResource Kyf.Brush.ControlBorder}" BorderThickness="1" CornerRadius="{DynamicResource Kyf.Radius.Control}" Padding="2" Margin="0,0,12,0">
+        <kyf:SlidingSelectionPanel Orientation="Horizontal">
+          <ToggleButton x:Name="ReadToggle" IsChecked="{Binding IsReadOn}" Style="{DynamicResource Kyf.Button.Tool}" MinHeight="36" Padding="12,0"
+                        Content="{x:Static editing:EditingText.Read}" AutomationProperties.Name="{x:Static editing:EditingText.Read}" />
+          <!-- Désactivé, mais nommé : il dit pourquoi. -->
+          <ToggleButton x:Name="ReviseToggle" IsEnabled="False" Style="{DynamicResource Kyf.Button.Tool}" MinHeight="36" Padding="12,0"
+                        Content="{x:Static pages:ReadingText.Revise}" AutomationProperties.Name="{x:Static pages:ReadingText.Revise}"
+                        AutomationProperties.HelpText="{x:Static pages:OutsideText.OnlyInVault}"
+                        ToolTipService.ShowOnDisabled="True" ToolTip="{x:Static pages:OutsideText.OnlyInVault}" />
+          <ToggleButton x:Name="WriteToggle" IsChecked="{Binding IsWriteOn}" Style="{DynamicResource Kyf.Button.Tool}" MinHeight="36" Padding="12,0"
+                        Content="{x:Static editing:EditingText.Write}" ToolTip="{shell:Shortcut ecrire}" AutomationProperties.Name="{x:Static editing:EditingText.Write}" />
+        </kyf:SlidingSelectionPanel>
+      </Border>
+      <TextBlock x:Name="OnlyInVault" Text="{Binding OnlyInVault}" Style="{DynamicResource Kyf.Text.Caption}" VerticalAlignment="Center" TextWrapping="Wrap" />
+    </WrapPanel>
+
+    <!-- En écriture : le ruban, et ce qui bloque l'enregistrement (un conflit avec le disque, un refus). -->
+    <StackPanel x:Name="RibbonRow" Grid.Row="2" Margin="16,0,16,8" DataContext="{Binding Editor}"
+                Visibility="{Binding DataContext.IsWriting, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource Visible}}">
+      <editing:EditorRibbon x:Name="Ribbon" />
+      <StackPanel x:Name="ConflictPanel" Margin="0,8,0,0" Visibility="{Binding HasConflict, Converter={StaticResource Visible}, FallbackValue=Collapsed}">
+        <kyf:Notification x:Name="ConflictMessage" Severity="Warning" Message="{x:Static editing:EditingText.ConflictMessage}" IsClosable="False" Margin="0,0,0,8" />
+        <WrapPanel>
+          <Button x:Name="CompareConflictButton" Content="{x:Static editing:EditingText.ConflictCompare}" Command="{Binding CompareConflictCommand}" Margin="0,0,8,0" />
+          <Button x:Name="KeepMineButton" Content="{x:Static editing:EditingText.KeepMine}" Command="{Binding KeepMineCommand}" Margin="0,0,8,0" />
+          <Button x:Name="ReloadDiskButton" Content="{x:Static editing:EditingText.ReloadDisk}" Command="{Binding ReloadDiskCommand}" />
+        </WrapPanel>
+      </StackPanel>
+      <StackPanel Margin="0,8,0,0" Visibility="{Binding HasProblem, Converter={StaticResource Visible}, FallbackValue=Collapsed}">
+        <kyf:Notification x:Name="WritingProblem" Severity="Critical" Message="{Binding Problem}" IsClosable="False" Margin="0,0,0,8" />
+        <WrapPanel>
+          <Button x:Name="RetryButton" Content="{x:Static editing:EditingText.Retry}" Command="{Binding RetryCommand}" Margin="0,0,8,0"
+                  Visibility="{Binding HasFailed, Converter={StaticResource Visible}}" />
+          <Button x:Name="DismissButton" Content="{x:Static editing:EditingText.Dismiss}" Command="{Binding DismissProblemCommand}" />
+        </WrapPanel>
+      </StackPanel>
+    </StackPanel>
+
+    <Grid x:Name="Body" Grid.Row="3" Margin="16,0,6,0">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" />
+      </Grid.RowDefinitions>
+      <StackPanel x:Name="Head" MaxWidth="{x:Static pages:SheetPageViewModel.TextMaxWidth}" Margin="0,0,10,0">
+        <TextBlock x:Name="Loading" Text="{x:Static pages:OutsideText.Opening}" Style="{DynamicResource Kyf.Text.Secondary}"
+                   Visibility="{Binding IsLoading, Converter={StaticResource Visible}}" />
+        <kyf:Notification x:Name="ErrorMessage" Severity="Critical" Message="{Binding Error}" IsOpen="{Binding HasError, Mode=OneWay}" IsClosable="False" Margin="0,0,0,12" />
+        <kyf:Notification x:Name="ProblemMessage" Severity="Warning" Message="{Binding Problem}" IsOpen="{Binding HasProblem, Mode=OneWay}" Closed="OnProblemClosed" Margin="0,0,0,12" />
+      </StackPanel>
+      <editing:SheetEditorView x:Name="EditorView" Grid.Row="1" DataContext="{Binding Editor}" Margin="0,0,10,0"
+                               TextMaxWidth="{x:Static pages:SheetPageViewModel.ComfortableTextWidth}"
+                               WideMaxWidth="{x:Static pages:SheetPageViewModel.TextMaxWidth}"
+                               Visibility="{Binding DataContext.IsWriting, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource Visible}}" />
+      <reading:SheetDocumentViewer x:Name="SheetText" Grid.Row="1" HeaderAbovePages="True"
+                                   TextMaxWidth="{x:Static pages:SheetPageViewModel.ComfortableTextWidth}" WideMaxWidth="{x:Static pages:SheetPageViewModel.TextMaxWidth}"
+                                   Reading="{Binding Reading}" OpenLinkCommand="{Binding OpenLinkCommand}"
+                                   Visibility="{Binding IsReading, Converter={StaticResource Visible}}"
+                                   AutomationProperties.Name="{x:Static pages:ReadingText.Document}" />
+    </Grid>
+
+    <!-- « Ajouter au coffre » : le dossier, copier (par défaut) ou déplacer, ses images, fiche ou note. -->
+    <kyf:Dialog x:Name="AddDialog" Grid.RowSpan="4" Title="{x:Static pages:OutsideText.AddTitle}" IsOpen="{Binding IsAdding, Mode=OneWay}"
+                PrimaryButtonText="{x:Static pages:OutsideText.Add}" SecondaryButtonText="{x:Static pages:OutsideText.Cancel}" Closed="OnAddClosed">
+      <StackPanel>
+        <TextBlock x:Name="AddedName" Text="{Binding File.Name}" Style="{DynamicResource Kyf.Text.Secondary}" TextTrimming="CharacterEllipsis" Margin="0,0,0,12" />
+        <TextBlock x:Name="FolderLabel" Text="{x:Static pages:OutsideText.Folder}" Style="{DynamicResource Kyf.Text.Caption}" Margin="0,0,0,4" />
+        <ComboBox x:Name="FolderChoice" ItemsSource="{Binding AddFolders}" SelectedItem="{Binding AddFolder}" DisplayMemberPath="Label" Margin="0,0,0,12"
+                  AutomationProperties.Name="{x:Static pages:OutsideText.Folder}" />
+        <RadioButton x:Name="CopyChoice" GroupName="AjouterAuCoffre" IsChecked="{Binding Copies}" Margin="0,0,0,8"
+                     AutomationProperties.Name="{x:Static pages:OutsideText.Copy}" AutomationProperties.HelpText="{Binding CopyHelp}">
+          <StackPanel>
+            <TextBlock Text="{x:Static pages:OutsideText.Copy}" Style="{DynamicResource Kyf.Text.BodyStrong}" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding CopyHelp}" Style="{DynamicResource Kyf.Text.Caption}" TextWrapping="Wrap" />
+          </StackPanel>
+        </RadioButton>
+        <RadioButton x:Name="MoveChoice" GroupName="AjouterAuCoffre" IsChecked="{Binding Moves}" IsEnabled="{Binding CanMove}" Margin="0,0,0,12"
+                     AutomationProperties.Name="{x:Static pages:OutsideText.Move}" AutomationProperties.HelpText="{Binding MoveHelp}">
+          <StackPanel>
+            <TextBlock Text="{x:Static pages:OutsideText.Move}" Style="{DynamicResource Kyf.Text.BodyStrong}" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding MoveHelp}" Style="{DynamicResource Kyf.Text.Caption}" TextWrapping="Wrap" />
+          </StackPanel>
+        </RadioButton>
+        <CheckBox x:Name="ImagesChoice" IsChecked="{Binding AddsImages}" Margin="0,0,0,8" Visibility="{Binding HasImages, Converter={StaticResource Visible}}"
+                  AutomationProperties.Name="{Binding ImagesLabel}">
+          <TextBlock Text="{Binding ImagesLabel}" TextWrapping="Wrap" />
+        </CheckBox>
+        <CheckBox x:Name="SheetChoice" IsChecked="{Binding AddsAsSheet}" AutomationProperties.Name="{x:Static pages:OutsideText.AsSheet}">
+          <TextBlock Text="{x:Static pages:OutsideText.AsSheet}" TextWrapping="Wrap" />
+        </CheckBox>
+      </StackPanel>
+    </kyf:Dialog>
+  </Grid>
+</UserControl>

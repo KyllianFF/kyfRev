@@ -290,9 +290,9 @@ public sealed partial class VaultSession
 
     /// <summary>
     /// Liens Markdown ordinaires vers des fichiers de la source (images, PDF) : copiés dans les
-    /// ressources de la note, destination réécrite.
+    /// ressources de la note, destination réécrite ; seulement ceux que <paramref name="keep"/> retient, s'il est donné.
     /// </summary>
-    private static string TakeAttachments(string text, string noteFolder, string source, ImportedResources resources)
+    private static string TakeAttachments(string text, string noteFolder, string source, ImportedResources resources, Func<string, bool>? keep = null)
     {
         var result = new StringBuilder(text.Length);
         var copiedUpTo = 0;
@@ -301,7 +301,7 @@ public sealed partial class VaultSession
             var raw = text[link.Start..link.End];
             var cut = raw.IndexOfAny(['#', '?']);
             var decoded = MarkdownLinks.Decode(cut < 0 ? raw : raw[..cut]);
-            if (MarkdownLinks.IsExternal(decoded) || IsNote(decoded))
+            if (MarkdownLinks.IsExternal(decoded) || IsNote(decoded) || (keep is not null && !keep(decoded)))
             {
                 continue;
             }
