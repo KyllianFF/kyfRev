@@ -211,7 +211,7 @@
 
     <!-- Une case du tableau de tous les dossiers : la part d'oublis, et sur combien. -->
     <DataTemplate x:Key="RetentionCellTemplate" DataType="{x:Type pages:RetentionCell}">
-      <pages:DataCell Row="{Binding Row}" Column="{Binding Column}" AutomationProperties.Name="{Binding Spoken}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="4,0,0,0">
+      <pages:DataCell Row="{Binding Row}" Column="{Binding Column}" AutomationProperties.Name="{Binding Spoken}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0,0,0">
         <TextBlock TextAlignment="Right" TextWrapping="Wrap">
           <Run x:Name="Figure" Text="{Binding Figure, Mode=OneWay}" FontFamily="{DynamicResource Kyf.Font.Code}" Foreground="{DynamicResource Kyf.Brush.Text}" /><Run Text=" " /><Run Text="{Binding Detail, Mode=OneWay}" FontSize="{DynamicResource Kyf.FontSize.Caption}" Foreground="{DynamicResource Kyf.Brush.TextSecondary}" />
         </TextBlock>

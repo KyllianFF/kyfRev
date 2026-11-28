@@ -102,7 +102,7 @@ public sealed partial class StatisticsPageViewModel : ObservableObject, INavigat
     }
 
     /// <summary>Largeur sous laquelle les mesures de la révision passent à l'étroit (rangée 32F).</summary>
-    public const double MeasuresCompactBelow = 640;
+    public const double MeasuresCompactBelow = 860;
 
     /// <summary>Largeur à partir de laquelle le tableau de tous les dossiers se met à côté de la carte des étapes.</summary>
     public const double RetentionBesideMinimum = 1700;

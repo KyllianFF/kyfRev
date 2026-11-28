@@ -21,11 +21,22 @@ internal sealed partial class StatisticsPage : UserControl
         DataContextChanged += (_, e) =>
         {
             _page?.PropertyChanged -= OnPageChanged;
+            _page?.Retention.PropertyChanged -= OnRetentionChanged;
             _page = e.NewValue as StatisticsPageViewModel;
             _page?.PropertyChanged += OnPageChanged;
+            _page?.Retention.PropertyChanged += OnRetentionChanged;
             UpdateDetails();
             UpdateRetention();
         };
+    }
+
+    /// <summary>D'autres étapes : la largeur du tableau de tous les dossiers, à l'étroit, les suit.</summary>
+    private void OnRetentionChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(RetentionViewModel.Columns))
+        {
+            UpdateRetention();
+        }
     }
 
     private void OnPageChanged(object? sender, PropertyChangedEventArgs e)
@@ -52,6 +63,8 @@ internal sealed partial class StatisticsPage : UserControl
         AllFoldersColumn.Width = beside ? new GridLength(2, GridUnitType.Star) : new GridLength(0);
         // Le tableau de tous les dossiers ne défile de côté qu'à l'étroit : ailleurs, ses cases passent à la ligne.
         AllFoldersScroller.HorizontalScrollBarVisibility = compact ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
+        // Quand il défile, chaque étape garde de quoi tenir « 41 % sur 32 » à distance de sa voisine, et le dossier son nom.
+        AllFoldersTable.MinWidth = compact ? AllFoldersNameWidth + (AllFoldersStepWidth * Math.Max(1, _page?.Retention.Columns.Count ?? 1)) : 480;
         DockPanel.SetDock(ResistHeaderRight, compact ? Dock.Bottom : Dock.Right);
         ResistHeaderRight.Margin = compact ? new Thickness(0, 4, 0, 0) : new Thickness(12, 0, 0, 0);
         RetentionCard.MaxWidth = beside ? 900 : double.PositiveInfinity;
@@ -68,6 +81,12 @@ internal sealed partial class StatisticsPage : UserControl
         PeriodChoice.HorizontalAlignment = compact ? HorizontalAlignment.Left : HorizontalAlignment.Right;
         PeriodChoice.Margin = compact ? new Thickness(0, 8, 0, 0) : new Thickness(8, 0, 0, 0);
     }
+
+    /// <summary>La place du nom du dossier, quand le tableau de tous les dossiers défile.</summary>
+    private const double AllFoldersNameWidth = 150;
+
+    /// <summary>La place d'une étape, quand le tableau de tous les dossiers défile.</summary>
+    private const double AllFoldersStepWidth = 104;
 
     /// <summary>« ⋯ » ou « Autres pistes » : toutes les pistes de la ligne, puis « Ne plus la signaler ».</summary>
     private void OnPathsMenu(object sender, RoutedEventArgs e)

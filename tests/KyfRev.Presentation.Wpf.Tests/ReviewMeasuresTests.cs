@@ -40,11 +40,14 @@ public sealed class ReviewMeasuresTests
         try
         {
             var scroller = Named<ScrollViewer>(window, "Scroller");
-            scroller.Capture(picture);
+            // Le cadre porte le fond du thème : capturé sans lui, le titre se lirait sur du transparent.
+            frame.Capture(picture);
             Assert.IsLessThanOrEqualTo(scroller.ViewportWidth, scroller.ExtentWidth, "pas de défilement de côté");
             var compact = width < StatisticsPageViewModel.MeasuresCompactBelow;
             Assert.AreEqual(compact, page.Retention.IsCompact);
             Assert.AreEqual(compact ? Visibility.Visible : Visibility.Collapsed, Named<FrameworkElement>(window, "CompactHeader").Visibility);
+            var allFolders = Named<DataTable>(window, "AllFoldersTable");
+            Assert.IsGreaterThanOrEqualTo(compact ? 150 + (104 * 6) : 0, allFolders.ActualWidth, "à l'étroit, chaque étape garde sa place, et le tableau défile");
             Assert.AreEqual(width >= StatisticsPageViewModel.RetentionBesideMinimum ? 1 : 0, Grid.GetColumn(Named<FrameworkElement>(window, "AllFoldersCard")));
             var card = Named<FrameworkElement>(window, "RetentionCard");
             Assert.IsLessThanOrEqualTo(width >= StatisticsPageViewModel.RetentionBesideMinimum ? 900.5 : width, card.ActualWidth, $"carte de {card.ActualWidth}");
