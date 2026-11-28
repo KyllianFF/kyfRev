@@ -184,6 +184,8 @@ internal sealed partial class TreeBuilder
             element.ListStart = token.Start;
             element.Alignment = token.Alignment;
             element.Look = token.Look;
+            element.IsInOrder = token.InOrder;
+            element.IsAbbreviations = token.IsAbbreviations;
             element.PageMark = token.PageMark;
             element.Target = token.Href;
             ApplyStyle(element, token.Style);

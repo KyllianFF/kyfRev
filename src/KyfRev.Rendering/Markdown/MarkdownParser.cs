@@ -49,14 +49,46 @@ internal static partial class MarkdownParser
             if (tokens[i].Kind == TokenKind.ParagraphOpen
                 && tokens[i + 1].Kind == TokenKind.Inline
                 && tokens[i + 2].Kind == TokenKind.ParagraphClose
-                && tokens[i + 3] is { Kind: TokenKind.Element, Tag: "table", Nesting: 1 } table
-                && table.Level == tokens[i].Level
-                && TableLook.FromLine(tokens[i + 1].Content) is { } look)
+                && tokens[i + 3] is { Kind: TokenKind.Element, Nesting: 1 } block
+                && block.Level == tokens[i].Level
+                && MarksOf(tokens[i + 1].Content, block.Tag) is { } marks)
             {
-                table.Look = look;
+                block.Look = marks.Look;
+                block.InOrder = marks.InOrder;
+                block.IsAbbreviations = marks.IsAbbreviations;
                 tokens.RemoveRange(i, 3);
             }
         }
+    }
+
+    /// <summary>
+    /// Ce que disent les lignes d'un paragraphe posé juste au-dessus d'un bloc : l'apparence et la table des abréviations pour
+    /// un tableau, la révision dans l'ordre pour une liste numérotée ; rien si une seule de ses lignes dit autre chose.
+    /// </summary>
+    private static (TableLook? Look, bool InOrder, bool IsAbbreviations)? MarksOf(string content, string tag)
+    {
+        TableLook? look = null;
+        var (looks, inOrder, abbreviations) = (0, false, false);
+        foreach (var line in content.Split('\n'))
+        {
+            if (tag == "table" && TableLook.FromLine(line) is { } found && looks++ == 0)
+            {
+                look = found;
+            }
+            else if (tag == "table" && ReviewMarks.IsAbbreviationsLine(line) && !abbreviations)
+            {
+                abbreviations = true;
+            }
+            else if (tag == "ol" && ReviewMarks.IsInOrderLine(line) && !inOrder)
+            {
+                inOrder = true;
+            }
+            else
+            {
+                return null;
+            }
+        }
+        return (look, inOrder, abbreviations);
     }
 
     /// <summary>

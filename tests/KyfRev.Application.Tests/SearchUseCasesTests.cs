@@ -146,6 +146,26 @@ public sealed class SearchUseCasesTests
     }
 
     /// <summary>Une fiche écrite ; rend son identifiant.</summary>
+    [TestMethod]
+    public void The_table_of_abbreviations_is_found_by_its_line_and_made_only_when_asked()
+    {
+        using var folder = new TestFolder();
+        using var test = Opened(folder);
+        Assert.IsNull(test.App.Sheets.Abbreviations(None).Value, "rien n'est créé tout seul");
+        Sheet(test, string.Empty, "Autre", "Je parle de kyfrev abreviations, sans la ligne.");
+        Assert.IsNull(test.App.Sheets.Abbreviations(None).Value);
+
+        var id = test.App.Sheets.CreateAbbreviations().Value;
+        Sheet(test, "Réseau", "Zêta", "<!-- kyfrev abreviations -->\n| a | b |\n|---|---|\n| sh | shutdown |\n");
+
+        var table = test.App.Sheets.Abbreviations(None).Value!;
+        Assert.AreEqual(new Domain.Answers.UsedAbbreviation("sh", "show"), table.Entries[0], "la première fiche par titre");
+        var sheet = test.App.Sheets.Open(id).Value;
+        Assert.AreEqual(Domain.Answers.CommandAbbreviations.SheetTitle, sheet.Title);
+        Assert.Contains(Domain.Answers.CommandAbbreviations.MarkerLine, sheet.Body);
+        Assert.IsTrue(sheet.Review.IsNote, "une simple note : elle ne se révise pas");
+    }
+
     private static string Sheet(TestApplication test, string folder, string title, string body)
     {
         var id = test.App.Sheets.Create(folder, title, null).Value;

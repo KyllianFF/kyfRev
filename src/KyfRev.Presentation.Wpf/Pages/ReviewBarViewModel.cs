@@ -298,6 +298,17 @@ public sealed partial class ReviewBarViewModel : ObservableObject
     /// <summary>« prévue aujourd'hui », ou, juste après, « prochaine : J7, lundi 30 novembre ».</summary>
     public string StatusDetail => JustValidated && State.DueDate is { } due ? ReviewText.NextOnOf(State.Step ?? string.Empty, Dates.Long(due)) : DueText;
 
+    /// <summary>
+    /// Ce que disent les réponses tapées de la fiche (rangée 33F) : « 1 identique, 1 presque, 1 différent » ; rien tant qu'aucune
+    /// n'est tapée. Il aide à décider : Valider et « J'avais oublié » décident seuls du calendrier.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAnswers))]
+    public partial string? Answers { get; set; }
+
+    /// <summary>Une réponse au moins a été tapée.</summary>
+    public bool HasAnswers => !string.IsNullOrEmpty(Answers);
+
     /// <summary>Le message de la dernière action paraît en pastille ; celui d'une validation est déjà dans la bande.</summary>
     public bool ShowsToast => HasMessage && !JustValidated;
 

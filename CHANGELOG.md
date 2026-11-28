@@ -21,6 +21,19 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 - Schémas réseau : le plan glisse juste assez pour garder la sélection visible (36F) quand le volet s'ouvre, que la
   sélection change ou que la fenêtre change de taille ; sans zoom, jamais pendant un glissement, en 200 ms (tout de suite
   si les animations sont réduites).
+- Révision : taper sa réponse avant de la voir (33A). Il suffit de taper : le trou suivant devient un champ, à sa place
+  dans la ligne ; Entrée compare et affiche, Entrée seule affiche comme avant. La comparaison (identique, presque,
+  différent) se pose sous le trou, avec des marques (en trop barré et encadré, ce qui manque souligné) et une phrase que
+  le lecteur d'écran dit ; majuscules, accents, espaces, article en tête et point final ne comptent pas ; une phrase compte
+  ses mots retrouvés. « Je l'avais quand même » compte un écart comme retrouvé, pour cette fois. La bande résume les
+  réponses ; Valider et « J'avais oublié » décident seuls du calendrier. Aussi sur la carte d'une définition ou d'un
+  passage, dans une case cachée et sous une image masquée.
+- Révision : les commandes abrégées (33B). Un bloc ` ```commandes ` ou ` ```ios ` se révise ligne par ligne, l'invite en
+  vue ; la commande tapée est comparée avec la table des abréviations du coffre (une simple note désignée par
+  `<!-- kyfrev abreviations -->`), que « Créer la table (Cisco IOS) » crée à la demande, remplie.
+- Révision : les listes dans l'ordre (33C). `<!-- kyfrev liste ordre -->` au-dessus d'une liste numérotée la fait réviser
+  élément par élément, ceux d'avant en vue et en pâle, le titre disant où l'on en est ; seul ce qui précède le tiret est
+  demandé.
 - Paramètres › Menu : chaque vue du menu a sa case (maquette 8A). Décochée, elle quitte le menu de gauche et ses onglets
   en fenêtre étroite, mais s'ouvre toujours par la recherche (Ctrl+K) et par Ctrl+chiffre, après les vues montrées.
   Aujourd'hui reste toujours. Le choix est retenu sur cet ordinateur, avec l'ordre du menu ; « Menu d'origine » remet
