@@ -96,7 +96,7 @@ internal sealed partial class SheetDocumentViewer
                 foreach (var run in runs)
                 {
                     run.FontSize = HiddenTextSize;
-                    run.Background = Brushes.Transparent;
+                    run.Background = null;
                     shrunk.Add(run);
                 }
             }
