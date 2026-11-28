@@ -15,7 +15,7 @@ namespace KyfRev.Presentation.Wpf.Reading;
 /// Un bloc <c>```reseau</c> d'une fiche : le dessin du schéma qu'il cite, et un double clic ouvre son éditeur. Sans le module, le bloc reste
 /// intact dans la fiche et la vue le dit : le schéma n'est pas perdu.
 /// </summary>
-internal sealed class NetworkView : Border
+internal sealed partial class NetworkView : Border
 {
     /// <summary>Le contenu du bloc.</summary>
     public static readonly DependencyProperty SourceProperty = DependencyProperty.Register(
@@ -57,11 +57,18 @@ internal sealed class NetworkView : Border
         _pages.SetResourceReference(Border.BackgroundProperty, "Kyf.Brush.Surface");
         _pages.SetResourceReference(Border.BorderBrushProperty, "Kyf.Brush.Divider");
         AutomationProperties.SetName(_pages, SchemaText.PagesName);
+        // En révision (34A) : au-dessus, d'où vient le schéma et ce qui est caché ; sur le dessin, les champs ; dessous, leur liste.
+        _picture.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _picture.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _picture.RowDefinitions.Add(new RowDefinition());
-        Grid.SetRow(_image, 1);
-        _picture.Children.Add(_image);
+        _picture.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Grid.SetRow(_pages, 1);
+        _stage.Children.Add(_image);
+        _stage.Children.Add(_overlay);
+        Grid.SetRow(_stage, 2);
+        _picture.Children.Add(_stage);
         _picture.Children.Add(_pages);
+        BuildReview();
         Child = _notice;
         Loaded += (_, _) => Redraw();
         // Un aperçu qu'on ne touche pas (l'impression) n'a pas de sélecteur : il montre la page choisie.
@@ -179,6 +186,7 @@ internal sealed class NetworkView : Border
         _notice.Text = notice;
         AutomationProperties.SetName(this, notice);
         Child = _notice;
+        TakeFields([]);
     }
 
     private async Task DrawAsync()
@@ -208,7 +216,11 @@ internal sealed class NetworkView : Border
         var reference = NetworkBlock.ReferenceOf(Source);
         var wanted = _shownPage ?? (reference is null ? null : schemas.ChosenPage(reference));
         _shownPage = _schemaPages.Count == 0 ? null : _schemaPages.FirstOrDefault(page => page.Id == wanted)?.Id ?? _schemaPages[0].Id;
-        var picture = await engine.DrawNetworkAsync(NetworkPages.Showing(text, _shownPage), SchemaIsland.ThemeOf(this)).ConfigureAwait(true);
+        _title = TitleOf(text);
+        // En révision, ce que la fiche cache (34A) se dessine en barres, sauf ce qui est déjà dévoilé.
+        var kinds = HiddenKinds;
+        var drawn = NetworkFields.Masked(NetworkPages.Showing(text, _shownPage), kinds, _revealed);
+        var picture = await engine.DrawNetworkAsync(drawn, kinds.Count > 0 ? MaskColors() : SchemaIsland.ThemeOf(this)).ConfigureAwait(true);
         if (request != _request)
         {
             return;
@@ -227,6 +239,7 @@ internal sealed class NetworkView : Border
         AutomationProperties.SetName(this, SchemaText.PictureName);
         Child = _picture;
         ShowPages();
+        TakeFields(kinds.Count > 0 ? NetworkFields.Read(picture.Image) : []);
     }
 
     /// <summary>

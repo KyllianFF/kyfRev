@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
+using KyfRev.Application.UseCases;
 using KyfRev.Modules.Schemas;
 using KyfRev.Presentation.Wpf.Printing;
 using KyfRev.Presentation.Wpf.Schemas;
@@ -70,7 +71,7 @@ public sealed partial class SchemasPageViewModel : ObservableObject, ILeaving, I
 
     /// <summary>Le schéma à ouvrir dans l'éditeur, demandé depuis une fiche ; l'îlot le prend en charge.</summary>
     [ObservableProperty]
-    public partial string? ToOpen { get; set; }
+    public partial SchemaOpening? ToOpen { get; set; }
 
     /// <summary>Finit ce qui est en cours dans l'îlot ouvert (<see cref="SchemaIsland.FinishAsync"/>) ; rien quand l'îlot n'est pas ouvert.</summary>
     internal Func<Task<bool>> FinishIsland { get; set; }
@@ -154,7 +155,24 @@ public sealed partial class SchemasPageViewModel : ObservableObject, ILeaving, I
     public async Task<bool> LeaveAsync() => await FinishIsland().ConfigureAwait(true);
 
     /// <summary>Le pont vers le coffre, pour un îlot.</summary>
-    internal SchemaBridge Bridge() => new(_schemas, _folders, () => PickSchemaFile(), _opener.OpenSheet, EditorClosed, CopyImage, PrintPagesAsync, IsEncrypted, () => PickConfigFile());
+    internal SchemaBridge Bridge() => new(_schemas, _folders, () => PickSchemaFile(), _opener.OpenSheet, EditorClosed, CopyImage, PrintPagesAsync, IsEncrypted, () => PickConfigFile())
+    {
+        SheetsAbout = SheetsAboutAsync,
+        OpenSheetAt = (sheet, start, end) => _opener.OpenSheetAt(sheet, start, end),
+    };
+
+    /// <summary>Les fiches du coffre, pour « Fiches qui en parlent » (34D) ; rien : la liste reste vide.</summary>
+    public SheetUseCases? Sheets { get; init; }
+
+    /// <summary>Les fiches où un équipement est marqué, cherchées hors du fil de l'interface.</summary>
+    internal async Task<IReadOnlyList<DeviceSheet>> SheetsAboutAsync(string schemaId, string deviceId)
+    {
+        if (Sheets is not { } sheets)
+        {
+            return [];
+        }
+        return await Task.Run(() => DeviceSheets.Find(_schemas, sheets, schemaId, deviceId)).ConfigureAwait(true);
+    }
 
     /// <summary>Ce qui copie l'image d'un schéma : le presse-papiers de Windows, sauf dans les essais.</summary>
     internal Action<byte[]> CopyImage { get; init; } = ToClipboard;
@@ -181,10 +199,15 @@ public sealed partial class SchemasPageViewModel : ObservableObject, ILeaving, I
     /// <summary>Ouvre l'éditeur sur un schéma ; le fermer revient d'où l'on vient.</summary>
     /// <param name="id">Le schéma.</param>
     /// <param name="back">Revient à la vue d'où il a été ouvert.</param>
-    internal void OpenFrom(string id, Action back)
+    internal void OpenFrom(string id, Action back) => OpenFrom(new SchemaOpening(id), back);
+
+    /// <summary>Ouvre l'îlot sur un schéma, comme demandé (un équipement choisi, le dépannage) ; le fermer revient d'où l'on vient.</summary>
+    /// <param name="opening">Ce qui est demandé.</param>
+    /// <param name="back">Revient à la vue d'où il a été ouvert.</param>
+    internal void OpenFrom(SchemaOpening opening, Action back)
     {
         _back = back;
-        ToOpen = id;
+        ToOpen = opening;
     }
 
     private void EditorClosed()

@@ -22,6 +22,14 @@ namespace KyfRev.Presentation.Wpf.Schemas;
 /// </remarks>
 internal sealed class SchemaBridge(SchemaUseCases schemas, IFolderPicker folders, Func<string?> pickFile, Action<string> openSheet, Action? editorClosed = null, Action<byte[]>? copyImage = null, Func<string, IReadOnlyList<PrintedSheet>, int, Task<string?>>? print = null, Func<bool>? isEncrypted = null, Func<string?>? pickConfig = null)
 {
+    /// <summary>
+    /// « Fiches qui en parlent » (34D) : les fiches où un équipement est marqué. Rien : aucune (l'appel répond une liste vide).
+    /// </summary>
+    internal Func<string, string, Task<IReadOnlyList<DeviceSheet>>>? SheetsAbout { get; init; }
+
+    /// <summary>Ouvre une fiche sur un morceau de son texte (là où un équipement est cité) ; rien : elle s'ouvre au début.</summary>
+    internal Action<string, int, int>? OpenSheetAt { get; init; }
+
     /// <summary>Une image de schéma copiée ou imprimée ne dépasse pas ce poids : au-delà, l'appel est refusé.</summary>
     internal const int ImageLimit = 32 * 1024 * 1024;
 
@@ -262,6 +270,28 @@ internal sealed class SchemaBridge(SchemaUseCases schemas, IFolderPicker folders
             case "ouvrirFiche":
                 openSheet(Argument(args, 0));
                 return (null, null);
+            case "ouvrirFicheA":
+                var (sheetAt, start, end) = (Argument(args, 0), Number(args, 1), Number(args, 2));
+                if (OpenSheetAt is { } openAt)
+                {
+                    openAt(sheetAt, start, end);
+                }
+                else
+                {
+                    openSheet(sheetAt);
+                }
+                return (null, null);
+            case "fichesEquipement":
+                var (aboutSchema, aboutDevice) = (Argument(args, 0), Argument(args, 1));
+                var about = SheetsAbout is { } find ? await find(aboutSchema, aboutDevice).ConfigureAwait(true) : [];
+                return (new JsonArray([.. about.Select(sheet => (JsonNode)new JsonObject
+                {
+                    ["id"] = sheet.Id,
+                    ["titre"] = sheet.Title,
+                    ["quoi"] = sheet.Kinds,
+                    ["debut"] = sheet.Start,
+                    ["fin"] = sheet.End,
+                })]), null);
             case "editeurFerme":
                 editorClosed?.Invoke();
                 return (null, null);

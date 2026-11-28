@@ -11,6 +11,7 @@ using KyfRev.DesignSystem.Controls;
 using KyfRev.Extensions.Host;
 using KyfRev.Presentation.Wpf.Extensions;
 using KyfRev.Presentation.Wpf.Reading;
+using KyfRev.Presentation.Wpf.Schemas;
 using KyfRev.Presentation.Wpf.Shell;
 using KyfRev.Rendering;
 
@@ -715,6 +716,96 @@ internal sealed partial class SheetPage : UserControl
         {
             ShowWord(page, word);
         }
+        else if (SheetText.DeviceAt(target) is { } device)
+        {
+            OpenDevice(device);
+        }
+    }
+
+    /// <summary>
+    /// Un clic sur un équipement marqué (34D) : son schéma s'ouvre, l'équipement choisi ; un nom présent dans deux schémas montre
+    /// d'abord sa carte, où l'on choisit.
+    /// </summary>
+    internal void OpenDevice(DeviceMark device)
+    {
+        if (device.Targets is [var only])
+        {
+            OpenDevice(only);
+        }
+        else
+        {
+            ShowDevice(device);
+        }
+    }
+
+    /// <summary>Ouvre le schéma d'un équipement ou d'un VLAN marqué.</summary>
+    private void OpenDevice(DeviceMention target)
+    {
+        DeviceCardPopup?.IsOpen = false;
+        if (TryFindResource(NetworkBlock.ResourceKey) is not INetworkSchemas { IsActive: true } schemas)
+        {
+            return;
+        }
+        if (target.Device is { } device)
+        {
+            schemas.OpenAt(target.Schema.Id, device.Id, device.Page);
+        }
+        else
+        {
+            schemas.Open(target.Schema.Id);
+        }
+    }
+
+    /// <summary>La carte d'un équipement marqué, ouverte là où il est (clavier, toucher), avec un bouton par schéma.</summary>
+    internal void ShowDevice(DeviceMark device)
+    {
+        var content = DeviceCard.Build(device, interactive: true, OpenDevice);
+        var card = new Card { Content = content, Padding = new Thickness(14, 12, 14, 10) };
+        card.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape && DeviceCardPopup is { } open)
+            {
+                open.IsOpen = false;
+                e.Handled = true;
+            }
+        };
+        DeviceCardPopup = new Popup { Child = card, StaysOpen = false, Placement = PlacementMode.MousePoint, PlacementTarget = SheetText, AllowsTransparency = true };
+        DeviceCardPopup.IsOpen = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, () => FindButton(content)?.Focus());
+    }
+
+    /// <summary>La carte d'un équipement marqué, ouverte ou refermée ; rien avant la première.</summary>
+    internal Popup? DeviceCardPopup { get; private set; }
+
+    private static Button? FindButton(DependencyObject root) =>
+        root is Button button ? button : LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>().Select(FindButton).FirstOrDefault(found => found is not null);
+
+    /// <summary>Les entrées du clic droit sur un équipement marqué : sa carte, et ouvrir son schéma.</summary>
+    private List<Control> DeviceMenuItems(DeviceMark device) =>
+    [
+        ActionMenus.Quick(NetworkText.ShowDeviceCard, Icons.Show, () => ShowDevice(device)),
+        .. device.Targets.Select(target => (Control)Item(
+            device.Targets.Count > 1 ? $"{(target.Device is null ? NetworkText.OpenSchemaButton : NetworkText.OpenDeviceMenu)} ({target.Schema.Title})" : target.Device is null ? NetworkText.OpenSchemaButton : NetworkText.OpenDeviceMenu,
+            () => OpenDevice(target))),
+    ];
+
+    /// <summary>Le clic droit sur un schéma inséré : le modifier, s'entraîner au dépannage (34B), le copier.</summary>
+    private List<Control> NetworkMenuItems(SheetPageViewModel page, NetworkView view)
+    {
+        var items = new List<Control>();
+        if (NetworkBlock.ReferenceOf(view.Source) is { } id && TryFindResource(NetworkBlock.ResourceKey) is INetworkSchemas { IsActive: true } schemas)
+        {
+            items.Add(ActionMenus.Quick(NetworkText.EditSchema, Icons.Edit, view.OpenEditor));
+            items.Add(Item(NetworkText.Troubleshoot, () => schemas.Troubleshoot(id)));
+        }
+        else
+        {
+            items.Add(ActionMenus.Quick(ReadingText.EditDrawing, Icons.Edit, () => page.IsWriteOn = true));
+        }
+        items.Add(ActionMenus.Quick(ReadingText.CopyDrawing, Icons.Copy, () => CopyDrawing(view)));
+        items.Add(new Separator());
+        items.Add(SheetSubmenu(page));
+        return items;
     }
 
     /// <summary>La définition d'un mot marqué, montrée là où il a été cliqué, avec ce qu'on peut en faire.</summary>
@@ -832,6 +923,10 @@ internal sealed partial class SheetPage : UserControl
             return [.. PassageMenuItems(page, entry), new Separator(), SheetSubmenu(page)];
         }
         // Un schéma, un diagramme ou un graphique (rangée 23D) : le modifier, ou le copier en image.
+        if (DrawingAt(source) is NetworkView network)
+        {
+            return NetworkMenuItems(page, network);
+        }
         if (DrawingAt(source) is { } drawing)
         {
             return
@@ -868,6 +963,10 @@ internal sealed partial class SheetPage : UserControl
         if (SheetText.WordAt(source) is { } word)
         {
             return [.. WordMenuItems(page, word), new Separator(), .. listen, .. listen.Count > 0 ? [new Separator()] : new List<Control>(), SheetSubmenu(page)];
+        }
+        if (SheetText.DeviceAt(source) is { } device)
+        {
+            return [.. DeviceMenuItems(device), new Separator(), .. listen, .. listen.Count > 0 ? [new Separator()] : new List<Control>(), SheetSubmenu(page)];
         }
         // Le fond de la fiche : le menu de la fiche, le même que partout, le mode en cours marqué ; « Écouter d'ici » à la fin.
         return [.. SheetItems(page), .. listen.Count > 0 ? [new Separator(), .. listen] : new List<Control>()];

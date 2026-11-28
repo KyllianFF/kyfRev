@@ -656,6 +656,7 @@ internal sealed partial class SheetDocumentViewer : FlowDocumentScrollViewer
     {
         var viewer = (SheetDocumentViewer)sender;
         viewer._built?.Layer.SetWords(viewer.Words ?? []);
+        viewer.ShowDevices();
     }
 
     private static void OnContentChanged(DependencyObject sender, DependencyPropertyChangedEventArgs e)
@@ -701,6 +702,7 @@ internal sealed partial class SheetDocumentViewer : FlowDocumentScrollViewer
     {
         _built?.Layer.Set(Highlights ?? [], ActiveHighlight);
         ComputeHoles();
+        ShowDevices();
     }
 
     private static void OnHolesChanged(DependencyObject sender, DependencyPropertyChangedEventArgs e)
@@ -759,6 +761,7 @@ internal sealed partial class SheetDocumentViewer : FlowDocumentScrollViewer
         if (Holes is not { IsActive: true } holes)
         {
             built.Layer.SetHoles([]);
+            _ = NetworkHoles(built, Holes).ToList();
             ShowMasks();
             ShowAnswers();
             return;
@@ -789,10 +792,11 @@ internal sealed partial class SheetDocumentViewer : FlowDocumentScrollViewer
             .Select(mask => new TextHole(ImageMaskOverlay.KeyOf(image.Overlay.ImageIndex, mask), image.Position, image.Position, null)));
         var found = TextHoles.Compute(Highlights ?? [], built.BoldRanges, built.ReviewCells, built.ReviewRanges).Concat(masks).OrderBy(hole => hole.Start).ToList();
         // Sans gras ni passage, la fiche se relirait simplement : ses parties se rappellent alors une à une, sous leur titre.
-        // Encore incomplète mais promise à des trous, elle n'a que ceux de ses morceaux arrivés.
+        // Encore incomplète mais promise à des trous, elle n'a que ceux de ses morceaux arrivés. Les champs des schémas (34A)
+        // s'y ajoutent dans les deux cas : ils n'arrivent qu'une fois les schémas dessinés, et ne changent pas le mode de la fiche.
         var all = found.Count > 0 || (marked && !built.IsComplete) ? found : [.. TextHoles.Sections(built.HeadingRanges, built.TextLength)];
         var text = Reading?.Map.Text ?? string.Empty;
-        holes.Set([.. all.Select(hole => hole with { Expected = ExpectedOf(hole, text) })]);
+        holes.Set([.. all.Select(hole => hole with { Expected = ExpectedOf(hole, text) }).Concat(NetworkHoles(built, holes)).OrderBy(hole => hole.Start)]);
     }
 
     /// <summary>
@@ -801,6 +805,11 @@ internal sealed partial class SheetDocumentViewer : FlowDocumentScrollViewer
     /// </summary>
     internal static string ExpectedOf(TextHole hole, string text)
     {
+        if (hole.IsNetwork)
+        {
+            // Un champ de schéma (34A) apporte ce qu'il cache : il n'est pas dans le texte.
+            return hole.Expected;
+        }
         if (hole.IsZone || hole.Start < 0 || hole.End > text.Length || hole.End <= hole.Start)
         {
             return string.Empty;
@@ -821,6 +830,7 @@ internal sealed partial class SheetDocumentViewer : FlowDocumentScrollViewer
         {
             overlay.SetHidden(Enumerable.Range(0, overlay.Masks.Length).Where(mask => hidden.Contains(ImageMaskOverlay.KeyOf(overlay.ImageIndex, mask))));
         }
+        ShowNetworkState(built);
     }
 
     /// <summary>Les caches des images masquées de la fiche, dans l'ordre.</summary>
@@ -930,6 +940,7 @@ internal sealed partial class SheetDocumentViewer : FlowDocumentScrollViewer
             ForgetPages();
             FitTables();
             ComputeHoles();
+            ShowDevices();
         }
         else
         {

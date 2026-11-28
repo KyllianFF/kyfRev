@@ -91,10 +91,10 @@ internal sealed partial class SchemasPage : UserControl
 
     private void OpenRequested()
     {
-        if (_page?.ToOpen is { } id && Island is { } island)
+        if (_page?.ToOpen is { } opening && Island is { } island)
         {
             _page.ToOpen = null;
-            island.OpenSchema(id);
+            island.OpenSchema(opening);
         }
     }
 

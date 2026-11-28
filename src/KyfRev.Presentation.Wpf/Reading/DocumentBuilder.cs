@@ -154,6 +154,12 @@ internal sealed class DocumentBuilder
     /// </summary>
     public List<(ImageMaskOverlay Overlay, int Position)> MaskedImages { get; } = [];
 
+    /// <summary>
+    /// Les schémas insérés, avec l'endroit du texte où ils viennent : ceux qui cachent quelque chose en révision (34A) y
+    /// ajoutent un trou par champ caché.
+    /// </summary>
+    public List<(NetworkView View, int Position)> NetworkViews { get; } = [];
+
     /// <summary>Les cases des colonnes de tableau cachées en révision : des trous, comme le gras.</summary>
     public List<(int Start, int End)> ReviewCells { get; } = [];
 
@@ -761,6 +767,8 @@ internal sealed class DocumentBuilder
         {
             var view = new NetworkView { Source = text, MaxWidth = DiagramWidth };
             blocks.Add(new BlockUIContainer(view) { Margin = new Thickness(0, 4, 0, 16) });
+            // En révision, ses champs cachés (34A) sont des trous, à sa place dans le texte.
+            NetworkViews.Add((view, _lastTextEnd));
             return;
         }
         if (code.Language is "mermaid" or NetworkBlock.Language)
