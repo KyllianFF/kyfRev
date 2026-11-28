@@ -148,11 +148,17 @@ public sealed class ReviewMeasuresTests
 
         var parts = SheetParts.Split(body);
 
-        Assert.AreEqual("Prophase|Métaphase|Anaphase", string.Join("|", parts.Select(part => part.Title)));
-        StringAssert.StartsWith(parts[0].Text, "Avant tout.", StringComparison.Ordinal);
+        Assert.AreEqual("|Prophase|Métaphase|Anaphase", string.Join("|", parts.Select(part => part.Title)), "un début qui dit quelque chose est une partie à lui");
+        Assert.AreEqual("Avant tout.\n\n# Mitose\n\n", parts[0].Text);
         Assert.AreEqual(0, parts[0].HeadingLength, "le début de la fiche n'a pas de titre à lui");
-        Assert.AreEqual("## Métaphase ##\n\n- un\n- deux\n\n", parts[1].Text);
-        Assert.AreEqual("- un\n- deux\n\n", parts[1].Body);
+        Assert.AreEqual("## Métaphase ##\n\n- un\n- deux\n\n", parts[2].Text);
+        Assert.AreEqual("- un\n- deux\n\n", parts[2].Body);
+        var blank = SheetParts.Split("\n\n## Un\nA\n## Deux\nB");
+        Assert.HasCount(2, blank, "un début vide va avec la première partie");
+        Assert.AreEqual(8, blank[0].HeadingLength);
+        Assert.AreEqual(2, SheetParts.ShapeOf("Intro.\n\n## A\n\nx\n\n## B\n\ny").Parts, "le début n'est pas une partie de plus");
+        Assert.AreEqual(3, SheetParts.WordCount("l'état, c'est 1789"));
+        Assert.ThrowsExactly<ArgumentNullException>(() => SheetParts.WordCount(null!));
         Assert.AreEqual(body, string.Concat(parts.Select(part => part.Text)), "rien ne se perd");
 
         var plain = SheetParts.Split("# Seul titre\n\nDu texte.");

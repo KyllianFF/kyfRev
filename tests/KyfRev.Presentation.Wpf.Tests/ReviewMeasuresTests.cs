@@ -56,6 +56,75 @@ public sealed class ReviewMeasuresTests
     }
 
     [STATestMethod]
+    [DataRow(1440, false, "decouper-1440-clair")]
+    [DataRow(470, true, "decouper-470-sombre")]
+    public void Splitting_a_sheet_asks_which_parts_become_sheets(double width, bool dark, string picture)
+    {
+        using var ui = new UiThread();
+        using var vaults = new TestVaults(AppMode.Development);
+        var page = new StatisticsPageViewModel(vaults.App.Reminders);
+        page.Show(StatisticsSample());
+        page.ShowMeasures(Measures());
+        page.Resisting.PlanOf = _ => KyfRev.Application.Outcome.Of<IReadOnlyList<SheetSplitPart>>(
+        [
+            new(0, string.Empty, 40, false),
+            new(1, "Les verbes réguliers", 320, false),
+            new(2, "Les exceptions", 210, true),
+            new(3, "Les emplois après « ojalá »", 580, false),
+        ]);
+        var (window, frame) = Show(page, width, dark);
+        try
+        {
+            _ = page.Resisting.TakeCommand.ExecuteAsync(page.Resisting.Rows[0].FirstPath);
+            UiThread.Until(() => page.Resisting.IsSplitting);
+            TestShell.Flush();
+            Assert.IsTrue(page.Resisting.IsSplitting);
+            Assert.IsTrue(Named<KyfRev.DesignSystem.Controls.Dialog>(window, "SplitDialog").IsOpen);
+            ((FrameworkElement)frame.Child).Capture(picture);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [STATestMethod]
+    [DataRow(1300, false, "reglages-1300-clair")]
+    [DataRow(470, true, "reglages-470-sombre")]
+    public void The_settings_of_resistance_and_of_the_daily_reminder_fit_their_sections(double width, bool dark, string picture)
+    {
+        using var ui = new UiThread();
+        using var vaults = new TestVaults(AppMode.Development);
+        Assert.IsNotNull(vaults.App.Vaults.Create(vaults.PathOf("Coffre")).Vault);
+        var machine = new KyfRev.Presentation.Wpf.Shell.MachineSettings(new MemoryMachinePreferences { Stored = new MachinePreferences { DailyReminder = true, ResistDismissed = "a,b" } });
+        var revisions = new SettingsPageViewModel(vaults.App.Settings, TimeProvider.System, machine);
+        var startup = new ShortcutsSettingsViewModel(machine);
+        var design = new DesignResources(dark ? ThemeKind.Dark : ThemeKind.Light, reducedMotion: true);
+        var stack = new StackPanel();
+        stack.Children.Add(new Border { Height = 900, Child = new SettingsPage { DataContext = revisions } });
+        stack.Children.Add(new ShortcutsSettingsPage { DataContext = startup });
+        var frame = new Border { Width = width, Padding = new Thickness(16), Child = stack };
+        frame.SetResourceReference(Border.BackgroundProperty, "Kyf.Brush.Background");
+        var window = new Window { Content = new Canvas { Children = { frame } }, ShowActivated = false, Left = -10000, Top = -10000, Width = 800, Height = 600 };
+        window.Resources.MergedDictionaries.Add(design.Dictionary);
+        window.Show();
+        try
+        {
+            UiThread.Until(() => revisions.IsReady);
+            TestShell.Flush();
+            Assert.IsTrue(Named<FrameworkElement>(window, "ResistanceCard").IsVisible);
+            Assert.IsTrue(Named<FrameworkElement>(window, "RestoreDismissedButton").IsVisible);
+            Assert.IsTrue(Named<FrameworkElement>(window, "DailyReminderNote").IsVisible);
+            Assert.AreEqual("08:30", Named<TextBox>(window, "DailyReminderTime").Text);
+            frame.Capture(picture);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [STATestMethod]
     public void A_screen_reader_reads_the_retention_as_a_real_table()
     {
         using var ui = new UiThread();

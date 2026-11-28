@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using KyfRev.Application.Model;
 using KyfRev.Domain.Calendar;
 using KyfRev.Domain.Reviews;
@@ -236,6 +237,12 @@ public interface IReviewStore
 
     /// <summary>La forme d'une fiche présente, lue dans son texte ; rien si elle ne se lit pas.</summary>
     SheetShape? SheetShapeOf(string id);
+
+    /// <summary>Les parties d'une fiche présente, et celles qui ne peuvent pas la quitter (rangée 32B).</summary>
+    ImmutableArray<SheetSplitPart> SplitPlanOf(string id);
+
+    /// <summary>Fait une fiche de chacune des parties données, qui garde l'étape de la fiche ; rend leurs identifiants.</summary>
+    ImmutableArray<string> SplitSheet(string id, IReadOnlyCollection<int> moved, Moment now);
 }
 
 /// <summary>Passages annotés et définitions.</summary>

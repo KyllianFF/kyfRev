@@ -715,7 +715,7 @@ public sealed partial class DashboardPageViewModel : ObservableObject, INavigati
             {
                 return;
             }
-            ResistingLine = resisting is { } count and > 0 ? ResistanceText.CountOf(count) : null;
+            ShowResisting(resisting);
         }
         if (LookForNews is { } lookForNews && await lookForNews().ConfigureAwait(true))
         {
@@ -737,6 +737,9 @@ public sealed partial class DashboardPageViewModel : ObservableObject, INavigati
             _extensionCards = added;
         }
     }
+
+    /// <summary>« 4 éléments résistent », ou rien s'il n'y en a pas.</summary>
+    internal void ShowResisting(int? count) => ResistingLine = count is { } resisting and > 0 ? ResistanceText.CountOf(resisting) : null;
 
     /// <summary>« Voir les pistes » : Statistiques, sur les éléments qui résistent.</summary>
     [RelayCommand]

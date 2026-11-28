@@ -45,6 +45,19 @@ public sealed partial class SheetUseCases(VaultHost host, TimeProvider time, ILo
         });
     }
 
+    /// <summary>Les parties d'une fiche, pour la découper (rangée 32B) ; rien n'est écrit.</summary>
+    public Outcome<IReadOnlyList<SheetSplitPart>> SplitPlan(string id) => host.Use<IReadOnlyList<SheetSplitPart>>(vault => vault.SplitPlanOf(id));
+
+    /// <summary>
+    /// Découpe une fiche : chacune des parties <paramref name="parts"/> devient une fiche du même dossier, qui garde l'étape ;
+    /// l'ancien texte de la fiche reste dans ses versions. Rend les identifiants des nouvelles fiches.
+    /// </summary>
+    public Outcome<IReadOnlyList<string>> Split(string id, IReadOnlyCollection<int> parts)
+    {
+        var present = Present.Of(time);
+        return host.Use<IReadOnlyList<string>>(vault => vault.SplitSheet(id, parts, present.Now));
+    }
+
     /// <summary>Contenu d'une image d'une fiche, pour l'afficher ; seul le dossier des fiches est lisible.</summary>
     public Outcome<byte[]> ReadResource(string path) => host.Use(vault => vault.ReadResource(path));
 

@@ -475,6 +475,9 @@ internal static class Composition
         }
         var resisting = provider.GetRequiredService<StatisticsPageViewModel>().Resisting;
         resisting.WriteSheet = opener.WriteSheet;
+        var sheets = provider.GetRequiredService<SheetUseCases>();
+        resisting.PlanOf = sheets.SplitPlan;
+        resisting.SplitSheet = sheets.Split;
         resisting.OpenSettings = () =>
         {
             Open(CorePages.Settings);

@@ -333,6 +333,7 @@
     </DataTemplate>
   </UserControl.Resources>
 
+  <Grid>
   <ScrollViewer x:Name="Scroller" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Focusable="False">
     <StackPanel MaxWidth="1440" Margin="16">
       <TextBlock x:Name="Heading" Text="{Binding Title}" Style="{DynamicResource Kyf.Text.Title}" AutomationProperties.HeadingLevel="Level1" />
@@ -530,6 +531,7 @@
               </StackPanel>
             </DockPanel>
             <TextBlock Text="{Binding Resisting.Intro}" Style="{DynamicResource Kyf.Text.Secondary}" TextWrapping="Wrap" Margin="0,4,0,8" />
+            <kyf:Notification x:Name="SplitMessage" Severity="Info" Message="{Binding Resisting.SplitMessage}" IsOpen="{Binding Resisting.HasSplitMessage, Mode=OneWay}" Margin="0,0,0,8" />
             <ItemsControl x:Name="ResistList" ItemsSource="{Binding Resisting.Rows}" ItemTemplate="{StaticResource ResistLine}" Focusable="False" />
           </StackPanel>
         </kyf:Card>
@@ -659,4 +661,25 @@
       </StackPanel>
     </StackPanel>
   </ScrollViewer>
+
+  <!-- Découper la fiche (rangée 32B) : chaque partie cochée devient une fiche, qui garde l'étape. -->
+  <kyf:Dialog x:Name="SplitDialog" DataContext="{Binding Resisting}" Title="{Binding SplitTitle}" IsOpen="{Binding IsSplitting, Mode=OneWay}" IsWorking="{Binding IsSplitWorking}"
+              PrimaryButtonText="{x:Static pages:ResistanceText.SplitConfirm}" Closed="OnSplitClosed">
+    <StackPanel>
+      <TextBlock Text="{x:Static pages:ResistanceText.SplitIntro}" Style="{DynamicResource Kyf.Text.Body}" TextWrapping="Wrap" Margin="0,0,0,12" />
+      <ItemsControl x:Name="SplitPartsList" ItemsSource="{Binding SplitParts}" Focusable="False">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate DataType="{x:Type pages:SplitChoice}">
+            <CheckBox IsChecked="{Binding IsChosen}" IsEnabled="{Binding Part.CanMove}" Margin="0,0,0,8" AutomationProperties.Name="{Binding Label}" AutomationProperties.HelpText="{Binding Note}">
+              <StackPanel>
+                <TextBlock Text="{Binding Label}" Style="{DynamicResource Kyf.Text.BodyStrong}" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding Note}" Style="{DynamicResource Kyf.Text.Caption}" TextWrapping="Wrap" />
+              </StackPanel>
+            </CheckBox>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+  </kyf:Dialog>
+  </Grid>
 </UserControl>

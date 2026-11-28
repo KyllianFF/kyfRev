@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Windows;
+using KyfRev.Application;
 using KyfRev.Application.Model;
 using KyfRev.Domain.Reviews;
 using KyfRev.Presentation.Wpf.Pages;
@@ -164,14 +165,19 @@ public sealed class ReviewMeasuresViewModelTests
 
         var written = new List<string>();
         var dismissed = new List<string>();
-        var split = new List<ResistRow>();
+        var split = new List<(string Sheet, string Parts)>();
         var reloaded = 0;
         resisting.WriteSheet = written.Add;
         resisting.Dismissed = dismissed.Add;
-        resisting.Split = row =>
+        await resisting.TakeCommand.ExecuteAsync(subjunctive.FirstPath);
+        Assert.IsFalse(resisting.IsSplitting, "sans découpage possible, rien ne s'ouvre");
+        resisting.PlanOf = sheet => sheet == "f_sub"
+            ? Outcome.Of<IReadOnlyList<SheetSplitPart>>([new(0, string.Empty, 40, false), new(1, "Les verbes", 300, false), new(2, "Les exceptions", 200, true)])
+            : Outcome.Refused<IReadOnlyList<SheetSplitPart>>("Fiche introuvable.");
+        resisting.SplitSheet = (sheet, parts) =>
         {
-            split.Add(row);
-            return Task.FromResult(true);
+            split.Add((sheet, string.Join(",", parts)));
+            return Outcome.Of<IReadOnlyList<string>>(["f_new"]);
         };
         resisting.Reload = () =>
         {
@@ -184,8 +190,32 @@ public sealed class ReviewMeasuresViewModelTests
         await resisting.TakeCommand.ExecuteAsync(ospf.Paths[1]);
         Assert.AreEqual("f_net", written.Single(), "une définition s'écrit dans sa fiche");
         await resisting.TakeCommand.ExecuteAsync(subjunctive.FirstPath);
-        Assert.AreSame(subjunctive, split.Single());
+        Assert.IsTrue(resisting.IsSplitting);
+        Assert.AreEqual("Découper « Le subjonctif présent »", resisting.SplitTitle);
+        Assert.AreEqual("Début de la fiche|Les verbes|Les exceptions", string.Join("|", resisting.SplitParts.Select(part => part.Label)));
+        Assert.AreEqual("False True False", string.Join(" ", resisting.SplitParts.Select(part => part.IsChosen)), "le début et la partie annotée restent");
+        StringAssert.Contains(resisting.SplitParts[2].Note, "reste dans la fiche", StringComparison.Ordinal);
+        Assert.AreEqual("300 mots", resisting.SplitParts[1].Note);
+        await resisting.AnswerSplitCommand.ExecuteAsync(false);
+        Assert.IsFalse(resisting.IsSplitting);
+        Assert.IsEmpty(split, "« Annuler » ne change rien");
+        await resisting.TakeCommand.ExecuteAsync(subjunctive.FirstPath);
+        await resisting.AnswerSplitCommand.ExecuteAsync(true);
+        Assert.AreEqual(("f_sub", "1"), split.Single());
+        Assert.AreEqual("Une fiche faite de Le subjonctif présent, à la même étape.", resisting.SplitMessage);
         Assert.AreEqual(1, reloaded, "découpée, la liste est relue");
+        await resisting.AnswerSplitCommand.ExecuteAsync(true);
+        Assert.HasCount(1, split, "rien à répondre quand la fenêtre est fermée");
+        resisting.SplitSheet = (_, _) => Outcome.Refused<IReadOnlyList<string>>("Refusé.");
+        await resisting.TakeCommand.ExecuteAsync(subjunctive.FirstPath);
+        await resisting.AnswerSplitCommand.ExecuteAsync(true);
+        Assert.AreEqual("Refusé.", resisting.SplitMessage);
+        Assert.IsTrue(resisting.HasSplitMessage);
+        resisting.PlanOf = _ => Outcome.Refused<IReadOnlyList<SheetSplitPart>>("Fiche introuvable.");
+        await resisting.TakeCommand.ExecuteAsync(subjunctive.FirstPath);
+        Assert.AreEqual("Fiche introuvable.", resisting.SplitMessage);
+        Assert.AreEqual("2 fiches faites de x, chacune à la même étape.", ResistanceText.SplitDoneOf(2, "x"));
+        Assert.AreEqual(ResistanceText.Split, new ResistanceViewModel().SplitTitle);
         await resisting.TakeCommand.ExecuteAsync(null);
         resisting.SettingsCommand.Execute(null);
         Assert.AreEqual(1, settings);

@@ -32,15 +32,21 @@ public static partial class SheetParts
         {
             return [new SheetPart(headings.FirstOrDefault()?.Title ?? string.Empty, body, 0)];
         }
-        var parts = ImmutableArray.CreateBuilder<SheetPart>(bounds.Count);
+        var parts = ImmutableArray.CreateBuilder<SheetPart>(bounds.Count + 1);
+        // Le début, avant le premier titre : une partie à lui s'il dit quelque chose, sinon il va avec la première.
+        var preamble = body[..bounds[0].Start];
+        var ownPreamble = !string.IsNullOrWhiteSpace(preamble);
+        if (ownPreamble)
+        {
+            parts.Add(new SheetPart(string.Empty, preamble, 0));
+        }
         for (var i = 0; i < bounds.Count; i++)
         {
-            var start = i == 0 ? 0 : bounds[i].Start;
+            var start = i == 0 && !ownPreamble ? 0 : bounds[i].Start;
             var end = i == bounds.Count - 1 ? body.Length : bounds[i + 1].Start;
-            var headingLength = i == 0 ? (bounds[0].Start == 0 ? bounds[0].Length : 0) : bounds[i].Length;
-            parts.Add(new SheetPart(bounds[i].Title, body[start..end], headingLength));
+            parts.Add(new SheetPart(bounds[i].Title, body[start..end], bounds[i].Start - start + bounds[i].Length));
         }
-        return parts.MoveToImmutable();
+        return parts.ToImmutable();
     }
 
     /// <summary>La forme du corps <paramref name="body"/> : ses parties, ses mots, ses lignes de liste.</summary>
@@ -48,9 +54,18 @@ public static partial class SheetParts
     {
         ArgumentNullException.ThrowIfNull(body);
         var lines = Lines(body);
-        var words = Word().Count(body);
+        var words = WordCount(body);
         var items = lines.Count(line => line.IsListItem);
-        return new SheetShape(Split(body).Length, words, items);
+        var parts = Split(body);
+        // Le début sans titre n'est pas une partie de plus.
+        return new SheetShape(parts.Length > 1 && parts[0].Title.Length == 0 ? parts.Length - 1 : parts.Length, words, items);
+    }
+
+    /// <summary>Les mots d'un texte : des lettres ou des chiffres, avec leurs apostrophes et leurs traits d'union.</summary>
+    public static int WordCount(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return Word().Count(text);
     }
 
     private static List<Line> Lines(string body)

@@ -215,6 +215,28 @@ public static class ResistanceText
     /// <summary>Ce que fait « Découper la fiche… ».</summary>
     public const string SplitHelp = "Chaque partie devient une fiche, qui garde l'étape.";
 
+    /// <summary>« Découper « Le subjonctif présent » ».</summary>
+    public static string SplitTitleOf(string title) => $"Découper « {title} »";
+
+    /// <summary>Ce que fait le découpage, en tête de la fenêtre.</summary>
+    public const string SplitIntro = "Chaque partie cochée devient une fiche du même dossier, avec les mêmes étiquettes, qui garde l'étape où en est la fiche. Le reste demeure dans la fiche ; son texte d'avant est gardé dans ses versions.";
+
+    /// <summary>« Découper ».</summary>
+    public const string SplitConfirm = "Découper";
+
+    /// <summary>Le début de la fiche, avant son premier titre.</summary>
+    public const string Beginning = "Début de la fiche";
+
+    /// <summary>« 120 mots · reste dans la fiche ».</summary>
+    public static string PartNoteOf(int words, bool first, bool anchored) =>
+        first ? $"{words} mots · reste dans la fiche"
+        : anchored ? $"{words} mots · porte un passage annoté ou une définition : reste dans la fiche"
+        : $"{words} mots";
+
+    /// <summary>« 3 fiches faites de « Le subjonctif présent » ».</summary>
+    public static string SplitDoneOf(int count, string title) =>
+        count > 1 ? $"{count} fiches faites de {title}, chacune à la même étape." : $"Une fiche faite de {title}, à la même étape.";
+
     /// <summary>« Ajouter une question ».</summary>
     public const string AddQuestion = "Ajouter une question";
 

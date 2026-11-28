@@ -98,6 +98,17 @@ public sealed record ResistingItem(
     int ForgottenTogether,
     SheetShape? Shape);
 
+/// <summary>Une partie d'une fiche à découper.</summary>
+/// <param name="Index">Son rang, à partir de 0 ; la première reste dans la fiche.</param>
+/// <param name="Title">Son titre ; vide pour un début sans titre.</param>
+/// <param name="Words">Ses mots.</param>
+/// <param name="IsAnchored">Elle porte un passage annoté ou une définition : elle reste dans la fiche.</param>
+public sealed record SheetSplitPart(int Index, string Title, int Words, bool IsAnchored)
+{
+    /// <summary>Elle peut devenir une fiche.</summary>
+    public bool CanMove => Index > 0 && !IsAnchored;
+}
+
 /// <summary>Les mesures de la révision : l'historique, et ce qui résiste.</summary>
 /// <param name="History">L'historique.</param>
 /// <param name="Resisting">Les éléments qui résistent, du plus oublié au moins oublié.</param>

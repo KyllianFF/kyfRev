@@ -119,7 +119,7 @@
                   <TextBlock Text="{x:Static shell:DailyReminderText.Help}" Style="{DynamicResource Kyf.Text.Secondary}" TextWrapping="Wrap" Margin="0,2,0,0" />
                 </StackPanel>
                 <StackPanel kyf:AdaptiveRow.Part="Trailing" Orientation="Horizontal" VerticalAlignment="Center">
-                  <TextBox x:Name="DailyReminderTime" Text="{Binding Time, UpdateSourceTrigger=PropertyChanged, Delay=400}" Width="72" HorizontalContentAlignment="Center" VerticalAlignment="Center"
+                  <TextBox x:Name="DailyReminderTime" Text="{Binding Time, UpdateSourceTrigger=PropertyChanged, Delay=400}" Width="88" HorizontalContentAlignment="Center" VerticalAlignment="Center"
                            FontFamily="{DynamicResource Kyf.Font.Code}" IsEnabled="{Binding IsOn}"
                            AutomationProperties.Name="{x:Static shell:DailyReminderText.TimeName}" />
                   <CheckBox x:Name="DailyReminderBox" Style="{DynamicResource Kyf.Switch}" IsChecked="{Binding IsOn}" VerticalAlignment="Center" Margin="12,0,0,0"

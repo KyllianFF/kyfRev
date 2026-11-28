@@ -1,6 +1,7 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using KyfRev.Application;
 using KyfRev.Application.Model;
 
 namespace KyfRev.Presentation.Wpf.Pages;
@@ -136,6 +137,29 @@ public sealed class ResistRow
     }
 }
 
+/// <summary>Une partie de la fiche à découper, cochée ou non.</summary>
+public sealed partial class SplitChoice : ObservableObject
+{
+    internal SplitChoice(SheetSplitPart part)
+    {
+        Part = part;
+        IsChosen = part.CanMove;
+    }
+
+    /// <summary>La partie.</summary>
+    public SheetSplitPart Part { get; }
+
+    /// <summary>Elle devient une fiche.</summary>
+    [ObservableProperty]
+    public partial bool IsChosen { get; set; }
+
+    /// <summary>« Prophase », ou « Début de la fiche ».</summary>
+    public string Label => Part.Title.Length > 0 ? Part.Title : ResistanceText.Beginning;
+
+    /// <summary>« 120 mots · reste dans la fiche ».</summary>
+    public string Note => ResistanceText.PartNoteOf(Part.Words, Part.Index == 0, Part.IsAnchored);
+}
+
 /// <summary>
 /// La carte « Qui résistent » (rangée 32B) : les éléments oubliés au moins quelques fois, ce qu'on en sait, et des pistes,
 /// à prendre ou non. Rien n'est suspendu ni modifié seul ; « Ne plus la signaler » la retire de la liste, rien d'autre.
@@ -171,8 +195,38 @@ public sealed partial class ResistanceViewModel : ObservableObject
     /// <summary>Ouvre une fiche dans Écrire.</summary>
     public Action<string>? WriteSheet { get; set; }
 
-    /// <summary>Propose de découper une fiche ; vrai si elle l'a été.</summary>
-    public Func<ResistRow, Task<bool>>? Split { get; set; }
+    /// <summary>Les parties d'une fiche, pour la découper ; lu hors du fil de l'interface.</summary>
+    public Func<string, Outcome<IReadOnlyList<SheetSplitPart>>>? PlanOf { get; set; }
+
+    /// <summary>Découpe une fiche en faisant une fiche de chacune des parties données.</summary>
+    public Func<string, IReadOnlyCollection<int>, Outcome<IReadOnlyList<string>>>? SplitSheet { get; set; }
+
+    /// <summary>La fiche que l'on découpe ; rien quand la fenêtre « Découper la fiche » est fermée.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSplitting), nameof(SplitTitle))]
+    public partial ResistRow? SplitRow { get; private set; }
+
+    /// <summary>La fenêtre « Découper la fiche » est ouverte.</summary>
+    public bool IsSplitting => SplitRow is not null;
+
+    /// <summary>« Découper « Le subjonctif présent » ».</summary>
+    public string SplitTitle => SplitRow is { } row ? ResistanceText.SplitTitleOf(row.Title) : ResistanceText.Split;
+
+    /// <summary>Les parties de la fiche, cochées pour devenir des fiches.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<SplitChoice> SplitParts { get; private set; } = [];
+
+    /// <summary>Le découpage est en cours.</summary>
+    [ObservableProperty]
+    public partial bool IsSplitWorking { get; private set; }
+
+    /// <summary>Ce que le dernier découpage a fait, ou pourquoi il n'a pas pu se faire ; rien sinon.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSplitMessage))]
+    public partial string? SplitMessage { get; private set; }
+
+    /// <summary>Un message de découpage est à dire.</summary>
+    public bool HasSplitMessage => SplitMessage is not null;
 
     /// <summary>Retient de ne plus signaler un élément.</summary>
     public Action<string>? Dismissed { get; set; }
@@ -191,8 +245,14 @@ public sealed partial class ResistanceViewModel : ObservableObject
         Rows = [.. resisting.Select(item => new ResistRow(item, today))];
     }
 
-    /// <summary>Oublie la liste.</summary>
-    public void Forget() => Rows = [];
+    /// <summary>Oublie la liste, et la fiche que l'on découpait.</summary>
+    public void Forget()
+    {
+        Rows = [];
+        SplitRow = null;
+        SplitParts = [];
+        SplitMessage = null;
+    }
 
     /// <summary>Prend une piste.</summary>
     [RelayCommand]
@@ -208,9 +268,52 @@ public sealed partial class ResistanceViewModel : ObservableObject
             WriteSheet?.Invoke(item.SheetId);
             return;
         }
-        if (Split is { } split && await split(path.Row).ConfigureAwait(true) && Reload is { } reload)
+        if (PlanOf is not { } planOf)
         {
-            await reload().ConfigureAwait(true);
+            return;
+        }
+        SplitMessage = null;
+        var plan = await Task.Run(() => planOf(item.SheetId)).ConfigureAwait(true);
+        if (!plan.Succeeded)
+        {
+            SplitMessage = plan.Error;
+            return;
+        }
+        SplitParts = [.. plan.Value.Select(part => new SplitChoice(part))];
+        SplitRow = path.Row;
+    }
+
+    /// <summary>
+    /// La réponse à « Découper la fiche » : « Découper » fait une fiche de chaque partie cochée, qui garde l'étape, puis relit
+    /// la liste ; « Annuler » ne change rien.
+    /// </summary>
+    [RelayCommand]
+    private async Task AnswerSplitAsync(bool confirmed)
+    {
+        if (SplitRow is not { } row)
+        {
+            return;
+        }
+        var chosen = SplitParts.Where(part => part.IsChosen).Select(part => part.Part.Index).ToList();
+        if (!confirmed || chosen.Count == 0 || SplitSheet is not { } split)
+        {
+            SplitRow = null;
+            return;
+        }
+        IsSplitWorking = true;
+        try
+        {
+            var outcome = await Task.Run(() => split(row.Source.Item.SheetId, chosen)).ConfigureAwait(true);
+            SplitMessage = outcome.Succeeded ? ResistanceText.SplitDoneOf(outcome.Value.Count, row.Title) : outcome.Error;
+            SplitRow = null;
+            if (outcome.Succeeded && Reload is { } reload)
+            {
+                await reload().ConfigureAwait(true);
+            }
+        }
+        finally
+        {
+            IsSplitWorking = false;
         }
     }
 

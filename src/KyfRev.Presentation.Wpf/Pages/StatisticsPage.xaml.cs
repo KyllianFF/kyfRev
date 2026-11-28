@@ -86,6 +86,10 @@ internal sealed partial class StatisticsPage : UserControl
         menu.IsOpen = true;
     }
 
+    /// <summary>« Découper » ou « Annuler », dans la fenêtre « Découper la fiche ».</summary>
+    private void OnSplitClosed(object sender, KyfRev.DesignSystem.Controls.DialogClosedEventArgs e) =>
+        _page?.Resisting.AnswerSplitCommand.Execute(e.Choice == KyfRev.DesignSystem.Controls.DialogChoice.Primary);
+
     /// <summary>Une piste du menu : son nom, et dessous ce qu'elle fait.</summary>
     internal static MenuItem PathItem(string label, string help, Action action)
     {
