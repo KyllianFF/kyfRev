@@ -1,4 +1,5 @@
 using KyfRev.Application.Model;
+using KyfRev.Domain.Answers;
 using Microsoft.Extensions.Logging;
 
 namespace KyfRev.Application.UseCases;
@@ -40,6 +41,42 @@ public sealed partial class SheetUseCases(VaultHost host, TimeProvider time, ILo
         {
             var body = string.IsNullOrWhiteSpace(template) ? string.Empty : vault.TemplateBody(template, title, target ?? string.Empty, present.Now.Day);
             var id = vault.CreateSheet(target, title, body, present.Now);
+            vault.MakeNote(id, present.Now);
+            return id;
+        });
+    }
+
+    /// <summary>
+    /// La table des abréviations des commandes du coffre (rangée 33B) : celle de la première fiche, par titre, qui porte la
+    /// ligne <see cref="CommandAbbreviations.MarkerLine"/> ; rien si aucune ne la porte. Les commandes se tapent alors en entier.
+    /// </summary>
+    /// <param name="cancellationToken">Annulée, la recherche rend ce qu'elle a déjà trouvé.</param>
+    public Outcome<CommandAbbreviations?> Abbreviations(CancellationToken cancellationToken)
+    {
+        var day = Present.Of(time).Now.Day;
+        return host.Use(vault =>
+        {
+            foreach (var hit in vault.SearchSheets("kyfrev abreviations", cancellationToken).OrderBy(hit => hit.Title, StringComparer.CurrentCulture).ThenBy(hit => hit.Id, StringComparer.Ordinal))
+            {
+                if (CommandAbbreviations.Read(vault.OpenSheet(hit.Id, day).Body) is { } table)
+                {
+                    return table;
+                }
+            }
+            return null;
+        });
+    }
+
+    /// <summary>
+    /// Crée la fiche de la table des abréviations, remplie pour Cisco IOS, quand l'utilisateur le demande : une simple note à
+    /// la racine des fiches, qu'il complète comme une autre ; rend son identifiant.
+    /// </summary>
+    public Outcome<string> CreateAbbreviations()
+    {
+        var present = Present.Of(time);
+        return host.Use(vault =>
+        {
+            var id = vault.CreateSheet(null, CommandAbbreviations.SheetTitle, CommandAbbreviations.CiscoIosSheet, present.Now);
             vault.MakeNote(id, present.Now);
             return id;
         });

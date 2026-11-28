@@ -80,6 +80,12 @@ internal sealed class Token(TokenKind kind, string tag, int nesting)
     /// <summary>L'apparence d'un tableau, donnée par la ligne posée juste au-dessus de lui.</summary>
     public TableLook? Look { get; set; }
 
+    /// <summary>Une liste numérotée à réviser dans l'ordre, marquée par la ligne posée juste au-dessus d'elle.</summary>
+    public bool InOrder { get; set; }
+
+    /// <summary>Le tableau des abréviations des commandes, marqué par la ligne posée juste au-dessus de lui.</summary>
+    public bool IsAbbreviations { get; set; }
+
     /// <summary>Couleur ou taille d'un passage, écrite comme dans la fiche (<c>color:…</c>, <c>font-size:…em</c>).</summary>
     public string? Style { get; set; }
 
