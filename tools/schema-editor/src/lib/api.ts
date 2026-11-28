@@ -136,6 +136,28 @@ export const api = {
   /** « Joindre un fichier… » : la fenêtre de Windows, puis le fichier joint ; rien s'il n'est pas choisi. */
   joindreFichierConfig: (schema: string, equipement: string) => appeler<ConfigJointe | null>("joindreFichierConfig", schema, equipement),
   lireConfig: (schema: string, equipement: string, nom: string) => appeler<string>("lireConfig", schema, equipement, nom),
+  /** Les fiches du coffre qui citent ce schéma, avec leur texte, pour l'annexe d'un dossier technique (35A). */
+  fichesDuSchema: (schema: string) => appeler<{ titre: string; corps: string }[]>("fichesDuSchema", schema),
+  /**
+   * Le dossier technique d'un schéma (35A) : « pdf » ouvre la fenêtre « Imprimer » de l'application (`dossier` vide), « web »
+   * écrit une page d'un seul fichier, images comprises, « markdown » un dossier avec le texte et les images ; rien n'est
+   * écrasé. Répond ce qu'il faut dire du fichier écrit ou du travail parti, ou rien (fenêtre fermée sans imprimer).
+   */
+  dossierTechnique: (
+    format: "pdf" | "web" | "markdown",
+    dossier: string,
+    titre: string,
+    markdown: string,
+    images: readonly (readonly [string, Uint8Array])[],
+  ) =>
+    appeler<string | null>(
+      "dossierTechnique",
+      format,
+      dossier,
+      titre,
+      markdown,
+      images.map(([nom, octets]) => [nom, base64(octets)]),
+    ),
 };
 
 export function messageErreur(erreur: unknown): string {

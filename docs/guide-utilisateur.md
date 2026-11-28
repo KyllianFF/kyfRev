@@ -320,6 +320,18 @@ page à l'écran ; un fichier draw.io garde toutes les pages, une page draw.io p
 (une page sans équipement est sautée). L'aperçu s'ouvre sur la page montrée, et « Certaines », sous « Feuilles », propose
 déjà son numéro : de quoi n'imprimer qu'elle. Pour un PDF, choisissez l'imprimante « Microsoft Print to PDF ».
 
+Un dossier technique en un clic : dans le Détail d'un schéma, « Exporter… », « Dossier technique… » (sous « Plus » dans
+une fenêtre étroite). Il réunit, tiré du schéma, une page de garde (titre, sous-titre, auteur, date) et un sommaire, les
+pages du schéma, une par feuille, le plan d'adressage (réseaux, VLAN, passerelles, plages utilisées, équipements
+administrables, sous-interfaces), les VLAN, l'inventaire, les ports de chaque switch et les configurations jointes, datées.
+Les fiches qui citent le schéma (en annexe) et le diagnostic s'ajoutent en les cochant. L'ordre se change en glissant une
+ligne, ou au clavier avec Alt+flèche haut ou bas ; la page de garde reste en tête. L'aperçu, sur papier blanc même en
+sombre, se met à jour au fil des cases ; un clic sur une vignette montre la feuille en grand (dans une fenêtre étroite,
+l'aperçu passe sous les choix, une feuille à la fois, avec des flèches). Trois formats : PDF, par la fenêtre « Imprimer »
+(choisissez « Microsoft Print to PDF »), les pages du schéma tournées en paysage sur la feuille ou laissées droites ; page
+web, un seul fichier, images comprises ; Markdown, un dossier avec le texte et une image par page du schéma, à relire et
+compléter. Rien n'est envoyé : le fichier s'écrit là où vous le dites, sans en remplacer aucun.
+
 Le diagnostic (mode avancé) signale aussi un VLAN dont les deux côtés d'un trunk se servent mais que le trunk ne porte
 pas, un masque différent de celui de son réseau (celui de la passerelle, ou de la plupart des voisins) et une passerelle
 hors du réseau de l'équipement. Quand le volet s'ouvre, que la sélection change ou que la fenêtre change de taille, le plan

@@ -416,6 +416,15 @@ public interface ISchemaStore
     /// <summary>Écrit un export (JSON, SVG, PNG, CSV ou draw.io) hors du coffre, sans rien écraser ; rend le fichier créé.</summary>
     string ExportSchema(string folder, string name, string extension, ReadOnlySpan<byte> content);
 
+    /// <summary>Écrit la page web du dossier technique d'un schéma (35A) hors du coffre, sans rien écraser ; rend le fichier créé.</summary>
+    string ExportSchemaPage(string folder, string title, ReadOnlySpan<byte> html);
+
+    /// <summary>
+    /// Écrit le dossier technique d'un schéma en Markdown (35A) dans un nouveau dossier hors du coffre : le texte et ses images
+    /// PNG (« images/schema-1.png »…) ; rien n'est écrasé. Rend le dossier créé.
+    /// </summary>
+    string ExportSchemaDossier(string folder, string title, string markdown, IReadOnlyList<KeyValuePair<string, byte[]>> images);
+
     /// <summary>Lit un fichier choisi pour l'import : rien n'est écrit dans le coffre.</summary>
     string ReadSchemaToImport(string path);
 

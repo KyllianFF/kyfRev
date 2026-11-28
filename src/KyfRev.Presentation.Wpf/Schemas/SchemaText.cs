@@ -62,6 +62,12 @@ public static class SchemaText
     /// <summary>« Les autres pages » : le bouton « … » du sélecteur.</summary>
     public static string OtherPages => Text(nameof(OtherPages));
 
+    /// <summary>« Dossier technique enregistré en page web : {0} » (35A).</summary>
+    public static string DossierPageSaved(string path) => Format(nameof(DossierPageSaved), path);
+
+    /// <summary>« Dossier technique enregistré dans {0}… » (35A).</summary>
+    public static string DossierSaved(string path) => Format(nameof(DossierSaved), path);
+
     private static string Text(string name) => Resources.GetString(name, CultureInfo.InvariantCulture)!;
 
     private static string Format(string name, params object[] arguments) => string.Format(CultureInfo.InvariantCulture, Text(name), arguments);

@@ -8,6 +8,11 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 ## [Non publié]
 
 ### Ajouté
+- Schémas réseau : un dossier technique en un clic (35A). Dans le Détail d'un schéma, « Exporter… », « Dossier
+  technique… » : page de garde et sommaire, pages du schéma, plan d'adressage, VLAN, inventaire, ports par switch,
+  configurations jointes datées, et, si on les coche, les fiches liées en annexe et le diagnostic ; l'ordre se glisse (ou
+  Alt+flèches). L'aperçu A4 reste sur papier blanc, même en sombre. En PDF par la fenêtre « Imprimer », en page web d'un
+  seul fichier ou en Markdown (un dossier, le texte et une image par page du schéma), sans rien écraser ni envoyer.
 - Schémas réseau : s'entraîner au dépannage (34B). Dans le Détail d'un schéma, « Plus », « S'entraîner au dépannage… »
   ouvre une copie en mémoire, jamais enregistrée, avec une à trois fautes (deux par défaut) : on clique un câble ou un
   équipement, le volet montre sa configuration, et l'on désigne ce qui ne va pas. La correction reprend les phrases du

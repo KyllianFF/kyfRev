@@ -66,4 +66,10 @@
   <data name="OtherPages" xml:space="preserve">
     <value>Les autres pages</value>
   </data>
+  <data name="DossierPageSaved" xml:space="preserve">
+    <value>Dossier technique enregistré en page web : {0}</value>
+  </data>
+  <data name="DossierSaved" xml:space="preserve">
+    <value>Dossier technique enregistré dans {0} : le texte et ses images, à relire et compléter dans kyfRev.</value>
+  </data>
 </root>

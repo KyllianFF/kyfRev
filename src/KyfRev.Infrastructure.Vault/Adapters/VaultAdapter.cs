@@ -406,6 +406,13 @@ public sealed class VaultAdapter(VaultSession inner, IDisposable? owned = null) 
     public string ExportSchema(string folder, string name, string extension, ReadOnlySpan<byte> content) => inner.ExportSchema(folder, name, extension, content);
 
     /// <inheritdoc/>
+    public string ExportSchemaPage(string folder, string title, ReadOnlySpan<byte> html) => inner.ExportSchemaPage(folder, title, html);
+
+    /// <inheritdoc/>
+    public string ExportSchemaDossier(string folder, string title, string markdown, IReadOnlyList<KeyValuePair<string, byte[]>> images) =>
+        inner.ExportSchemaDossier(folder, title, markdown, images);
+
+    /// <inheritdoc/>
     public string ReadSchemaToImport(string path) => VaultSession.ReadSchemaToImport(path);
 
     /// <inheritdoc/>
