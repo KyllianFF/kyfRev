@@ -224,7 +224,7 @@ internal sealed record TextEvent(int? Id, string Markdown) : EditorEvent;
 internal sealed record SaveEvent : EditorEvent;
 
 /// <summary>Ce que le ruban affiche.</summary>
-internal sealed record ToolsEvent(bool Bold, bool Italic, bool Underline, bool Strike, bool Superscript, bool Subscript, bool Link, int Heading, bool InCode, ListKind? List, bool Table, string? Color, string? Size, TextAlign Align, bool CanUndo, bool CanRedo, TableState? TableLook = null, bool Code = false, bool Quote = false, ImageState? ImageLook = null) : EditorEvent;
+internal sealed record ToolsEvent(bool Bold, bool Italic, bool Underline, bool Strike, bool Superscript, bool Subscript, bool Link, int Heading, bool InCode, ListKind? List, bool Table, string? Color, string? Size, TextAlign Align, bool CanUndo, bool CanRedo, TableState? TableLook = null, bool Code = false, bool Quote = false, ImageState? ImageLook = null, NetworkState? Network = null) : EditorEvent;
 
 /// <summary>Ctrl+K, ou la réponse à une demande : le lien à préremplir.</summary>
 internal sealed record AskLinkEvent(string Label, string Address) : EditorEvent;

@@ -51,6 +51,7 @@ internal sealed partial class EditorRibbon : UserControl
         };
         TableTab.IsVisibleChanged += OnTableTabShown;
         ImageTab.IsVisibleChanged += OnImageTabShown;
+        NetworkTab.IsVisibleChanged += OnNetworkTabShown;
         SizeChanged += (_, e) => Fit(e.NewSize.Width);
         foreach (var menu in new[] { StyleMenu, CompactStyleMenu })
         {
@@ -116,7 +117,7 @@ internal sealed partial class EditorRibbon : UserControl
     private void FollowHome()
     {
         var known = _homeHeights.TryGetValue(IsReduced, out var heights);
-        foreach (var panel in new WrapPanel[] { InsertPanel, TablePanel, ImagePanel, PagePanel })
+        foreach (var panel in new WrapPanel[] { InsertPanel, TablePanel, ImagePanel, NetworkPanel, PagePanel })
         {
             panel.MinHeight = known ? heights.Panel : 0;
             panel.ItemHeight = known && heights.Line > 0 ? heights.Line : double.NaN;
@@ -379,6 +380,26 @@ internal sealed partial class EditorRibbon : UserControl
 
     private void OnImageTab(object sender, RoutedEventArgs e) => ShowTab(ImagePanel);
 
+    private void OnNetworkTab(object sender, RoutedEventArgs e) => ShowTab(NetworkPanel);
+
+    /// <summary>« Modifier… » de l'onglet Schéma : l'éditeur du schéma choisi ; le fermer revient à la fiche.</summary>
+    private void OnNetworkEdit(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is SheetEditorViewModel { NetworkId: { } id } && TryFindResource(Schemas.NetworkBlock.ResourceKey) is Schemas.INetworkSchemas { IsActive: true } schemas)
+        {
+            schemas.Open(id);
+        }
+    }
+
+    /// <summary>Le schéma n'est plus choisi : son onglet disparaît, et l'Accueil revient s'il était ouvert.</summary>
+    private void OnNetworkTabShown(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is false && NetworkTab.Visibility != Visibility.Visible && NetworkPanel.Visibility == Visibility.Visible)
+        {
+            ShowTab(HomePanel);
+        }
+    }
+
     private void OnPageTab(object sender, RoutedEventArgs e) => ShowTab(PagePanel);
 
     /// <summary>La mise en page de la fiche ouverte ; sans elle, l'onglet n'existe pas.</summary>
@@ -480,7 +501,7 @@ internal sealed partial class EditorRibbon : UserControl
     private void Select(Panel shown)
     {
         // Le contenu d'un autre onglet arrive en fondu, en glissant un peu depuis le côté de l'onglet choisi (rangée 18B).
-        Panel[] order = [HomePanel, InsertPanel, PagePanel, TablePanel, ImagePanel];
+        Panel[] order = [HomePanel, InsertPanel, PagePanel, TablePanel, ImagePanel, NetworkPanel];
         var before = Array.FindIndex(order, panel => panel.Visibility == Visibility.Visible);
         var after = Array.IndexOf(order, shown);
         if (before >= 0 && after >= 0 && before != after)
@@ -491,8 +512,9 @@ internal sealed partial class EditorRibbon : UserControl
         InsertTab.IsChecked = shown == InsertPanel;
         TableTab.IsChecked = shown == TablePanel;
         ImageTab.IsChecked = shown == ImagePanel;
+        NetworkTab.IsChecked = shown == NetworkPanel;
         PageTab.IsChecked = shown == PagePanel;
-        foreach (var panel in new Panel[] { HomePanel, InsertPanel, TablePanel, ImagePanel, PagePanel })
+        foreach (var panel in new Panel[] { HomePanel, InsertPanel, TablePanel, ImagePanel, NetworkPanel, PagePanel })
         {
             panel.Visibility = panel == shown ? Visibility.Visible : Visibility.Collapsed;
         }
@@ -508,6 +530,11 @@ internal sealed partial class EditorRibbon : UserControl
         }
         // De même pour l'image qui n'est plus choisie.
         if (ImagePanel.Visibility == Visibility.Visible && ImageTab.Visibility != Visibility.Visible)
+        {
+            Select(HomePanel);
+        }
+        // Et pour le schéma qui ne l'est plus (34A).
+        if (NetworkPanel.Visibility == Visibility.Visible && NetworkTab.Visibility != Visibility.Visible)
         {
             Select(HomePanel);
         }

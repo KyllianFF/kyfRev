@@ -114,6 +114,8 @@ export type EtatOutils = {
   tableLook: EtatTableau | null;
   /** L'image choisie, pour l'onglet Image ; rien si la sélection n'est pas une image. */
   imageLook: EtatImage | null;
+  /** Le schéma réseau choisi ou où est le curseur, pour l'onglet Schéma (34A) ; rien ailleurs. */
+  network: EtatReseau | null;
   /** Couleur et taille du texte, écrites comme dans le fichier ; `null` : celles du thème. */
   color: string | null;
   size: string | null;
@@ -538,6 +540,9 @@ function vueFormule(bloc: boolean, onformule: (formule: Formule) => void) {
     return { dom, ignoreMutation: () => true };
   };
 }
+
+/** Un bloc ```reseau, tel que l'onglet Schéma le règle : où il est, et son contenu. */
+export type EtatReseau = { position: number; code: string };
 
 /** L'image choisie, telle que le ruban la décrit. */
 export type EtatImage = {
@@ -1150,7 +1155,9 @@ export class EditeurVisuel {
     const bloc = n.code_block.create({ language: langage }, code ? schema.text(code) : null);
     const actuel = position === null ? null : this.vue.state.doc.nodeAt(position);
     if (position !== null && actuel?.type === n.code_block) {
-      this.vue.dispatch(this.vue.state.tr.replaceWith(position, position + actuel.nodeSize, bloc));
+      // Le dessin remplacé reste choisi : l'onglet qui le règle (Schéma, 34A) reste ouvert.
+      const tr = this.vue.state.tr.replaceWith(position, position + actuel.nodeSize, bloc);
+      this.vue.dispatch(tr.setSelection(NodeSelection.create(tr.doc, position)));
       this.vue.focus();
       return;
     }
@@ -1183,6 +1190,19 @@ export class EditeurVisuel {
     // L'image reste choisie : l'onglet Image ne se ferme pas à chaque réglage.
     this.vue.dispatch(tr.setSelection(NodeSelection.create(tr.doc, position)));
     this.vue.focus();
+  }
+
+  /** Le bloc ```reseau choisi, ou celui où est le curseur, pour l'onglet Schéma (34A). */
+  private etatReseau(etat: EditorState): EtatReseau | null {
+    const { selection } = etat;
+    let position: number | null = null;
+    if (selection instanceof NodeSelection && selection.node.type === n.code_block) position = selection.from;
+    else
+      for (let profondeur = selection.$from.depth; profondeur > 0 && position === null; profondeur--)
+        if (selection.$from.node(profondeur).type === n.code_block) position = selection.$from.before(profondeur);
+    const noeud = position === null ? null : etat.doc.nodeAt(position);
+    if (position === null || !noeud || String(noeud.attrs.language ?? "").trim() !== "reseau") return null;
+    return { position, code: noeud.textContent };
   }
 
   /** L'image choisie, pour l'onglet Image. */
@@ -1729,6 +1749,7 @@ export class EditeurVisuel {
       table: isInTable(etat),
       tableLook: this.etatTableau(etat),
       imageLook: this.etatImage(etat),
+      network: this.etatReseau(etat),
       color: valeur(m.couleur as MarkType),
       size: valeur(m.taille as MarkType),
       align: alignementCourant(etat),

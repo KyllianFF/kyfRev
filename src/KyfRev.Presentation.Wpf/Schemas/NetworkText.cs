@@ -91,14 +91,17 @@ public static class NetworkText
     /// <summary>Ce que dit le ruban sous les cases : sans la ligne, rien n'est caché.</summary>
     public const string HiddenHelp = "S'écrit dans le bloc, sous schema: (ligne reviser-cache). Sans cette ligne, rien n'est caché.";
 
-    /// <summary>Le nom en clair de ce que la révision peut cacher, dans l'ordre de la ligne.</summary>
-    public static string KindName(string kind) => kind switch
-    {
-        "adresses" => "Adresses et masques",
-        "vlan" => "VLAN des ports",
-        "interfaces" => "Noms d'interfaces",
-        _ => "Noms d'équipements",
-    };
+    /// <summary>La case « Adresses et masques ».</summary>
+    public const string HideAddresses = "Adresses et masques";
+
+    /// <summary>La case « VLAN des ports ».</summary>
+    public const string HideVlans = "VLAN des ports";
+
+    /// <summary>La case « Noms d'interfaces ».</summary>
+    public const string HideInterfaces = "Noms d'interfaces";
+
+    /// <summary>La case « Noms d'équipements ».</summary>
+    public const string HideNames = "Noms d'équipements";
 
     /// <summary>« 15 champs cachés · 2 dévoilés ».</summary>
     public static string FieldsCount(int all, int revealed) =>
