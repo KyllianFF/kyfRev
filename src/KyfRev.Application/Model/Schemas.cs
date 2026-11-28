@@ -32,3 +32,10 @@ public enum SchemaPlace
 /// <param name="Sheets">Les fiches qui l'insèrent, par titre.</param>
 /// <param name="Place">Où il est rangé.</param>
 public sealed record SchemaSummary(string Id, string Title, int Devices, DateTimeOffset? ModifiedAt, IReadOnlyList<SchemaSheet> Sheets, SchemaPlace Place = SchemaPlace.Active);
+
+/// <summary>Une configuration jointe à un équipement d'un schéma (35B) : un fichier texte de <c>schemas/configs/</c>.</summary>
+/// <param name="Name">Le nom du fichier, qui la désigne pour la relire.</param>
+/// <param name="Label">Ce que c'est : « running-config ».</param>
+/// <param name="Origin">D'où elle vient : <c>importee</c> (des sorties de commandes), <c>collee</c> ou <c>jointe</c> (un fichier).</param>
+/// <param name="At">Quand elle a été jointe, à l'heure du poste.</param>
+public sealed record SchemaConfig(string Name, string Label, string Origin, DateTime At);

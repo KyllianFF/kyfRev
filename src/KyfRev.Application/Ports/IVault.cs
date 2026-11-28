@@ -414,6 +414,18 @@ public interface ISchemaStore
 
     /// <summary>Retire un modèle de schéma : il n'est plus proposé ; son fichier est rangé à part, pas effacé.</summary>
     void SetSchemaTemplateAside(string id);
+
+    /// <summary>Les configurations jointes à un équipement d'un schéma, de la plus récente à la plus ancienne.</summary>
+    IReadOnlyList<SchemaConfig> SchemaConfigs(string schemaId, string deviceId);
+
+    /// <summary>Joint une configuration à un équipement : un nouveau fichier texte, daté ; rien n'est jamais remplacé.</summary>
+    SchemaConfig AttachSchemaConfig(string schemaId, string deviceId, string label, string origin, string text, DateTime at);
+
+    /// <summary>Le texte d'une configuration jointe.</summary>
+    string ReadSchemaConfig(string schemaId, string deviceId, string name);
+
+    /// <summary>Lit un fichier texte choisi pour être joint comme configuration : rien n'est écrit ici.</summary>
+    string ReadConfigToAttach(string path);
 }
 
 /// <summary>Citations du coffre (module Citations).</summary>

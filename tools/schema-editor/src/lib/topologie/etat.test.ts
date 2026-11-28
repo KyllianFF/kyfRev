@@ -99,3 +99,23 @@ describe("finir avant le verrouillage", () => {
     expect(enregistrerSchema).toHaveBeenCalledOnce();
   });
 });
+
+describe("copie d'un exercice de dépannage (34B)", () => {
+  it("ne s'enregistre jamais, et rien ne la modifie", async () => {
+    const editeur = new EditeurSchema();
+    editeur.ouvrirCopie({ ...schemaVide("Copie"), id: "s_1" });
+    expect(editeur.fige).toBe(true);
+    expect(editeur.id).toBe("");
+    expect(editeur.agir((s) => (s.titre = "Autre"))).toBe(false);
+    expect(editeur.schema.titre).toBe("Copie");
+    const avant = editeur.commencerGeste();
+    editeur.schema.titre = "Déplacé";
+    editeur.finirGeste(avant);
+    expect(editeur.schema.titre).toBe("Copie");
+    expect(editeur.peutAnnuler).toBe(false);
+    editeur.changerVue("logique");
+    await editeur.enregistrer();
+    expect(await editeur.finir()).toBe("enregistre");
+    expect(enregistrerSchema).not.toHaveBeenCalled();
+  });
+});

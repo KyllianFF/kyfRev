@@ -269,6 +269,34 @@ page à l'écran ; un fichier draw.io garde toutes les pages, une page draw.io p
 (une page sans équipement est sautée). L'aperçu s'ouvre sur la page montrée, et « Certaines », sous « Feuilles », propose
 déjà son numéro : de quoi n'imprimer qu'elle. Pour un PDF, choisissez l'imprimante « Microsoft Print to PDF ».
 
+Le diagnostic (mode avancé) signale aussi un VLAN dont les deux côtés d'un trunk se servent mais que le trunk ne porte
+pas, un masque différent de celui de son réseau (celui de la passerelle, ou de la plupart des voisins) et une passerelle
+hors du réseau de l'équipement. Quand le volet s'ouvre, que la sélection change ou que la fenêtre change de taille, le plan
+glisse juste assez pour garder ce qui est choisi visible, avec un peu de marge, sans changer le zoom (tout de suite si les
+animations sont réduites) ; rien ne bouge si c'est déjà visible, ni pendant un glissement.
+
+Pour s'entraîner au dépannage : dans le Détail d'un schéma, « Plus », « S'entraîner au dépannage… ». On choisit la page,
+le nombre de fautes (une à trois, deux par défaut, ou au hasard) et celles qui peuvent tomber : VLAN natif différent, VLAN
+absent d'un trunk, masque faux, passerelle hors du réseau, adresse en double, port coupé. L'éditeur s'ouvre sur une copie
+en mémoire, jamais enregistrée : l'original ne change pas. Un câble ou un équipement cliqué montre sa configuration dans le
+volet (les deux bouts d'un lien ; les adresses, les masques et la passerelle d'un équipement), et la question « Qu'est-ce qui
+ne va pas ici ? » : la réponse se désigne (Entrée), et un repère numéroté la marque sur le plan. « Corriger » donne la
+correction, dans les phrases du diagnostic : trouvée, ou manquée (et, sur le bon objet, la faute qu'on y avait vue).
+« Montrer sur le plan » repère les fautes, « Recommencer, autres fautes » tire une nouvelle copie, « Fermer » quitte. Le
+résultat ne compte pas dans la révision des fiches.
+
+Dans l'éditeur, « Importer… », « Des sorties de commandes » : collez ce qu'un switch Cisco (IOS, IOS-XE) a répondu, telles
+quelles, avec l'invite (« SW-Etage2#show cdp neighbors detail »), ou déposez un fichier .txt. kyfRev lit show cdp
+neighbors detail, show lldp neighbors detail, show vlan brief, show interfaces trunk, show running-config et show ip
+interface brief ; il reconnaît l'équipement par son invite (un autre se choisit, ou un nouveau se crée). « Lire »
+(Ctrl+Entrée) montre d'abord ce qui sera créé (un voisin inconnu et son câble, proposés et cochés), complété (ports, VLAN,
+trunks, nom d'hôte, adresse de gestion, câbles), et ce qui est à regarder (un voisin reconnu sous un autre nom, les ports
+qui prennent leur nom IOS, une sortie laissée de côté). « Garder » l'applique, et Ctrl+Z le défait. Aucune connexion aux
+équipements : seulement du texte. La configuration lue est jointe à l'équipement, datée, en texte ordinaire dans le dossier
+schemas/configs/ du coffre ; une configuration s'ajoute toujours aux précédentes, sans jamais les remplacer. L'onglet
+Inventaire de l'équipement les liste : « Ouvrir » en montre le texte, « Comparer les deux » montre ce qui a changé entre les
+deux dernières, « Joindre un fichier… » en ajoute une depuis un fichier texte.
+
 Les pages se parcourent aussi sans ouvrir l'éditeur. Dans le Détail d'un schéma, de petits onglets, au-dessus de
 l'aperçu, montrent chaque page (au clavier : les flèches, Début et Fin) ; un renvoi cliqué dans l'aperçu mène à sa page,
 ce qui s'exporte ou se partage depuis le Détail est la page montrée, et l'aperçu de l'impression s'ouvre sur elle.

@@ -405,6 +405,19 @@ public sealed class VaultAdapter(VaultSession inner, IDisposable? owned = null) 
     public void SetSchemaTemplateAside(string id) => inner.SetSchemaTemplateAside(id);
 
     /// <inheritdoc/>
+    public IReadOnlyList<SchemaConfig> SchemaConfigs(string schemaId, string deviceId) => inner.SchemaConfigs(schemaId, deviceId);
+
+    /// <inheritdoc/>
+    public SchemaConfig AttachSchemaConfig(string schemaId, string deviceId, string label, string origin, string text, DateTime at) =>
+        inner.AttachSchemaConfig(schemaId, deviceId, label, origin, text, at);
+
+    /// <inheritdoc/>
+    public string ReadSchemaConfig(string schemaId, string deviceId, string name) => inner.ReadSchemaConfig(schemaId, deviceId, name);
+
+    /// <inheritdoc/>
+    public string ReadConfigToAttach(string path) => VaultSession.ReadConfigToAttach(path);
+
+    /// <inheritdoc/>
     public string? ExtensionData(string id) => inner.ExtensionData(id);
 
     /// <inheritdoc/>

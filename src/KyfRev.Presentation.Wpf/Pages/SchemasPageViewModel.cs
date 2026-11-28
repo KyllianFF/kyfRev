@@ -65,6 +65,9 @@ public sealed partial class SchemasPageViewModel : ObservableObject, ILeaving, I
     /// <summary>Demande le fichier à importer ; à défaut, le dialogue de Windows.</summary>
     internal Func<string?> PickSchemaFile { get; set; } = AskFile;
 
+    /// <summary>Demande la configuration à joindre à un équipement (35B) ; à défaut, le dialogue de Windows.</summary>
+    internal Func<string?> PickConfigFile { get; set; } = AskConfigFile;
+
     /// <summary>Le schéma à ouvrir dans l'éditeur, demandé depuis une fiche ; l'îlot le prend en charge.</summary>
     [ObservableProperty]
     public partial string? ToOpen { get; set; }
@@ -151,7 +154,7 @@ public sealed partial class SchemasPageViewModel : ObservableObject, ILeaving, I
     public async Task<bool> LeaveAsync() => await FinishIsland().ConfigureAwait(true);
 
     /// <summary>Le pont vers le coffre, pour un îlot.</summary>
-    internal SchemaBridge Bridge() => new(_schemas, _folders, () => PickSchemaFile(), _opener.OpenSheet, EditorClosed, CopyImage, PrintPagesAsync, IsEncrypted);
+    internal SchemaBridge Bridge() => new(_schemas, _folders, () => PickSchemaFile(), _opener.OpenSheet, EditorClosed, CopyImage, PrintPagesAsync, IsEncrypted, () => PickConfigFile());
 
     /// <summary>Ce qui copie l'image d'un schéma : le presse-papiers de Windows, sauf dans les essais.</summary>
     internal Action<byte[]> CopyImage { get; init; } = ToClipboard;
@@ -194,6 +197,12 @@ public sealed partial class SchemasPageViewModel : ObservableObject, ILeaving, I
     private static string? AskFile()
     {
         var dialog = new OpenFileDialog { Title = SchemaText.ChooseFile, Filter = SchemaText.FileFilter };
+        return dialog.ShowDialog() == true ? dialog.FileName : null;
+    }
+
+    private static string? AskConfigFile()
+    {
+        var dialog = new OpenFileDialog { Title = SchemaText.ChooseConfig, Filter = SchemaText.ConfigFilter };
         return dialog.ShowDialog() == true ? dialog.FileName : null;
     }
 }

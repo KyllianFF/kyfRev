@@ -16,8 +16,11 @@ namespace KyfRev.Presentation.Wpf.Schemas;
 /// fermée : ce qu'il faut en dire (le travail est parti), ou rien (elle a été fermée sans imprimer).
 /// « coffreChiffre » dit si le coffre ouvert est chiffré : ce qui sort d'un schéma (export, image copiée) est en clair, et
 /// l'îlot en prévient alors. Sans rien pour le dire, le coffre est tenu pour en clair.
+/// Les configurations jointes à un équipement (35B) : « configsEquipement » les liste, « joindreConfig » en ajoute une (du texte
+/// importé ou collé), « joindreFichierConfig » demande un fichier texte et le joint, « lireConfig » en rend le texte. Aucune
+/// n'est jamais remplacée.
 /// </remarks>
-internal sealed class SchemaBridge(SchemaUseCases schemas, IFolderPicker folders, Func<string?> pickFile, Action<string> openSheet, Action? editorClosed = null, Action<byte[]>? copyImage = null, Func<string, IReadOnlyList<PrintedSheet>, int, Task<string?>>? print = null, Func<bool>? isEncrypted = null)
+internal sealed class SchemaBridge(SchemaUseCases schemas, IFolderPicker folders, Func<string?> pickFile, Action<string> openSheet, Action? editorClosed = null, Action<byte[]>? copyImage = null, Func<string, IReadOnlyList<PrintedSheet>, int, Task<string?>>? print = null, Func<bool>? isEncrypted = null, Func<string?>? pickConfig = null)
 {
     /// <summary>Une image de schéma copiée ou imprimée ne dépasse pas ce poids : au-delà, l'appel est refusé.</summary>
     internal const int ImageLimit = 32 * 1024 * 1024;
@@ -115,6 +118,16 @@ internal sealed class SchemaBridge(SchemaUseCases schemas, IFolderPicker folders
         new() { ["id"] = document.Id, ["texte"] = document.Text, ["empreinte"] = document.Fingerprint };
 
     private static JsonArray Documents(IReadOnlyList<SchemaDocument> list) => [.. list.Select(document => (JsonNode)Document(document))];
+
+    private static JsonObject Config(SchemaConfig config) => new()
+    {
+        ["nom"] = config.Name,
+        ["libelle"] = config.Label,
+        ["origine"] = config.Origin,
+        ["le"] = config.At.ToString("yyyy-MM-dd'T'HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture),
+    };
+
+    private static JsonArray Configs(IReadOnlyList<SchemaConfig> list) => [.. list.Select(config => (JsonNode)Config(config))];
 
     private static JsonArray Summaries(IReadOnlyList<SchemaSummary> list)
     {
@@ -229,6 +242,23 @@ internal sealed class SchemaBridge(SchemaUseCases schemas, IFolderPicker folders
             case "lireImportSchema":
                 var imported = Argument(args, 0);
                 return Answer(await Task.Run(() => schemas.ReadImport(imported)).ConfigureAwait(true), importedText => importedText);
+            case "configsEquipement":
+                var (listedSchema, listedDevice) = (Argument(args, 0), Argument(args, 1));
+                return Answer(await Task.Run(() => schemas.Configs(listedSchema, listedDevice)).ConfigureAwait(true), Configs);
+            case "joindreConfig":
+                var (attachedSchema, attachedDevice, label, origin, configText) = (Argument(args, 0), Argument(args, 1), Argument(args, 2), Argument(args, 3), Argument(args, 4));
+                return Answer(await Task.Run(() => schemas.AttachConfig(attachedSchema, attachedDevice, label, origin, configText)).ConfigureAwait(true), Config);
+            case "joindreFichierConfig":
+                // « Joindre un fichier… » : la fenêtre de Windows, puis le fichier texte choisi, joint tel quel ; rien s'il n'est pas choisi.
+                var (fileSchema, fileDevice) = (Argument(args, 0), Argument(args, 1));
+                if (pickConfig?.Invoke() is not { } chosen)
+                {
+                    return (null, null);
+                }
+                return Answer(await Task.Run(() => schemas.AttachConfigFile(fileSchema, fileDevice, chosen)).ConfigureAwait(true), Config);
+            case "lireConfig":
+                var (readSchema, readDevice, readName) = (Argument(args, 0), Argument(args, 1), Argument(args, 2));
+                return Answer(await Task.Run(() => schemas.ReadConfig(readSchema, readDevice, readName)).ConfigureAwait(true), configRead => configRead);
             case "ouvrirFiche":
                 openSheet(Argument(args, 0));
                 return (null, null);

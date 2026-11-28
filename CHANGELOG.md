@@ -8,6 +8,19 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 ## [Non publié]
 
 ### Ajouté
+- Schémas réseau : s'entraîner au dépannage (34B). Dans le Détail d'un schéma, « Plus », « S'entraîner au dépannage… »
+  ouvre une copie en mémoire, jamais enregistrée, avec une à trois fautes (deux par défaut) : on clique un câble ou un
+  équipement, le volet montre sa configuration, et l'on désigne ce qui ne va pas. La correction reprend les phrases du
+  diagnostic, trouvée ou manquée. Le diagnostic reconnaît désormais un VLAN absent d'un trunk, un masque faux et une
+  passerelle hors du réseau, dans tous les schémas.
+- Schémas réseau : importer des sorties de commandes Cisco IOS et IOS-XE (35B). « Importer… », « Des sorties de
+  commandes » : CDP, LLDP, VLAN, trunks, interfaces et configuration, collés avec l'invite ; un compte rendu dit ce qui
+  sera créé (un voisin inconnu est proposé, coché), complété et à regarder ; « Garder » l'applique, Ctrl+Z le défait. La
+  configuration est jointe à l'équipement, datée, en texte ordinaire dans schemas/configs/, sans jamais remplacer les
+  précédentes ; l'onglet Inventaire les ouvre, compare les deux dernières et joint un fichier texte.
+- Schémas réseau : le plan glisse juste assez pour garder la sélection visible (36F) quand le volet s'ouvre, que la
+  sélection change ou que la fenêtre change de taille ; sans zoom, jamais pendant un glissement, en 200 ms (tout de suite
+  si les animations sont réduites).
 - Paramètres › Menu : chaque vue du menu a sa case (maquette 8A). Décochée, elle quitte le menu de gauche et ses onglets
   en fenêtre étroite, mais s'ouvre toujours par la recherche (Ctrl+K) et par Ctrl+chiffre, après les vues montrées.
   Aujourd'hui reste toujours. Le choix est retenu sur cet ordinateur, avec l'ordre du menu ; « Menu d'origine » remet

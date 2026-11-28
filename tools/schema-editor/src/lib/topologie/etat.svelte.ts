@@ -64,6 +64,12 @@ export class EditeurSchema {
    */
   cable = $state<CableEnMain | null>(null);
 
+  /**
+   * Un exercice de dépannage (34B) : une copie en mémoire, jamais enregistrée, que rien ne modifie (les opérations sont
+   * refusées sans bruit, un geste commencé revient à sa place).
+   */
+  fige = $state(false);
+
   #passe: string[] = [];
   #futur: string[] = [];
   peutAnnuler = $state(false);
@@ -183,6 +189,15 @@ export class EditeurSchema {
     }
   }
 
+  /** Ouvre une copie à regarder seulement (34B) : elle ne s'enregistre jamais, rien ne la modifie. */
+  ouvrirCopie(schema: Schema): void {
+    this.schema = schema;
+    this.id = "";
+    this.fige = true;
+    this.sauvegarde = "enregistre";
+    this.messageSauvegarde = null;
+  }
+
   /** Ouvre un schéma au format 1 (rangé dans la fiche) : il sera créé dans le coffre au premier enregistrement. */
   ouvrirAncien(source: string, onconverti: (id: string) => void): void {
     this.schema = lireSchema(source).schema;
@@ -204,6 +219,7 @@ export class EditeurSchema {
    * programmé. Une opération refusée (`Refus`) ne laisse aucune trace.
    */
   agir(operation: (schema: Schema) => void, annonce?: string): boolean {
+    if (this.fige) return false;
     const avant = this.#instantane();
     const connus = elementsDuSchema(this.schema);
     try {
@@ -232,6 +248,10 @@ export class EditeurSchema {
   /** Fin du geste : mémorisé seulement si quelque chose a changé. */
   finirGeste(avant: string): void {
     if (this.#instantane() === avant) return;
+    if (this.fige) {
+      this.schema = JSON.parse(avant);
+      return;
+    }
     this.#memoriser(avant);
     this.programmer();
   }
@@ -281,6 +301,7 @@ export class EditeurSchema {
 
   /** Programme l'enregistrement automatique. */
   programmer(): void {
+    if (this.fige) return;
     if (this.sauvegarde !== "conflit") this.sauvegarde = "modifie";
     if (this.#minuterie) clearTimeout(this.#minuterie);
     this.#minuterie = setTimeout(() => void this.enregistrer(), DELAI_SAUVEGARDE);
@@ -288,6 +309,7 @@ export class EditeurSchema {
 
   /** Enregistre tout de suite (fermeture, Ctrl+S). */
   async enregistrer(): Promise<void> {
+    if (this.fige) return;
     if (this.#minuterie) clearTimeout(this.#minuterie);
     this.#minuterie = null;
     if (this.#enCours) await this.#enCours;

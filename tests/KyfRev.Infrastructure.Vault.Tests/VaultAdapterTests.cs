@@ -145,6 +145,78 @@ public abstract class VaultAdapterTests(StorageKind storage)
     }
 
     [TestMethod]
+    public void Configurations_join_a_device_as_dated_text_files_and_none_is_ever_replaced()
+    {
+        using var folder = TemporaryVault.Empty(storage);
+        using var vault = new VaultStore(storage: folder.Storage).Initialize(folder.Root, Now);
+        var schema = vault.CreateSchema("{\"format\": 2, \"titre\": \"Lycée\"}");
+        Assert.IsEmpty(vault.SchemaConfigs(schema.Id, "d_sw2"), "Pas même le dossier.");
+
+        // Deux configurations le même jour, une troisième à la même seconde : rien n'est remplacé, la plus récente vient d'abord.
+        var morning = new DateTime(2026, 11, 14, 10, 15, 0);
+        var afternoon = new DateTime(2026, 11, 28, 14, 2, 0);
+        var pasted = vault.AttachSchemaConfig(schema.Id, "d_sw2", "Running config", "collee", "hostname SW\n", morning);
+        var imported = vault.AttachSchemaConfig(schema.Id, "d_sw2", "running-config", "importee", "hostname SW-Etage2\n", afternoon);
+        var again = vault.AttachSchemaConfig(schema.Id, "d_sw2", "running-config", "importee", "hostname SW-Etage2\nend\n", afternoon);
+        Assert.AreEqual(new SchemaConfig("2026-11-14-101500-collee-running-config.txt", "running-config", "collee", morning), pasted);
+        Assert.AreEqual("2026-11-28-140200-importee-running-config.txt", imported.Name);
+        Assert.AreEqual("2026-11-28-140200-importee-running-config~2.txt", again.Name);
+        CollectionAssert.AreEqual(new[] { again.Name, imported.Name, pasted.Name }, vault.SchemaConfigs(schema.Id, "d_sw2").Select(config => config.Name).ToList());
+        Assert.AreEqual("hostname SW-Etage2\n", vault.ReadSchemaConfig(schema.Id, "d_sw2", imported.Name));
+        Assert.IsTrue(folder.Storage.FileExists(folder.PathOf($"schemas/configs/{schema.Id}/d_sw2/{imported.Name}")));
+        Assert.HasCount(1, vault.Schemas(), "Une configuration n'est pas un schéma.");
+
+        // Un nom sans rien de lisible devient « configuration » ; un fichier d'un autre nom n'en est pas une.
+        Assert.AreEqual("configuration", vault.AttachSchemaConfig(schema.Id, "d_ap", "  ¿?  ", "jointe", "x", morning).Label);
+        Assert.AreEqual("eleve-etage-2", VaultSession.Slug("Élève étage 2"));
+        Assert.HasCount(40, VaultSession.Slug(new string('a', 60)));
+        folder.Write($"schemas/configs/{schema.Id}/d_ap/notes.txt", "à part");
+        Assert.HasCount(1, vault.SchemaConfigs(schema.Id, "d_ap"));
+
+        // Ce qui ne se joint pas, ou ne se lit pas, est refusé sans rien écrire.
+        Assert.AreEqual(VaultErrorKind.InvalidPath, Assert.ThrowsExactly<VaultException>(() => vault.AttachSchemaConfig(schema.Id, "d_sw2", "x", "volee", "x", morning)).Kind);
+        Assert.AreEqual(VaultErrorKind.InvalidSchema, Assert.ThrowsExactly<VaultException>(() => vault.AttachSchemaConfig(schema.Id, "d_sw2", "x", "collee", "", morning)).Kind);
+        Assert.AreEqual(VaultErrorKind.InvalidSchema, Assert.ThrowsExactly<VaultException>(() => vault.AttachSchemaConfig(schema.Id, "d_sw2", "x", "collee", new string('a', VaultSession.MaxConfigBytes + 1), morning)).Kind);
+        Assert.AreEqual(VaultErrorKind.InvalidPath, Assert.ThrowsExactly<VaultException>(() => vault.SchemaConfigs(schema.Id, "../fiches")).Kind);
+        Assert.AreEqual(VaultErrorKind.UnknownSchema, Assert.ThrowsExactly<VaultException>(() => vault.SchemaConfigs("s_court", "d_sw2")).Kind);
+        Assert.AreEqual(VaultErrorKind.InvalidPath, Assert.ThrowsExactly<VaultException>(() => vault.ReadSchemaConfig(schema.Id, "d_sw2", "../../x.txt")).Kind);
+        Assert.AreEqual(VaultErrorKind.InvalidPath, Assert.ThrowsExactly<VaultException>(() => vault.ReadSchemaConfig(schema.Id, "d_sw2", "2026-01-01-000000-jointe-absente.txt")).Kind);
+        folder.WriteBytes($"schemas/configs/{schema.Id}/d_sw2/2026-01-01-000000-jointe-binaire.txt", [0x7B, 0xE9, 0x7D]);
+        Assert.AreEqual(VaultErrorKind.InvalidSchema, Assert.ThrowsExactly<VaultException>(() => vault.ReadSchemaConfig(schema.Id, "d_sw2", "2026-01-01-000000-jointe-binaire.txt")).Kind);
+        Assert.ThrowsExactly<ArgumentNullException>(() => vault.ReadSchemaConfig(schema.Id, "d_sw2", null!));
+        Assert.ThrowsExactly<ArgumentNullException>(() => vault.AttachSchemaConfig(schema.Id, "d_sw2", "x", "collee", null!, morning));
+        Assert.ThrowsExactly<ArgumentNullException>(() => vault.SchemaConfigs(null!, "d_sw2"));
+        Assert.ThrowsExactly<ArgumentNullException>(() => vault.SchemaConfigs(schema.Id, null!));
+        Assert.HasCount(4, vault.SchemaConfigs(schema.Id, "d_sw2"));
+    }
+
+    [TestMethod]
+    public void A_text_file_is_read_to_be_joined_and_nothing_else()
+    {
+        using var folder = TemporaryVault.Empty(storage);
+        using var vault = new VaultStore(storage: folder.Storage).Initialize(folder.Root, Now);
+        var outside = Path.Combine(Path.GetTempPath(), "kyfrev-configs-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(outside);
+        try
+        {
+            var file = Path.Combine(outside, "SW-Etage2.cfg");
+            File.WriteAllText(file, "﻿hostname SW-Etage2\n");
+            Assert.AreEqual("hostname SW-Etage2\n", vault.ReadConfigToAttach(file));
+            Assert.AreEqual(VaultErrorKind.InvalidPath, Assert.ThrowsExactly<VaultException>(() => vault.ReadConfigToAttach(Path.Combine(outside, "image.png"))).Kind);
+            Assert.AreEqual(VaultErrorKind.Io, Assert.ThrowsExactly<VaultException>(() => vault.ReadConfigToAttach(Path.Combine(outside, "absent.txt"))).Kind);
+            Assert.ThrowsExactly<ArgumentNullException>(() => vault.ReadConfigToAttach(null!));
+            File.WriteAllBytes(file, [0x7B, 0xE9, 0x7D]);
+            Assert.AreEqual(VaultErrorKind.InvalidSchema, Assert.ThrowsExactly<VaultException>(() => vault.ReadConfigToAttach(file)).Kind);
+            File.WriteAllBytes(file, new byte[VaultSession.MaxConfigBytes + 1]);
+            Assert.AreEqual(VaultErrorKind.InvalidSchema, Assert.ThrowsExactly<VaultException>(() => vault.ReadConfigToAttach(file)).Kind);
+        }
+        finally
+        {
+            Directory.Delete(outside, recursive: true);
+        }
+    }
+
+    [TestMethod]
     public void Schemas_reach_the_session_and_a_conflict_says_what_the_disk_holds()
     {
         using var folder = TemporaryVault.Empty(storage);

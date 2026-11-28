@@ -4,15 +4,33 @@
 //   peut documenter une anomalie réelle) ;
 // - manque : information utile absente.
 
+import { ipv4, reseauDe } from "./adressage";
 import { definition } from "./catalogue";
 import { erreursStructurelles } from "./format";
-import type { Interface, Schema } from "./modele";
+import type { ConfigVlan, Equipement, Extremite, Interface, Lien, Schema } from "./modele";
 import { interfaceDe, vitesseEnClair } from "./modele";
-import { champsDe, configDuBout, memesVlans } from "./vlans";
+import { champsDe, configDuBout, estTrunk, memesVlans } from "./vlans";
 
 export type Niveau = "erreur" | "avertissement" | "manque";
+/**
+ * Ce que dit un constat, pour le reconnaître sans lire sa phrase (34B : la correction d'un exercice de dépannage
+ * retrouve la faute posée par son genre et son objet).
+ */
+export type GenreConstat =
+  | "structure"
+  | "vitesse"
+  | "vlan-differents"
+  | "vlan-trunk"
+  | "support"
+  | "interface-desactivee"
+  | "adresse-double"
+  | "mac-double"
+  | "masque"
+  | "passerelle"
+  | "gestion";
 export type Constat = {
   niveau: Niveau;
+  genre: GenreConstat;
   message: string;
   /** Objets concernés (équipements, liens), pour les montrer. */
   objets: string[];
@@ -55,6 +73,7 @@ export function supportIncompatible(support: string, i: Interface): boolean {
 export function diagnostiquer(schema: Schema): Constat[] {
   const constats: Constat[] = erreursStructurelles(schema).map((message) => ({
     niveau: "erreur",
+    genre: "structure",
     message,
     objets: [],
   }));
@@ -68,6 +87,7 @@ export function diagnostiquer(schema: Schema): Constat[] {
     if (a.vitesse && b.vitesse && a.vitesse !== b.vitesse) {
       constats.push({
         niveau: "avertissement",
+        genre: "vitesse",
         message: `Lien « ${nom} » : vitesses différentes aux extrémités (${vitesseEnClair(a.vitesse)} et ${vitesseEnClair(b.vitesse)}).`,
         objets,
       });
@@ -83,6 +103,7 @@ export function diagnostiquer(schema: Schema): Constat[] {
       };
       constats.push({
         niveau: "avertissement",
+        genre: "vlan-differents",
         message: `Lien « ${nom} » : VLAN différents aux extrémités (${texte(lien.a)} ; ${texte(lien.b)}).`,
         objets,
       });
@@ -91,6 +112,7 @@ export function diagnostiquer(schema: Schema): Constat[] {
       if (supportIncompatible(lien.support, iface)) {
         constats.push({
           niveau: "avertissement",
+          genre: "support",
           message: `Lien « ${nom} » : support ${lien.support.replace("-", " ")} sur l'interface ${iface.genre} « ${iface.nom} ».`,
           objets,
         });
@@ -98,6 +120,7 @@ export function diagnostiquer(schema: Schema): Constat[] {
       if (iface.admin === "desactive") {
         constats.push({
           niveau: "avertissement",
+          genre: "interface-desactivee",
           message: `Lien « ${nom} » : l'interface « ${iface.nom} » est désactivée.`,
           objets,
         });
@@ -129,6 +152,7 @@ export function diagnostiquer(schema: Schema): Constat[] {
     if (ids.length > 1 && !partagee(ids)) {
       constats.push({
         niveau: "avertissement",
+        genre: "adresse-double",
         message: `Adresse ${adresse} utilisée par ${ids.map(nomDe).join(", ")}.`,
         objets: ids,
         ...(ids.length === 2 ? { paire: [ids[0], ids[1]] as [string, string] } : {}),
@@ -139,11 +163,14 @@ export function diagnostiquer(schema: Schema): Constat[] {
     if (ids.length > 1 && !partagee(ids)) {
       constats.push({
         niveau: "avertissement",
+        genre: "mac-double",
         message: `Adresse MAC ${mac} en double (${ids.map(nomDe).join(", ")}).`,
         objets: ids,
       });
     }
   }
+
+  constats.push(...vlansAbsentsDesTrunks(schema), ...masquesEtPasserelles(schema));
 
   // Informations manquantes : l'adresse de gestion d'un équipement administrable.
   for (const e of schema.equipements) {
@@ -156,10 +183,191 @@ export function diagnostiquer(schema: Schema): Constat[] {
     if (administrable && e.statut !== "hors-service" && !e.gestion?.adresse) {
       constats.push({
         niveau: "manque",
+        genre: "gestion",
         message: `« ${e.nom} » : adresse de gestion non renseignée.`,
         objets: [e.id],
       });
     }
+  }
+  return constats;
+}
+
+// --- VLAN absent d'un trunk (34B) ---------------------------------------------------------------------------------------
+
+/** Les numéros d'une liste de VLAN (« 10,20,30-40 ») ; une liste illisible n'en donne aucun. */
+export function vlansDeLaListe(texte: string | undefined): Set<number> {
+  const vlans = new Set<number>();
+  for (const morceau of (texte ?? "").split(/[\s,;]+/)) {
+    const [debut, fin] = morceau.split("-").map(Number);
+    if (debut === undefined || !Number.isInteger(debut) || debut < 1) continue;
+    const dernier = fin !== undefined && Number.isInteger(fin) ? Math.min(fin, 4094) : debut;
+    for (let n = debut; n <= dernier; n++) vlans.add(n);
+  }
+  return vlans;
+}
+
+/** Une liste de VLAN écrite au plus court : « 10,20,30-40 ». */
+export function listeDesVlans(vlans: Iterable<number>): string {
+  const tries = [...new Set(vlans)].sort((a, b) => a - b);
+  const morceaux: string[] = [];
+  for (let i = 0; i < tries.length; ) {
+    let j = i;
+    while (j + 1 < tries.length && (tries[j + 1] as number) === (tries[j] as number) + 1) j++;
+    morceaux.push(j - i >= 2 ? `${tries[i]}-${tries[j]}` : tries.slice(i, j + 1).join(","));
+    i = j + 1;
+  }
+  return morceaux.join(",");
+}
+
+/** Les VLAN que porte un bout : son VLAN d'accès, ou le natif et les tagués d'un trunk. */
+export function vlansDuBout(config: ConfigVlan | undefined): Set<number> {
+  const { nonTague, tagues } = champsDe(config);
+  const vlans = vlansDeLaListe(tagues);
+  if (nonTague !== undefined) vlans.add(nonTague);
+  return vlans;
+}
+
+const bouts = (lien: Lien): [Extremite, Extremite][] => [
+  [lien.a, lien.b],
+  [lien.b, lien.a],
+];
+
+/** Les VLAN dont un équipement se sert par ses autres câbles (ceux qui ne mènent pas à `sauf`). */
+function vlansServis(schema: Schema, equipement: string, sauf: string, hors: Lien): Set<number> {
+  const vlans = new Set<number>();
+  for (const l of schema.liens) {
+    if (l.id === hors.id) continue;
+    for (const [ici, la] of bouts(l)) {
+      if (ici.equipement !== equipement || la.equipement === sauf) continue;
+      for (const v of vlansDuBout(configDuBout(schema, ici))) vlans.add(v);
+    }
+  }
+  return vlans;
+}
+
+/**
+ * Les VLAN qu'un trunk devrait porter et ne porte pas : un VLAN dont les deux équipements du trunk se servent par
+ * leurs autres câbles (de part et d'autre), absent des deux bouts du trunk et d'un autre trunk entre eux.
+ */
+export function vlansManquantsDuTrunk(schema: Schema, lien: Lien): number[] {
+  if (!estTrunk(schema, lien)) return [];
+  const portes = new Set([...vlansDuBout(configDuBout(schema, lien.a)), ...vlansDuBout(configDuBout(schema, lien.b))]);
+  // Un autre câble entre les deux mêmes équipements (une redondance) porte peut-être ce qui manque ici.
+  for (const l of schema.liens) {
+    if (l.id === lien.id) continue;
+    const memes = bouts(l).some(([x, y]) => x.equipement === lien.a.equipement && y.equipement === lien.b.equipement);
+    if (memes) for (const v of vlansDuBout(configDuBout(schema, l.a))) portes.add(v);
+  }
+  const ici = vlansServis(schema, lien.a.equipement, lien.b.equipement, lien);
+  const la = vlansServis(schema, lien.b.equipement, lien.a.equipement, lien);
+  return [...ici].filter((v) => la.has(v) && !portes.has(v)).sort((a, b) => a - b);
+}
+
+function vlansAbsentsDesTrunks(schema: Schema): Constat[] {
+  const constats: Constat[] = [];
+  for (const lien of schema.liens) {
+    const manquants = vlansManquantsDuTrunk(schema, lien);
+    if (manquants.length === 0) continue;
+    const a = interfaceDe(schema, lien.a);
+    const b = interfaceDe(schema, lien.b);
+    const nom = lien.nom || `${a?.nom ?? "?"} ↔ ${b?.nom ?? "?"}`;
+    const liste = manquants.join(", ");
+    constats.push({
+      niveau: "avertissement",
+      genre: "vlan-trunk",
+      message:
+        manquants.length === 1
+          ? `Lien « ${nom} » : le VLAN ${liste} sert des deux côtés, mais n'est pas dans le trunk.`
+          : `Lien « ${nom} » : les VLAN ${liste} servent des deux côtés, mais ne sont pas dans le trunk.`,
+      objets: [lien.id, lien.a.equipement, lien.b.equipement],
+    });
+  }
+  return constats;
+}
+
+// --- Masque et passerelle (34B) ---------------------------------------------------------------------------------------------
+
+/** Une adresse IPv4 d'un équipement, avec son masque : celles de ses interfaces (hors bouclage), puis celle de gestion. */
+export type AdresseIpv4 = { adresse: string; prefixe: number; interface?: string };
+
+/** « 10.0.0.1/24 » ou « 10.0.0.1 » : l'adresse et son préfixe, s'il est écrit. */
+export function separerAdresse(texte: string): { adresse: string; prefixe?: number } {
+  const [adresse = "", prefixe] = texte.trim().split("/");
+  const p = prefixe !== undefined && /^\d{1,3}$/.test(prefixe) ? Number(prefixe) : Number.NaN;
+  return Number.isInteger(p) && p >= 0 && p <= 32 ? { adresse, prefixe: p } : { adresse };
+}
+
+export function adressesIpv4(e: Equipement): AdresseIpv4[] {
+  const vues = new Set<string>();
+  const adresses: AdresseIpv4[] = [];
+  for (const i of e.interfaces) {
+    if (i.nature === "boucle") continue;
+    for (const a of i.adresses) {
+      const adresse = a.adresse.trim();
+      if (a.prefixe === undefined || ipv4(adresse) === null || vues.has(adresse)) continue;
+      vues.add(adresse);
+      adresses.push({ adresse, prefixe: a.prefixe, interface: i.id });
+    }
+  }
+  if (e.gestion?.adresse) {
+    const { adresse, prefixe } = separerAdresse(e.gestion.adresse);
+    if (prefixe !== undefined && ipv4(adresse) !== null && !vues.has(adresse)) adresses.push({ adresse, prefixe });
+  }
+  return adresses;
+}
+
+/** L'adresse est-elle dans le réseau `reseau`/`prefixe` ? */
+const dans = (adresse: string, reseau: string, prefixe: number) =>
+  reseauDe(adresse, prefixe) !== null && reseauDe(adresse, prefixe) === reseauDe(reseau, prefixe);
+
+/**
+ * Le masque d'une adresse, comparé à celui de son réseau : celui de sa passerelle quand elle en a une dans le schéma,
+ * sinon celui qu'ont la plupart des autres adresses du même réseau (deux au moins). Rend le réseau attendu quand le
+ * masque n'est pas le bon ; une adresse de point à point (/31, /32) ne se compare pas.
+ */
+export function reseauAttendu(schema: Schema, e: Equipement, a: AdresseIpv4): string | null {
+  if (a.prefixe >= 31) return null;
+  const autres = schema.equipements.filter((x) => x.id !== e.id).flatMap((x) => adressesIpv4(x));
+  const passerelle = e.passerelle ? separerAdresse(e.passerelle).adresse : "";
+  const sienne = autres.find((x) => x.adresse === passerelle);
+  if (sienne && sienne.prefixe < 31) {
+    if (sienne.prefixe === a.prefixe || !dans(a.adresse, sienne.adresse, sienne.prefixe)) return null;
+    return reseauDe(a.adresse, sienne.prefixe);
+  }
+  const voisins = new Map<number, number>();
+  for (const x of autres) {
+    if (x.prefixe >= 31 || !dans(a.adresse, x.adresse, x.prefixe)) continue;
+    voisins.set(x.prefixe, (voisins.get(x.prefixe) ?? 0) + 1);
+  }
+  const [prefixe, nombre] = [...voisins.entries()].sort((x, y) => y[1] - x[1] || y[0] - x[0])[0] ?? [a.prefixe, 0];
+  if (prefixe === a.prefixe || nombre < 2 || nombre <= (voisins.get(a.prefixe) ?? 0)) return null;
+  return reseauDe(a.adresse, prefixe);
+}
+
+function masquesEtPasserelles(schema: Schema): Constat[] {
+  const constats: Constat[] = [];
+  for (const e of schema.equipements) {
+    const adresses = adressesIpv4(e);
+    for (const a of adresses) {
+      const attendu = reseauAttendu(schema, e, a);
+      if (!attendu) continue;
+      constats.push({
+        niveau: "avertissement",
+        genre: "masque",
+        message: `« ${e.nom} » : masque /${a.prefixe} différent de celui de son réseau ${attendu}.`,
+        objets: [e.id],
+      });
+    }
+    const passerelle = e.passerelle ? separerAdresse(e.passerelle).adresse : "";
+    const premiere = adresses[0];
+    if (!premiere || ipv4(passerelle) === null) continue;
+    if (adresses.some((a) => dans(passerelle, a.adresse, a.prefixe))) continue;
+    constats.push({
+      niveau: "avertissement",
+      genre: "passerelle",
+      message: `« ${e.nom} » : passerelle ${passerelle} hors de son réseau ${reseauDe(premiere.adresse, premiere.prefixe)}.`,
+      objets: [e.id],
+    });
   }
   return constats;
 }
