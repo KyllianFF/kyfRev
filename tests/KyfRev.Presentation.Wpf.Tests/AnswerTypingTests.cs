@@ -301,6 +301,52 @@ public sealed class AnswerTypingTests
         }
     }
 
+    [STATestMethod]
+    public void A_missing_letter_is_underlined_and_a_missing_word_is_said()
+    {
+        var (window, viewer, holes) = Host(Cell);
+        try
+        {
+            viewer.SubmitAnswer();
+            viewer.CloseField(refocus: false);
+            Assert.AreEqual(0, holes.RevealedCount, "sans champ, Entrée et Échap ne font rien ici");
+
+            Answer(viewer, "membrane plasmiqe");
+            var view = viewer.AnswerViews["gras:0"];
+            Assert.AreEqual("Presque : une lettre en moins. Tapé : « membrane plasmique ».", Text(view));
+            var underlined = Descendants(view).OfType<TextBlock>().SelectMany(text => text.Inlines.OfType<Run>()).Single(run => run.TextDecorations == TextDecorations.Underline);
+            Assert.AreEqual("u", underlined.Text);
+            Assert.AreEqual("Presque. Une lettre en moins : u. Attendu : la membrane plasmique.", AutomationProperties.GetName(Descendants(view).OfType<TextBlock>().First(text => AutomationProperties.GetName(text).Length > 0)));
+
+            Answer(viewer, "noyau");
+            Answer(viewer, "ADN double");
+            Assert.AreEqual(" » ; un mot en trop.", AnswerText.Detail(holes.Answers["gras:2"], "l'ADN").After);
+            var missing = new HoleAnswer("x", "membrane", "membrane plasmique", KyfRev.Domain.Answers.AnswerComparison.Compare("membrane plasmique", "membrane"));
+            Assert.AreEqual(" » ; il manque « plasmique ».", AnswerText.Detail(missing, missing.Expected).After);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [STATestMethod]
+    public void The_layer_cuts_a_piece_to_put_something_in_the_text_and_says_when_it_cannot()
+    {
+        var layer = new TextLayer(_ => null);
+        var run = new Run("R1# show run  ");
+        var paragraph = new Paragraph(run);
+        layer.AddRun(run, 10);
+
+        Assert.IsFalse(layer.InsertAt(5, new LineBreak()), "rien de montré à cet endroit");
+        Assert.IsFalse(layer.InsertBefore(40, new LineBreak()));
+        Assert.IsTrue(layer.InsertAt(22, new LineBreak(), new Run("après")));
+        Assert.AreEqual("R1# show run|\n|après|  ", string.Join('|', paragraph.Inlines.Select(inline => inline is Run piece ? piece.Text : "\n")));
+        Assert.IsTrue(layer.InsertBefore(14, new LineBreak()));
+        Assert.AreEqual("R1# |\n|show run|\n|après|  ", string.Join('|', paragraph.Inlines.Select(inline => inline is Run piece ? piece.Text : "\n")));
+        Assert.AreEqual("show run", string.Concat(layer.RunsBetween(14, 22).Select(piece => piece.Text)));
+    }
+
     private static void Answer(SheetDocumentViewer viewer, string typed)
     {
         Assert.IsTrue(viewer.OpenAnswer(typed[..1]));

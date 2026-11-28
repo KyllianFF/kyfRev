@@ -54,7 +54,6 @@ public sealed class AnswerPagesTests
                 Assert.IsLessThanOrEqualTo(view.SheetText.ActualWidth, result.ActualWidth, $"{width:0} px : la comparaison tient dans la largeur");
             }
             view.Capture($"33A-page-{theme}-{width:0}");
-            Named<Border>(window, "Bar").Capture($"33F-bande-{theme}-{width:0}");
         }
         finally
         {
@@ -147,6 +146,7 @@ public sealed class AnswerPagesTests
         var view = new PassagePage { DataContext = page, Width = 720, Height = 640 };
         var window = new Window { ShowActivated = false, Left = -10000, Top = -10000, Width = 760, Height = 700, WindowStartupLocation = WindowStartupLocation.Manual, Content = new Canvas { Children = { view } } };
         window.Resources.MergedDictionaries.Add(test.Design.Dictionary);
+        window.Resources.Add(new DataTemplateKey(typeof(ReviewBarViewModel)), new DataTemplate(typeof(ReviewBarViewModel)) { VisualTree = new FrameworkElementFactory(typeof(ReviewBar)) });
         window.Show();
         try
         {

@@ -75,6 +75,26 @@ main. Paramètres › Coffre et chiffrement permet d'en ouvrir ou d'en créer un
   fiche relue, ou reportez-la.
 - Une fiche sans gras ni passage ne montre d'abord que ses titres : rappelez-vous chaque partie, puis affichez-la (Entrée,
   Espace ou un clic). « Tout afficher » sert à relire seulement.
+- **Tapez votre réponse avant de la voir** : en révision, il suffit de taper ; le trou suivant devient un champ. Entrée
+  compare et affiche (Entrée seule affiche, comme avant ; Échap referme le champ). Sous le trou, kyfRev dit **identique**,
+  **presque** (une lettre en trop, en moins ou changée dans un mot d'au moins cinq lettres, jamais dans un nombre) ou
+  **différent**, en marquant l'écart : la lettre en trop barrée et encadrée, celle qui manque soulignée. Majuscules,
+  accents, espaces en trop, article en tête et point final ne comptent pas. Pour une phrase, il compte les mots retrouvés.
+  « Je l'avais quand même » fait compter un écart comme retrouvé, pour cette fois : rien ne s'écrit dans la fiche. La
+  bande résume (« 1 identique, 1 presque, 1 différent ») ; Valider et « J'avais oublié » restent seuls à décider. Le même
+  champ existe pour une définition et pour un passage (sur leur carte), une case cachée d'un tableau et une zone d'image
+  (sous l'image, avec son numéro ; là, kyfRev montre votre réponse à côté de la zone sans la comparer).
+- **Commandes abrégées** : un bloc de code marqué ` ```commandes ` (ou ` ```ios `) se révise ligne par ligne ; l'invite
+  (`R1#`, `R1(config-if)#`) reste en vue, la commande se tape. kyfRev la compare avec la **table des abréviations** du
+  coffre : « sh run » vaut « show running-config », « int g0/1 » vaut « interface GigabitEthernet0/1 » ; les numéros et
+  les adresses comptent toujours. Cette table est une simple note du coffre, désignée par la ligne
+  `<!-- kyfrev abreviations -->` juste au-dessus de son tableau (abrégé, puis complet) ; complétez-la comme une autre.
+  Si le coffre n'en a pas, « Créer la table (Cisco IOS) », au-dessus de la fiche, la crée remplie. Une abréviation absente
+  de la table donne « presque ».
+- **Listes dans l'ordre** : la ligne `<!-- kyfrev liste ordre -->` juste au-dessus d'une liste numérotée la fait réviser
+  élément par élément (couches OSI, messages DHCP, étapes d'une méthode). Ceux d'avant restent en vue, en pâle ; celui
+  juste avant ressort ; le titre dit « 4 sur 7 », puis à la fin le compte du premier coup et ce qui est à revoir. Seul ce
+  qui précède le tiret (« Discover — le client cherche un serveur ») est demandé.
 - **« J'avais oublié »**, à côté de « Valider » : la révision compte, mais l'étape recule d'un cran au lieu d'avancer (après un
   oubli à J7, la fiche revient à J3 trois jours plus tard). « Recommencer à J0 » reste pour repartir de zéro.
 - **Surlignez un passage** ou **créez une définition** depuis le texte : ils ont leur propre calendrier.

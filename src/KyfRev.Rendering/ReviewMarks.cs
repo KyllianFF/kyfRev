@@ -46,12 +46,8 @@ public static partial class ReviewMarks
     public static (int Start, int Length)? CommandOf(string line)
     {
         ArgumentNullException.ThrowIfNull(line);
-        var match = Command().Match(line);
-        if (!match.Success)
-        {
-            return null;
-        }
-        var command = match.Groups["commande"];
+        // L'invite est facultative : toute ligne sans saut de ligne a une commande, éventuellement vide.
+        var command = Command().Match(line).Groups["commande"];
         var text = command.Value.TrimEnd();
         return text.Length == 0 || text.StartsWith('!') ? null : (command.Index, text.Length);
     }

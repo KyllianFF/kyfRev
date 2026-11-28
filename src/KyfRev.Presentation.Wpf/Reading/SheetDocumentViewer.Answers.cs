@@ -121,6 +121,8 @@ internal sealed partial class SheetDocumentViewer
             FontSize = size,
             VerticalContentAlignment = VerticalAlignment.Center,
             AcceptsReturn = false,
+            FontWeight = FontWeights.Normal,
+            FontStyle = FontStyles.Normal,
         };
         box.SetResourceReference(Control.BorderBrushProperty, FocusBrush);
         box.SetResourceReference(Control.FontFamilyProperty, UiFont);
