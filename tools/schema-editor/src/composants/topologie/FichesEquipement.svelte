@@ -65,7 +65,7 @@
   .fiches {
     display: grid;
     gap: 6px;
-    margin-top: 14px;
+    margin: 14px 0 6px;
   }
 
   .titre-section {

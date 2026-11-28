@@ -30,6 +30,9 @@ internal sealed partial class SheetDocumentViewer
     /// <summary>Le marquage en cours : les schémas se lisent, puis le texte se marque.</summary>
     internal Task MarkingDevices { get; private set; } = Task.CompletedTask;
 
+    /// <summary>Les morceaux du document entre deux positions du texte affiché.</summary>
+    internal IReadOnlyList<System.Windows.Documents.Run> RunsBetween(int start, int end) => _built?.Layer.RunsBetween(start, end) ?? [];
+
     /// <summary>L'équipement marqué à l'endroit visé ; rien s'il n'y en a pas.</summary>
     public DeviceMark? DeviceAt(object? source) => _built?.Layer.DeviceAt(source);
 

@@ -310,7 +310,7 @@ internal static class VisualContract
             _ when type == typeof(bool) => "boolean",
             _ when type == typeof(IReadOnlyList<string>) => "string[]",
             { IsEnum: true } => string.Join(" | ", Enum.GetNames(type).Select(name => $"\"{JsonNamingPolicy.CamelCase.ConvertName(name)}\"")),
-            _ when type == typeof(TableState) || type == typeof(ImageState) => "{ " + string.Join("; ", type.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            _ when type == typeof(TableState) || type == typeof(ImageState) || type == typeof(NetworkState) => "{ " + string.Join("; ", type.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
                 .Where(inner => inner.CanWrite)
                 .Select(inner => $"{JsonNamingPolicy.CamelCase.ConvertName(inner.Name)}: {Shape(inner, context)}")) + " }",
             _ => "Record<string, string>",

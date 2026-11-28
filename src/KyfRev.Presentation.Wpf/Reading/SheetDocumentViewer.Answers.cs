@@ -258,12 +258,19 @@ internal sealed partial class SheetDocumentViewer
             ShowOrder();
             return;
         }
+        var placed = false;
         foreach (var hole in all.All.Where(hole => answers.ContainsKey(hole.Key) && !_results.ContainsKey(hole.Key)))
         {
             if (Place(built, hole, answers[hole.Key]) is { Count: > 0 } elements)
             {
                 _results[hole.Key] = (answers[hole.Key], elements);
+                placed = true;
             }
+        }
+        if (placed)
+        {
+            // Une comparaison posée sous un bloc large (un schéma) garde la colonne du texte, comme tout bloc arrivé.
+            FitBlocks();
         }
         Tighten();
         ShowOrder();

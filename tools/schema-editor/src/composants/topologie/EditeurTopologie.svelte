@@ -563,6 +563,8 @@
         if (presents.length > 0) {
           editeur.page = editeur.pageDe(presents[0] ?? "") ?? "";
           editeur.selection = presents;
+          // Un équipement ouvert depuis une fiche (34D) ou trouvé : en mode avancé, son volet s'ouvre sur lui.
+          if (!simplifie && presents.length === 1) voletOuvert = true;
         } else if (page && pagesDe(editeur.schema).some((p) => p.id === page)) {
           editeur.montrerPage(page);
         }

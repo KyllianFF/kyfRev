@@ -68,7 +68,9 @@ internal sealed partial class NetworkView : Border
         Grid.SetRow(_stage, 2);
         _picture.Children.Add(_stage);
         _picture.Children.Add(_pages);
-        BuildReview();
+        _stage.SizeChanged += (_, _) => PlaceSpots();
+        // Les touches valent sur tout le schéma : Ctrl+Entrée dévoile tout, où que soit la main.
+        PreviewKeyDown += OnReviewKey;
         Child = _notice;
         Loaded += (_, _) => Redraw();
         // Un aperçu qu'on ne touche pas (l'impression) n'a pas de sélecteur : il montre la page choisie.

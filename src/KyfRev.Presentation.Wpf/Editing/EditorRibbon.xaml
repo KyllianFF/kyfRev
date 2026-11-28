@@ -717,15 +717,13 @@
         <!-- Le schéma choisi (34A) : ce que la révision en cache, écrit dans son bloc (ligne reviser-cache, sous schema:). -->
         <WrapPanel x:Name="NetworkPanel" Visibility="Collapsed">
           <HeaderedContentControl Style="{StaticResource Group}" Header="{x:Static schemas:NetworkText.HiddenGroup}">
-            <StackPanel VerticalAlignment="Center" Margin="4,0,8,0">
-              <UniformGrid x:Name="NetworkHiddenGrid" Columns="2">
-                <CheckBox x:Name="HideAddressesBox" Content="{x:Static schemas:NetworkText.HideAddresses}" IsChecked="{Binding HidesAddresses}" Margin="0,2,16,2" />
-                <CheckBox x:Name="HideVlansBox" Content="{x:Static schemas:NetworkText.HideVlans}" IsChecked="{Binding HidesVlans}" Margin="0,2,16,2" />
-                <CheckBox x:Name="HideInterfacesBox" Content="{x:Static schemas:NetworkText.HideInterfaces}" IsChecked="{Binding HidesInterfaces}" Margin="0,2,16,2" />
-                <CheckBox x:Name="HideNamesBox" Content="{x:Static schemas:NetworkText.HideNames}" IsChecked="{Binding HidesNames}" Margin="0,2,16,2" />
-              </UniformGrid>
-              <TextBlock x:Name="NetworkHiddenHelp" Text="{x:Static schemas:NetworkText.HiddenHelp}" Style="{DynamicResource Kyf.Text.Caption}" TextWrapping="Wrap" MaxWidth="360" Margin="0,2,0,0" />
-            </StackPanel>
+            <!-- Deux rangées de deux cases : la hauteur des groupes de l'Accueil. Ce que fait la ligne se lit au survol. -->
+            <UniformGrid x:Name="NetworkHiddenGrid" Columns="2" VerticalAlignment="Center" Margin="4,0,8,0" ToolTip="{x:Static schemas:NetworkText.HiddenHelp}">
+              <CheckBox x:Name="HideAddressesBox" Content="{x:Static schemas:NetworkText.HideAddresses}" IsChecked="{Binding HidesAddresses}" Margin="0,1,16,1" AutomationProperties.HelpText="{x:Static schemas:NetworkText.HiddenHelp}" />
+              <CheckBox x:Name="HideVlansBox" Content="{x:Static schemas:NetworkText.HideVlans}" IsChecked="{Binding HidesVlans}" Margin="0,1,16,1" AutomationProperties.HelpText="{x:Static schemas:NetworkText.HiddenHelp}" />
+              <CheckBox x:Name="HideInterfacesBox" Content="{x:Static schemas:NetworkText.HideInterfaces}" IsChecked="{Binding HidesInterfaces}" Margin="0,1,16,1" AutomationProperties.HelpText="{x:Static schemas:NetworkText.HiddenHelp}" />
+              <CheckBox x:Name="HideNamesBox" Content="{x:Static schemas:NetworkText.HideNames}" IsChecked="{Binding HidesNames}" Margin="0,1,16,1" AutomationProperties.HelpText="{x:Static schemas:NetworkText.HiddenHelp}" />
+            </UniformGrid>
           </HeaderedContentControl>
           <HeaderedContentControl Style="{StaticResource Group}" Header="{x:Static schemas:NetworkText.SchemaGroup}">
             <Button x:Name="NetworkEditButton" Content="{x:Static schemas:NetworkText.Modify}" Click="OnNetworkEdit" VerticalAlignment="Center" Padding="14,0"

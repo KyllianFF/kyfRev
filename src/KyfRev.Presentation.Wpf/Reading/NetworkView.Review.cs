@@ -36,7 +36,7 @@ internal sealed partial class NetworkView
     private const string CurrentBrush = "Kyf.Brush.NavigationActiveBackground";
 
     /// <summary>Le champ où se tape la réponse ne descend pas sous cette largeur.</summary>
-    private const double AnswerWidth = 120;
+    private const double AnswerWidth = 150;
 
     private static readonly IReadOnlyDictionary<string, HoleAnswer> NoAnswers = new Dictionary<string, HoleAnswer>(StringComparer.Ordinal);
 
@@ -58,6 +58,7 @@ internal sealed partial class NetworkView
     private string? _title;
     private string? _current;
     private (string Id, TextBox Box, FrameworkElement Holder)? _typing;
+    private bool _reviewBuilt;
 
     /// <inheritdoc cref="MaskingProperty"/>
     public bool Masking
@@ -97,7 +98,7 @@ internal sealed partial class NetworkView
     internal bool ShowsList => _list.Visibility == Visibility.Visible;
 
     /// <summary>Ce que dit l'en-tête : d'où vient le schéma et ce qui est caché.</summary>
-    internal string Summary => _summary.Text;
+    internal string Summary => AutomationProperties.GetName(_summary);
 
     /// <summary>
     /// Ce que la fiche a dévoilé, et ses réponses tapées, par champ : un champ dévoilé se redessine avec sa valeur, une réponse se
@@ -128,20 +129,22 @@ internal sealed partial class NetworkView
             return false;
         }
         CloseAnswer(refocus: false);
-        var input = new TextBox { Text = typed, MinWidth = AnswerWidth, BorderThickness = new Thickness(2), Padding = new Thickness(4, 1, 4, 1), AcceptsReturn = false };
+        var input = new TextBox { Text = typed, MinWidth = AnswerWidth, MinHeight = 0, FontSize = 12, BorderThickness = new Thickness(2), Padding = new Thickness(4, 1, 4, 1), AcceptsReturn = false };
         input.SetResourceReference(Control.BorderBrushProperty, FocusBrush);
         input.SetResourceReference(Control.FontFamilyProperty, "Kyf.Font.Code");
         AutomationProperties.SetName(input, NetworkText.AnswerField(field.Label));
         AutomationProperties.SetHelpText(input, NetworkText.TypingKeys);
-        var hint = new TextBlock { Text = NetworkText.TypingKeys, Margin = new Thickness(0, 4, 0, 0) };
+        var hint = new TextBlock { Text = NetworkText.TypingKeys, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap, MaxWidth = AnswerWidth };
         hint.SetResourceReference(StyleProperty, "Kyf.Text.Caption");
-        var card = new Border { Child = new StackPanel { Children = { input, hint } }, Padding = new Thickness(6), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1) };
+        var card = new Border { Child = new StackPanel { Children = { input, hint } }, Padding = new Thickness(4), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1) };
         card.SetResourceReference(Border.BackgroundProperty, "Kyf.Brush.Surface");
         card.SetResourceReference(Border.BorderBrushProperty, DividerBrush);
-        var width = Math.Max(AnswerWidth, box.Width * _stage.ActualWidth + 24) + 12;
-        input.Width = width - 12;
-        Canvas.SetLeft(card, Math.Clamp((box.X * _stage.ActualWidth) - 6, 0, Math.Max(0, _stage.ActualWidth - width)));
-        Canvas.SetTop(card, Math.Max(0, (box.Y + (box.Height / 2)) * _stage.ActualHeight - 18));
+        // Sur la barre : le champ a la même largeur pour toutes les réponses, et ne couvre pas le nom au-dessus.
+        var width = AnswerWidth + 10;
+        input.Width = AnswerWidth;
+        var centre = (box.X + (box.Width / 2)) * _stage.ActualWidth;
+        Canvas.SetLeft(card, Math.Clamp(centre - (width / 2), 0, Math.Max(0, _stage.ActualWidth - width)));
+        Canvas.SetTop(card, Math.Max(0, ((box.Y + (box.Height / 2)) * _stage.ActualHeight) - 16));
         Panel.SetZIndex(card, 10);
         _overlay.Children.Add(card);
         _typing = (id, input, card);
@@ -222,16 +225,22 @@ internal sealed partial class NetworkView
         }
     }
 
-    /// <summary>L'en-tête, la liste et ce qui les fait agir.</summary>
+    /// <summary>
+    /// L'en-tête, la liste et ce qui les fait agir : posés la première fois qu'un schéma cache quelque chose ; un schéma qu'on
+    /// ne fait que lire n'en a pas.
+    /// </summary>
     private void BuildReview()
     {
+        if (_reviewBuilt)
+        {
+            return;
+        }
+        _reviewBuilt = true;
         _summary.SetResourceReference(TextBlock.ForegroundProperty, SecondaryBrush);
         _forgot.Text = NetworkText.ForgotOffered;
         _forgot.SetResourceReference(StyleProperty, "Kyf.Text.Caption");
         var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { _summary, _forgot } };
         AdaptiveRow.SetPart(texts, AdaptiveRowPart.Main);
-        _listButton.SetResourceReference(StyleProperty, "Kyf.Button.Tool");
-        _listButton.Padding = new Thickness(12, 0, 12, 0);
         _listButton.Click += (_, _) => ShowList(_listButton.IsChecked == true);
         _revealAllButton.Click += (_, _) => RevealEvery?.Invoke();
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Children = { _listButton, _revealAllButton } };
@@ -260,10 +269,6 @@ internal sealed partial class NetworkView
         AutomationProperties.SetName(_list, NetworkText.FieldsTitle);
         Grid.SetRow(_list, 3);
         _picture.Children.Add(_list);
-
-        _stage.SizeChanged += (_, _) => PlaceSpots();
-        // Les touches valent sur tout le schéma : Ctrl+Entrée dévoile tout, où que soit la main.
-        PreviewKeyDown += OnReviewKey;
     }
 
     private void OnReviewKey(object sender, KeyEventArgs e)
@@ -312,6 +317,10 @@ internal sealed partial class NetworkView
     private void ShowFields()
     {
         var shown = HiddenKinds.Count > 0 && ShowsPicture;
+        if (shown)
+        {
+            BuildReview();
+        }
         _header.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
         _list.Visibility = shown && _listButton.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         var revealed = _fields.Count(field => field.Revealed);
@@ -375,7 +384,7 @@ internal sealed partial class NetworkView
     private Button Spot(NetworkField field)
     {
         var answer = _answers.GetValueOrDefault(field.Id);
-        var spot = new Button { Template = SpotTemplate.Value, Background = Brushes.Transparent, Tag = field.Id, Cursor = field.Revealed ? null : Cursors.Hand, FocusVisualStyle = null };
+        var spot = new Button { Style = Bare.Value, Template = SpotTemplate.Value, Background = Brushes.Transparent, Tag = field.Id, Cursor = field.Revealed ? null : Cursors.Hand, FocusVisualStyle = null, MinWidth = 0, MinHeight = 0, Padding = new Thickness(0) };
         spot.BorderThickness = answer is null ? new Thickness(0) : new Thickness(2);
         if (answer is not null)
         {
@@ -418,7 +427,8 @@ internal sealed partial class NetworkView
     /// <summary>Faux : ce qui a été tapé, barré, à côté du champ dévoilé ; dessous s'il n'y a pas la place à droite.</summary>
     private Border Typed(HoleAnswer answer, Rect box)
     {
-        var text = new TextBlock { Text = $"✗ {answer.Typed}", FontSize = 11, TextDecorations = TextDecorations.Strikethrough };
+        // Rien ne vient du texte autour : ni le pas d'un papier réglé, ni l'interligne de la fiche.
+        var text = new TextBlock { Text = $"✗ {answer.Typed}", FontSize = 11, TextDecorations = TextDecorations.Strikethrough, LineHeight = double.NaN, LineStackingStrategy = LineStackingStrategy.MaxHeight };
         text.SetResourceReference(TextBlock.ForegroundProperty, WarningBrush);
         var badge = new Border { Child = text, Padding = new Thickness(4, 0, 4, 1), CornerRadius = new CornerRadius(4), IsHitTestVisible = false, BorderThickness = new Thickness(1) };
         badge.SetResourceReference(Border.BackgroundProperty, "Kyf.Brush.Surface");
@@ -474,7 +484,10 @@ internal sealed partial class NetworkView
             DockPanel.SetDock(value, Dock.Right);
             var row = new Button
             {
+                Style = Bare.Value,
                 Template = RowTemplate.Value,
+                MinHeight = 0,
+                Cursor = Cursors.Hand,
                 Tag = field.Id,
                 Content = new DockPanel { Children = { value, label } },
                 Padding = new Thickness(12, 8, 12, 8),
@@ -483,9 +496,11 @@ internal sealed partial class NetworkView
                 Background = Brushes.Transparent,
             };
             row.SetResourceReference(Control.BorderBrushProperty, DividerBrush);
+            row.SetResourceReference(Control.ForegroundProperty, "Kyf.Brush.Text");
             if (field.Id == _current)
             {
                 row.SetResourceReference(BackgroundProperty, CurrentBrush);
+                row.SetResourceReference(Control.ForegroundProperty, "Kyf.Brush.NavigationActiveText");
             }
             AutomationProperties.SetName(row, NetworkText.FieldName(field.Label, state));
             row.Click += (_, _) =>
@@ -532,6 +547,14 @@ internal sealed partial class NetworkView
             return null;
         }
     }
+
+    /// <summary>Un style vide : le style des boutons de l'application (hauteur, marges) ne s'applique pas aux champs ni aux lignes.</summary>
+    private static readonly Lazy<Style> Bare = new(() =>
+    {
+        var style = new Style(typeof(Button));
+        style.Seal();
+        return style;
+    });
 
     private static readonly Lazy<ControlTemplate> SpotTemplate = new(() => Template(alignContent: false));
 

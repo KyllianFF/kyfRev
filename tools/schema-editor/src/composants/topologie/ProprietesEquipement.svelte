@@ -270,6 +270,8 @@
           <input class="champ" value={equipement.role ?? ""} placeholder="Cœur de réseau, accès étage 2…" onchange={(e) => ecrireTexte("role", e.currentTarget.value)} />
         </label>
       </div>
+      <!-- Sous son nom (34D) : les fiches où il est cité. -->
+      <FichesEquipement {editeur} {equipement} />
       {#if def.champs.length > 0 || def.empilable || equipement.interfaces.some((i) => i.poe?.fournit)}
         <h4 class="titre-section">Propres à {article} {nomDuType.toLowerCase()}</h4>
         <div class="champs">
@@ -318,7 +320,6 @@
         <span>Description</span>
         <textarea class="champ" rows="3" value={equipement.description ?? ""} placeholder="Notes libres…" onchange={(e) => ecrireTexte("description", e.currentTarget.value)}></textarea>
       </label>
-      <FichesEquipement {editeur} {equipement} />
     {:else if onglet === "ports"}
       <PortsEquipement {editeur} {equipement} {changer} />
     {:else if onglet === "reseau"}
