@@ -298,7 +298,7 @@ internal sealed partial class SheetDocumentViewer
     } = true;
 
     /// <summary>La mise en page en vigueur : celle qu'on lui donne, sinon celle de la fiche montrée si la vue la suit.</summary>
-    internal PageLayout? Layout => PageLayout ?? (FollowsSheetLayout && Reading is { } reading ? Paper?.LayoutOf(reading.SheetId) : null);
+    internal PageLayout? Layout => PageLayout ?? (FollowsSheetLayout && Reading is { } reading ? Paper?.LayoutOf(reading) : null);
 
     /// <summary>
     /// La vue montre toujours sa feuille : sans papier choisi, une feuille unie, posée sur le fond de la page. C'est l'aperçu

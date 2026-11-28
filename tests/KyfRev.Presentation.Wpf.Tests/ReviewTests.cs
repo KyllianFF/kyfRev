@@ -1410,7 +1410,8 @@ public sealed class ReviewTests
         using var vault = new ReviewVault();
         var test = new TestShell();
         var printing = new RecordingPrinting();
-        var machine = new MachineSettings(new MemoryMachinePreferences { Stored = new MachinePreferences { Page = new PageLayout(PageFormat.A5) } });
+        var machine = new MachineSettings(new MemoryMachinePreferences());
+        machine.SetVaultPage(new PageLayout(PageFormat.A5));
         var navigation = new ReviewNavigation(vault.App.Sheets, vault.App.Annotations, vault.App.Reviews, vault.App.Reminders, vault.App.Vaults, new MemorySessions(), vault.Time, new RecordingLinks(), vault.App.Editing, FakeEnvironment.Markdown(), machine: machine, printing: printing);
         navigation.Attach(test.Shell);
         test.Shell.ShowWorkspace();

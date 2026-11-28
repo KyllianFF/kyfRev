@@ -46,7 +46,7 @@ public sealed class MaintenanceUseCases(VaultHost host, IBackupFiles backups, Ti
     public Outcome<string> RestoreFromBackup(string id, string backup)
     {
         var now = Present.Of(time).Now;
-        return host.Use(vault => vault.RestoreSheetFromBackup(id, BackupUseCases.Named(backups, vault, backup), now));
+        return host.Use(vault => vault.RestoreSheetFromBackup(id, BackupUseCases.Named(host, backups, vault, backup), now));
     }
 }
 
@@ -61,9 +61,40 @@ public sealed class BackupUseCases(VaultHost host, IBackupFiles backups, TimePro
     [ZeroXCommand("sauvegardes")]
     public Outcome<BackupList> List() => host.Use(vault =>
     {
-        var folder = BackupFolders.For(vault.Root);
-        return new BackupList(folder, vault.Preferences.BackupRotation, backups.List(folder));
+        var folder = host.BackupFolderOf(vault.Root);
+        var preferences = vault.Preferences;
+        return new BackupList(folder, preferences.BackupRotation, backups.List(folder))
+        {
+            Keep = preferences.Keep,
+            IsChosenFolder = folder != BackupFolders.For(vault.Root),
+        };
     });
+
+    /// <summary>
+    /// Les sauvegardes que <paramref name="keep"/> retirerait, de la plus récente à la plus ancienne, sans rien retirer : ce
+    /// qu'on montre avant de raccourcir la durée de garde. Aucune quand la rotation est coupée.
+    /// </summary>
+    public Outcome<IReadOnlyList<BackupEntry>> Leaving(RotationPolicy keep)
+    {
+        ArgumentNullException.ThrowIfNull(keep);
+        return host.Use<IReadOnlyList<BackupEntry>>(vault =>
+        {
+            if (!vault.Preferences.BackupRotation)
+            {
+                return [];
+            }
+            var all = backups.List(host.BackupFolderOf(vault.Root));
+            var kept = keep.ToKeep(all.Select(entry => (entry.Timestamp, entry.Name)));
+            return [.. all.Where(entry => !kept.Contains(entry.Name))];
+        });
+    }
+
+    /// <summary>Applique la rotation du coffre ouvert, avec la durée de garde enregistrée ; rend les copies retirées.</summary>
+    public Outcome<IReadOnlyList<string>> Rotate() => host.Use(vault =>
+        vault.Preferences.BackupRotation ? backups.ApplyRotation(host.BackupFolderOf(vault.Root), vault.Preferences.Keep) : []);
+
+    /// <summary>Le dossier des sauvegardes par défaut du coffre ouvert : « Sauvegardes », à côté de lui.</summary>
+    public Outcome<string> DefaultFolder() => host.Use(vault => BackupFolders.For(vault.Root));
 
     /// <summary>Sauvegarde immédiate, puis rotation si elle est active.</summary>
     [ZeroXCommand("sauvegarder_maintenant")]
@@ -72,11 +103,11 @@ public sealed class BackupUseCases(VaultHost host, IBackupFiles backups, TimePro
         var local = Present.Of(time).Local;
         return host.Use(vault =>
         {
-            var folder = BackupFolders.For(vault.Root);
+            var folder = host.BackupFolderOf(vault.Root);
             var backup = vault.Backup(folder, local);
             if (vault.Preferences.BackupRotation)
             {
-                backups.ApplyRotation(folder, RotationPolicy.Default);
+                backups.ApplyRotation(folder, vault.Preferences.Keep);
             }
             return backups.Describe(backup.Path);
         });
@@ -89,7 +120,7 @@ public sealed class BackupUseCases(VaultHost host, IBackupFiles backups, TimePro
         var day = Present.Of(time).Now.Day;
         return host.Use(vault =>
         {
-            var backup = Named(backups, vault, name);
+            var backup = Named(host, backups, vault, name);
             var parent = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(vault.Root))
                 ?? throw new RefusedException("Le coffre n'a pas de dossier parent.");
             return backups.Restore(backup, parent, day);
@@ -97,10 +128,10 @@ public sealed class BackupUseCases(VaultHost host, IBackupFiles backups, TimePro
     }
 
     /// <summary>Chemin d'une sauvegarde du dossier des sauvegardes, d'après son nom seul.</summary>
-    internal static string Named(IBackupFiles backups, IVault vault, string name)
+    internal static string Named(VaultHost host, IBackupFiles backups, IVault vault, string name)
     {
         ArgumentNullException.ThrowIfNull(name);
-        var path = Path.Combine(BackupFolders.For(vault.Root), name);
+        var path = Path.Combine(host.BackupFolderOf(vault.Root), name);
         return backups.TimestampOf(name) is not null && backups.IsFile(path)
             ? path
             : throw new RefusedException($"La sauvegarde « {name} » est introuvable.");

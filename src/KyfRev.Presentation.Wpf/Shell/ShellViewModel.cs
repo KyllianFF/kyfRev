@@ -417,20 +417,31 @@ public sealed partial class ShellViewModel : ObservableObject, IForgetsVault, IS
         }
     }
 
-    /// <summary>Un coffre est ouvert : le menu revient, sur sa première vue, qui est prévenue.</summary>
+    /// <summary>
+    /// La vue qui s'ouvre avec un coffre (rangée 36C) : son identifiant ; vide, ou une vue qui n'est plus dans le menu, la
+    /// première du menu.
+    /// </summary>
+    public string StartViewId { get; set; } = string.Empty;
+
+    /// <summary>La vue d'arrivée : celle choisie si elle est encore là, sinon la première du menu.</summary>
+    internal NavigationItem StartView =>
+        StartViewId.Length > 0 && AllNavigation.Concat(HiddenNavigation).FirstOrDefault(item => item.Id == StartViewId) is { } chosen ? chosen : Home;
+
+    /// <summary>Un coffre est ouvert : le menu revient, sur la vue d'arrivée choisie, qui est prévenue.</summary>
     public void ShowWorkspace()
     {
         WorkspaceOpening?.Invoke(this, EventArgs.Empty);
         IsWelcome = false;
         _workspace = true;
         UpdateResults();
-        if (ReferenceEquals(Current, Home))
+        var start = StartView;
+        if (ReferenceEquals(Current, start))
         {
-            Activate(Home);
+            Activate(start);
         }
         else
         {
-            Navigate(Home);
+            Navigate(start);
         }
     }
 

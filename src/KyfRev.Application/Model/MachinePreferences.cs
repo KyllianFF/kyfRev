@@ -222,4 +222,64 @@ public sealed record MachinePreferences
 
     /// <summary>Vitesse de la lecture à voix haute (1 : normale).</summary>
     public double Rate { get; init; } = 1;
+
+    /// <summary>La vue qui s'ouvre avec kyfRev : Aujourd'hui au départ.</summary>
+    public StartView FirstView { get; init; } = StartView.Today;
+
+    /// <summary>La dernière vue du menu ouverte (son identifiant), retenue quand <see cref="FirstView"/> la demande.</summary>
+    public string LastView { get; init; } = string.Empty;
+
+    /// <summary>Le mode dans lequel s'ouvre une fiche choisie dans le Carnet, Aujourd'hui ou la recherche : Lire au départ.</summary>
+    public SheetOpening SheetOpening { get; init; } = SheetOpening.Read;
+
+    /// <summary>
+    /// Le mode quitté en dernier, fiche par fiche (« lire », « reviser », « ecrire ») : retenu quand
+    /// <see cref="SheetOpening"/> vaut « comme la dernière fois ».
+    /// </summary>
+    public NamedValues SheetModes { get; init; } = NamedValues.None;
+
+    /// <summary>Le correcteur d'orthographe souligne les fautes en écriture. Oui au départ.</summary>
+    public bool SpellCheck { get; init; } = true;
+
+    /// <summary>Les langues du correcteur : le français seul au départ.</summary>
+    public SpellingLanguages SpellLanguages { get; init; } = SpellingLanguages.French;
+
+    /// <summary>Ce que la fenêtre « Imprimer » propose d'abord.</summary>
+    public PrintDefaults Print { get; init; } = PrintDefaults.Default;
+
+    /// <summary>
+    /// Le dossier des sauvegardes choisi pour un coffre, par dossier de coffre : un chemin de cet ordinateur. Un coffre qui
+    /// n'y est pas range les siennes dans « Sauvegardes », à côté de lui.
+    /// </summary>
+    public NamedValues BackupFolders { get; init; } = NamedValues.None;
+
+    /// <summary>
+    /// Les réglages qui passent d'un poste à l'autre par « Exporter » : tout, sauf ce qui ne vaut que pour un coffre de ce
+    /// poste (les fiches qui ont leur mise en page ou leur mode, les dossiers de sauvegardes, la dernière vue) et ce que
+    /// la première utilisation y a retenu.
+    /// </summary>
+    public MachinePreferences Portable() => this with
+    {
+        SheetPages = SheetPageLayouts.None,
+        SheetModes = NamedValues.None,
+        BackupFolders = NamedValues.None,
+        LastView = string.Empty,
+        FirstUse = string.Empty,
+        TrayTipShown = false,
+    };
+
+    /// <summary>Ces réglages, importés d'un autre poste, avec ce que <paramref name="local"/> garde de propre à ce poste.</summary>
+    public MachinePreferences KeepingLocal(MachinePreferences local)
+    {
+        ArgumentNullException.ThrowIfNull(local);
+        return this with
+        {
+            SheetPages = local.SheetPages,
+            SheetModes = local.SheetModes,
+            BackupFolders = local.BackupFolders,
+            LastView = local.LastView,
+            FirstUse = local.FirstUse,
+            TrayTipShown = local.TrayTipShown,
+        };
+    }
 }

@@ -386,6 +386,12 @@ public sealed partial class PrintViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(HasError))]
     public partial string? Error { get; private set; }
 
+    /// <summary>
+    /// Ce que la fenêtre propose d'abord, réglé dans « Feuilles » (rangée 36C) et relu à chaque ouverture ; rien : recto seul,
+    /// numéros, marges de la fiche, A4 pour une fiche sans fin.
+    /// </summary>
+    public Func<PrintDefaults>? Defaults { get; init; }
+
     /// <summary>La vue fournit les pages, mises en page : les feuilles demandées, avec ou sans numéros.</summary>
     internal Func<IReadOnlyList<int>, bool, DocumentPaginator?>? Paginator { get; set; }
 
@@ -466,11 +472,12 @@ public sealed partial class PrintViewModel : ObservableObject
 
     /// <summary>Ouvre la fenêtre sur une fiche : ses réglages repartent de la mise en page de la fiche.</summary>
     /// <param name="reading">La fiche.</param>
-    /// <param name="sheet">Sa mise en page ; sans fin, elle s'imprime en A4, en portrait, avec des marges normales.</param>
+    /// <param name="sheet">Sa mise en page ; sans fin, elle s'imprime en portrait sur le papier choisi pour cela (A4 au départ), avec des marges normales.</param>
     public void Open(SheetReading reading, PageLayout? sheet)
     {
         ArgumentNullException.ThrowIfNull(reading);
-        var layout = sheet is { IsPaged: true } ? sheet : new PageLayout(PageFormat.A4);
+        var defaults = Defaults?.Invoke() ?? PrintDefaults.Default;
+        var layout = sheet is { IsPaged: true } ? sheet : new PageLayout(defaults.Endless is PageFormat.A4 or PageFormat.A5 or PageFormat.A6 ? defaults.Endless : PageFormat.A4);
         FormatOptions = Formats(layout.Format, sheet is { IsPaged: true });
         Format = FormatOptions.Single(option => option.Format == layout.Format);
         _sheetMargin = layout.EffectiveMarginCm;
@@ -478,13 +485,25 @@ public sealed partial class PrintViewModel : ObservableObject
         Error = null;
         Title = string.Format(French, TitleFormat, reading.Title);
         MarginOptions = Options(_sheetMargin);
-        Margin = MarginOptions[0];
+        Margin = MarginOptions.First(option => option.Kind == defaults.Margins switch
+        {
+            PrintMarginChoice.Narrow => PrintMargin.Narrow,
+            PrintMarginChoice.Normal => PrintMargin.Normal,
+            PrintMarginChoice.Wide => PrintMargin.Wide,
+            _ => PrintMargin.Sheet,
+        });
         CustomMargin = _sheetMargin.ToString("0.##", French);
         IsLandscape = layout.Landscape;
         Copies = 1;
         AllPages = true;
         PagesText = string.Empty;
-        Sides = PrintSides.OneSided;
+        ShowsNumbers = defaults.Numbers;
+        Sides = defaults.Duplex switch
+        {
+            PrintDuplex.LongEdge => PrintSides.LongEdge,
+            PrintDuplex.ShortEdge => PrintSides.ShortEdge,
+            _ => PrintSides.OneSided,
+        };
         TotalPages = 0;
         CurrentPage = 1;
         IsPreparing = true;

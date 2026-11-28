@@ -184,7 +184,7 @@ internal sealed partial class DashboardPage : UserControl
                 List<Control> items =
                 [
                     ActionMenus.Quick(DashboardText.ReviewAction, Icons.Review, () => page.OpenCommand.Execute(item)),
-                    ActionMenus.Quick(DashboardText.OpenSheet, Icons.Document, () => page.OpenSheetOf(item)),
+                    ActionMenus.Quick(DashboardText.OpenSheet, Icons.Document, () => page.OpenChosenSheetOf(item)),
                 ];
                 items.Add(ActionMenus.Item(PrintText.PrintAction, () => page.PrintSheetOf(item)));
                 if (page.CanAct)

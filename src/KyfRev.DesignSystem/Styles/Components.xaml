@@ -445,6 +445,29 @@
     <Setter Property="Padding" Value="0,14" />
   </Style>
 
+  <!-- « NOUVEAU » : un réglage arrivé depuis peu. Encadré et écrit, pas seulement coloré ; il ne prend jamais le focus.
+       L'application le cache tout entier, quelques semaines après la première fois, en changeant Kyf.Badge.NewShown. -->
+  <Visibility x:Key="Kyf.Badge.NewShown">Visible</Visibility>
+  <Style x:Key="Kyf.Badge.New" TargetType="ContentControl">
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="IsTabStop" Value="False" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="Margin" Value="8,0,0,0" />
+    <Setter Property="Visibility" Value="{DynamicResource Kyf.Badge.NewShown}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ContentControl">
+          <Border BorderBrush="{DynamicResource Kyf.Brush.Primary}" BorderThickness="1" CornerRadius="9" Padding="7,0" MinHeight="18"
+                  Background="{DynamicResource Kyf.Brush.Surface}" SnapsToDevicePixels="True">
+            <ContentPresenter VerticalAlignment="Center" TextElement.Foreground="{DynamicResource Kyf.Brush.Primary}" TextElement.FontWeight="SemiBold"
+                              TextElement.FontSize="{DynamicResource Kyf.FontSize.Caption}" TextElement.FontFamily="{DynamicResource Kyf.Font.Ui}" />
+          </Border>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <!-- La première rangée d'un bloc : sans filet. -->
   <Style x:Key="Kyf.Setting.FirstRow" TargetType="Border" BasedOn="{StaticResource Kyf.Setting.Row}">
     <Setter Property="BorderThickness" Value="0" />

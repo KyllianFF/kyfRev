@@ -16,6 +16,7 @@ internal static partial class MarkdownParser
         var tokens = new List<Token>();
         BlockParser.Parse(text, environment, tokens);
         tokens.RemoveAll(token => token.Kind == TokenKind.ReferenceDefinition);
+        DropSheetPageLine(tokens);
         AttachTableLooks(tokens);
         ReadPageMarks(tokens);
         foreach (var token in tokens.Where(token => token.Kind == TokenKind.Inline))
@@ -36,6 +37,22 @@ internal static partial class MarkdownParser
             }
         }
         return tokens;
+    }
+
+    /// <summary>
+    /// La mise en page propre à la fiche, écrite en tête de son texte (« &lt;!-- kyfrev page A5 paysage --&gt; », rangée 36E),
+    /// quitte le texte : ni affichée ni comptée dans les positions. Plus loin, la même ligne reste un paragraphe comme un autre.
+    /// </summary>
+    private static void DropSheetPageLine(List<Token> tokens)
+    {
+        if (tokens.Count >= 3
+            && tokens[0] is { Kind: TokenKind.ParagraphOpen, Level: 0, Line: 0 }
+            && tokens[1].Kind == TokenKind.Inline
+            && tokens[2].Kind == TokenKind.ParagraphClose
+            && KyfRev.Application.Model.SheetPageLine.Parse(tokens[1].Content) is not null)
+        {
+            tokens.RemoveRange(0, 3);
+        }
     }
 
     /// <summary>

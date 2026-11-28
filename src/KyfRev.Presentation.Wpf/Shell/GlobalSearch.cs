@@ -111,7 +111,7 @@ public sealed class SearchHitOpener(IReviewOpener opener, ShellViewModel shell)
         switch (hit.Kind)
         {
             case SearchKinds.Sheet:
-                opener.OpenSheet(hit.Id);
+                opener.OpenSheetAsChosen(hit.Id);
                 break;
             case SearchKinds.Passage or SearchKinds.Definition when hit.SheetId is { } sheet:
                 opener.OpenPassageInSheet(sheet, hit.Id);

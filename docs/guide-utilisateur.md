@@ -98,6 +98,10 @@ main. Paramètres › Coffre et chiffrement permet d'en ouvrir ou d'en créer un
 - **« J'avais oublié »**, à côté de « Valider » : la révision compte, mais l'étape recule d'un cran au lieu d'avancer (après un
   oubli à J7, la fiche revient à J3 trois jours plus tard). « Recommencer à J0 » reste pour repartir de zéro.
 - **Surlignez un passage** ou **créez une définition** depuis le texte : ils ont leur propre calendrier.
+- **Un mot écrit nulle part** se définit quand même, depuis la vue Définitions : kyfRev propose de l'écrire dans un lexique
+  (la fiche « Lexique » du dossier filtré, en simple note ; la section « Lexique » d'une fiche ; ou la fiche « Lexique » à la
+  racine), montre la ligne à sa place dans l'ordre alphabétique, puis l'écrit et y accroche la définition par « Écrire et
+  définir ».
 - **Masquez des zones d'une image** : clic droit sur l'image, en lecture, puis « Masquer des zones… ». Tracez un rectangle
   sur chaque zone à retrouver ; en révision, elles sont cachées et se dévoilent une à une. Au clavier : Inser ajoute une
   zone, les flèches la déplacent, Maj et les flèches changent sa taille, Suppr la retire. Le même clic droit existe en
@@ -167,7 +171,9 @@ automatique, et l'historique garde les versions précédentes. Le ruban insère 
 
 L'onglet « Mise en page » du ruban donne une feuille à la fiche : sans fin (par défaut), A4, A5 ou A6, en portrait ou en
 paysage, avec des marges étroites, normales, larges ou sur mesure. Le choix vaut pour toutes les fiches ou pour la fiche
-ouverte seule, et il est retenu sur cet ordinateur. Avec une feuille, la fiche se lit et s'écrit en pages : un bloc qui
+ouverte seule. Celle de la fiche s'écrit dans la fiche, en première ligne (un commentaire que les autres outils
+Markdown n'affichent pas, et que kyfRev ne montre pas) ; celle de toutes les fiches est rangée dans le coffre : tous vos
+postes les suivent. Avec une feuille, la fiche se lit et s'écrit en pages : un bloc qui
 dépasserait le bas d'une page commence la suivante, un tableau court sur plusieurs pages sans qu'une ligne soit coupée, et
 une image ou un schéma trop haut rétrécit pour tenir sur une page. Sous la fiche, « Ajuster à la largeur » règle le zoom
 pour que la feuille tienne dans la fenêtre. Avec une feuille, l'onglet Insertion propose « Saut de page » (la suite commence la
@@ -178,7 +184,8 @@ Ctrl+P ouvre « Imprimer » : l'imprimante, le nombre de copies, les feuilles (t
 « 1-2, 4 »), le recto verso (bord long ou bord court), le format du papier (A4, A5 ou A6, par défaut celui de la fiche),
 l'orientation, les marges (par défaut celles de la fiche) et les numéros de page en bas, au format 1/4. L'aperçu montre
 chaque feuille telle qu'elle sortira, et se refait quand vous changez de papier. Une fiche restée en feuille sans fin
-s'imprime en A4. L'impression est toujours en thème clair, sur fond blanc.
+s'imprime en A4, ou sur le papier choisi dans Paramètres › Feuilles › Impression, qui règle aussi ce que la fenêtre propose
+d'abord : recto verso, numéros, marges. L'impression est toujours en thème clair, sur fond blanc.
 
 Le groupe « Papier » de l'onglet Mise en page pose une feuille de papier derrière le texte : unie, à petits carreaux, à
 grands carreaux, lignée, à points ou millimétrée. Le choix vaut pour toutes les fiches du même type de feuille (sans
@@ -192,16 +199,21 @@ le texte reprend ensuite sur la première ligne entière. Un tableau a un fond p
 Paramètres › Feuilles règle tout cela pour toutes les fiches : la feuille, l'orientation, les marges, le papier de chaque
 type de feuille, le zoom des fiches et la **police d'écriture** (sans empattements, avec empattements, manuscrite, au
 feutre, à chasse fixe). Chaque papier a sa police conseillée, qu'un bouton applique. Un aperçu montre ce que cela donne.
+La mise en page de toutes les fiches y est rangée dans le coffre ; le papier, le zoom et la police restent sur cet
+ordinateur. La carte « Écriture » coupe le soulignement des fautes, ou choisit ses langues (français, anglais, ou les
+deux : un mot juste dans l'une n'est pas souligné).
 
 Dans Paramètres, les sections sont à gauche, rangées par portée : ce qui est retenu sur cet ordinateur (Apparence,
 Lecture, Feuilles, Menu, Raccourcis), ce qui appartient au coffre ouvert (Révisions, Modules et extensions, Coffre et
 chiffrement, Sauvegardes et exports), et À propos. Apparence règle le thème, la taille de l'interface, le texte des fiches
-(taille, interligne, police, largeur de la colonne) et l'accessibilité ; Lecture, les mots définis et la voix. Raccourcis change dix raccourcis
+(taille, interligne, police, largeur de la colonne) et l'accessibilité ; Lecture, le mode dans lequel une fiche s'ouvre (Lire, Réviser si elle est due, Écrire, ou comme la dernière fois), les mots
+définis et la voix. Démarrage et barre d'état choisit aussi la première vue : Aujourd'hui, le Carnet ou la dernière ouverte. Raccourcis change dix raccourcis
 clavier ; Menu change l'ordre des vues du menu, et celles qu'il montre : décochez une vue pour la retirer du menu, elle
 s'ouvre toujours par la recherche (Ctrl+K) et par son raccourci Ctrl+chiffre, qui suit ceux des vues montrées ; Aujourd'hui
 reste toujours. « Chercher un réglage », en haut de la liste, trouve un réglage par quelques lettres, ouvre sa section et l'y entoure. Dans une
 section retenue sur l'ordinateur, « Rétablir les réglages d'origine » remet ceux de cette section ; « Annuler » les rend tant
-que vous y restez.
+que vous y restez. À propos › « Réglages de cet ordinateur » les exporte dans un fichier .json, à importer sur un autre
+poste (rien du coffre n'y est) ; un import se défait par « Annuler », juste après.
 
 ## Retrouver
 
@@ -227,7 +239,10 @@ Ce qui sort est en clair, même depuis un coffre chiffré, sauf le coffre comple
 ## Protéger
 
 - **La corbeille** garde ce que vous supprimez. Seule une suppression définitive, confirmée, l'efface.
-- **Les sauvegardes** se font chaque jour à l'ouverture, dans le dossier `Sauvegardes` à côté du coffre.
+- **Les sauvegardes** se font chaque jour à l'ouverture, dans le dossier `Sauvegardes` à côté du coffre, ou dans celui choisi
+  sur cet ordinateur (Paramètres › Sauvegardes et exports › « Changer… »). Elles sont gardées 14 jours, 8 semaines et
+  24 mois, une durée qui se règle au même endroit : la raccourcir montre d'abord ce qui partirait, et rien ne part sans
+  votre accord.
 - **Santé du coffre** signale les fichiers déplacés, les liens cassés et les annotations à vérifier.
 - **Chiffrer** : Paramètres › Coffre et chiffrement › « Chiffrer ce coffre… » crée une copie chiffrée dans un nouveau dossier. **Notez la clé de
   récupération** : sans elle et sans le mot de passe, le coffre est perdu. Le coffre en clair reste en place tant que vous ne le

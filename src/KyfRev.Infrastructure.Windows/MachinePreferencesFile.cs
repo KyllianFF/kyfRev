@@ -15,6 +15,9 @@ public sealed class MachinePreferencesFile : IMachinePreferencesStore
 {
     private const int Format = 1;
 
+    /// <summary>Un fichier de réglages à importer ne pèse pas plus : au-delà, ce n'en est pas un.</summary>
+    private const int MaximumImport = 4 * 1024 * 1024;
+
     private static readonly JsonWriterOptions WriterOptions = new()
     {
         Indented = true,
@@ -64,6 +67,50 @@ public sealed class MachinePreferencesFile : IMachinePreferencesStore
         ["machine"] = ReadingFont.Typewriter,
     };
 
+    private static readonly Dictionary<string, StartView> StartViews = new(StringComparer.Ordinal)
+    {
+        ["aujourdhui"] = StartView.Today,
+        ["carnet"] = StartView.Sheets,
+        ["derniere"] = StartView.Last,
+    };
+
+    private static readonly Dictionary<string, SheetOpening> SheetOpenings = new(StringComparer.Ordinal)
+    {
+        ["lire"] = SheetOpening.Read,
+        ["reviser-si-due"] = SheetOpening.ReviseIfDue,
+        ["ecrire"] = SheetOpening.Write,
+        ["derniere"] = SheetOpening.Last,
+    };
+
+    private static readonly Dictionary<string, SpellingLanguages> Languages = new(StringComparer.Ordinal)
+    {
+        ["fr"] = SpellingLanguages.French,
+        ["fr,en"] = SpellingLanguages.FrenchAndEnglish,
+        ["en"] = SpellingLanguages.English,
+    };
+
+    private static readonly Dictionary<string, PrintDuplex> Duplexes = new(StringComparer.Ordinal)
+    {
+        ["non"] = PrintDuplex.None,
+        ["bord-long"] = PrintDuplex.LongEdge,
+        ["bord-court"] = PrintDuplex.ShortEdge,
+    };
+
+    private static readonly Dictionary<string, PrintMarginChoice> PrintMargins = new(StringComparer.Ordinal)
+    {
+        ["fiche"] = PrintMarginChoice.Sheet,
+        ["etroites"] = PrintMarginChoice.Narrow,
+        ["normales"] = PrintMarginChoice.Normal,
+        ["larges"] = PrintMarginChoice.Wide,
+    };
+
+    private static readonly Dictionary<string, PageFormat> PrintFormats = new(StringComparer.Ordinal)
+    {
+        ["a4"] = PageFormat.A4,
+        ["a5"] = PageFormat.A5,
+        ["a6"] = PageFormat.A6,
+    };
+
     private readonly string _file;
 
     /// <summary>Les préférences gardées dans le dossier <paramref name="folder"/>.</summary>
@@ -91,6 +138,56 @@ public sealed class MachinePreferencesFile : IMachinePreferencesStore
     public bool Save(MachinePreferences preferences)
     {
         ArgumentNullException.ThrowIfNull(preferences);
+        return Write(_file, Bytes(preferences));
+    }
+
+    /// <inheritdoc/>
+    public bool Export(MachinePreferences preferences, string path)
+    {
+        ArgumentNullException.ThrowIfNull(preferences);
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        return Write(path, Bytes(preferences.Portable()));
+    }
+
+    /// <inheritdoc/>
+    public MachinePreferences? Import(string path)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        try
+        {
+            var bytes = File.ReadAllBytes(path);
+            if (bytes.Length > MaximumImport)
+            {
+                return null;
+            }
+            using var document = JsonDocument.Parse(bytes);
+            // Un fichier de réglages porte son format : un autre fichier .json n'est pas pris pour des réglages.
+            return document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty("format", out var format) && format.ValueKind == JsonValueKind.Number
+                ? Read(document.RootElement).Portable()
+                : null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static bool Write(string path, ReadOnlySpan<byte> bytes)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+            LocalFile.Replace(path, bytes);
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private static byte[] Bytes(MachinePreferences preferences)
+    {
         var buffer = new ArrayBufferWriter<byte>();
         using (var writer = new Utf8JsonWriter(buffer, WriterOptions))
         {
@@ -163,18 +260,10 @@ public sealed class MachinePreferencesFile : IMachinePreferencesStore
                 writer.WriteString("voix", voice);
             }
             writer.WriteNumber("vitesse", preferences.Rate);
+            WriteChoices(writer, preferences);
             writer.WriteEndObject();
         }
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
-            LocalFile.Replace(_file, buffer.WrittenSpan);
-            return true;
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            return false;
-        }
+        return buffer.WrittenSpan.ToArray();
     }
 
     private static MachinePreferences Read(JsonElement root)
@@ -219,6 +308,14 @@ public sealed class MachinePreferencesFile : IMachinePreferencesStore
             LargerTargets = Flag(root, "ciblesAgrandies", defaults.LargerTargets),
             Voice = root.TryGetProperty("voix", out var voice) && voice.ValueKind == JsonValueKind.String ? voice.GetString() : defaults.Voice,
             Rate = Number(root, "vitesse", defaults.Rate),
+            FirstView = Choice(root, "vueOuverture", StartViews, defaults.FirstView),
+            LastView = Text(root, "derniereVue"),
+            SheetOpening = Choice(root, "ouvertureFiche", SheetOpenings, defaults.SheetOpening),
+            SheetModes = Names(root, "modesFiches"),
+            SpellCheck = Flag(root, "correcteur", defaults.SpellCheck),
+            SpellLanguages = Choice(root, "langues", Languages, defaults.SpellLanguages),
+            Print = PrintOf(root),
+            BackupFolders = Names(root, "dossiersSauvegardes"),
         };
     }
 
@@ -253,6 +350,87 @@ public sealed class MachinePreferencesFile : IMachinePreferencesStore
         {
             writer.WriteString("resistentEcartes", preferences.ResistDismissed);
         }
+    }
+
+    /// <summary>
+    /// Les réglages de la rangée 36C : chacun ne s'écrit que s'il diffère de sa valeur de départ, pour qu'un poste qui ne les
+    /// touche pas garde le même fichier qu'avant eux.
+    /// </summary>
+    private static void WriteChoices(Utf8JsonWriter writer, MachinePreferences preferences)
+    {
+        var defaults = new MachinePreferences();
+        if (preferences.FirstView != defaults.FirstView)
+        {
+            writer.WriteString("vueOuverture", Name(StartViews, preferences.FirstView));
+        }
+        if (preferences.LastView.Length > 0)
+        {
+            writer.WriteString("derniereVue", preferences.LastView);
+        }
+        if (preferences.SheetOpening != defaults.SheetOpening)
+        {
+            writer.WriteString("ouvertureFiche", Name(SheetOpenings, preferences.SheetOpening));
+        }
+        WriteNames(writer, "modesFiches", preferences.SheetModes);
+        if (preferences.SpellCheck != defaults.SpellCheck)
+        {
+            writer.WriteBoolean("correcteur", preferences.SpellCheck);
+        }
+        if (preferences.SpellLanguages != defaults.SpellLanguages)
+        {
+            writer.WriteString("langues", Name(Languages, preferences.SpellLanguages));
+        }
+        if (preferences.Print != PrintDefaults.Default)
+        {
+            writer.WriteStartObject("impression");
+            writer.WriteString("rectoVerso", Name(Duplexes, preferences.Print.Duplex));
+            writer.WriteBoolean("numeros", preferences.Print.Numbers);
+            writer.WriteString("marges", Name(PrintMargins, preferences.Print.Margins));
+            writer.WriteString("sansFin", PrintFormats.FirstOrDefault(entry => entry.Value == preferences.Print.Endless, new("a4", PageFormat.A4)).Key);
+            writer.WriteEndObject();
+        }
+        WriteNames(writer, "dossiersSauvegardes", preferences.BackupFolders);
+    }
+
+    private static void WriteNames(Utf8JsonWriter writer, string name, NamedValues values)
+    {
+        if (values.Items.Count == 0)
+        {
+            return;
+        }
+        writer.WriteStartObject(name);
+        foreach (var (key, value) in values.Items)
+        {
+            writer.WriteString(key, value);
+        }
+        writer.WriteEndObject();
+    }
+
+    private static NamedValues Names(JsonElement root, string name)
+    {
+        var values = NamedValues.None;
+        if (root.TryGetProperty(name, out var entries) && entries.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var entry in entries.EnumerateObject().Where(entry => entry.Name.Length > 0 && entry.Value.ValueKind == JsonValueKind.String))
+            {
+                values = values.With(entry.Name, entry.Value.GetString());
+            }
+        }
+        return values;
+    }
+
+    private static PrintDefaults PrintOf(JsonElement root)
+    {
+        var defaults = PrintDefaults.Default;
+        if (!root.TryGetProperty("impression", out var print) || print.ValueKind != JsonValueKind.Object)
+        {
+            return defaults;
+        }
+        return new PrintDefaults(
+            Choice(print, "rectoVerso", Duplexes, defaults.Duplex),
+            Flag(print, "numeros", defaults.Numbers),
+            Choice(print, "marges", PrintMargins, defaults.Margins),
+            Choice(print, "sansFin", PrintFormats, defaults.Endless));
     }
 
     private static string Name<T>(Dictionary<string, T> names, T value)

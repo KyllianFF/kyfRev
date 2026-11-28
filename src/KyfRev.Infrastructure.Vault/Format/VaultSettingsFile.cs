@@ -61,10 +61,22 @@ public sealed record VaultSettingsFile(
     /// </summary>
     public bool SmoothDueDates { get; init; }
 
+    /// <summary>
+    /// Ce que la rotation des sauvegardes garde. Absent, 14 jours, 8 semaines, 24 mois ; il ne s'écrit (« garder », dans
+    /// « sauvegardes ») que s'il en diffère.
+    /// </summary>
+    public RotationPolicy Keep { get; init; } = RotationPolicy.Default;
+
+    /// <summary>
+    /// La mise en page des fiches qui n'ont pas la leur (« miseEnPage », écrite comme « a4 portrait 2 »). Absente, la feuille
+    /// sans fin ; elle ne s'écrit que si une feuille est choisie.
+    /// </summary>
+    public PageLayout Page { get; init; } = PageLayout.Default;
+
     /// <summary>Délai de verrouillage le plus long : 1440 minutes, un jour.</summary>
     public const int MaxLockAfterMinutes = 1440;
 
-    private static readonly string[] Known = ["format", "id", "creeLe", "revision", "rappels", "citations", "sauvegardes", "modules", "examens", "verrouillage"];
+    private static readonly string[] Known = ["format", "id", "creeLe", "revision", "rappels", "citations", "sauvegardes", "modules", "examens", "verrouillage", "miseEnPage"];
 
     /// <summary>Lit le fichier.</summary>
     /// <exception cref="VaultFormatException">Le fichier est illisible : le coffre ne peut pas s'ouvrir.</exception>
@@ -109,11 +121,25 @@ public sealed record VaultSettingsFile(
         }
 
         var rotation = true;
+        var keep = RotationPolicy.Default;
         if (Fields.OptionalObject(obj, "sauvegardes") is { } backups)
         {
             rotation = Fields.Boolean(backups, "rotation");
-            sections["sauvegardes"] = UnknownProperties.From(Fields.Unknown(backups, "rotation"));
+            if (Fields.OptionalObject(backups, "garder") is { } kept)
+            {
+                keep = new RotationPolicy(
+                    (int)Fields.Integer(kept, "jours", 1, RotationPolicy.Maximum),
+                    (int)Fields.Integer(kept, "semaines", 1, RotationPolicy.Maximum),
+                    (int)Fields.Integer(kept, "mois", 1, RotationPolicy.Maximum));
+                sections["sauvegardes.garder"] = UnknownProperties.From(Fields.Unknown(kept, "jours", "semaines", "mois"));
+            }
+            sections["sauvegardes"] = UnknownProperties.From(Fields.Unknown(backups, "rotation", "garder"));
         }
+
+        // Une mise en page illisible ne ferme pas le coffre : les fiches reprennent la feuille sans fin.
+        var page = obj.TryGetPropertyValue("miseEnPage", out var layout) && layout is JsonValue written && written.TryGetValue<string>(out var text)
+            ? PageLayout.Parse(text)
+            : PageLayout.Default;
 
         bool? schemas = null;
         if (Fields.OptionalObject(obj, "modules") is { } modules)
@@ -157,6 +183,8 @@ public sealed record VaultSettingsFile(
             UnknownProperties.From(Fields.Unknown(obj, Known)))
         {
             SmoothDueDates = smooth,
+            Keep = keep,
+            Page = page,
         };
     }
 
@@ -205,7 +233,7 @@ public sealed record VaultSettingsFile(
                     ["enLigne"] = Quotes.Online,
                     ["domaines"] = Fields.StringArray(Quotes.Domains),
                 }),
-            ["sauvegardes"] = Section("sauvegardes", new JsonObject { ["rotation"] = BackupRotation }),
+            ["sauvegardes"] = Section("sauvegardes", Backups()),
         };
 
         var modules = new JsonObject();
@@ -241,9 +269,34 @@ public sealed record VaultSettingsFile(
             obj["verrouillage"] = locking;
         }
 
+        // Absente de la version 0.x : écrite seulement quand une feuille est choisie.
+        if (Page.IsPaged)
+        {
+            obj["miseEnPage"] = Page.Written();
+        }
+
         // Comme la version 0.x : les réglages inconnus suivent, triés par ordre des octets UTF-8.
         Fields.AddUnknown(obj, Unknown.Properties.OrderBy(pair => pair.Key, Utf8Order.Instance));
         return SerdeJson.PrettyFile(obj);
+    }
+
+    /// <summary>« garder » ne s'écrit que s'il diffère de 14, 8, 24 : sinon la section reste celle de la version 0.x.</summary>
+    private JsonObject Backups()
+    {
+        var backups = new JsonObject { ["rotation"] = BackupRotation };
+        var kept = new JsonObject();
+        if (Keep != RotationPolicy.Default)
+        {
+            kept["jours"] = Keep.Days;
+            kept["semaines"] = Keep.Weeks;
+            kept["mois"] = Keep.Months;
+        }
+        Section("sauvegardes.garder", kept);
+        if (kept.Count > 0)
+        {
+            backups["garder"] = kept;
+        }
+        return backups;
     }
 
     /// <summary>« lissage » ne s'écrit qu'actif : coupé, la section reste celle de la version 0.x, octet pour octet.</summary>

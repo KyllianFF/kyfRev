@@ -75,7 +75,8 @@ public sealed class FilledViewsAccessibilityTests
         hub.Tabs[5].IsSelected = true;
         names = Names(hub, () => data.IsLoaded, null);
         CollectionAssert.Contains(names, SettingsHubText.BackupNow);
-        CollectionAssert.Contains(names, SettingsHubText.Rotation);
+        CollectionAssert.Contains(names, NewSettingsText.KeepAll);
+        CollectionAssert.Contains(names, NewSettingsText.KeepDays);
         CollectionAssert.Contains(names, SettingsHubText.ExportVault);
     }
 

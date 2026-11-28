@@ -107,6 +107,15 @@ public interface IMachinePreferencesStore
 
     /// <summary>Garde les préférences ; faux si elles n'ont pas pu l'être.</summary>
     bool Save(MachinePreferences preferences);
+
+    /// <summary>
+    /// Écrit ces réglages dans un fichier <c>.json</c> choisi par l'utilisateur, à reprendre sur un autre poste ; faux si
+    /// c'est impossible. Un fichier qui existe déjà est remplacé : on l'a choisi pour cela.
+    /// </summary>
+    bool Export(MachinePreferences preferences, string path) => false;
+
+    /// <summary>Les réglages d'un fichier exporté ; rien s'il ne se lit pas comme des réglages de kyfRev.</summary>
+    MachinePreferences? Import(string path) => null;
 }
 
 /// <summary>

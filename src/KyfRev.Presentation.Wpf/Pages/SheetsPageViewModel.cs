@@ -1003,7 +1003,7 @@ public sealed partial class SheetsPageViewModel : ObservableObject, INavigationA
     {
         if (row is SheetRow sheet)
         {
-            _opener.OpenSheet(sheet.Sheet.Id);
+            _opener.OpenSheetAsChosen(sheet.Sheet.Id);
         }
     }
 

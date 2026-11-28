@@ -138,7 +138,7 @@ public sealed class PaperAndShortcutsTests
         page.Orientation = SheetsSettingsViewModel.Orientations[1];
         page.Margin = page.Margins[0];
         Assert.AreEqual(new PaperChoices(true, PaperStyle.Lines, PaperStyle.LargeSquares, PaperStyle.Plain, PaperStyle.Dots), store.Stored.Paper);
-        Assert.AreEqual(new PageLayout(PageFormat.A5, Landscape: true, MarginCm: PageLayout.NarrowMargin), store.Stored.Page);
+        Assert.AreEqual(PageLayout.Default, store.Stored.Page, "la mise en page de toutes les fiches se range dans le coffre, jamais sur le poste (rangée 36E)");
         Assert.IsTrue(setup.IsPaperOn, "le bouton de la fiche relit ce qui est réglé ailleurs");
     }
 

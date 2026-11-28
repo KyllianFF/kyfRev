@@ -464,6 +464,8 @@
         </Border>
         <kyf:Notification x:Name="ArrivalMessage" DockPanel.Dock="Top" Severity="Warning" Placement="Toast" Message="{Binding Computers.Arrival}"
                           IsOpen="{Binding Computers.HasArrival, Mode=OneWay, FallbackValue=False}" Closed="OnArrivalClosed" />
+        <kyf:Notification x:Name="NoticeMessage" DockPanel.Dock="Top" Severity="Info" Placement="Toast" Message="{Binding Notice}"
+                          IsOpen="{Binding HasNotice, Mode=OneWay}" Closed="OnNoticeClosed" />
         <ContentControl x:Name="Page" Content="{Binding Current.Page}" Focusable="False" IsTabStop="False" />
       </DockPanel>
 

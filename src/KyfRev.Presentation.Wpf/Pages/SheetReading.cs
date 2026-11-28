@@ -130,6 +130,7 @@ public sealed class SheetReading
         Fingerprint = sheet.Fingerprint;
         SheetId = sheet.Id;
         Title = sheet.Title;
+        OwnPage = SheetPageLine.Read(sheet.Body);
         Folder = ContentTargets.FolderOf(sheet.Path);
         IsArchived = sheet.Review?.Status == ReviewStatus.Archived;
         IsNote = sheet.Review?.IsNote ?? false;
@@ -148,6 +149,9 @@ public sealed class SheetReading
 
     /// <summary>L'identifiant de la fiche lue.</summary>
     public string SheetId { get; }
+
+    /// <summary>La mise en page écrite dans la fiche (rangée 36E) ; rien : elle suit celle de toutes les fiches.</summary>
+    public PageLayout? OwnPage { get; }
 
     /// <summary>Le titre de la fiche.</summary>
     public string Title { get; }

@@ -128,12 +128,56 @@
           <StackPanel>
             <TextBlock Text="{x:Static pages:SettingsHubText.BackupsTitle}" Style="{DynamicResource Kyf.Text.Subtitle}" AutomationProperties.HeadingLevel="Level2" />
             <TextBlock Text="{Binding BackupHelp}" Style="{DynamicResource Kyf.Text.Secondary}" TextWrapping="Wrap" Margin="0,4,0,8" />
-            <WrapPanel IsEnabled="{Binding IsIdle}" Margin="0,0,0,8">
-              <Button x:Name="BackupNowButton" Content="{x:Static pages:SettingsHubText.BackupNow}" Command="{Binding BackupNowCommand}" Style="{DynamicResource Kyf.Button.Primary}" Margin="0,0,12,8" />
-              <CheckBox x:Name="RotationBox" IsChecked="{Binding Rotation}" Command="{Binding SaveRotationCommand}" VerticalAlignment="Center" Margin="0,0,0,8" AutomationProperties.Name="{x:Static pages:SettingsHubText.Rotation}">
-                <TextBlock Text="{x:Static pages:SettingsHubText.Rotation}" TextWrapping="Wrap" />
-              </CheckBox>
+            <!-- Le dossier (sur cet ordinateur) et la durée de garde (dans ce coffre), rangée 36C. -->
+            <Border x:Name="BackupFolderRow" Background="{DynamicResource Kyf.Brush.SurfaceAlt}" BorderBrush="{DynamicResource Kyf.Brush.Divider}" BorderThickness="1"
+                    CornerRadius="{DynamicResource Kyf.Radius.Control}" Padding="10,8" Margin="0,0,0,8" IsEnabled="{Binding IsIdle}">
+              <kyf:AdaptiveRow MainMinWidth="220" Spacing="12" StackedSpacing="8">
+                <StackPanel VerticalAlignment="Center">
+                  <WrapPanel>
+                    <TextBlock Text="{x:Static pages:NewSettingsText.BackupFolder}" Style="{DynamicResource Kyf.Text.BodyStrong}" VerticalAlignment="Center" />
+                    <Border Margin="8,0,0,0" Padding="6,0" CornerRadius="9" Background="{DynamicResource Kyf.Brush.Surface}" VerticalAlignment="Center">
+                      <TextBlock Text="{x:Static pages:NewSettingsText.OnThisComputer}" Style="{DynamicResource Kyf.Text.Caption}" />
+                    </Border>
+                    <ContentControl Style="{DynamicResource Kyf.Badge.New}" Content="{x:Static pages:NewSettingsText.New}" AutomationProperties.Name="{x:Static pages:NewSettingsText.NewSpoken}" />
+                  </WrapPanel>
+                  <TextBlock x:Name="BackupFolderPath" Text="{Binding BackupFolder}" FontFamily="{DynamicResource Kyf.Font.Code}" Style="{DynamicResource Kyf.Text.Caption}"
+                             Foreground="{DynamicResource Kyf.Brush.Text}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                </StackPanel>
+                <WrapPanel kyf:AdaptiveRow.Part="Trailing" VerticalAlignment="Center">
+                  <Button x:Name="ChangeFolderButton" Content="{x:Static pages:NewSettingsText.ChangeFolder}" Command="{Binding ChangeFolderCommand}"
+                          Visibility="{Binding CanChangeFolder, Converter={StaticResource Visible}}" AutomationProperties.HelpText="{x:Static pages:NewSettingsText.PickBackupFolder}" />
+                  <Button x:Name="DefaultFolderButton" Style="{DynamicResource Kyf.Button.Subtle}" Content="{x:Static pages:NewSettingsText.DefaultFolder}" Command="{Binding UseDefaultFolderCommand}" Margin="8,0,0,0"
+                          Visibility="{Binding IsChosenFolder, Converter={StaticResource Visible}}" />
+                </WrapPanel>
+              </kyf:AdaptiveRow>
+            </Border>
+            <Border x:Name="KeepRow" Background="{DynamicResource Kyf.Brush.SurfaceAlt}" BorderBrush="{DynamicResource Kyf.Brush.Divider}" BorderThickness="1"
+                    CornerRadius="{DynamicResource Kyf.Radius.Control}" Padding="10,8" Margin="0,0,0,10" IsEnabled="{Binding IsIdle}">
+              <StackPanel>
+                <WrapPanel>
+                  <TextBlock Text="{x:Static pages:NewSettingsText.Keep}" Style="{DynamicResource Kyf.Text.BodyStrong}" VerticalAlignment="Center" />
+                  <ContentControl Style="{DynamicResource Kyf.Badge.New}" Content="{x:Static pages:NewSettingsText.New}" AutomationProperties.Name="{x:Static pages:NewSettingsText.NewSpoken}" />
+                </WrapPanel>
+                <TextBlock x:Name="KeepHelpText" Text="{Binding KeepHelp}" Style="{DynamicResource Kyf.Text.Caption}" TextWrapping="Wrap" Margin="0,2,0,8" />
+                <WrapPanel IsEnabled="{Binding Rotation}">
+                  <ComboBox x:Name="KeepDaysChoice" MinWidth="110" Margin="0,0,8,8" ItemsSource="{Binding DayChoices}" SelectedItem="{Binding KeepDays}" DisplayMemberPath="Label"
+                            AutomationProperties.Name="{x:Static pages:NewSettingsText.KeepDays}" />
+                  <ComboBox x:Name="KeepWeeksChoice" MinWidth="120" Margin="0,0,8,8" ItemsSource="{Binding WeekChoices}" SelectedItem="{Binding KeepWeeks}" DisplayMemberPath="Label"
+                            AutomationProperties.Name="{x:Static pages:NewSettingsText.KeepWeeks}" />
+                  <ComboBox x:Name="KeepMonthsChoice" MinWidth="100" Margin="0,0,8,8" ItemsSource="{Binding MonthChoices}" SelectedItem="{Binding KeepMonths}" DisplayMemberPath="Label"
+                            AutomationProperties.Name="{x:Static pages:NewSettingsText.KeepMonths}" />
+                </WrapPanel>
+                <CheckBox x:Name="KeepAllBox" IsChecked="{Binding KeepAll}" Command="{Binding SaveRotationCommand}" AutomationProperties.Name="{x:Static pages:NewSettingsText.KeepAll}">
+                  <TextBlock Text="{x:Static pages:NewSettingsText.KeepAll}" TextWrapping="Wrap" />
+                </CheckBox>
+              </StackPanel>
+            </Border>
+            <WrapPanel IsEnabled="{Binding IsIdle}" Margin="0,0,0,4">
+              <Button x:Name="BackupNowButton" Content="{x:Static pages:SettingsHubText.BackupNow}" Command="{Binding BackupNowCommand}" Style="{DynamicResource Kyf.Button.Primary}" Margin="0,0,8,8" />
+              <Button x:Name="OpenFolderButton" Content="{x:Static pages:NewSettingsText.OpenFolder}" Command="{Binding OpenFolderCommand}" Margin="0,0,8,8"
+                      Visibility="{Binding CanOpenFolder, Converter={StaticResource Visible}}" />
             </WrapPanel>
+            <TextBlock Text="{x:Static pages:NewSettingsText.KeepShorter}" Style="{DynamicResource Kyf.Text.Caption}" TextWrapping="Wrap" Margin="0,0,0,8" />
             <TextBlock x:Name="NoBackup" Text="{x:Static pages:SettingsHubText.NoBackup}" Style="{DynamicResource Kyf.Text.Secondary}" Visibility="{Binding HasNoBackup, Converter={StaticResource Visible}}" />
             <ItemsControl x:Name="BackupsList" ItemsSource="{Binding Backups}" Focusable="False" IsEnabled="{Binding IsIdle}" Visibility="{Binding HasBackups, Converter={StaticResource Visible}}" />
           </StackPanel>
@@ -172,6 +216,23 @@
     <kyf:Dialog x:Name="EraseConfirmation" Title="{x:Static pages:SettingsHubText.EraseConfirmTitle}" IsOpen="{Binding IsConfirmingErase, Mode=OneWay}"
                 PrimaryButtonText="{x:Static pages:SettingsHubText.Erase}" IsDestructive="True" Closed="OnEraseClosed">
       <TextBlock Text="{Binding EraseMessage}" Style="{DynamicResource Kyf.Text.Body}" TextWrapping="Wrap" />
+    </kyf:Dialog>
+
+    <!-- Raccourcir la durée de garde : ce qui partirait, avant de rien retirer (rangée 36C). -->
+    <kyf:Dialog x:Name="ShorterConfirmation" Title="{x:Static pages:NewSettingsText.ShortenTitle}" IsOpen="{Binding IsConfirmingShorter, Mode=OneWay}"
+                PrimaryButtonText="{x:Static pages:NewSettingsText.ShortenConfirm}" IsDestructive="True" Closed="OnShorterClosed">
+      <StackPanel>
+        <TextBlock Text="{Binding ShorterMessage}" Style="{DynamicResource Kyf.Text.Body}" TextWrapping="Wrap" Margin="0,0,0,8" />
+        <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+          <ItemsControl x:Name="LeavingList" ItemsSource="{Binding Leaving}" Focusable="False">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding}" Style="{DynamicResource Kyf.Text.Secondary}" Margin="0,0,0,2" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </StackPanel>
     </kyf:Dialog>
 
     <kyf:Dialog x:Name="Confirmation" Title="{x:Static pages:SettingsHubText.RestoreConfirmTitle}" IsOpen="{Binding IsConfirming, Mode=OneWay}"
