@@ -17,6 +17,7 @@
   import ChoixType from "./ChoixType.svelte";
   import ConfigsJointes from "./ConfigsJointes.svelte";
   import DialogueProfil from "./DialogueProfil.svelte";
+  import FichesEquipement from "./FichesEquipement.svelte";
   import MenuEquipement from "./MenuEquipement.svelte";
   import PortsEquipement from "./PortsEquipement.svelte";
   import ReseauEquipement from "./ReseauEquipement.svelte";
@@ -317,6 +318,7 @@
         <span>Description</span>
         <textarea class="champ" rows="3" value={equipement.description ?? ""} placeholder="Notes libres…" onchange={(e) => ecrireTexte("description", e.currentTarget.value)}></textarea>
       </label>
+      <FichesEquipement {editeur} {equipement} />
     {:else if onglet === "ports"}
       <PortsEquipement {editeur} {equipement} {changer} />
     {:else if onglet === "reseau"}

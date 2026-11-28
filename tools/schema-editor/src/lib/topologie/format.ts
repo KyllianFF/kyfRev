@@ -32,6 +32,7 @@ import {
   type IdVue,
   type Interface,
   type Lien,
+  MARQUAGE_PAR_DEFAUT,
   type Membre,
   type ModeleMateriel,
   NATURES_INTERFACE,
@@ -403,6 +404,17 @@ const lireGroupe = (g: Brut): Groupe => {
 };
 
 /** Options d'affichage : seules celles qui ont été réglées (vrai ou faux). */
+/** Ce que le schéma marque dans les fiches (34D) : seuls les choix qui diffèrent du défaut ; aucun : rien. */
+export function lireMarquage(valeur: unknown): Schema["marquage"] {
+  if (typeof valeur !== "object" || valeur === null) return undefined;
+  const brut = valeur as Brut;
+  const resultat: NonNullable<Schema["marquage"]> = {};
+  for (const cle of Object.keys(MARQUAGE_PAR_DEFAUT) as (keyof typeof MARQUAGE_PAR_DEFAUT)[]) {
+    if (typeof brut[cle] === "boolean" && brut[cle] !== MARQUAGE_PAR_DEFAUT[cle]) resultat[cle] = brut[cle] as boolean;
+  }
+  return Object.keys(resultat).length ? resultat : undefined;
+}
+
 function lireAffichage(valeur: unknown): Schema["affichage"] {
   if (typeof valeur !== "object" || valeur === null) return undefined;
   const brut = valeur as Brut;
@@ -592,6 +604,7 @@ export function lireSchema(source: string | unknown): Lecture {
     affichage: lireAffichage(brut.affichage),
     etiquettes: lireEtiquettes(brut.etiquettes),
     epingle: booleen(brut.epingle),
+    marquage: lireMarquage(brut.marquage),
   });
   rangerPages(schema);
   ranger(schema);

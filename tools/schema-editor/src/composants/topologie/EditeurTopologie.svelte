@@ -77,6 +77,7 @@
   import { pagesDe } from "../../lib/topologie/pages";
   import type { ModeleDeSchema } from "../../lib/topologie/modelesDeSchema";
   import PlanIp from "./PlanIp.svelte";
+  import DialogueMarquage from "./DialogueMarquage.svelte";
   import Plateau from "./Plateau.svelte";
   import RechercheSchema from "./RechercheSchema.svelte";
   import PanneauProprietes from "./PanneauProprietes.svelte";
@@ -84,7 +85,7 @@
   import MenuEquipement from "./MenuEquipement.svelte";
   import { type ActionEquipement, entreesEquipement } from "../../lib/topologie/menuEquipement";
   import { configurationCopiee } from "../../lib/topologie/volet.svelte";
-  import { lireSchema } from "../../lib/topologie/format";
+  import { lireMarquage, lireSchema } from "../../lib/topologie/format";
   import {
     type Correction,
     corriger,
@@ -352,6 +353,8 @@
     });
   }
   let planIpOuvert = $state(false);
+  /** « Marquer dans les fiches… » (34D) : ce que ce schéma marque dans les fiches. */
+  let marquageOuvert = $state(false);
 
   // --- Modèles de schéma (31E) ---
 
@@ -1207,6 +1210,7 @@
             {/if}
             <button type="button" role="menuitem" onclick={() => { menu = null; exportOuvert = true; }}>Exporter…</button>
             <button type="button" role="menuitem" onclick={imprimer}>Imprimer…</button>
+            <button type="button" role="menuitem" onclick={() => { menu = null; marquageOuvert = true; }}>Marquer dans les fiches…</button>
             <hr />
             <button type="button" role="menuitem" onclick={() => void enregistrerCommeModele()}>Enregistrer comme modèle…</button>
             <button type="button" role="menuitem" onclick={() => { menu = null; modelesOuverts = true; }}>Nouveau schéma depuis un modèle…</button>
@@ -1375,6 +1379,19 @@
   {/if}
 
 </dialog>
+
+{#if marquageOuvert}
+  <DialogueMarquage
+    {schema}
+    onchanger={(choix) =>
+      editeur.agir((s) => {
+        const marquage = lireMarquage(choix);
+        if (marquage) s.marquage = marquage;
+        else delete s.marquage;
+      }, "Réglage des marques dans les fiches changé.")}
+    onfermer={() => (marquageOuvert = false)}
+  />
+{/if}
 
 {#if planIpOuvert}
   <PlanIp
