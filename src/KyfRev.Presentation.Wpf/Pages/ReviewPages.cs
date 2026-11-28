@@ -751,6 +751,26 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
     [NotifyPropertyChangedFor(nameof(IsReadOn), nameof(IsReviseOn))]
     public partial bool IsRevising { get; private set; }
 
+    /// <summary>La mise en page de toutes les fiches du coffre (rangée 36E) ; rien : celle que le ruban avait à l'ouverture.</summary>
+    public Func<PageLayout>? CommonPage { get; init; }
+
+    /// <summary>Le ruban « Mise en page » montre celle que la fiche porte, ou celle de toutes les fiches si elle n'en porte pas.</summary>
+    private void FollowPage(SheetReading reading)
+    {
+        if (PageSetup is not { } setup)
+        {
+            return;
+        }
+        if (reading.OwnPage is { } own)
+        {
+            setup.Follow(own, CommonPage?.Invoke() ?? setup.Layout);
+        }
+        else if (setup.AppliesToAll && CommonPage is { } common)
+        {
+            setup.Follow(null, common());
+        }
+    }
+
     /// <summary>
     /// À l'ouverture, la fiche passe en révision si elle est due (« Réviser si elle est due, sinon Lire », rangée 36C) : une
     /// fiche active, ni suspendue ni simple note, pas encore révisée aujourd'hui, dont l'échéance est arrivée.
@@ -1172,6 +1192,7 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
                 return;
             }
             Reading = reading;
+            FollowPage(reading!);
             await ReadDefinitionsAsync().ConfigureAwait(true);
             ShowPassages();
             await SavePlacementsAsync().ConfigureAwait(true);

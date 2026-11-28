@@ -423,6 +423,16 @@ internal static class Composition
                 extensionPages.VaultChanged();
                 provider.GetRequiredService<ExtensionBlocks>().Forget();
                 var settings = provider.GetRequiredService<SettingsUseCases>().Get() is { Succeeded: true } read ? read.Value : null;
+                // La mise en page de toutes les fiches est celle du coffre ; la première fois, celle de ce poste y est versée (rangée 36E).
+                var machine = provider.GetRequiredService<MachineSettings>();
+                if (provider.GetRequiredService<VaultUseCases>().State().Vault is { } root)
+                {
+                    shell.Notice = VaultPageLayouts.Open(root, machine, provider.GetRequiredService<SettingsUseCases>(), provider.GetRequiredService<SheetUseCases>(), provider.GetRequiredService<EditingUseCases>(), provider.GetRequiredService<FirstUse>()) ?? shell.Notice;
+                }
+                else
+                {
+                    machine.SetVaultPage(null);
+                }
                 modules.Load(settings);
                 ShowExtensions();
                 var encrypted = provider.GetRequiredService<VaultUseCases>().State().Encrypted;

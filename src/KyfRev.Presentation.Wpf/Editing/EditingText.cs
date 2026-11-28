@@ -244,10 +244,10 @@ public static class EditingText
     public const string PageScopeAll = "À toutes les fiches";
 
     /// <summary>Ce que change « À cette fiche ».</summary>
-    public const string PageScopeSheetHelp = "Cette fiche garde sa propre mise en page, sur cet ordinateur";
+    public const string PageScopeSheetHelp = "Écrite dans la fiche : la même sur tous vos postes.";
 
     /// <summary>Ce que change « À toutes les fiches ».</summary>
-    public const string PageScopeAllHelp = "La mise en page vaut pour toutes les fiches qui n'ont pas la leur, sur cet ordinateur";
+    public const string PageScopeAllHelp = "Rangée dans le coffre : la feuille de toutes les fiches qui n'ont pas la leur, sur tous vos postes.";
 
     /// <summary>Le groupe de la taille d'une image.</summary>
     public const string ImageSizeGroup = "Taille";

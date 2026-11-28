@@ -4,6 +4,7 @@ using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using KyfRev.Application.Model;
+using KyfRev.Application.UseCases;
 using KyfRev.Presentation.Wpf.Reading;
 using KyfRev.Presentation.Wpf.Shell;
 
@@ -458,14 +459,19 @@ public sealed partial class SheetsSettingsViewModel : ObservableObject, INavigat
     private static readonly CultureInfo French = CultureInfo.GetCultureInfo("fr-FR");
 
     private readonly MachineSettings _machine;
+    private readonly SettingsUseCases? _settings;
     private bool _showing;
     private SheetPageLayouts? _aligned;
 
-    /// <summary>La section, sur les préférences de l'ordinateur.</summary>
-    public SheetsSettingsViewModel(MachineSettings machine)
+    /// <summary>
+    /// La section, sur les préférences de l'ordinateur ; la mise en page de toutes les fiches se range dans le coffre ouvert,
+    /// par <paramref name="settings"/> (rangée 36E).
+    /// </summary>
+    public SheetsSettingsViewModel(MachineSettings machine, SettingsUseCases? settings = null)
     {
         ArgumentNullException.ThrowIfNull(machine);
         _machine = machine;
+        _settings = settings;
         // Ces premières valeurs ne sont pas des choix : rien ne s'écrit avant que les préférences soient montrées.
         _showing = true;
         Format = Formats[0];
@@ -673,7 +679,7 @@ public sealed partial class SheetsSettingsViewModel : ObservableObject, INavigat
     {
         _showing = true;
         var current = _machine.Current;
-        var (page, paper) = (current.Page, current.Paper);
+        var (page, paper) = (_machine.VaultPage, current.Paper);
         var margin = page.EffectiveMarginCm;
         var written = margin.ToString("0.##", French);
         Margins = StandardMargins.Any(choice => Math.Abs(choice.Value - margin) < 0.005)
@@ -706,6 +712,23 @@ public sealed partial class SheetsSettingsViewModel : ObservableObject, INavigat
         _showing = false;
     }
 
+    /// <summary>La mise en page de toutes les fiches va dans le coffre ouvert ; tous ses postes la suivent.</summary>
+    private void SavePage(PageLayout layout)
+    {
+        if (layout == _machine.VaultPage)
+        {
+            return;
+        }
+        if (_settings?.Update(preferences => preferences with { Page = layout }) is { Succeeded: true })
+        {
+            _machine.SetVaultPage(layout);
+        }
+        else
+        {
+            Show();
+        }
+    }
+
     private void Remember()
     {
         if (_showing || Format is null || Orientation is null || Margin is null || PaperEndless is null || PaperA4 is null || PaperA5 is null || PaperA6 is null || Font is null)
@@ -716,7 +739,8 @@ public sealed partial class SheetsSettingsViewModel : ObservableObject, INavigat
         var paper = new PaperChoices(IsPaperOn, PaperEndless.Value, PaperA4.Value, PaperA5.Value, PaperA6.Value);
         var (font, zoom) = (Font.Value, ZoomPercent / 100);
         // Les préférences changées reviennent par « Changed » : c'est lui qui remet l'aperçu et les textes à jour.
-        _machine.Update(preferences => preferences with { Page = layout with { MarginCm = layout.EffectiveMarginCm }, Paper = paper, Font = font, SheetZoom = zoom });
+        SavePage(layout with { MarginCm = layout.EffectiveMarginCm });
+        _machine.Update(preferences => preferences with { Paper = paper, Font = font, SheetZoom = zoom });
     }
 
     partial void OnFormatChanged(SettingChoice<PageFormat> value) => Remember();
@@ -737,7 +761,7 @@ public sealed partial class SheetsSettingsViewModel : ObservableObject, INavigat
             return;
         }
         var layout = new PageLayout(Format.Value, Orientation.Value, centimetres);
-        _machine.Update(preferences => preferences with { Page = layout with { MarginCm = Math.Round(layout.EffectiveMarginCm, 2) } });
+        SavePage(layout with { MarginCm = Math.Round(layout.EffectiveMarginCm, 2) });
     }
 
     partial void OnIsPaperOnChanged(bool value) => Remember();

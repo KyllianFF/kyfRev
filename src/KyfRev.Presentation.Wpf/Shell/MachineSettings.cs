@@ -24,6 +24,24 @@ public sealed class MachineSettings
     /// <summary>Une préférence vient de changer.</summary>
     public event EventHandler? Changed;
 
+    /// <summary>
+    /// La mise en page de toutes les fiches du coffre ouvert, rangée dans le coffre et non sur ce poste (rangée 36E) : tenue ici
+    /// pour que les vues qui lisent une fiche la trouvent avec le papier. La feuille sans fin sans coffre ouvert.
+    /// </summary>
+    public PageLayout VaultPage { get; private set; } = PageLayout.Default;
+
+    /// <summary>Le coffre ouvert a cette mise en page pour toutes ses fiches : les vues la suivent aussitôt.</summary>
+    public void SetVaultPage(PageLayout? page)
+    {
+        var next = page ?? PageLayout.Default;
+        if (next == VaultPage)
+        {
+            return;
+        }
+        VaultPage = next;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
     /// <summary>Change une préférence : elle s'applique même si elle n'a pas pu être retenue, ce que dit le résultat faux.</summary>
     public bool Update(Func<MachinePreferences, MachinePreferences> change)
     {
@@ -110,9 +128,9 @@ public sealed class MachineSettings
         appearance.LargerTargets = preferences.LargerTargets;
         appearance.Resources[ReadingComfort.ResourceKey] = ReadingComfort.Of(preferences);
         // Les feuilles et leur papier : toute vue qui lit une fiche les trouve là, et suit leurs changements.
-        if (!Equals(appearance.Resources[SheetPaper.ResourceKey], SheetPaper.Of(preferences)))
+        if (!Equals(appearance.Resources[SheetPaper.ResourceKey], SheetPaper.Of(preferences, VaultPage)))
         {
-            appearance.Resources[SheetPaper.ResourceKey] = SheetPaper.Of(preferences);
+            appearance.Resources[SheetPaper.ResourceKey] = SheetPaper.Of(preferences, VaultPage);
         }
         shell.SetMenuOrder(preferences.MenuOrder, preferences.HiddenMenu);
         ShortcutMap.Use(preferences.Shortcuts);

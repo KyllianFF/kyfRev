@@ -102,7 +102,8 @@ internal static class SheetExcerpts
                 inBlock = !inBlock;
                 continue;
             }
-            if (inBlock || clean.Length == 0 || clean.StartsWith('|') || clean.StartsWith("---", StringComparison.Ordinal))
+            // Les lignes de kyfRev (mise en page, saut de page, apparence d'un tableau) sont des commentaires : rien à lire.
+            if (inBlock || clean.Length == 0 || clean.StartsWith('|') || clean.StartsWith("---", StringComparison.Ordinal) || IsKyfRevLine(clean))
             {
                 continue;
             }
@@ -114,6 +115,9 @@ internal static class SheetExcerpts
         }
         return string.Join(' ', lines);
     }
+
+    private static bool IsKyfRevLine(string line) =>
+        line.StartsWith("<!--", StringComparison.Ordinal) && line.EndsWith("-->", StringComparison.Ordinal) && line[4..].TrimStart().StartsWith("kyfrev ", StringComparison.Ordinal);
 
     /// <summary>La ligne d'un lien, abrégée autour de lui : le texte du lien en est le morceau qui ressort.</summary>
     internal static ImmutableArray<ExcerptPart> AroundLink(string text, MarkdownLink link)

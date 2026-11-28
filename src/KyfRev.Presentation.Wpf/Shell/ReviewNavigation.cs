@@ -212,17 +212,40 @@ public sealed class ReviewNavigation : IReviewOpener
     }
 
     /// <summary>
-    /// La mise en page d'une fiche : la sienne si elle en a une, sinon celle de toutes les fiches. Chaque choix est retenu
-    /// sur cet ordinateur, pour cette fiche seule ou pour toutes.
+    /// La mise en page d'une fiche : la sienne si elle en a une, sinon celle de toutes les fiches. Celle de la fiche s'écrit
+    /// dans la fiche, en première ligne, par son écriture en cours ; celle de toutes les fiches dans le coffre (rangée 36E).
+    /// Une mise en page retenue autrefois sur ce poste pour cette fiche sert jusqu'à ce qu'elle soit écrite dans la fiche.
     /// </summary>
-    private PageSetupViewModel PageSetupOf(string sheetId)
+    private PageSetupViewModel PageSetupOf(string sheetId, Func<SheetPageViewModel?> page)
     {
         var own = _machine?.Current.SheetPages.Of(sheetId);
-        return new PageSetupViewModel(own ?? _machine?.Current.Page, forAll: own is null, (layout, forAll) => _machine?.Update(preferences => forAll
-            ? preferences with { Page = layout, SheetPages = preferences.SheetPages.With(sheetId, null) }
-            : preferences with { SheetPages = preferences.SheetPages.With(sheetId, layout) }),
+        return new PageSetupViewModel(own ?? _machine?.VaultPage, forAll: own is null, (layout, forAll) => SavePage(sheetId, page(), layout, forAll),
             () => _machine?.Current.Paper ?? PaperChoices.Default,
             paper => _machine?.Update(preferences => preferences with { Paper = paper }));
+    }
+
+    /// <summary>
+    /// Un choix du ruban « Mise en page » : pour toutes les fiches, il va dans le coffre et la fiche perd la sienne ; pour
+    /// cette fiche, il s'écrit en tête de la fiche. Ce que ce poste retenait pour elle est oublié : la fiche le porte.
+    /// </summary>
+    private void SavePage(string sheetId, SheetPageViewModel? page, PageLayout layout, bool forAll)
+    {
+        _machine?.Update(preferences => preferences with { SheetPages = preferences.SheetPages.With(sheetId, null) });
+        if (forAll)
+        {
+            if (_settings?.Update(preferences => preferences with { Page = layout }) is { Succeeded: true })
+            {
+                _machine?.SetVaultPage(layout);
+            }
+        }
+        if (page?.Editor is { } editor)
+        {
+            editor.SetOwnPage(forAll ? null : layout);
+        }
+        else
+        {
+            _editing.WritePage(sheetId, forAll ? null : layout);
+        }
     }
 
     /// <summary>
@@ -232,10 +255,13 @@ public sealed class ReviewNavigation : IReviewOpener
     /// mode à l'autre. En séance seulement, rien de ce qui en ferait sortir : ni passage ouvert ailleurs, ni mode
     /// concentration (la séance a son plein écran), ni clic droit qui archiverait ou supprimerait la fiche en cours.
     /// </summary>
-    private SheetPageViewModel SheetPage(string sheetId, Action back, bool revising, Func<bool> activeRecall, bool inSession, string? passageId = null, (int Start, int End)? range = null) =>
-        new(_sheets, _annotations, Bar, sheetId, back, OpenSheet, _links, Editor, revising, activeRecall)
+    private SheetPageViewModel SheetPage(string sheetId, Action back, bool revising, Func<bool> activeRecall, bool inSession, string? passageId = null, (int Start, int End)? range = null)
+    {
+        SheetPageViewModel? created = null;
+        created = new(_sheets, _annotations, Bar, sheetId, back, OpenSheet, _links, Editor, revising, activeRecall)
         {
-            PageSetup = PageSetupOf(sheetId),
+            PageSetup = PageSetupOf(sheetId, () => created),
+            CommonPage = () => _machine?.VaultPage ?? PageLayout.Default,
             Print = new PrintViewModel(_printing) { Defaults = () => _machine?.Current.Print ?? PrintDefaults.Default },
             SheetZoom = _machine?.Current.SheetZoom ?? 1,
             Column = () => _machine?.Current.Column ?? ReadingColumn.Comfortable,
@@ -252,6 +278,8 @@ public sealed class ReviewNavigation : IReviewOpener
             FocusMode = inSession ? null : Shell,
             SheetActions = inSession ? null : SheetActions,
         };
+        return created;
+    }
 
     private void OpenSheet(string sheetId, bool revising, string? passageId = null, bool writes = false, (int Start, int End)? range = null, bool prints = false, bool revisesIfDue = false)
     {

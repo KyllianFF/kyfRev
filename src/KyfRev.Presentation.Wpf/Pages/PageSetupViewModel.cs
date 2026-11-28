@@ -8,8 +8,9 @@ namespace KyfRev.Presentation.Wpf.Pages;
 
 /// <summary>
 /// La mise en page de la fiche ouverte : sa feuille (sans fin, A4, A5, A6), son orientation, ses marges, et si le choix
-/// vaut pour cette fiche seule ou pour toutes. Elle règle l'affichage en lecture, en révision et en écriture ; le texte
-/// de la fiche n'est jamais touché. Le choix est retenu sur cet ordinateur.
+/// vaut pour cette fiche seule ou pour toutes. Elle règle l'affichage en lecture, en révision et en écriture. Celle d'une
+/// fiche s'écrit dans la fiche, en première ligne ; celle de toutes les fiches, dans le coffre (rangée 36E) : tous les
+/// postes du coffre les suivent.
 /// </summary>
 public sealed partial class PageSetupViewModel : ObservableObject
 {
@@ -212,6 +213,23 @@ public sealed partial class PageSetupViewModel : ObservableObject
             AppliesToAll = forAll;
             _save?.Invoke(Layout, AppliesToAll);
         }
+    }
+
+    /// <summary>
+    /// La fiche lue porte sa mise en page (rangée 36E), ou n'en porte pas : le ruban la montre, sans rien enregistrer.
+    /// </summary>
+    /// <param name="own">Celle écrite dans la fiche ; rien : celle de toutes les fiches, <paramref name="common"/>.</param>
+    /// <param name="common">La mise en page de toutes les fiches.</param>
+    public void Follow(PageLayout? own, PageLayout common)
+    {
+        ArgumentNullException.ThrowIfNull(common);
+        var layout = own ?? common;
+        if (layout.IsPaged != Layout.IsPaged || layout.Format != Layout.Format || layout.Landscape != Layout.Landscape)
+        {
+            Pages = 0;
+        }
+        Layout = layout with { MarginCm = layout.EffectiveMarginCm };
+        AppliesToAll = own is null;
     }
 
     private bool Same(double margin) => Math.Abs(Layout.EffectiveMarginCm - margin) < 0.005;

@@ -223,7 +223,7 @@ public sealed partial class SettingsHubViewModel : ObservableObject, INavigation
                             new(NewSettingsText.PrintTitle, NewSettingsText.WordsPrint, IsNew: true),
                             new(NewSettingsText.EndlessPrint, NewSettingsText.WordsPrint, IsNew: true),
                         ],
-                        Take = (from, to) => to with { Page = from.Page, Paper = from.Paper, SheetZoom = from.SheetZoom, SpellCheck = from.SpellCheck, SpellLanguages = from.SpellLanguages, Print = from.Print },
+                        Take = (from, to) => to with { Paper = from.Paper, SheetZoom = from.SheetZoom, SpellCheck = from.SpellCheck, SpellLanguages = from.SpellLanguages, Print = from.Print },
                     },
                 },
             .. shortcuts is null

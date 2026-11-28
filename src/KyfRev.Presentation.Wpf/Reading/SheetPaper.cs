@@ -10,22 +10,30 @@ using KyfRev.Presentation.Wpf.Pages;
 namespace KyfRev.Presentation.Wpf.Reading;
 
 /// <summary>
-/// Ce que les préférences de l'ordinateur disent des feuilles : la mise en page de toutes les fiches, celles qui ont la
-/// leur, et le papier montré derrière le texte. Les vues qui lisent une fiche le trouvent dans les ressources.
+/// Ce que l'on sait des feuilles : la mise en page de toutes les fiches, rangée dans le coffre (rangée 36E), celles qui ont
+/// la leur sur ce poste sans l'avoir encore écrite, et le papier montré derrière le texte, propre à cet ordinateur. Les
+/// vues qui lisent une fiche le trouvent dans les ressources ; une fiche qui porte sa mise en page la prend d'abord.
 /// </summary>
 /// <param name="Choices">Le papier de chaque type de feuille, et s'il est montré.</param>
 /// <param name="Page">La mise en page de toutes les fiches.</param>
-/// <param name="SheetPages">Les fiches qui ont leur propre mise en page.</param>
+/// <param name="SheetPages">Les fiches qui ont leur propre mise en page retenue sur ce poste, pas encore écrite en elles.</param>
 public sealed record SheetPaper(PaperChoices Choices, PageLayout Page, SheetPageLayouts SheetPages)
 {
     /// <summary>Sa clé dans les ressources.</summary>
     public const string ResourceKey = "Kyf.Reading.Paper";
 
-    /// <summary>Ce que disent ces préférences.</summary>
-    public static SheetPaper Of(MachinePreferences preferences)
+    /// <summary>Ce que disent ces préférences, avec la mise en page de toutes les fiches du coffre ouvert.</summary>
+    public static SheetPaper Of(MachinePreferences preferences, PageLayout? vaultPage = null)
     {
         ArgumentNullException.ThrowIfNull(preferences);
-        return new SheetPaper(preferences.Paper, preferences.Page, preferences.SheetPages);
+        return new SheetPaper(preferences.Paper, vaultPage ?? PageLayout.Default, preferences.SheetPages);
+    }
+
+    /// <summary>La mise en page d'une fiche lue : celle qu'elle porte, sinon celle retenue pour elle, sinon celle de toutes.</summary>
+    public PageLayout LayoutOf(SheetReading reading)
+    {
+        ArgumentNullException.ThrowIfNull(reading);
+        return reading.OwnPage ?? LayoutOf(reading.SheetId);
     }
 
     /// <summary>La mise en page d'une fiche : la sienne si elle en a une, sinon celle de toutes.</summary>
