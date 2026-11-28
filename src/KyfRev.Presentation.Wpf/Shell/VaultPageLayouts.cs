@@ -1,6 +1,7 @@
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
+using KyfRev.Application;
 using KyfRev.Application.Model;
 using KyfRev.Application.UseCases;
 using KyfRev.Presentation.Wpf.Pages;
@@ -47,36 +48,23 @@ public static class VaultPageLayouts
         var local = machine.Current.Page;
         if (local.IsPaged && !read.Value.Page.IsPaged)
         {
-            if (settings.Update(preferences => preferences with { Page = local }) is { Succeeded: true })
-            {
-                machine.SetVaultPage(local);
-                common = true;
-            }
-            else
-            {
-                complete = false;
-            }
+            common = settings.Update(preferences => preferences with { Page = local }) is { Succeeded: true };
+            complete = common;
+            machine.SetVaultPage(common ? local : read.Value.Page);
         }
         var moved = 0;
         var present = sheets.List() is { Succeeded: true } listed ? listed.Value.Select(sheet => sheet.Id).ToHashSet(StringComparer.Ordinal) : [];
         foreach (var (id, layout) in machine.Current.SheetPages.Items.Where(entry => present.Contains(entry.Key)).ToList())
         {
-            if (sheets.Open(id) is not { Succeeded: true } sheet)
+            // La fiche qui porte déjà la sienne (écrite par un autre poste) l'emporte : celle de ce poste s'oublie.
+            var opened = sheets.Open(id);
+            var written = !opened.Succeeded ? null : SheetPageLine.Read(opened.Value.Body) is null ? editing.WritePage(id, layout) : Outcome.Of(false);
+            if (written is not { Succeeded: true })
             {
                 complete = false;
                 continue;
             }
-            // La fiche qui porte déjà la sienne (écrite par un autre poste) l'emporte : celle de ce poste s'oublie.
-            if (SheetPageLine.Read(sheet.Value.Body) is null)
-            {
-                var written = editing.WritePage(id, layout);
-                if (!written.Succeeded)
-                {
-                    complete = false;
-                    continue;
-                }
-                moved += written.Value ? 1 : 0;
-            }
+            moved += written.Value ? 1 : 0;
             machine.Update(preferences => preferences with { SheetPages = preferences.SheetPages.With(id, null) });
         }
         if (complete)

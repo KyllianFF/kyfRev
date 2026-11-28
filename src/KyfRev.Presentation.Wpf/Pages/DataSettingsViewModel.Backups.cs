@@ -148,14 +148,8 @@ public sealed partial class DataSettingsViewModel
         }
         var rotated = await Task.Run(_backups.Rotate).ConfigureAwait(true);
         await ReloadAsync().ConfigureAwait(true);
-        if (rotated.Succeeded)
-        {
-            Message = NewSettingsText.Shortened(rotated.Value.Count);
-        }
-        else
-        {
-            Error = rotated.Error;
-        }
+        Error = rotated.Error;
+        Message = rotated.Succeeded ? NewSettingsText.Shortened(rotated.Value.Count) : null;
     }
 
     /// <summary>On renonce : la durée reste celle d'avant, rien n'est retiré.</summary>
@@ -199,11 +193,9 @@ public sealed partial class DataSettingsViewModel
             if (saved.Succeeded)
             {
                 _keep = policy;
+                return;
             }
-            else
-            {
-                ShowPolicy(_keep);
-            }
+            ShowPolicy(_keep);
             return;
         }
         _pending = policy;

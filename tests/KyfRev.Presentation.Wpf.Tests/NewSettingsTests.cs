@@ -274,8 +274,9 @@ public sealed class NewSettingsTests
     }
 
     [STATestMethod]
-    public async Task The_backup_folder_is_chosen_here_and_shortening_the_keep_asks_first()
+    public void The_backup_folder_is_chosen_here_and_shortening_the_keep_asks_first()
     {
+        using var ui = new UiThread();
         var time = new FakeTime(new DateTimeOffset(2026, 10, 1, 8, 0, 0, TimeSpan.Zero));
         using var vaults = new TestVaults(AppMode.Development, time);
         var root = vaults.PathOf("Coffre");
@@ -289,7 +290,7 @@ public sealed class NewSettingsTests
             Machine = machine,
             OpenFolderIn = opened.Add,
         };
-        await page.ReloadCommand.ExecuteAsync(null);
+        Pump(page.ReloadCommand.ExecuteAsync(null));
         Assert.IsTrue(page.CanChangeFolder && page.CanOpenFolder);
         Assert.AreEqual(vaults.PathOf("Sauvegardes"), page.BackupFolder);
         Assert.IsFalse(page.IsChosenFolder);
@@ -299,21 +300,21 @@ public sealed class NewSettingsTests
 
         // Un dossier du coffre est refusé ; un autre reçoit les prochaines sauvegardes, les anciennes restent.
         vaults.Picker.Answers.Enqueue(Path.Combine(root, "fiches"));
-        await page.ChangeFolderCommand.ExecuteAsync(null);
+        Pump(page.ChangeFolderCommand.ExecuteAsync(null));
         Assert.AreEqual(NewSettingsText.FolderInsideVault, page.Error);
         var elsewhere = vaults.Folder("Disque");
         vaults.Picker.Answers.Enqueue(elsewhere);
-        await page.ChangeFolderCommand.ExecuteAsync(null);
+        Pump(page.ChangeFolderCommand.ExecuteAsync(null));
         Assert.IsNull(page.Error);
         Assert.AreEqual((elsewhere, true), (page.BackupFolder, page.IsChosenFolder));
         Assert.AreEqual(NewSettingsText.FolderChanged(vaults.PathOf("Sauvegardes")), page.Message);
         Assert.AreEqual(elsewhere, machine.Current.BackupFolders.Of(root));
         Assert.IsTrue(page.HasNoBackup, "les anciennes sont restées où elles étaient");
-        await page.BackupNowCommand.ExecuteAsync(null);
+        Pump(page.BackupNowCommand.ExecuteAsync(null));
         Assert.HasCount(1, Directory.GetFiles(elsewhere, "*.zip"));
         vaults.Picker.Answers.Enqueue(null);
-        await page.ChangeFolderCommand.ExecuteAsync(null);
-        await page.UseDefaultFolderCommand.ExecuteAsync(null);
+        Pump(page.ChangeFolderCommand.ExecuteAsync(null));
+        Pump(page.UseDefaultFolderCommand.ExecuteAsync(null));
         Assert.AreEqual((vaults.PathOf("Sauvegardes"), false), (page.BackupFolder, page.IsChosenFolder));
         Assert.IsNull(machine.Current.BackupFolders.Of(root));
 
@@ -321,7 +322,7 @@ public sealed class NewSettingsTests
         for (var day = 0; day < 12; day++)
         {
             time.AdvanceDays(1);
-            await page.BackupNowCommand.ExecuteAsync(null);
+            Pump(page.BackupNowCommand.ExecuteAsync(null));
         }
         var before = page.Backups.Count;
         Assert.AreEqual(13, before);
@@ -334,7 +335,15 @@ public sealed class NewSettingsTests
         Assert.IsTrue(page.IsConfirmingShorter);
         Assert.IsNotEmpty(page.Leaving);
         Assert.AreEqual(NewSettingsText.ShortenMessage(page.Leaving.Count), page.ShorterMessage);
-        page.CancelShorterCommand.Execute(null);
+        // La question se pose dans la vue : on y renonce, puis on accepte.
+        var view = new DataSettingsPage { DataContext = page };
+        var design = new DesignSystem.DesignResources(DesignSystem.Tokens.ThemeKind.Light, reducedMotion: false);
+        var window = new Window { Content = view, Left = -10000, Top = -10000, Width = 900, Height = 700, ShowActivated = false, ShowInTaskbar = false };
+        window.Resources.MergedDictionaries.Add(design.Dictionary);
+        window.Show();
+        TestShell.Flush();
+        view.ShorterConfirmation.Close(DesignSystem.Controls.DialogChoice.None);
+        TestShell.Flush();
         Assert.IsFalse(page.IsConfirmingShorter);
         Assert.AreEqual(14, page.KeepDays!.Value, "on renonce : la durée reste");
         Assert.AreEqual(14, app.Settings.Get().Value.Keep.Days);
@@ -342,17 +351,33 @@ public sealed class NewSettingsTests
 
         page.KeepDays = page.DayChoices.Single(choice => choice.Value == 7);
         var leaving = page.Leaving.Count;
-        await page.ConfirmShorterCommand.ExecuteAsync(null);
+        TestShell.Flush();
+        view.ShorterConfirmation.Close(DesignSystem.Controls.DialogChoice.Primary);
+        UiThread.Until(() => page.Message == NewSettingsText.Shortened(leaving));
+        window.Close();
         Assert.AreEqual(7, app.Settings.Get().Value.Keep.Days);
         Assert.HasCount(before - leaving, page.Backups);
         Assert.AreEqual(NewSettingsText.Shortened(leaving), page.Message);
-        await page.ConfirmShorterCommand.ExecuteAsync(null);
+        Pump(page.ConfirmShorterCommand.ExecuteAsync(null));
 
         // « Tout garder » : la rotation est coupée.
         page.KeepAll = true;
         page.SaveRotationCommand.Execute(null);
         Assert.IsFalse(app.Settings.Get().Value.BackupRotation);
         Assert.IsFalse(page.Rotation);
+        page.KeepAll = false;
+        page.SaveRotationCommand.Execute(null);
+        Pump(page.ReloadCommand.ExecuteAsync(null));
+        page.KeepDays = new SettingChoice<int>(page.KeepDays!.Value, "la même");
+        Assert.IsFalse(page.IsConfirmingShorter, "la même durée : rien à faire");
+
+        // Le coffre fermé entre-temps : la durée reste celle d'avant, et la vue dit pourquoi.
+        app.Vaults.Close();
+        page.KeepDays = page.DayChoices.Single(choice => choice.Value == 14);
+        Assert.IsNotNull(page.Error);
+        Assert.AreEqual(7, page.KeepDays!.Value);
+        Pump(page.UseDefaultFolderCommand.ExecuteAsync(null));
+        Pump(new DataSettingsViewModel(app.Vaults, app.Backups, app.Trash, app.Annotations, app.Exports, app.Settings, vaults.Picker, new FakeOpener(), () => { }).UseDefaultFolderCommand.ExecuteAsync(null));
         page.Forget();
         Assert.AreEqual((string.Empty, string.Empty), (page.BackupFolder, page.KeepHelp));
     }
@@ -399,6 +424,23 @@ public sealed class NewSettingsTests
         StringAssert.Contains(NewSettingsText.LayoutsMoved(1, false), "d'une fiche", StringComparison.Ordinal);
         StringAssert.Contains(NewSettingsText.LayoutsMoved(3, false), "3 fiches", StringComparison.Ordinal);
 
+        // Une fiche dont le fichier manque ne reçoit rien : ce poste réessaiera à la prochaine ouverture.
+        var lost = app.Sheets.Create("Biologie", "Perdue", null).Value;
+        var lostPath = Path.Combine(root, app.Sheets.Open(lost).Value.Path.Replace('/', Path.DirectorySeparatorChar));
+        File.Delete(lostPath);
+        var retry = new MachineSettings(new MemoryMachinePreferences { Stored = new MachinePreferences { SheetPages = SheetPageLayouts.None.With(lost, a5) } });
+        var retryMemory = new FirstUse(retry);
+        Assert.IsNull(VaultPageLayouts.Open(root, retry, app.Settings, app.Sheets, app.Editing, retryMemory));
+        Assert.IsNull(retryMemory.Starting(VaultPageLayouts.Mark), "rien n'est noté comme versé");
+        Assert.AreEqual(a5, retry.Current.SheetPages.Of(lost));
+
+        // L'avis de la coquille se ferme.
+        var shell = new TestShell().Shell;
+        shell.Notice = "avis";
+        Assert.IsTrue(shell.HasNotice);
+        shell.CloseNoticeCommand.Execute(null);
+        Assert.IsFalse(shell.HasNotice);
+
         // Sans coffre ouvert : la feuille sans fin.
         app.Vaults.Close();
         Assert.IsNull(VaultPageLayouts.Open(root, other, app.Settings, app.Sheets, app.Editing, new FirstUse(other)));
@@ -442,6 +484,15 @@ public sealed class NewSettingsTests
         UiThread.Until(() => !other.IsLoading && other.Reading is not null);
         Assert.IsTrue(other.PageSetup!.AppliesToAll && other.PageSetup.IsA5, "les autres fiches la suivent");
         Assert.AreEqual(a5, Reading.SheetPaper.Of(machine.Current, machine.VaultPage).LayoutOf(other.Reading!));
+
+        // En écriture, le choix passe par l'écriture en cours, qui l'enregistrera en tête de la fiche.
+        navigation.WriteSheet(vault.Due);
+        var writing = (SheetPageViewModel)shell.Current.Page;
+        UiThread.Until(() => writing.Editor is not null);
+        writing.PageSetup!.SetScopeCommand.Execute("sheet");
+        Assert.AreEqual(a5, writing.Editor!.OwnPage);
+        writing.PageSetup.SetScopeCommand.Execute("all");
+        Assert.IsNull(writing.Editor.OwnPage);
     }
 
     [STATestMethod]
@@ -522,6 +573,9 @@ public sealed class NewSettingsTests
             window.Close();
         }
     }
+
+    /// <summary>Attend une commande en laissant tourner le fil de l'interface, où elle finit.</summary>
+    private static void Pump(Task task) => UiThread.Until(() => task.IsCompleted, TimeSpan.FromSeconds(30));
 
     private static Pages.SheetReading SheetReadingOf(string body)
     {

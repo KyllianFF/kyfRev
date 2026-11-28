@@ -106,6 +106,8 @@ public sealed class LexiconTests
         page.Search = "Zygote";
         page.StartNewCommand.Execute(null);
         var draft = page.Draft!;
+        page.CreateInLexiconAsync(draft).Wait();
+        Assert.IsFalse(draft.HasProblem, "un brouillon incomplet n'écrit rien");
         draft.Explanation = "Né de la fécondation.";
         UiThread.Until(() => draft.OffersLexicon);
         draft.WritesInSection = true;
