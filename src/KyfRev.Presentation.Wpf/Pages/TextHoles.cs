@@ -176,9 +176,25 @@ public sealed partial class TextHoles : ObservableObject
     public bool IsBySection => !_all.IsEmpty && _all[0].IsSection;
 
     /// <summary>Où l'on en est.</summary>
-    public string Summary => IsBySection ? ReadingText.SectionsSummary(RevealedCount, _all.Length) : ReadingText.HolesSummary(RevealedCount, _all.Length);
+    public string Summary => IsSecondPass ? SummaryBefore + SummaryCount + SummaryAfter
+        : IsBySection ? ReadingText.SectionsSummary(RevealedCount, _all.Length) : ReadingText.HolesSummary(RevealedCount, _all.Length);
 
-    private (string Before, string After) SummaryAround => IsBySection ? ReadingText.SectionsSummaryAround(_all.Length) : ReadingText.HolesSummaryAround(_all.Length);
+    private (string Before, string After) SummaryAround
+    {
+        get
+        {
+            var around = IsBySection ? ReadingText.SectionsSummaryAround(_all.Length) : ReadingText.HolesSummaryAround(_all.Length);
+            return IsSecondPass ? (RelearnText.HolesAgain, around.After) : around;
+        }
+    }
+
+    /// <summary>Le second passage d'un oubli, en fin de séance (rangée 32C) : la barre dit que tout est de nouveau masqué.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Summary), nameof(SummaryBefore), nameof(IsFirstPass))]
+    public partial bool IsSecondPass { get; set; }
+
+    /// <summary>Ce n'est pas le second passage : le compte roule seul, au milieu de sa phrase.</summary>
+    public bool IsFirstPass => !IsSecondPass;
 
     /// <summary>Le début de <see cref="Summary"/>, jusqu'au compte.</summary>
     public string SummaryBefore => SummaryAround.Before;

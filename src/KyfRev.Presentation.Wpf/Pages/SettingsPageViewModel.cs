@@ -37,7 +37,11 @@ public sealed partial class SettingsPageViewModel : ObservableObject
         _settings = settings;
         _time = time;
         Resistance = machine is null ? null : new ResistanceSettingsViewModel(machine);
+        Relearn = machine is null ? null : new RelearnSettingsViewModel(machine);
     }
+
+    /// <summary>Réapprendre dans la séance (rangée 32C), retenu sur cet ordinateur ; rien sans ses préférences.</summary>
+    public RelearnSettingsViewModel? Relearn { get; }
 
     /// <summary>Les éléments qui résistent (rangée 32B), retenus sur cet ordinateur ; rien sans ses préférences.</summary>
     public ResistanceSettingsViewModel? Resistance { get; }

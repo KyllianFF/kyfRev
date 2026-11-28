@@ -40,6 +40,49 @@ public sealed class StudySessionFileTests
         Assert.IsNull(store.Load(), "une séance terminée est oubliée");
     }
 
+    /// <summary>
+    /// Rangées 32C et 33E : les groupes de notions, les notions venues sans compter, l'étape de comparaison et les oublis à revoir
+    /// en fin de séance sont gardés ; une séance qui n'en a pas garde le fichier d'avant.
+    /// </summary>
+    [TestMethod]
+    public void Groups_and_what_comes_back_at_the_end_are_kept_too()
+    {
+        using var folder = new Folder();
+        var store = new StudySessionFile(folder.Path);
+        var ospf = new SessionItem(ItemKind.Passage, "p_ospf", "f_routage") { Group = "Routage dynamique" };
+        var eigrp = new SessionItem(ItemKind.Passage, "p_eigrp", "f_routage") { Group = "Routage dynamique", Companion = true };
+        var session = Session with
+        {
+            Items = [ospf, eigrp, SessionItem.ComparisonOf("Routage dynamique")],
+            Position = 3,
+            ToRelearn = [new RelearnItem(ospf.Plain, 2)],
+            Relearned = 2,
+            Found = 1,
+            RelearnDone = 2,
+        };
+        Assert.IsTrue(store.Save(session));
+
+        var read = store.Load()!;
+        CollectionAssert.AreEqual(session.Items.ToArray(), read.Items.ToArray());
+        CollectionAssert.AreEqual(session.ToRelearn.ToArray(), read.ToRelearn.ToArray());
+        Assert.AreEqual((2, 1, 2), (read.Relearned, read.Found, read.RelearnDone));
+        Assert.AreEqual(0, read.Remaining);
+        Assert.IsTrue(read.HasMore, "il reste un oubli à revoir : la séance se reprend");
+        var text = File.ReadAllText(Path.Combine(folder.Path, "seance.json"), Encoding.UTF8);
+        StringAssert.Contains(text, "\"genre\": \"comparaison\"", StringComparison.Ordinal);
+        StringAssert.Contains(text, "\"sansCompter\": true", StringComparison.Ordinal);
+        StringAssert.Contains(text, "\"retours\": 2", StringComparison.Ordinal);
+
+        Assert.IsTrue(store.Save(Session));
+        Assert.DoesNotContain("aRevoir", File.ReadAllText(Path.Combine(folder.Path, "seance.json"), Encoding.UTF8));
+        Assert.IsFalse(store.Load()!.ToRelearn.Any());
+
+        File.WriteAllText(Path.Combine(folder.Path, "seance.json"), """{"format":1,"elements":[{"genre":"comparaison","id":"","fiche":""}],"coffre":"C","jour":"2026-11-02","position":0,"faits":0,"reportes":0,"passes":0,"dureeSecondes":0,"rappelActif":true}""");
+        Assert.IsNull(store.Load(), "une comparaison sans groupe ne se lit pas");
+        File.WriteAllText(Path.Combine(folder.Path, "seance.json"), """{"format":1,"elements":[],"coffre":"C","jour":"2026-11-02","position":0,"faits":0,"reportes":0,"passes":0,"dureeSecondes":0,"rappelActif":true,"aRevoir":[{"genre":"carte","id":"a","fiche":"a","retours":1}]}""");
+        Assert.IsNull(store.Load(), "un oubli d'un genre inconnu ne se lit pas");
+    }
+
     [TestMethod]
     [DataRow("pas du JSON")]
     [DataRow("[]")]

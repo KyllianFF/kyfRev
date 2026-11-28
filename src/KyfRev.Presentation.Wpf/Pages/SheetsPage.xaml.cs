@@ -533,5 +533,7 @@ internal sealed partial class SheetsPage : UserControl
 
         public IReadOnlyList<MenuContribution> Extensions(SheetTarget sheet) =>
             page.ExtensionMenus?.Invoke(ExtensionMenuZone.Sheet, new Dictionary<string, string> { ["id"] = sheet.Id, ["titre"] = sheet.Title, ["dossier"] = sheet.Folder }) ?? [];
+
+        public ConfusablesDialogViewModel? Confusables => page.CanManage ? page.SheetActions?.Confusables : null;
     }
 }

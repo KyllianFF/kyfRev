@@ -28,6 +28,7 @@ internal sealed partial class SettingsPage : UserControl
         var wide = ActualWidth >= TwoColumns;
         Sections.Columns = wide ? 2 : 1;
         CalendarCard.Margin = wide ? new Thickness(0, 0, 8, 8) : new Thickness(0, 0, 0, 8);
+        ResistanceCard.Margin = CalendarCard.Margin;
 
         // Quand la place manque, le bouton passe sous son explication plutôt que de s'y écraser.
         var sideBySide = ActualWidth >= SideBySideBar;

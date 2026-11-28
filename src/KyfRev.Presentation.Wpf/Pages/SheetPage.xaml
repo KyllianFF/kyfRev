@@ -419,7 +419,10 @@
           <!-- En trois morceaux : quand on affiche un trou, seul le compte change, et lui seul roule. Le reste de la phrase ne
                bouge pas. Ils passent à la ligne entre eux si la place manque. -->
           <StackPanel VerticalAlignment="Center">
-            <WrapPanel x:Name="HolesSummary" VerticalAlignment="Center">
+            <!-- Au second passage d'un oubli (32C), une seule phrase, plus longue : elle passe à la ligne d'un bloc. -->
+            <TextBlock x:Name="HolesAgain" Text="{Binding Summary}" Style="{DynamicResource Kyf.Text.Secondary}" TextWrapping="Wrap"
+                       Visibility="{Binding IsSecondPass, Converter={StaticResource Visible}}" AutomationProperties.LiveSetting="Polite" />
+            <WrapPanel x:Name="HolesSummary" VerticalAlignment="Center" Visibility="{Binding IsFirstPass, Converter={StaticResource Visible}}">
               <TextBlock Text="{Binding SummaryBefore}" Style="{DynamicResource Kyf.Text.Secondary}" />
               <TextBlock x:Name="HolesCount" kyf:Transitions.RollingText="{Binding SummaryCount}" Style="{DynamicResource Kyf.Text.Secondary}" />
               <TextBlock Text="{Binding SummaryAfter}" Style="{DynamicResource Kyf.Text.Secondary}" />

@@ -45,6 +45,56 @@
       </StackPanel>
     </kyf:Dialog>
 
+    <!-- Rangée 33E : déclarer un groupe de notions à ne pas confondre. Il s'écrit dans une fiche ordinaire du coffre. -->
+    <kyf:Dialog x:Name="ConfusablesDialog" DataContext="{Binding Confusables}" Title="{x:Static pages:ConfusablesText.DialogTitle}" IsOpen="{Binding IsOpen, Mode=OneWay, FallbackValue=False}"
+                PrimaryButtonText="{x:Static pages:ConfusablesText.Save}" IsPrimaryEnabled="{Binding CanSave, FallbackValue=False}" IsWorking="{Binding IsSaving, FallbackValue=False}"
+                Closed="OnConfusablesClosed">
+      <StackPanel>
+        <kyf:Notification x:Name="ConfusablesError" Severity="Critical" Message="{Binding Error}" IsOpen="{Binding HasError, Mode=OneWay}" IsClosable="False" Margin="0,0,0,12" />
+        <TextBlock Text="{x:Static pages:ConfusablesText.Name}" Style="{DynamicResource Kyf.Text.Caption}" Margin="0,0,0,4" />
+        <TextBox x:Name="ConfusablesName" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{x:Static pages:ConfusablesText.Name}"
+                 IsVisibleChanged="OnConfusablesShown" />
+        <TextBlock Text="{x:Static pages:ConfusablesText.Members}" Style="{DynamicResource Kyf.Text.Caption}" Margin="0,12,0,4" />
+        <ItemsControl x:Name="ConfusablesMembers" ItemsSource="{Binding Members}" Focusable="False" AutomationProperties.Name="{x:Static pages:ConfusablesText.Members}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="{x:Type pages:ConfusableRow}">
+              <Border Margin="0,0,0,6" Padding="10,4,4,4" CornerRadius="6" BorderThickness="1" BorderBrush="{DynamicResource Kyf.Brush.ControlBorder}" Background="{DynamicResource Kyf.Brush.Surface}">
+                <DockPanel>
+                  <Button DockPanel.Dock="Right" Style="{DynamicResource Kyf.Button.Icon}" Content="{x:Static kyf:Icons.Close}" ToolTip="{Binding RemoveName}"
+                          AutomationProperties.Name="{Binding RemoveName}" Command="{Binding DataContext.RemoveCommand, ElementName=ConfusablesMembers}" CommandParameter="{Binding}" />
+                  <WrapPanel VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Label}" Style="{DynamicResource Kyf.Text.BodyStrong}" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Kind}" Style="{DynamicResource Kyf.Text.Caption}" VerticalAlignment="Center" />
+                  </WrapPanel>
+                </DockPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <!-- Chercher ce qu'on ajoute : une fiche, un passage, une définition ; Entrée ou un clic l'ajoute. -->
+        <TextBox x:Name="ConfusablesQuery" Text="{Binding Query, UpdateSourceTrigger=PropertyChanged}" kyf:Field.Placeholder="{x:Static pages:ConfusablesText.Add}"
+                 AutomationProperties.Name="{x:Static pages:ConfusablesText.AddName}" PreviewKeyDown="OnConfusablesQueryKey" />
+        <ListBox x:Name="ConfusablesCandidates" ItemsSource="{Binding Candidates}" MaxHeight="220" Margin="0,4,0,0" Visibility="{Binding HasCandidates, Converter={StaticResource Visible}}"
+                 AutomationProperties.Name="{x:Static pages:ConfusablesText.AddName}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" PreviewMouseLeftButtonUp="OnCandidateClick" KeyDown="OnCandidateKey">
+          <ListBox.ItemTemplate>
+            <DataTemplate DataType="{x:Type pages:ConfusableRow}">
+              <WrapPanel AutomationProperties.Name="{Binding Label}">
+                <TextBlock Text="{Binding Label}" Style="{DynamicResource Kyf.Text.Body}" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
+                <TextBlock Text="{Binding Kind}" Style="{DynamicResource Kyf.Text.Caption}" VerticalAlignment="Center" />
+              </WrapPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <TextBlock x:Name="ConfusablesNone" Text="{x:Static pages:ConfusablesText.NoCandidate}" Style="{DynamicResource Kyf.Text.Caption}" Margin="0,4,0,0"
+                   Visibility="{Binding ShowsNoCandidate, Converter={StaticResource Visible}}" />
+        <CheckBox x:Name="ConfusablesBringsOthers" IsChecked="{Binding BringsOthers}" Margin="0,12,0,0" AutomationProperties.Name="{x:Static pages:ConfusablesText.BringsOthers}"
+                  AutomationProperties.HelpText="{x:Static pages:ConfusablesText.BringsOthersHelp}" ToolTip="{x:Static pages:ConfusablesText.BringsOthersHelp}">
+          <TextBlock Text="{x:Static pages:ConfusablesText.BringsOthers}" TextWrapping="Wrap" />
+        </CheckBox>
+        <TextBlock Text="{x:Static pages:ConfusablesText.WrittenIn}" Style="{DynamicResource Kyf.Text.Caption}" TextWrapping="Wrap" Margin="0,8,0,0" />
+      </StackPanel>
+    </kyf:Dialog>
+
     <!-- Ce qui vient d'aboutir : en bas, au milieu, le temps de le lire ; un succès s'en va seul, un refus attend qu'on le ferme. -->
     <kyf:Notification x:Name="DoneMessage" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="16,0,16,24" MaxWidth="520"
                       Severity="Success" Message="{Binding Done}" IsOpen="{Binding HasDone, Mode=OneWay}" IsClosable="True" Closed="OnDoneClosed" />

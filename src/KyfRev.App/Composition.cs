@@ -362,6 +362,10 @@ internal static class Composition
                 }
             };
             shell.SheetActions = sheetActions;
+            // Les notions à ne pas confondre (rangée 33E) : la fenêtre qui déclare un groupe, et la séance qui les fait se suivre.
+            var confusables = provider.GetRequiredService<KyfRevApplication>().Confusables;
+            sheetActions.Confusables = new ConfusablesDialogViewModel(confusables);
+            provider.GetRequiredService<ReviewNavigation>().Confusables = confusables;
             shell.Sharing = provider.GetRequiredService<SheetSharingViewModel>();
             // Les fiches et les passages s'ouvrent dans la coquille.
             provider.GetRequiredService<ReviewNavigation>().Attach(shell);
@@ -500,6 +504,8 @@ internal static class Composition
         }
         var resisting = provider.GetRequiredService<StatisticsPageViewModel>().Resisting;
         resisting.WriteSheet = opener.WriteSheet;
+        // « Grouper avec… » ouvre la fenêtre des notions à ne pas confondre (rangée 33E).
+        resisting.Confusables = provider.GetRequiredService<SheetActionsViewModel>().Confusables;
         var sheets = provider.GetRequiredService<SheetUseCases>();
         resisting.PlanOf = sheets.SplitPlan;
         resisting.SplitSheet = sheets.Split;

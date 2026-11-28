@@ -62,17 +62,27 @@ internal sealed partial class DefinitionsPage : UserControl
         }
         // Rangée 23C : les actions sur la définition en tête, le marquage, la suppression, puis la fiche où elle est écrite.
         var sheet = new SheetTarget(row.Definition.SheetId, row.Definition.SheetTitle) { Folder = row.Definition.Folder };
-        return
+        List<Control> items =
         [
             ActionMenus.Quick(DefinitionsText.SeeInSheet, Icons.Show, () => row.OpenCommand.Execute(null)),
             ActionMenus.Quick(DefinitionsText.Edit, Icons.Edit, () => row.EditCommand.Execute(null)),
             new Separator(),
             ActionMenus.Item(row.IsMarkedEverywhere ? DefinitionsText.MarkHereOnly : DefinitionsText.MarkEverywhere, () => row.IsMarkedEverywhere = !row.IsMarkedEverywhere),
+        ];
+        // Rangée 33E : grouper la définition avec celles qu'on confond.
+        if (page.SheetActions?.Confusables is { } confusables)
+        {
+            var definition = row.Definition;
+            items.Add(ActionMenus.Item(ConfusablesText.Declare, () => _ = confusables.OpenAsync([(Application.Model.ItemKind.Passage, definition.Id, definition.SheetId)])));
+        }
+        items.AddRange(
+        [
             new Separator(),
             ActionMenus.Item(ReadingText.DeleteDefinition, () => page.RequestDelete(row)),
             new Separator(),
             ActionMenus.Submenu(ReadingText.SheetSubmenu, SheetMenu.Items(sheet, page.SheetMenuHost())),
-        ];
+        ]);
+        return items;
     }
 
     /// <summary>La réponse à la mise à la corbeille part vers la vue.</summary>

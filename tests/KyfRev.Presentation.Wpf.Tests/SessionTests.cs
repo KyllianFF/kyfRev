@@ -241,7 +241,8 @@ public sealed class SessionTests
                 // L'emplacement donné au plan, et non la hauteur que son contenu réclame (rognée à l'écran).
                 var slot = System.Windows.Controls.Primitives.LayoutInformation.GetLayoutSlot(outline);
                 var gap = -((UIElement)VisualTreeHelper.GetParent(outline)).TranslatePoint(new Point(0, slot.Bottom - outline.Margin.Bottom), band).Y;
-                Assert.IsGreaterThanOrEqualTo(12, gap, "un écart entre le plan et la bande");
+                // À l'arrondi près : les positions se cumulent de panneau en panneau.
+                Assert.IsGreaterThanOrEqualTo(12 - 1e-6, gap, "un écart entre le plan et la bande");
             }
             Assert.AreSame(test.Design.Dictionary["Kyf.Brush.Surface"], Named<Border>(window, "SheetFooter").Background);
 
@@ -627,7 +628,7 @@ public sealed class SessionTests
             Assert.IsTrue(Named<StackPanel>(window, "SummaryPanel").IsVisible);
             Assert.IsFalse(Named<Border>(window, "SessionBar").IsVisible);
             Assert.AreEqual("1", Named<TextBlock>(window, "Remaining").Text);
-            var shortcut = Descendants(window).OfType<StudySessionPage>().Single().InputBindings.OfType<KeyBinding>().Single();
+            var shortcut = Descendants(window).OfType<StudySessionPage>().Single().InputBindings.OfType<KeyBinding>().Single(binding => binding.Key == Key.Right);
             Assert.AreEqual((Key.Right, ModifierKeys.Control), (shortcut.Key, shortcut.Modifiers));
         }
         finally

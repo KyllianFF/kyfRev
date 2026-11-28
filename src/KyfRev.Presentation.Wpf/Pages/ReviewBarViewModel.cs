@@ -92,6 +92,29 @@ public sealed record PassageMark(string Id, string Label, bool IsMarked)
     public string MarkName => $"{ReviewText.MarkPassage} : {Label}";
 }
 
+/// <summary>
+/// Ce que la bande montre en séance à la place de la révision (rangées 32C et 33E) : le second passage d'un oubli, ou une
+/// notion venue avec son groupe sans compter. Rien de ce qu'on y choisit ne touche au calendrier.
+/// </summary>
+/// <param name="Title">« Deuxième passage ».</param>
+/// <param name="Detail">« Le calendrier ne change pas : seul le premier essai compte. ».</param>
+/// <param name="PrimaryLabel">« Je l'ai retrouvé », ou « Continuer ».</param>
+/// <param name="Primary">Ce que fait le bouton principal (et le raccourci de Valider).</param>
+/// <param name="SecondaryLabel">« Encore à revoir » ; rien sans second bouton.</param>
+/// <param name="Secondary">Ce que fait le second bouton.</param>
+/// <param name="SecondaryHelp">Ce que dit le second bouton au survol.</param>
+public sealed record SessionPass(string Title, string Detail, string PrimaryLabel, System.Windows.Input.ICommand Primary, string? SecondaryLabel = null, System.Windows.Input.ICommand? Secondary = null, string? SecondaryHelp = null)
+{
+    /// <summary>Un second bouton est proposé.</summary>
+    public bool HasSecondary => Secondary is not null;
+
+    /// <summary>Le bouton principal mène plus loin (« Continuer → ») ; sinon il dit qu'on a retrouvé (« ✓ Je l'ai retrouvé »).</summary>
+    public bool Leads { get; init; }
+
+    /// <summary>Le bouton principal dit qu'on a retrouvé.</summary>
+    public bool Checks => !Leads;
+}
+
 /// <summary>Une étape de la frise du cycle : J0 ✓ J1 ✓ J3 ● J7 J14 J30.</summary>
 /// <param name="Label">« J3 ».</param>
 /// <param name="IsDone">Validée.</param>
@@ -182,7 +205,7 @@ public sealed partial class ReviewBarViewModel : ObservableObject
         nameof(IsReminder), nameof(ShowsArchivedActions), nameof(ShowsSteps), nameof(ShowsReminderChoices), nameof(ReminderIntro), nameof(CanAntedate), nameof(EarliestDay), nameof(LatestDay),
         nameof(CanForget), nameof(IsSuspended), nameof(ShowsActiveActions), nameof(SuspendedText), nameof(IsNote), nameof(ShowsResume), nameof(ShowsCycle),
         nameof(JustValidated), nameof(StatusTitle), nameof(StatusDetail), nameof(ShowsToast), nameof(KeepsForgotPlace), nameof(ForgotShown), nameof(ValidateShown),
-        nameof(ShowsNextButton), nameof(ShowsDoneText))]
+        nameof(ShowsNextButton), nameof(ShowsDoneText), nameof(OffersTip))]
     [NotifyCanExecuteChangedFor(nameof(ValidateCommand), nameof(ForgotCommand))]
     public partial ReviewState State { get; private set; }
 
@@ -295,8 +318,41 @@ public sealed partial class ReviewBarViewModel : ObservableObject
     /// <summary>« Étape attendue : J3 », ou, juste après, « J3 validée ».</summary>
     public string StatusTitle => JustValidated ? DoneTitle! : $"{StepLabel} : {State.Step}";
 
-    /// <summary>« prévue aujourd'hui », ou, juste après, « prochaine : J7, lundi 30 novembre ».</summary>
-    public string StatusDetail => JustValidated && State.DueDate is { } due ? ReviewText.NextOnOf(State.Step ?? string.Empty, Dates.Long(due)) : DueText;
+    /// <summary>
+    /// « prévue aujourd'hui », ou, juste après, « prochaine : J7, lundi 30 novembre » ; après un oubli, « revient à J3, lun. 30
+    /// nov. », et, en séance, « · et une fois en fin de séance » quand l'élément y revient (rangée 32C).
+    /// </summary>
+    public string StatusDetail => !JustValidated || State.DueDate is not { } due ? DueText
+        : WasForgotten ? RelearnText.ComesBackOf(State.Step ?? string.Empty, Dates.Short(due), RelearnLater)
+        : ReviewText.NextOnOf(State.Step ?? string.Empty, Dates.Long(due));
+
+    /// <summary>La dernière révision faite ici était un oubli (« J'avais oublié »).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StatusDetail))]
+    public partial bool WasForgotten { get; private set; }
+
+    /// <summary>En séance, l'élément oublié reviendra une fois en fin de séance (rangée 32C) : la bande le dit.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StatusDetail))]
+    public partial bool RelearnLater { get; set; }
+
+    /// <summary>
+    /// Ce que la bande montre à la place de l'étape et des actions, quand la séance fait revenir l'élément (le second passage)
+    /// ou le fait venir avec son groupe sans compter ; rien sinon. Rien ne touche alors au calendrier.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsPass), nameof(ShowsReview), nameof(OffersTip))]
+    [NotifyCanExecuteChangedFor(nameof(ValidateCommand), nameof(ForgotCommand))]
+    public partial SessionPass? Pass { get; set; }
+
+    /// <summary>La bande montre le second passage, ou l'élément venu sans compter.</summary>
+    public bool ShowsPass => Pass is not null;
+
+    /// <summary>La bande montre la révision : l'étape, son échéance et les actions.</summary>
+    public bool ShowsReview => Pass is null;
+
+    /// <summary>La bulle de la première révision peut se montrer : il y a quelque chose à valider.</summary>
+    public bool OffersTip => CanValidate && Pass is null;
 
     /// <summary>
     /// Ce que disent les réponses tapées de la fiche (rangée 33F) : « 1 identique, 1 presque, 1 différent » ; rien tant qu'aucune
@@ -494,7 +550,7 @@ public sealed partial class ReviewBarViewModel : ObservableObject
     private DateOnly Today => DateOnly.FromDateTime(_time.GetLocalNow().DateTime);
 
     /// <summary>Le jour se choisit : Ctrl+Entrée, tapé dans la date, ne valide pas aujourd'hui à sa place.</summary>
-    private bool CanValidateNow => CanValidate && !IsBusy && !IsChoosingDay;
+    private bool CanValidateNow => CanValidate && !IsBusy && !IsChoosingDay && Pass is null;
 
     private bool CanConfirmDay => IsChoosingDay && ChosenDay is not null && !IsBusy;
 
@@ -512,7 +568,8 @@ public sealed partial class ReviewBarViewModel : ObservableObject
             ReviewAction.Validated,
             () => _reviews.Validate(Kind, Id, null, ReviewRecall.Forgotten),
             next => ReviewText.ForgotDoneOf(step, next.Step ?? string.Empty, next.DueDate is { } due ? Dates.Long(due) : string.Empty),
-            ReviewText.ForgottenTitleOf(step));
+            ReviewText.ForgottenTitleOf(step),
+            forgotten: true);
     }
 
     /// <summary>Valide la révision attendue ; en avance, demande d'abord confirmation.</summary>
@@ -793,7 +850,7 @@ public sealed partial class ReviewBarViewModel : ObservableObject
     /// Fait l'action ; réussie, l'état, le message et, pour une révision, ce que la bande en dit
     /// (<paramref name="done"/>) changent ensemble.
     /// </summary>
-    private async Task ActAsync(ReviewAction kind, Func<Outcome<ReviewState>> action, Func<ReviewState, string> message, string? done = null)
+    private async Task ActAsync(ReviewAction kind, Func<Outcome<ReviewState>> action, Func<ReviewState, string> message, string? done = null, bool forgotten = false)
     {
         IsBusy = true;
         Error = null;
@@ -806,6 +863,7 @@ public sealed partial class ReviewBarViewModel : ObservableObject
             {
                 _forgotOffered = forgotOffered;
                 _labelBefore = labelBefore;
+                WasForgotten = forgotten;
                 DoneTitle = done;
                 State = outcome.Value;
                 LastAction = kind;

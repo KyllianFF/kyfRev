@@ -45,7 +45,7 @@
        la bande, ni en paraissant ni en partant. Sa place suit le bouton (PlaceTip). -->
   <Canvas x:Name="TipLayer" Height="0" VerticalAlignment="Top" Panel.ZIndex="1">
     <pages:FirstTip x:Name="ReviewTip" Mark="{x:Static pages:FirstUse.ReviewTipRead}" Title="{x:Static pages:FirstTipText.ReviewTitle}" Text="{x:Static pages:FirstTipText.ReviewText}"
-                    IsOffered="{Binding CanValidate}" MaxWidth="420" Canvas.Right="16" Canvas.Bottom="4" />
+                    IsOffered="{Binding OffersTip}" MaxWidth="420" Canvas.Right="16" Canvas.Bottom="4" />
   </Canvas>
   <Border x:Name="Bar" Background="{DynamicResource Kyf.Brush.Surface}" BorderBrush="{DynamicResource Kyf.Brush.Divider}" BorderThickness="0,1,0,0"
           AutomationProperties.Name="{x:Static pages:ReviewText.Review}">
@@ -59,7 +59,29 @@
       </Grid.RowDefinitions>
 
       <!-- Sur une ligne (frise, état, actions) tant que l'état y garde sa place ; l'un sous l'autre sinon, l'état d'abord. -->
-      <kyf:AdaptiveRow x:Name="Layout" MainMinWidth="400">
+      <!-- En séance, un oubli qui revient (32C) ou une notion venue avec son groupe (33E) : ce qu'il en est, et ses boutons, à la
+           place de l'étape et des actions. La bande garde sa hauteur. -->
+      <kyf:AdaptiveRow x:Name="PassLayout" MainMinWidth="400" DataContext="{Binding Pass}"
+                       Visibility="{Binding DataContext.ShowsPass, ElementName=Self, Converter={StaticResource Visible}}">
+        <StackPanel kyf:AdaptiveRow.Part="Main" VerticalAlignment="Center" MinHeight="44">
+          <TextBlock x:Name="PassTitle" Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite" />
+          <TextBlock x:Name="PassDetail" Text="{Binding Detail}" Style="{DynamicResource Kyf.Text.Caption}" TextWrapping="Wrap" />
+        </StackPanel>
+        <WrapPanel kyf:AdaptiveRow.Part="Trailing" VerticalAlignment="Center" HorizontalAlignment="Right">
+          <Button x:Name="PassSecondary" Content="{Binding SecondaryLabel}" Command="{Binding Secondary}" Margin="0,0,8,0" ToolTip="{Binding SecondaryHelp}"
+                  Visibility="{Binding HasSecondary, Converter={StaticResource Visible}}" AutomationProperties.HelpText="{Binding SecondaryHelp}" />
+          <Button x:Name="PassPrimary" Command="{Binding Primary}" Style="{DynamicResource Kyf.Button.Primary}" ToolTip="{shell:Shortcut valider}"
+                  AutomationProperties.Name="{Binding PrimaryLabel}" AutomationProperties.AcceleratorKey="{shell:Shortcut valider}">
+            <StackPanel Orientation="Horizontal">
+              <kyf:Icon Text="{x:Static kyf:Icons.Success}" Margin="0,0,8,0" Visibility="{Binding Checks, Converter={StaticResource Visible}}" />
+              <TextBlock Text="{Binding PrimaryLabel}" VerticalAlignment="Center" />
+              <kyf:Icon Text="&#xE72A;" Margin="8,0,0,0" Visibility="{Binding Leads, Converter={StaticResource Visible}}" />
+            </StackPanel>
+          </Button>
+        </WrapPanel>
+      </kyf:AdaptiveRow>
+
+      <kyf:AdaptiveRow x:Name="Layout" MainMinWidth="400" Visibility="{Binding ShowsReview, Converter={StaticResource Visible}}">
 
       <DockPanel kyf:AdaptiveRow.Part="Main">
       <!-- Frise des étapes du cycle : J0 ✓ J1 ✓ J3 ● J7 J14 J30. -->
