@@ -8,6 +8,28 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 ## [Non publié]
 
 ### Ajouté
+- Paramètres : sept réglages proposés en 8A (rangée 36C), chacun dans sa section, marqués « NOUVEAU » six semaines et
+  trouvés par la recherche (qui dit aussi le groupe de chaque réglage). « Première vue » (Démarrage et barre d'état) :
+  Aujourd'hui, le Carnet ou la dernière vue ouverte. « Ouvrir une fiche » (Lecture) : depuis le Carnet, Aujourd'hui ou
+  la recherche, une fiche s'ouvre en Lire (comme avant), en Réviser si elle est due, en Écrire, ou comme la dernière fois,
+  fiche par fiche. Feuilles : une carte « Écriture » (souligner les fautes ou non ; français, anglais, ou les deux : un mot
+  juste dans l'une n'est pas souligné) et une carte « Impression » (recto verso, numéros de page, marges, et le papier
+  d'une fiche sans fin), ce que la fenêtre Imprimer propose d'abord. Sauvegardes et exports : le dossier des sauvegardes,
+  choisi sur cet ordinateur (hors du coffre ; les anciennes restent où elles sont), « Ouvrir le dossier », et la durée de
+  garde (jours, semaines, mois), rangée dans le coffre : la raccourcir montre d'abord ce qui partirait, rien n'est retiré
+  sans votre accord ; « Tout garder » coupe la rotation. À propos : « Réglages de cet ordinateur », exportés dans un fichier
+  .json et importés sur un autre poste (rien du coffre n'y est) ; « Annuler » défait un import juste après.
+- Définitions : un mot écrit dans aucune fiche n'est plus refusé (rangée 36D). kyfRev propose de l'écrire dans un
+  lexique — la fiche « Lexique » du dossier filtré, créée au besoin en simple note (elle ne se révise pas, ses définitions
+  oui), la section « Lexique » d'une fiche choisie, ou la fiche « Lexique » à la racine — puis d'y accrocher la
+  définition. La ligne (« - **Terme** : explication ») se montre d'abord, à sa place dans l'ordre alphabétique ; rien
+  n'est écrit avant « Écrire et définir ». « Ouvrir » mène ensuite au lexique.
+- Mise en page rangée dans le coffre (rangée 36E) : celle d'une fiche s'écrit dans la fiche, en première ligne
+  (`<!-- kyfrev page A5 paysage marges=1,27 -->`), celle de toutes les fiches dans `.suivi/coffre.json` ; tous les postes du
+  coffre les suivent. Le papier et le zoom restent propres à chaque ordinateur. Au premier lancement, chaque poste verse
+  dans le coffre et dans les fiches ce qu'il avait retenu, une seule fois ; une fiche qui porte déjà la sienne l'emporte,
+  sans question. La ligne ne se montre ni en lecture ni dans l'écriture ; un coffre qui ne s'en sert pas garde ses fichiers
+  à l'octet près.
 - Paramètres › Menu : chaque vue du menu a sa case (maquette 8A). Décochée, elle quitte le menu de gauche et ses onglets
   en fenêtre étroite, mais s'ouvre toujours par la recherche (Ctrl+K) et par Ctrl+chiffre, après les vues montrées.
   Aujourd'hui reste toujours. Le choix est retenu sur cet ordinateur, avec l'ordre du menu ; « Menu d'origine » remet

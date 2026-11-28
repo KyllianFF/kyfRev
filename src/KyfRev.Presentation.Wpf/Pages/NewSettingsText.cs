@@ -134,7 +134,7 @@ public static class NewSettingsText
     public const string EndlessPrintHelp = "Elle s'imprime coupée en feuilles.";
 
     /// <summary>Des mots qui mènent à l'impression dans la recherche.</summary>
-    public const string WordsPrint = "imprimer impression recto verso numéros marges papier sans fin";
+    public const string WordsPrint = "imprimer impression recto verso numéros marges sans fin";
 
     /// <summary>Le dossier des sauvegardes.</summary>
     public const string BackupFolder = "Dossier";

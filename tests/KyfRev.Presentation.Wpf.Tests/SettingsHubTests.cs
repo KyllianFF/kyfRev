@@ -618,7 +618,7 @@ public sealed class SettingsHubTests
         Assert.AreEqual((ShellText.ShortcutPrint, "Raccourcis"), (hub.Results.Single().Label, hub.Results.Single().Where), "un mot du réglage, un mot de sa section");
 
         hub.Query = "imprimer";
-        CollectionAssert.AreEqual(new[] { ShellText.ShortcutPrint, ShellText.ShortcutShare }, hub.Results.Select(hit => hit.Label).ToArray(), "les actions qui ont un raccourci se trouvent par leur nom");
+        CollectionAssert.AreEqual(new[] { NewSettingsText.PrintTitle, NewSettingsText.EndlessPrint, ShellText.ShortcutPrint, ShellText.ShortcutShare }, hub.Results.Select(hit => hit.Label).ToArray(), "l'impression de Feuilles, puis les actions qui ont un raccourci, par leur nom");
 
         hub.Query = "papier";
         Assert.AreEqual((MoreSettingsText.PaperTitle, "Feuilles"), (hub.Results.Single().Label, hub.Results.Single().Where));
@@ -893,12 +893,14 @@ public sealed class SettingsHubTests
         {
             Stored = new MachinePreferences
             {
-                Page = new PageLayout(PageFormat.A4),
                 Paper = new PaperChoices(IsOn: true, Endless: PaperStyle.Plain, A4: PaperStyle.LargeSquares, A5: PaperStyle.SmallSquares, A6: PaperStyle.Dots),
                 SheetPages = own,
             },
         };
         var machine = new MachineSettings(store);
+        // La mise en page de toutes les fiches est celle du coffre (rangée 36E).
+        Assert.IsTrue(vault.App.Settings.Update(preferences => preferences with { Page = new PageLayout(PageFormat.A4) }).Succeeded);
+        machine.SetVaultPage(new PageLayout(PageFormat.A4));
         var hub = vault.Hub(machine);
         hub.Tabs.Single(tab => tab.Label == "Feuilles").IsSelected = true;
         var host = new Border { Width = 1460, Height = 900, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Child = new SettingsHubPage { DataContext = hub } };
@@ -923,26 +925,26 @@ public sealed class SettingsHubTests
 
             formats.SelectedIndex = 2;
             TestShell.Flush();
-            Assert.AreEqual(PageFormat.A5, machine.Current.Page.Format);
+            Assert.AreEqual(PageFormat.A5, machine.VaultPage.Format);
             Named<ListBox>(window, "OrientationChoice").SelectedIndex = 1;
             TestShell.Flush();
-            Assert.IsTrue(machine.Current.Page.Landscape);
+            Assert.IsTrue(machine.VaultPage.Landscape);
 
             // Des marges sur mesure : tapées dans leur champ, elles n'allument aucun des trois boutons.
             var page = (SheetsSettingsViewModel)hub.Selected.Page;
             page.CustomMargin = "1,5";
             TestShell.Flush();
-            Assert.AreEqual(1.5, machine.Current.Page.MarginCm);
+            Assert.AreEqual(1.5, machine.VaultPage.MarginCm);
             Assert.HasCount(4, margins.Items, "la marge en vigueur est dans la liste…");
             Assert.AreEqual(3, Descendants<ListBoxItem>(margins).Count(item => item.IsVisible), "… mais sans bouton à elle");
             Assert.IsFalse(Descendants<ListBoxItem>(margins).Any(item => item.IsVisible && item.IsSelected));
             page.CustomMargin = "abc";
-            Assert.AreEqual(1.5, machine.Current.Page.MarginCm, "un texte qui n'est pas un nombre ne change rien");
+            Assert.AreEqual(1.5, machine.VaultPage.MarginCm, "un texte qui n'est pas un nombre ne change rien");
             page.CustomMargin = "99";
-            Assert.AreEqual(machine.Current.Page.MaximumMarginCm, machine.Current.Page.MarginCm, "pas plus que la feuille ne permet");
+            Assert.AreEqual(machine.VaultPage.MaximumMarginCm, machine.VaultPage.MarginCm, "pas plus que la feuille ne permet");
             margins.SelectedIndex = 1;
             TestShell.Flush();
-            Assert.AreEqual(PageLayout.NormalMargin, machine.Current.Page.MarginCm);
+            Assert.AreEqual(PageLayout.NormalMargin, machine.VaultPage.MarginCm);
 
             // Le papier : une rangée par type de feuille, six échantillons, et un interrupteur.
             var a5 = Named<ListBox>(window, "PaperA5Choice");
@@ -1013,7 +1015,8 @@ public sealed class SettingsHubTests
             // « Rétablir » remet la feuille, le papier et le zoom, pas la police, qui est à la section Lecture.
             page.ZoomPercent = 150;
             hub.RestoreCommand.Execute(null);
-            Assert.AreEqual((PageLayout.Default, PaperChoices.Default, 1d, ReadingFont.Serif), (machine.Current.Page, machine.Current.Paper, machine.Current.SheetZoom, machine.Current.Font));
+            Assert.AreEqual((PaperChoices.Default, 1d, ReadingFont.Serif), (machine.Current.Paper, machine.Current.SheetZoom, machine.Current.Font));
+            Assert.AreEqual(PageFormat.A5, machine.VaultPage.Format, "la mise en page est celle du coffre : Rétablir ne la touche pas");
 
             // En fenêtre étroite, l'aperçu passe sous les réglages.
             host.Width = 1000;
@@ -1043,7 +1046,7 @@ public sealed class SettingsHubTests
             new ModulesSettingsViewModel(vault.App.Settings, _ => { }, FakeExtensions.Settings()),
             vault.Page,
             new AboutSettingsViewModel(vault.App.Vaults),
-            new SheetsSettingsViewModel(machine),
+            new SheetsSettingsViewModel(machine, vault.App.Settings),
             shortcuts,
             machine);
         var hubPage = new SettingsHubPage { DataContext = hub };
@@ -1088,9 +1091,9 @@ public sealed class SettingsHubTests
             TestShell.Flush();
             var margin = Named<TextBox>(window, "CustomMarginBox");
             margin.Text = "1,5";
-            Assert.AreEqual(PageLayout.NormalMargin, machine.Current.Page.MarginCm, "rien ne s'applique avant Entrée");
+            Assert.AreEqual(PageLayout.NormalMargin, machine.VaultPage.MarginCm, "rien ne s'applique avant Entrée");
             margin.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(margin)!, 0, Key.Enter) { RoutedEvent = Keyboard.KeyDownEvent });
-            Assert.AreEqual(1.5, machine.Current.Page.MarginCm);
+            Assert.AreEqual(1.5, machine.VaultPage.MarginCm);
 
             // Un réglage trouvé par la recherche et choisi au clavier : le focus arrive sur ce réglage, dans la section qu'il ouvre.
             hub.Query = "contraste";
@@ -1166,7 +1169,7 @@ public sealed class SettingsHubTests
             {
                 EncryptionText.CardTitle, EncryptionText.LockAfter, EncryptionText.LockNow, EncryptionText.ChangePassword, EncryptionText.Remember,
                 ModulesSettingsText.Online, ModulesSettingsText.DomainsTitle, ModulesSettingsText.CatalogueTitle, SettingsHubText.ExportQuotes,
-                SettingsHubText.CheckUpdate, SettingsHubText.CheckAtStartup,
+                SettingsHubText.CheckUpdate, SettingsHubText.CheckAtStartup, NewSettingsText.MachineTitle,
             };
             var lost = new List<string>();
             foreach (var tab in hub.Tabs)
@@ -1463,7 +1466,7 @@ public sealed class SettingsHubTests
                 new ModulesSettingsViewModel(App.Settings, _ => { }, FakeExtensions.Settings()),
                 Page,
                 new AboutSettingsViewModel(App.Vaults),
-                new SheetsSettingsViewModel(machine),
+                new SheetsSettingsViewModel(machine, App.Settings),
                 new ShortcutsSettingsViewModel(machine),
                 machine);
 
