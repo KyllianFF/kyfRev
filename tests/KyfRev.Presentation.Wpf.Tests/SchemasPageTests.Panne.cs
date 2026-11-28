@@ -225,6 +225,8 @@ public sealed partial class SchemasPageTests
         Narrow(scene);
         ChooseOnPlan(scene, "l_e2");
         scene.WaitFor("getComputedStyle(document.querySelector('.volet')).display !== 'none' && document.querySelector('.panneau-panne .config') !== null");
+        // Le plan glisse : le milieu du lien choisi reste au-dessus du tiroir (36F).
+        scene.WaitFor("(() => { const l = document.querySelector('svg.canevas [data-id=\"l_e2\"]').getBoundingClientRect(), v = document.querySelector('.volet').getBoundingClientRect(); const x = l.x + l.width / 2, y = l.y + l.height / 2; return x > 0 && x < innerWidth && y < v.top; })()");
         Assert.AreEqual("none", TextOf(scene, "getComputedStyle(document.querySelector('.entete.exercice .bouton.abandon')).display"));
         Assert.AreEqual("0", scene.Script("document.documentElement.scrollWidth - document.documentElement.clientWidth"));
         Settle(scene);

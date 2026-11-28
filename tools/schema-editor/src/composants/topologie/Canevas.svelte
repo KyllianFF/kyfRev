@@ -623,10 +623,10 @@
     const e = parId.get(id);
     if (e) return { x: e.position.x - COTE / 2 - 24, y: e.position.y - COTE / 2, largeur: COTE + 48, hauteur: COTE + 36 };
     const trace = traces.find((t) => t.lien.id === id)?.trace ?? tracesRelations.find((t) => t.relation.id === id)?.trace;
+    // Un câble : son milieu, là où sont son nom et ses VLAN ; un long câble ne tiendrait pas entier sous un tiroir.
     if (trace && trace.length > 0) {
-      const xs = trace.map((p) => p.x);
-      const ys = trace.map((p) => p.y);
-      return { x: Math.min(...xs), y: Math.min(...ys), largeur: Math.max(...xs) - Math.min(...xs), hauteur: Math.max(...ys) - Math.min(...ys) };
+      const m = milieu(trace);
+      return { x: m.x - 80, y: m.y - 24, largeur: 160, hauteur: 48 };
     }
     const note = schema.annotations.find((n) => n.id === id);
     if (note) return cadreAnnotation(note);

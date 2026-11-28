@@ -775,7 +775,7 @@ public sealed partial class SchemasPageTests
 
         // Le choix : dans un nouveau schéma (d'abord), ou à la place de celui-ci ; la fenêtre tient à 470 pixels.
         Import();
-        Assert.AreEqual("Dans un nouveau schéma|À la place de « Réseau »", JsonSerializer.Deserialize<string>(scene.Script("[...document.querySelectorAll('dialog.dialogue-import .choix .nom')].map((n) => n.textContent.trim()).join('|')")));
+        Assert.AreEqual("Dans un nouveau schéma|À la place de « Réseau »|Des sorties de commandes", JsonSerializer.Deserialize<string>(scene.Script("[...document.querySelectorAll('dialog.dialogue-import .choix .nom')].map((n) => n.textContent.trim()).join('|')")));
         Assert.AreEqual("nouveau", JsonSerializer.Deserialize<string>(scene.Script("document.querySelector('dialog.dialogue-import input:checked').value")));
         Narrow(scene);
         Assert.AreEqual("true", scene.Script("(() => { const d = document.querySelector('dialog.dialogue-import'); const r = d.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && d.scrollWidth <= d.clientWidth; })()"));

@@ -109,7 +109,7 @@
     <section class="lu" aria-labelledby="titre-lu">
       <h3 id="titre-lu">Ce que kyfRev y lit</h3>
       <label class="champ-libelle">
-        <span>Équipement{#if lecture.invite} (reconnu par l'invite « {lecture.invite} »){/if}</span>
+        <span>{lecture.invite ? `Équipement (reconnu par l'invite « ${lecture.invite} »)` : "Équipement"}</span>
         <select class="champ" value={cible} onchange={(e) => (choix = e.currentTarget.value)}>
           {#if !reconnu}<option value="" disabled={!lecture.hote}>{lecture.hote ? `Nouvel équipement « ${lecture.hote} »` : "Choisir…"}</option>{/if}
           {#each editeur.schema.equipements as e (e.id)}<option value={e.id}>{e.nom}</option>{/each}
@@ -193,7 +193,7 @@
     width: 100%;
     height: min(320px, 46vh);
     min-height: 180px;
-    padding: 10px 12px 26px;
+    padding: 10px 12px;
     font-family: var(--police-code);
     font-size: 12px;
     line-height: 18px;
@@ -202,9 +202,9 @@
   }
 
   .compte {
-    position: absolute;
-    right: 14px;
-    bottom: 8px;
+    display: block;
+    margin-top: 4px;
+    text-align: right;
     color: var(--texte-secondaire);
     font-size: 12px;
     pointer-events: none;
