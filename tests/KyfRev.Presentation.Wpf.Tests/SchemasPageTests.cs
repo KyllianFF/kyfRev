@@ -729,11 +729,11 @@ public sealed partial class SchemasPageTests
         scene.WaitFor("[...document.querySelectorAll('.menu [role=menuitem]')].some((entree) => entree.textContent.trim() === 'Importer…')");
         scene.Script("[...document.querySelectorAll('.menu [role=menuitem]')].find((entree) => entree.textContent.trim() === 'Importer…').click()");
         scene.WaitFor("document.querySelector('dialog.dialogue-import[open]') !== null");
-        StringAssert.Contains(scene.Script("document.querySelector('dialog[open]').textContent"), "Un fichier Visio (.vsdx) : ouvrez-le dans draw.io, puis enregistrez-le en .drawio.", StringComparison.Ordinal);
+        StringAssert.Contains(TextOf(scene, "document.querySelector('dialog[open]').textContent"), "Un ancien fichier Visio (.vsd) ne se lit pas : dans Visio, « Enregistrer sous », type « Dessin Visio (*.vsdx) ».", StringComparison.Ordinal);
         scene.Script("document.querySelector('dialog[open] form').requestSubmit()");
         scene.WaitFor("document.querySelector('dialog.compte-rendu-import[open]') !== null");
         var report = JsonSerializer.Deserialize<string>(scene.Script("document.querySelector('dialog[open]').innerText"))!;
-        foreach (var line in new[] { "Le schéma est importé", "2 équipements", "1 câble, avec ses ports", "À regarder", "1 forme de type inconnu, posée en « Générique »", "Les montrer", "1 connecteur courbe, redressé en coudé", "2 pages", "Annuler l'import", "Garder" })
+        foreach (var line in new[] { "Avant de garder", "2 équipements", "1 câble, avec ses ports", "À regarder", "1 forme de type inconnu, posée en « Générique »", "Les montrer", "2 pages", "Annuler l'import", "Garder" })
         {
             StringAssert.Contains(report, line, StringComparison.Ordinal);
         }

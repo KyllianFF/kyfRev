@@ -10,13 +10,14 @@
 // refusé, rien n'est enregistré.
 
 import { typeConnu } from "./catalogue";
-import { abreger, cadreAnnotation, estCoude } from "./dessin";
+import { abreger, cadreAnnotation, formeDeRelation, formeDuLien } from "./dessin";
 import { positionDeLaForme, texteDuTrace, typeDevine } from "./drawio";
 import { ecrireSchema, lireSchema, PAGES_MAX } from "./format";
 import { boutDeLien } from "./migration";
 import {
   type Annotation,
   type FormeAnnotation,
+  type FormeLien,
   GENRES_RELATION,
   type Groupe,
   type Lien,
@@ -29,6 +30,8 @@ import {
 import { creerEquipement, retirerEquipements } from "./operations";
 import { aPlusieursPages, elementsDuSchema, NOM_PAGE_MAX, pageDeLElement, pagesDe } from "./pages";
 import { type ElementXml, enfantsNommes, lireXml } from "./xml";
+import { inflerBrut as infler } from "./zip";
+import { type ChoixRetenus, estAncienVisio, estVisio, lireVisio, nomNormalise, PHRASE_VSD } from "./visio";
 
 /** Un schéma importé tient en 8 Mo, comme tout schéma du coffre. */
 export const TAILLE_MAX_IMPORT = 8 * 1024 * 1024;
@@ -44,20 +47,66 @@ export type CompteRendu = {
   textes: number;
   /** Équipements posés en « Générique » faute de reconnaître leur forme. */
   inconnus: string[];
-  /** Connecteurs courbes, redressés en coudés. */
+  /** Connecteurs courbes, gardés courbes (37C ; ils étaient redressés avant). */
   courbes: number;
   /** Connecteurs sans extrémité, laissés de côté. */
   sansExtremite: number;
   /** Les pages du fichier, chacune devenue une page du schéma. */
   pages: number;
+  /** Un fichier Visio (37B) : ce qu'il dit de plus ; rien pour draw.io. */
+  visio?: CompteRenduVisio;
 };
+
+/** Une forme que l'import ne reconnaît pas (37B) : son nom dans le fichier, ce qu'elle est devenue, et pourquoi. */
+export type FormeInconnue = {
+  /** Le nom de la forme dans le fichier (« Catalyst 9300-48P »). */
+  nom: string;
+  /** Les équipements posés pour elle. */
+  ids: string[];
+  /** Le type posé : celui retenu d'un import d'avant, sinon proposé d'après son nom, sinon « generique ». */
+  type: string;
+  /** Le mot de son nom qui a fait proposer le type (« Catalyst ») ; vide pour un choix retenu. */
+  mot?: string;
+  /** Le type vient d'un choix retenu (« Retenir ces choix »). */
+  retenu?: boolean;
+};
+
+/** Ce qu'un import Visio dit de plus que celui de draw.io (37B). */
+export type CompteRenduVisio = {
+  /** Le nom du fichier, extension comprise. */
+  fichier: string;
+  /** Les noms des pages lues (les arrière-plans n'en sont pas). */
+  nomsPages: string[];
+  /** Les équipements reconnus à leur forme. */
+  reconnus: number;
+  /** Les formes inconnues, à choisir. */
+  inconnues: FormeInconnue[];
+  /** Le tracé des câbles : tous pareils (droits, à angle, courbes), ou chacun le sien. */
+  trace: "droite" | "coudee" | "courbe" | "divers";
+  /** Ce que les données des formes ont donné : adresses et noms d'hôtes. */
+  adresses: number;
+  nomsHotes: number;
+  /** Les conteneurs devenus des zones, les formes simples devenues des formes. */
+  conteneurs: number;
+  formes: number;
+  /** Les images du fichier posées comme images, et celles laissées de côté (un format que kyfRev ne montre pas). */
+  images: number;
+  imagesLaissees: number;
+  /** Les pages d'arrière-plan, qui ne sont pas reprises. */
+  arrierePlans: string[];
+};
+
+/** Une image tirée d'un fichier importé (37B) : son nom voulu dans le coffre, ses octets ; rangée seulement à « Garder ». */
+export type ImageImportee = { nom: string; octets: Uint8Array };
 
 export type Importe = {
   schema: Schema;
   /** Erreurs structurelles : l'import est refusé. */
   erreurs: string[];
-  /** Pour un fichier draw.io ; rien pour un modèle de kyfRev. */
+  /** Pour un fichier draw.io ou Visio ; rien pour un modèle de kyfRev. */
   compteRendu: CompteRendu | null;
+  /** Les images à ranger dans le coffre si l'import est gardé (Visio). */
+  images?: ImageImportee[];
 };
 
 /** Un fichier draw.io est du XML ; un modèle de kyfRev, du JSON. */
@@ -92,12 +141,65 @@ export async function lireImport(texte: string, chemin = ""): Promise<Importe> {
   };
 }
 
+/** Ce qui lit un fichier choisi : son texte (JSON, draw.io), ou les octets d'un .vsdx, en base 64. */
+export type LecteursImport = { texte: (chemin: string) => Promise<string>; visio: (chemin: string) => Promise<string> };
+
+/**
+ * Lit le fichier choisi pour l'import, selon son extension : un ancien .vsd est refusé avec la phrase qui dit quoi en
+ * faire ; un .vsdx se lit comme un dessin Visio (37B) ; le reste comme un modèle de kyfRev ou un fichier draw.io.
+ */
+export async function lireFichierAImporter(chemin: string, lecteurs: LecteursImport, retenus: ChoixRetenus = {}): Promise<Importe> {
+  if (estAncienVisio(chemin)) throw new Error(PHRASE_VSD);
+  if (!estVisio(chemin)) return lireImport(await lecteurs.texte(chemin), chemin);
+  const brut = await lecteurs.visio(chemin);
+  const octets = Uint8Array.from(atob(brut), (c) => c.charCodeAt(0));
+  return lireVisio(octets, chemin, retenus);
+}
+
+/** Où le poste retient les types choisis pour les formes Visio inconnues (« Retenir ces choix ») : une commodité du poste. */
+const CLE_CHOIX_VISIO = "kyfrev.schemas.choix-visio";
+
+/** Les types retenus aux imports Visio d'avant, sur ce poste ; rien s'il n'y en a pas, ou si le poste ne garde rien. */
+export function choixRetenus(): ChoixRetenus {
+  try {
+    const brut = JSON.parse(globalThis.localStorage?.getItem(CLE_CHOIX_VISIO) ?? "{}") as unknown;
+    if (typeof brut !== "object" || brut === null || Array.isArray(brut)) return {};
+    return Object.fromEntries(Object.entries(brut).filter((e): e is [string, string] => typeof e[1] === "string").slice(0, 500));
+  } catch {
+    // Rien de lisible : aucun choix n'est retenu.
+    return {};
+  }
+}
+
+/** Retient ces choix (nom de forme vers type), avec ceux d'avant ; sans effet si le poste ne garde rien. */
+export function retenirChoix(choix: ReadonlyMap<string, string>): void {
+  try {
+    const tous = { ...choixRetenus() };
+    for (const [nom, type] of choix) tous[nomNormalise(nom)] = type;
+    globalThis.localStorage?.setItem(CLE_CHOIX_VISIO, JSON.stringify(tous));
+  } catch {
+    // Le poste ne garde rien (navigation privée, stockage plein) : les choix valent pour cet import seulement.
+  }
+}
+
 // --- Le compte rendu, en phrases ---------------------------------------------------------------
 
 const accorde = (n: number, singulier: string, pluriel: string) => `${n} ${n > 1 ? pluriel : singulier}`;
 
 /** Ce qui est entré : équipements, câbles, zones et textes. */
 export function bilanImport(c: CompteRendu): string[] {
+  const v = c.visio;
+  if (v) {
+    const trace = { droite: ", droits comme dans le fichier", coudee: ", à angle comme dans le fichier", courbe: ", courbes comme dans le fichier", divers: ", chacun avec son tracé du fichier" }[v.trace];
+    return [
+      `${accorde(c.equipements, "équipement", "équipements")}${c.equipements > 0 ? `, dont ${v.reconnus} ${v.reconnus > 1 ? "reconnus" : "reconnu"} à leur forme Visio` : ""}`,
+      c.cables > 0 ? `${accorde(c.cables, "câble, tiré des connecteurs", "câbles, tirés des connecteurs")}${trace}` : "0 câble",
+      ...(v.adresses + v.nomsHotes > 0
+        ? [`${accorde(v.adresses, "adresse", "adresses")} et ${accorde(v.nomsHotes, "nom d'hôte", "noms d'hôtes")}, lus dans les données des formes`]
+        : []),
+      `${accorde(v.conteneurs, "conteneur devenu une zone", "conteneurs devenus des zones")}, ${accorde(c.textes, "texte", "textes")}${v.formes > 0 ? `, ${accorde(v.formes, "forme", "formes")}` : ""}`,
+    ];
+  }
   return [
     ...(c.pages > 1 ? [`${c.pages} pages`] : []),
     accorde(c.equipements, "équipement", "équipements"),
@@ -111,16 +213,29 @@ export type Remarque = { texte: string; montrer?: boolean };
 /** Ce qu'il vaut la peine de regarder : seulement ce qui n'est pas nul. */
 export function remarquesImport(c: CompteRendu): Remarque[] {
   const n = c.inconnus.length;
+  const v = c.visio;
+  const sansExtremite =
+    c.sansExtremite > 0
+      ? [{ texte: accorde(c.sansExtremite, "connecteur sans extrémité, laissé de côté", "connecteurs sans extrémité, laissés de côté") }]
+      : [];
+  if (v) {
+    // Les formes inconnues ont leur tableau : elles ne sont pas une remarque.
+    return [
+      ...sansExtremite,
+      ...(v.images > 0 ? [{ texte: `${accorde(v.images, "image, posée comme image", "images, posées comme images")}` }] : []),
+      ...(v.imagesLaissees > 0
+        ? [{ texte: `${accorde(v.imagesLaissees, "image d'un format que kyfRev ne montre pas (EMF, WMF), laissée", "images d'un format que kyfRev ne montre pas (EMF, WMF), laissées")} de côté` }]
+        : []),
+      {
+        texte: `${v.arrierePlans.length > 0 ? `L'arrière-plan ${v.arrierePlans.map((nom) => `« ${nom} »`).join(", ")}, les calques` : "Les calques"}, les couleurs et les polices de Visio ne sont pas repris`,
+      },
+    ];
+  }
   return [
     ...(n > 0
       ? [{ texte: `${accorde(n, "forme de type inconnu, posée", "formes de type inconnu, posées")} en « Générique »`, montrer: true }]
       : []),
-    ...(c.courbes > 0
-      ? [{ texte: accorde(c.courbes, "connecteur courbe, redressé en coudé", "connecteurs courbes, redressés en coudés") }]
-      : []),
-    ...(c.sansExtremite > 0
-      ? [{ texte: accorde(c.sansExtremite, "connecteur sans extrémité, laissé de côté", "connecteurs sans extrémité, laissés de côté") }]
-      : []),
+    ...sansExtremite,
   ];
 }
 
@@ -268,36 +383,15 @@ function decoderAdresse(texte: string): string {
   }
 }
 
+/** Une page compressée de draw.io, décompressée par le même lecteur que les archives (zip.ts) ; ses erreurs disent la page. */
 async function inflerBrut(octets: Uint8Array, maximum = DECOMPRESSE_MAX): Promise<Uint8Array> {
-  if (typeof DecompressionStream === "undefined") {
-    throw new Error("cette page draw.io est compressée, et ce moteur ne sait pas la décompresser");
-  }
-  const lecteur = new Blob([octets as BlobPart]).stream().pipeThrough(new DecompressionStream("deflate-raw")).getReader();
-  const morceaux: Uint8Array[] = [];
-  let total = 0;
   try {
-    for (;;) {
-      const { done, value } = await lecteur.read();
-      if (done) break;
-      total += value.length;
-      if (total > maximum) {
-        await lecteur.cancel();
-        throw new Error("la page compressée du fichier draw.io est trop grande");
-      }
-      morceaux.push(value);
-    }
+    return await infler(octets, maximum);
   } catch (erreur) {
-    throw erreur instanceof Error && erreur.message.includes("trop grande")
-      ? erreur
-      : new Error("la page compressée du fichier draw.io est illisible");
+    const message = erreur instanceof Error ? erreur.message : "";
+    if (message.includes("ne sait pas")) throw new Error("cette page draw.io est compressée, et ce moteur ne sait pas la décompresser");
+    throw new Error(message.includes("trop grand") ? "la page compressée du fichier draw.io est trop grande" : "la page compressée du fichier draw.io est illisible");
   }
-  const resultat = new Uint8Array(total);
-  let position = 0;
-  for (const morceau of morceaux) {
-    resultat.set(morceau, position);
-    position += morceau.length;
-  }
-  return resultat;
 }
 
 /** Les formes de base de draw.io : un cadre ou un texte, pas un équipement. */
@@ -354,8 +448,12 @@ function natureDe(c: Cellule): Nature {
   return { genre: "annotation", forme: "rectangle" };
 }
 
-/** Un câble coudé dans draw.io : connecteur orthogonal ou en équerre, ou courbe (redressé). */
-const estCoudeDrawio = (c: Cellule) => /orthogonal|elbow|entityRelation|isometric/i.test(c.style.edgeStyle ?? "") || c.style.curved === "1";
+/**
+ * Le tracé d'un connecteur draw.io : courbe (`curved=1`, gardé courbe depuis 37C), coudé (connecteur orthogonal ou en
+ * équerre), ou droit.
+ */
+const formeDrawio = (c: Cellule): FormeLien =>
+  c.style.curved === "1" ? "courbe" : /orthogonal|elbow|entityRelation|isometric/i.test(c.style.edgeStyle ?? "") ? "coudee" : "droite";
 const couleurHex = (valeur: string | undefined) => (valeur && /^#[0-9a-f]{6}$/i.test(valeur) ? valeur.toLowerCase() : undefined);
 
 /** La page : ses cellules, et de quoi situer chacune (draw.io place un enfant par rapport à son conteneur). */
@@ -609,8 +707,8 @@ function reprendreLeModele(
     vues[rang]?.add(c.id);
     reprendreLeTrace(page, c, l, () => {
       if (c.style.curved === "1") remarques.courbes++;
-      const coude = estCoudeDrawio(c);
-      if (coude !== estCoude(schema, l)) l.forme = coude ? "coudee" : "droite";
+      const forme = formeDrawio(c);
+      if (forme !== formeDuLien(schema, l)) l.forme = forme;
     });
     const nom = nomRepris(page, c, l.nom);
     if (nom) l.nom = nom;
@@ -624,7 +722,10 @@ function reprendreLeModele(
     const c = page?.parId.get(r.id);
     if (!page || !c?.arete || !memesBouts(c, r.de, r.vers)) return false;
     vues[rang]?.add(c.id);
-    reprendreLeTrace(page, c, r, () => {});
+    reprendreLeTrace(page, c, r, () => {
+      const forme = formeDrawio(c);
+      if (forme !== formeDeRelation(schema, r)) r.forme = forme;
+    });
     const nom = nomRepris(page, c, r.nom);
     if (nom) r.nom = nom;
     else delete r.nom;
@@ -801,6 +902,7 @@ function traduire(schema: Schema, page: Page, vues: Set<string>, remarques: Rema
 function relier(schema: Schema, page: Page, c: Cellule, de: string, vers: string, numero: number, remarques: Remarques): void {
   const nom = premiereLigne(c);
   const genre = GENRES_RELATION.find((g) => g.valeur === c.donnees.genre)?.valeur;
+  const forme = formeDrawio(c);
   if (genre) {
     schema.relations.push({
       id: nouvelId("r"),
@@ -810,6 +912,7 @@ function relier(schema: Schema, page: Page, c: Cellule, de: string, vers: string
       ...(nom ? { nom } : {}),
       statut: "actif",
       proprietes: {},
+      ...(forme !== "droite" ? { forme } : {}),
       points: page.points(c),
     });
     return;
@@ -826,7 +929,6 @@ function relier(schema: Schema, page: Page, c: Cellule, de: string, vers: string
   const equipementB = schema.equipements.find((e) => e.id === vers);
   if (!equipementA || !equipementB) return;
   if (c.style.curved === "1") remarques.courbes++;
-  const coude = estCoudeDrawio(c);
   const trait = c.style.dashed === "1" ? (/^1\s/.test(c.style.dashPattern ?? "") ? "points" : "tirets") : undefined;
   const couleur = couleurHex(c.style.strokeColor);
   const lien: Lien = {
@@ -838,7 +940,7 @@ function relier(schema: Schema, page: Page, c: Cellule, de: string, vers: string
     ...(nom ? { nom } : {}),
     ...(couleur ? { couleur } : {}),
     ...(trait ? { trait } : {}),
-    ...(coude ? { forme: "coudee" as const } : schema.cablesCoudes ? { forme: "droite" as const } : {}),
+    ...(forme !== formeDuLien(schema, { forme: undefined }) ? { forme } : {}),
     points: page.points(c),
   };
   schema.liens.push(lien);

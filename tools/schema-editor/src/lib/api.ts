@@ -145,6 +145,14 @@ export const api = {
   choisirDossier: (titre: string) => appeler<string | null>("choisirDossier", titre),
   choisirFichierSchema: () => appeler<string | null>("choisirFichierSchema"),
   lireImportSchema: (chemin: string) => appeler<string>("lireImportSchema", chemin),
+  /** Un fichier Visio (.vsdx, 37B) choisi pour l'import : ses octets, en base 64. */
+  lireImportVisio: (chemin: string) => appeler<string>("lireImportVisio", chemin),
+  /** « Image… » (37C) : la fenêtre de Windows, puis l'image copiée dans schemas/images/ ; son nom, ou rien. */
+  choisirImageSchema: () => appeler<string | null>("choisirImageSchema"),
+  /** Range une image en main (tirée d'un fichier Visio) dans schemas/images/ ; son nom. */
+  ajouterImageSchema: (nom: string, octets: Uint8Array) => appeler<string>("ajouterImageSchema", nom, base64(octets)),
+  /** Une image de schemas/images/ : son type MIME et ses octets en base 64. */
+  lireImageSchema: (nom: string) => appeler<{ type: string; donnees: string }>("lireImageSchema", nom),
   ouvrirFiche: (id: string) => appeler<null>("ouvrirFiche", id),
   /** Ouvre une fiche sur un endroit de son texte affiché (34D : là où un équipement est cité). */
   ouvrirFicheA: (id: string, debut: number, fin: number) => appeler<null>("ouvrirFicheA", id, debut, fin),

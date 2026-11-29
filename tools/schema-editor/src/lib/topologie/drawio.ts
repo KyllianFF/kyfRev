@@ -25,17 +25,21 @@ import {
   boiteDe,
   type Cadre,
   COTE,
+  coteDe,
   COULEUR_MAINTENANCE,
   cadreAnnotation,
   cadreEtiquette,
   couleurDuType,
   type Etiquette,
   estCoude,
+  estForme,
   estZone,
   type MiseEnPage,
   masques,
   mettreEnPage,
   nombreDeMembres,
+  pointDeLaPlace,
+  sousLesCables,
   type Trait,
   traitDeRelation,
   traitDuLien,
@@ -43,6 +47,7 @@ import {
 } from "./dessin";
 import { ecrireSchema } from "./format";
 import { DEFINITIONS_ILLUSTRATIONS, illustration } from "./illustrations";
+import { imageDe } from "./images";
 import {
   type Annotation,
   type Equipement,
@@ -233,8 +238,9 @@ export function imageDuType(type: string): string {
  * blanc, comme à l'écran) ; une forme de draw.io remplit tout son cadre : elle prend l'emprise de l'illustration,
  * là où kyfRev arrête les câbles et pose le nom dessous.
  */
-export function cadreDeLaForme(e: Pick<Equipement, "type" | "position">, icones: IconesDrawio): Cadre {
-  if (icones === "kyfrev") return { x: e.position.x - COTE / 2, y: e.position.y - COTE / 2, largeur: COTE, hauteur: COTE };
+export function cadreDeLaForme(e: Pick<Equipement, "type" | "position" | "taille">, icones: IconesDrawio): Cadre {
+  const cote = coteDe(e);
+  if (icones === "kyfrev") return { x: e.position.x - cote / 2, y: e.position.y - cote / 2, largeur: cote, hauteur: cote };
   const b = boiteDe(e, 0);
   return { x: b.x0, y: b.y0, largeur: b.x1 - b.x0, hauteur: b.y1 - b.y0 };
 }
@@ -546,11 +552,25 @@ const donneesDuLien = (schema: Schema, l: Lien) => ({
   etiquette: l.etiquette,
 });
 
+/**
+ * Un tracé courbe de kyfRev (37C), pour draw.io : ses deux bouts et trois points de passage (au quart, à la moitié, aux
+ * trois quarts), que draw.io relie d'une courbe lisse (`curved=1`) ; il reste courbe au retour.
+ */
+export function traceCourbePourDrawio(trace: Point[]): Point[] {
+  if (trace.length < 3) return trace;
+  const premier = trace[0] as Point;
+  const dernier = trace.at(-1) as Point;
+  const arrondi = (p: Point) => ({ x: Math.round(p.x), y: Math.round(p.y) });
+  return [premier, ...[0.25, 0.5, 0.75].map((t) => arrondi(pointDeLaPlace(trace, { t, x: 0, y: 0 }).ancre)), dernier];
+}
+
 /** Un câble montré par kyfRev : un connecteur par trait (un agrégat en a plusieurs), et le cercle d'un agrégat. */
 function cellulesDuLien(schema: Schema, entree: MiseEnPage["liens"][number], cadres: Cadres): string[] {
-  const { lien: l, trace, trait, brins, cercle } = entree;
+  const { lien: l, trace: axe, trait, brins: traitsDuLien, cercle, courbe } = entree;
+  const trace = courbe ? traceCourbePourDrawio(axe) : axe;
+  const brins = courbe ? traitsDuLien?.map(traceCourbePourDrawio) : traitsDuLien;
   const traits = brins ?? [trace];
-  const corps = styleDuTrait(trait);
+  const corps = { ...styleDuTrait(trait), ...(courbe ? { curved: 1 } : {}) };
   const [source, cible] = [l.a.equipement, l.b.equipement];
   const cellules = traits.map((t, rang) =>
     rang === 0
@@ -634,6 +654,49 @@ function cellulePastille(pour: string, e: Etiquette): string {
 function styleAnnotation(n: Annotation): string {
   const teinte = n.couleur ?? "#4b5563";
   switch (n.forme) {
+    case "image": {
+      // Une image (37C) : son contenu dans le fichier (draw.io écrit « data:type,base64 », sans « ;base64 »), son opacité.
+      const url = imageDe(n.fichier)?.url ?? "";
+      const virgule = url.indexOf(",");
+      const contenu = url.startsWith("data:") && virgule > 0 ? `${url.slice(0, virgule).replace(";base64", "")},${url.slice(virgule + 1)}` : "";
+      return style({
+        shape: "image",
+        html: 0,
+        imageAspect: 0,
+        aspect: "fixed",
+        image: contenu || undefined,
+        opacity: n.opacite !== undefined ? Math.round(n.opacite * 100) : undefined,
+        movable: n.fond ? 0 : undefined,
+        locked: n.fond ? 1 : undefined,
+        strokeColor: contenu ? "none" : SECONDAIRE,
+        dashed: contenu ? undefined : 1,
+        fillColor: "none",
+      });
+    }
+    case "boite":
+    case "ovale":
+    case "nuage":
+    case "cylindre":
+      // Une forme (37C) : son contour, son remplissage, son texte au milieu.
+      return style(
+        {
+          ...(n.forme === "boite" ? { rounded: 1, absoluteArcSize: 1, arcSize: 12 } : {}),
+          ...(n.forme === "cylindre" ? { boundedLbl: 1, backgroundOutline: 1, size: Math.min(((n.hauteur ?? 100) / 5) * 2, 36) } : {}),
+          whiteSpace: "wrap",
+          html: 0,
+          align: "center",
+          verticalAlign: "middle",
+          fillColor: n.remplissage ?? SURFACE,
+          fillOpacity: n.remplissage ? 22 : undefined,
+          strokeColor: teinte,
+          strokeWidth: 1.8,
+          fontStyle: 1,
+          fontSize: 13,
+          fontColor: TEXTE,
+          fontFamily: POLICE,
+        },
+        n.forme === "ovale" ? "ellipse;" : n.forme === "nuage" ? "ellipse;shape=cloud;" : n.forme === "cylindre" ? "shape=cylinder3;" : "",
+      );
     case "texte":
       return style(
         { html: 0, align: "left", verticalAlign: "top", whiteSpace: "nowrap", spacing: 0, fontSize: n.taille ?? 16, fontStyle: 1, fontColor: n.couleur ?? TEXTE, fontFamily: POLICE },
@@ -784,19 +847,22 @@ function diagramme(
   const cellules = [
     '<mxCell id="0"/>',
     `<object id="1" label="kyfRev"${calque}><mxCell parent="0"/></object>`,
+    // L'image de fond d'abord (37C), sous tout ; les images objets et les formes avec les zones.
+    ...schema.annotations.filter((n) => n.forme === "image" && n.fond).map((n) => celluleAnnotation(n, true)),
     ...groupes.map((g) => celluleGroupe(g, g.parent ? parId.get(g.parent) : undefined)),
     ...schema.annotations.filter(estZone).map((n) => celluleAnnotation(n, affichage.zones)),
+    ...schema.annotations.filter((n) => (n.forme === "image" && !n.fond) || estForme(n)).map((n) => celluleAnnotation(n, true)),
     ...mise.liens.flatMap((m) => cellulesDuLien(schema, m, cadres)),
     ...schema.liens.filter((l) => !montres.has(l.id) && presents(l.a.equipement, l.b.equipement)).map((l) => celluleLienCachee(schema, l)),
-    ...mise.relations.map(({ relation: r, trace, trait, fleche }) =>
+    ...mise.relations.map(({ relation: r, trace, trait, fleche, courbe }) =>
       connecteurSurLeTrace({
         id: r.id,
         libelle: r.nom ?? "",
         donnees: { genre: r.genre },
-        corps: corpsDeRelation(trait, fleche),
+        corps: { ...corpsDeRelation(trait, fleche), ...(courbe ? { curved: 1 } : {}) },
         source: r.de,
         cible: r.vers,
-        trace,
+        trace: courbe ? traceCourbePourDrawio(trace) : trace,
         cadres,
         tracer: true,
       }),
@@ -812,7 +878,7 @@ function diagramme(
         visible: !caches.has(e.id),
       }),
     ),
-    ...schema.annotations.filter((n) => !estZone(n)).map((n) => celluleAnnotation(n, affichage.annotations)),
+    ...schema.annotations.filter((n) => !sousLesCables(n)).map((n) => celluleAnnotation(n, affichage.annotations)),
   ];
   return [
     `<diagram name="${echapperXml(page.nom)}" id="${echapperXml(page.id)}">`,

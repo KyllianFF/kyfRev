@@ -5,6 +5,7 @@
 
 <script lang="ts">
   import { onMount } from "svelte";
+  import { PHRASE_VSD } from "../../lib/topologie/visio";
 
   // « Importer un schéma » (29E) : où va le fichier, d'abord ; il se choisit ensuite, dans la fenêtre de l'application.
   // Depuis un schéma ouvert, il peut le remplacer ; depuis la liste, il en fait un nouveau. Depuis un schéma ouvert aussi : des
@@ -45,7 +46,7 @@
 >
   <form onsubmit={valider}>
     <h2 id="titre-import-schema">Importer un schéma</h2>
-    <p id="aide-import-schema" class="aide">Un modèle exporté de kyfRev (.json), ou un fichier draw.io (.drawio, .xml).</p>
+    <p id="aide-import-schema" class="aide">Un modèle exporté de kyfRev (.json), un fichier draw.io (.drawio, .xml) <strong>ou Visio (.vsdx)</strong>.</p>
     {#if titre !== null}
       <fieldset>
         <legend class="visuellement-cache">Où importer</legend>
@@ -67,7 +68,7 @@
         </label>
       </fieldset>
     {/if}
-    {#if destination !== "commandes"}<p class="note">Un fichier Visio (.vsdx) : ouvrez-le dans draw.io, puis enregistrez-le en .drawio.</p>{/if}
+    {#if destination !== "commandes"}<p class="note">{PHRASE_VSD}</p>{/if}
     <div class="actions">
       <button type="button" class="bouton" onclick={() => dialogue.close()}>Annuler</button>
       <button type="submit" class="bouton principal">{destination === "commandes" ? "Coller les sorties…" : "Choisir le fichier…"}</button>
@@ -152,10 +153,26 @@
     grid-column: 2;
   }
 
+  /* Ce qu'il faut faire d'un ancien fichier Visio (37B) : une puce orangée, comme une remarque. */
   .note {
     margin: 12px 0 0;
-    color: var(--texte-secondaire);
+    padding: 8px 10px 8px 22px;
+    border-radius: var(--rayon);
+    background: var(--avertissement-fond);
+    color: var(--texte);
     font-size: 13px;
+    position: relative;
+  }
+
+  .note::before {
+    content: "";
+    position: absolute;
+    top: 14px;
+    left: 9px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--avertissement);
   }
 
   .actions {

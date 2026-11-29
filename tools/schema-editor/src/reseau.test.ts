@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { LYCEE } from "./lib/topologie/lycee.exemple";
 
 vi.stubGlobal("window", {});
-const { CLE_MASQUE, dessinerReseau, extraireMasque, ID_CHAMPS } = await import("./reseau");
+const { CLE_MASQUE, dessinerReseau, extraireImages, extraireMasque, ID_CHAMPS } = await import("./reseau");
 
 const SCHEMA = JSON.stringify({ format: 2, id: "s_x", titre: "Réseau", equipements: [], liens: [] });
 
@@ -16,6 +16,27 @@ describe("le dessin pour les fiches", () => {
 
   it("refuse ce qui n'est pas un schéma", () => {
     expect(() => dessinerReseau("{ cassé", {})).toThrow();
+  });
+
+  it("dessine les images jointes par l'application (37C), et rien d'autre qu'une image", () => {
+    const pixel = "data:image/png;base64,iVBORw0KGgo=";
+    const texte = JSON.stringify({
+      format: 2,
+      id: "s_x",
+      titre: "Réseau",
+      equipements: [],
+      liens: [],
+      annotations: [
+        { id: "n_1", texte: "Plan", forme: "image", fichier: "plan.png", fond: true, position: { x: 0, y: 0 }, largeur: 100, hauteur: 50 },
+        { id: "n_2", texte: "", forme: "image", fichier: "piege.png", position: { x: 0, y: 0 } },
+      ],
+      kyfrevImages: { "plan.png": pixel, "piege.png": "javascript:alert(1)" },
+    });
+    expect(extraireImages(SCHEMA)).toBe(SCHEMA);
+    expect(extraireImages(texte)).not.toContain("kyfrevImages");
+    const svg = dessinerReseau(texte, {});
+    expect(svg).toContain(`<image href="${pixel}"`);
+    expect(svg).not.toContain("javascript");
   });
 });
 

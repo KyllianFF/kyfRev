@@ -234,7 +234,7 @@ public sealed class SchemaModuleTests
         StringAssert.Contains(schemas.ReadImport(other).Error, ".json, .drawio ou .xml", StringComparison.Ordinal);
         var visio = Path.Combine(outside, "reseau.vsdx");
         File.WriteAllText(visio, Text);
-        Assert.IsFalse(schemas.ReadImport(visio).Succeeded, "Un fichier Visio s'ouvre d'abord dans draw.io.");
+        Assert.IsFalse(schemas.ReadImport(visio).Succeeded, "Un fichier Visio se lit en octets (ReadVisio), pas en texte.");
 
         // Un fichier draw.io, enregistré en .drawio ou en .xml : lu tel quel, l'îlot le traduit.
         var drawIo = "<mxfile><diagram name=\"Labo\"><mxGraphModel><root><mxCell id=\"0\"/></root></mxGraphModel></diagram></mxfile>";
@@ -321,6 +321,114 @@ public sealed class SchemaModuleTests
         Assert.IsFalse(schemas.AttachConfig(schema.Id, "e1", "x", "volee", "x").Succeeded);
         var now = new SchemaUseCases(test.App.Host).AttachConfig(schema.Id, "e2", "x", "collee", "x").Value.At;
         Assert.IsLessThan(TimeSpan.FromMinutes(5), (DateTime.Now - now).Duration(), "Sans horloge donnée : celle du poste.");
+    }
+
+    /// <summary>Un PNG d'un pixel.</summary>
+    private static readonly byte[] Pixel = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=");
+
+    [TestMethod]
+    public void An_image_is_copied_into_the_vault_under_a_plain_name_and_never_replaces_another()
+    {
+        using var test = new SchemasTest();
+        var schemas = test.UseCases();
+        var outside = test.PathOf("../images");
+        Directory.CreateDirectory(outside);
+        string Write(string name, byte[] bytes)
+        {
+            var path = Path.Combine(outside, name);
+            File.WriteAllBytes(path, bytes);
+            return path;
+        }
+
+        // Un plan d'étage : copié dans schemas/images/, sous un nom simple tiré du sien ; une seconde fois, il prend un numéro.
+        var plan = Write("Bâtiment B — RDC.PNG", Pixel);
+        Assert.AreEqual("batiment-b-rdc.png", schemas.AddImageFile(plan).Value);
+        Assert.AreEqual("batiment-b-rdc~2.png", schemas.AddImageFile(plan).Value);
+        Assert.IsTrue(File.Exists(test.PathOf("schemas/images/batiment-b-rdc.png")));
+        Assert.AreEqual(("image/png", Pixel), (schemas.ReadImage("batiment-b-rdc.png").Value.Type, schemas.ReadImage("batiment-b-rdc.png").Value.Bytes), new ImageComparer());
+
+        // Un JPEG, reconnu à son contenu ; un SVG sans script ; un nom sans lettres ASCII devient « image ».
+        byte[] jpeg = [0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10];
+        Assert.AreEqual("photo-baie.jpg", schemas.AddImageFile(Write("photo baie.jpeg", jpeg)).Value);
+        Assert.AreEqual("image/jpeg", schemas.ReadImage("photo-baie.jpg").Value.Type);
+        var svg = "﻿<?xml version=\"1.0\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\"><rect width=\"10\" height=\"10\"/></svg>";
+        Assert.AreEqual("image.svg", schemas.AddImageFile(Write("平面.svg", Encoding.UTF8.GetBytes(svg))).Value);
+        Assert.AreEqual("image/svg+xml", schemas.ReadImage("image.svg").Value.Type);
+        Assert.AreEqual("configuration.png", schemas.AddImage("Configuration.png", Pixel).Value, "Un nom qui dit « configuration » le garde.");
+
+        // Une image tirée d'un fichier Visio : rangée de même, son extension tirée de son contenu.
+        Assert.AreEqual("reseau-siege-image1.png", schemas.AddImage("reseau-siege-image1.png", Pixel).Value);
+        Assert.AreEqual("logo.jpg", schemas.AddImage("logo.png", jpeg).Value);
+
+        // Jamais de script : un SVG qui en porte un, ou un gestionnaire d'événement, est refusé ; comme ce qui n'est pas une image.
+        foreach (var piege in new[]
+        {
+            "<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>",
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" onload=\"alert(1)\"></svg>",
+            "<svg xmlns=\"http://www.w3.org/2000/svg\"><a href=\"javascript:alert(1)\"/></svg>",
+            "<svg xmlns=\"http://www.w3.org/2000/svg\"><foreignObject/></svg>",
+            "<html><body>pas une image</body></html>",
+        })
+        {
+            Assert.IsFalse(schemas.AddImageFile(Write("piege.svg", Encoding.UTF8.GetBytes(piege))).Succeeded, piege);
+        }
+        Assert.IsFalse(schemas.AddImageFile(Write("faux.png", [1, 2, 3])).Succeeded);
+        Assert.IsFalse(schemas.AddImageFile(Write("binaire.svg", [0x3C, 0xE9, 0x3E])).Succeeded);
+        StringAssert.Contains(schemas.AddImageFile(Write("anime.gif", Pixel)).Error, ".png, .jpg, .jpeg, .svg", StringComparison.Ordinal);
+        Assert.IsFalse(schemas.AddImageFile(Path.Combine(outside, "absente.png")).Succeeded);
+        var lourde = new byte[VaultSession.MaxSchemaImageBytes + 1];
+        Pixel.CopyTo(lourde, 0);
+        StringAssert.Contains(schemas.AddImageFile(Write("lourde.png", lourde)).Error, "20 Mo", StringComparison.Ordinal);
+        Assert.IsFalse(schemas.AddImage("lourde.png", lourde).Succeeded);
+        Assert.IsFalse(schemas.AddImage("vide.png", []).Succeeded);
+
+        // Relire : seulement un nom simple de schemas/images/, et un fichier qui est bien une image.
+        Assert.IsFalse(schemas.ReadImage("../coffre.json").Succeeded);
+        Assert.IsFalse(schemas.ReadImage("absente.png").Succeeded);
+        File.WriteAllBytes(test.PathOf("schemas/images/abimee.png"), [1, 2, 3]);
+        Assert.IsFalse(schemas.ReadImage("abimee.png").Succeeded);
+    }
+
+    [TestMethod]
+    public void A_visio_file_is_only_read_and_only_if_it_is_a_vsdx_archive()
+    {
+        using var test = new SchemasTest();
+        var schemas = test.UseCases();
+        var outside = test.PathOf("../visio");
+        Directory.CreateDirectory(outside);
+        var zip = Path.Combine(outside, "Réseau siège.VSDX");
+        byte[] archive = [0x50, 0x4B, 0x03, 0x04, 1, 2, 3];
+        File.WriteAllBytes(zip, archive);
+        CollectionAssert.AreEqual(archive, schemas.ReadVisio(zip).Value);
+        Assert.IsEmpty(schemas.Schemas().Value, "Rien n'est écrit dans le coffre.");
+
+        var ancien = Path.Combine(outside, "vieux.vsd");
+        File.WriteAllBytes(ancien, archive);
+        StringAssert.Contains(schemas.ReadVisio(ancien).Error, ".vsdx", StringComparison.Ordinal);
+        var faux = Path.Combine(outside, "faux.vsdx");
+        File.WriteAllText(faux, "pas une archive");
+        StringAssert.Contains(schemas.ReadVisio(faux).Error, "dessin Visio", StringComparison.Ordinal);
+        var lourd = Path.Combine(outside, "lourd.vsdx");
+        using (var flux = File.Create(lourd))
+        {
+            flux.SetLength(VaultSession.MaxVisioBytes + 1);
+        }
+        StringAssert.Contains(schemas.ReadVisio(lourd).Error, "32 Mo", StringComparison.Ordinal);
+        Assert.IsFalse(schemas.ReadVisio(Path.Combine(outside, "absent.vsdx")).Succeeded);
+
+        test.App.Host.Dispose();
+        Assert.AreEqual(VaultHost.NoVaultOpen, schemas.ReadVisio(zip).Error);
+        Assert.AreEqual(VaultHost.NoVaultOpen, schemas.AddImage("a.png", Pixel).Error);
+        Assert.AreEqual(VaultHost.NoVaultOpen, schemas.AddImageFile(zip).Error);
+        Assert.AreEqual(VaultHost.NoVaultOpen, schemas.ReadImage("a.png").Error);
+    }
+
+    /// <summary>Deux images égales : même type, mêmes octets.</summary>
+    private sealed class ImageComparer : IEqualityComparer<(string Type, byte[] Bytes)>
+    {
+        public bool Equals((string Type, byte[] Bytes) x, (string Type, byte[] Bytes) y) => x.Type == y.Type && x.Bytes.AsSpan().SequenceEqual(y.Bytes);
+
+        public int GetHashCode((string Type, byte[] Bytes) obj) => obj.Type.GetHashCode(StringComparison.Ordinal);
     }
 
     /// <summary>Un vrai coffre, et le module assemblé comme dans l'application.</summary>

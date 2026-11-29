@@ -467,6 +467,18 @@ public sealed class VaultAdapter(VaultSession inner, IDisposable? owned = null) 
     public string ReadConfigToAttach(string path) => VaultSession.ReadConfigToAttach(path);
 
     /// <inheritdoc/>
+    public string AddSchemaImage(string wanted, byte[] bytes) => inner.AddSchemaImage(wanted, bytes);
+
+    /// <inheritdoc/>
+    public (string Type, byte[] Bytes) ReadSchemaImage(string name) => inner.ReadSchemaImage(name);
+
+    /// <inheritdoc/>
+    public byte[] ReadImageToAdd(string path) => VaultSession.ReadImageToAdd(path);
+
+    /// <inheritdoc/>
+    public byte[] ReadVisioToImport(string path) => VaultSession.ReadVisioToImport(path);
+
+    /// <inheritdoc/>
     public string? ExtensionData(string id) => inner.ExtensionData(id);
 
     /// <inheritdoc/>

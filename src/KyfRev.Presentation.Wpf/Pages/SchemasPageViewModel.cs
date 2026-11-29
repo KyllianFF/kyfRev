@@ -72,6 +72,9 @@ public sealed partial class SchemasPageViewModel : ObservableObject, ILeaving, I
     /// <summary>Demande la configuration à joindre à un équipement (35B) ; à défaut, le dialogue de Windows.</summary>
     internal Func<string?> PickConfigFile { get; set; } = AskConfigFile;
 
+    /// <summary>Demande l'image à poser sur un schéma (37C) ; à défaut, le dialogue de Windows.</summary>
+    internal Func<string?> PickImageFile { get; set; } = AskImageFile;
+
     /// <summary>Le schéma à ouvrir dans l'éditeur, demandé depuis une fiche ; l'îlot le prend en charge.</summary>
     [ObservableProperty]
     public partial SchemaOpening? ToOpen { get; set; }
@@ -163,6 +166,7 @@ public sealed partial class SchemasPageViewModel : ObservableObject, ILeaving, I
         SheetsAbout = SheetsAboutAsync,
         MemoryOutcome = recall => _memoryRecall = recall,
         OpenSheetAt = (sheet, start, end) => _opener.OpenSheetAt(sheet, start, end),
+        PickImage = () => PickImageFile(),
     };
 
     /// <summary>Les fiches du coffre, pour « Fiches qui en parlent » (34D) ; rien : la liste reste vide.</summary>
@@ -244,6 +248,12 @@ public sealed partial class SchemasPageViewModel : ObservableObject, ILeaving, I
     private static string? AskConfigFile()
     {
         var dialog = new OpenFileDialog { Title = SchemaText.ChooseConfig, Filter = SchemaText.ConfigFilter };
+        return dialog.ShowDialog() == true ? dialog.FileName : null;
+    }
+
+    private static string? AskImageFile()
+    {
+        var dialog = new OpenFileDialog { Title = SchemaText.ChooseImage, Filter = SchemaText.ImageFilter };
         return dialog.ShowDialog() == true ? dialog.FileName : null;
     }
 }

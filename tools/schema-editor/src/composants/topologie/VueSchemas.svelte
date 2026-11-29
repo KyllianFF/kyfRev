@@ -44,7 +44,9 @@
   import { diagnostiquer } from "../../lib/topologie/diagnostic";
   import type { IconesDrawio } from "../../lib/topologie/drawio";
   import { ecrireSchema, lireSchema } from "../../lib/topologie/format";
-  import { type CompteRendu, lireImport } from "../../lib/topologie/importation";
+  import type { CompteRendu, ImageImportee } from "../../lib/topologie/importation";
+  import { appliquerLesChoix, lireFichierChoisi, rangerImages, renommerImages } from "../../lib/topologie/garder";
+  import { chargerImages, ecouterImages } from "../../lib/topologie/images";
   import { type IdVue, type Schema, STATUTS, schemaVide } from "../../lib/topologie/modele";
   import {
     avisEnClair,
@@ -136,8 +138,17 @@
   /** « Dossier technique… » (35A) : le schéma lu du coffre, dont la fenêtre compose le dossier. */
   let enDossier = $state<{ resume: SchemaResume; schema: Schema } | null>(null);
   let importOuvert = $state(false);
-  /** Un fichier draw.io lu, en attente de son compte rendu : rien n'est encore dans le coffre. */
-  let aGarder = $state<{ schema: Schema; compteRendu: CompteRendu } | null>(null);
+  /** Un fichier draw.io ou Visio lu, en attente de son compte rendu : rien n'est encore dans le coffre. */
+  /** Un import draw.io ou Visio qui attend « Garder » : rien n'est créé avant ; ses images entrent alors dans le coffre. */
+  type AGarder = { schema: Schema; compteRendu: CompteRendu; images: ImageImportee[] };
+  let aGarder = $state<AGarder | null>(null);
+
+  // Les images du schéma lu (37C) : lues pour son aperçu, qui se redessine quand elles arrivent.
+  let imagesLues = $state(0);
+  onMount(() => ecouterImages(() => imagesLues++));
+  $effect(() => {
+    if (schemaLu) void chargerImages(schemaLu);
+  });
   /** Les éléments à choisir à l'ouverture de l'éditeur (les formes inconnues d'un import). */
   let choisisAOuvrir = $state<string[]>([]);
   /** La page où ouvrir l'éditeur (un résultat de la recherche dans tous les schémas). */
@@ -795,14 +806,14 @@
     const chemin = await api.choisirFichierSchema();
     if (!chemin) return;
     await agir(async () => {
-      const importe = await lireImport(await api.lireImportSchema(chemin), chemin);
+      const importe = await lireFichierChoisi(chemin);
       if (importe.erreurs.length > 0) {
         throw new Error(
           `Import refusé : ${importe.erreurs.length} erreur(s) de structure, dont « ${importe.erreurs[0]} ». Rien n'a été créé.`,
         );
       }
       if (importe.compteRendu) {
-        aGarder = { schema: importe.schema, compteRendu: importe.compteRendu };
+        aGarder = { schema: importe.schema, compteRendu: importe.compteRendu, images: importe.images ?? [] };
         return "";
       }
       await api.creerSchema(ecrireSchema({ ...importe.schema, id: "", epingle: undefined }));
@@ -811,16 +822,19 @@
   }
 
   /** Le compte rendu d'un import draw.io : annulé, rien n'entre ; gardé, le schéma entre ; montré, il s'ouvre, ses formes inconnues choisies. */
-  function conclureImport(issue: "annuler" | "garder" | "montrer") {
+  function conclureImport(issue: "annuler" | "garder" | "montrer", choix = new Map<string, string>(), retenir = false) {
     const importe = aGarder;
     aGarder = null;
     if (!importe) return;
     if (issue === "annuler") message = "Import annulé : rien n'a été créé.";
-    else void garder(importe, issue === "montrer");
+    else void garder(importe, issue === "montrer", choix, retenir);
   }
 
-  const garder = (importe: { schema: Schema; compteRendu: CompteRendu }, montrer: boolean) =>
+  /** Garder : les types choisis, les images d'un fichier Visio rangées dans le coffre, puis le schéma créé. */
+  const garder = (importe: AGarder, montrer: boolean, choix: Map<string, string>, retenir: boolean) =>
     agir(async () => {
+      appliquerLesChoix(importe.schema, importe, choix, retenir);
+      renommerImages(importe.schema, await rangerImages(importe.images));
       const cree = await api.creerSchema(ecrireSchema({ ...importe.schema, id: "", epingle: undefined }));
       if (montrer) {
         choisisAOuvrir = importe.compteRendu.inconnus;
@@ -903,7 +917,7 @@
           : `Aperçu du schéma « ${resumeLu.titre} »`}
         onclick={suivreRenvoi}
       >
-        {@html apercuSchema(schemaLu, vueDe(vueLue), true, pagesLues.length > 1 ? pageMontree : undefined)}
+        {#key imagesLues}{@html apercuSchema(schemaLu, vueDe(vueLue), true, pagesLues.length > 1 ? pageMontree : undefined)}{/key}
       </figure>
       <div class="colonnes">
         <section class="inventaire" aria-labelledby="titre-inventaire">
@@ -1273,7 +1287,7 @@
         <button type="button" role="menuitem" onclick={() => faire(() => (modelesOuverts = true))}>
           Depuis un modèle… <span class="indice">Petit bureau, étage…</span>
         </button>
-        <button type="button" role="menuitem" onclick={() => faire(() => (importOuvert = true))}>Depuis un fichier draw.io…</button>
+        <button type="button" role="menuitem" onclick={() => faire(() => (importOuvert = true))}>Depuis un fichier draw.io ou Visio…</button>
         <hr />
         <button type="button" role="menuitem" onclick={() => faire(() => (aReunir = []))}>Réunir des schémas…</button>
       {:else if m.genre === "entete"}
@@ -1468,8 +1482,9 @@
   <CompteRenduImport
     titre={aGarder.schema.titre}
     compteRendu={aGarder.compteRendu}
+    schema={aGarder.compteRendu.visio ? aGarder.schema : null}
     onannuler={() => conclureImport("annuler")}
-    ongarder={() => conclureImport("garder")}
+    ongarder={(choix, retenir) => conclureImport("garder", choix, retenir)}
     onmontrer={() => conclureImport("montrer")}
   />
 {/if}

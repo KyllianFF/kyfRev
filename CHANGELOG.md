@@ -118,6 +118,27 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 - Une copie de conflit d'une fiche n'en fait plus un « fichier en double » : la fiche s'ouvre toujours, et la copie attend
   d'être fusionnée. Une copie de conflit d'un suivi n'est plus dite en plus « illisible ». `kyfrev-coffre verifier` la
   signale comme « copie-de-conflit ».
+- Schémas réseau, élargir le module (37C). « Image… » pose un plan d'étage ou une photo de baie (PNG, JPEG, SVG sans
+  script), copiés dans `schemas/images/` du coffre : la première image d'une page en fond, à 50 %, sous tout et verrouillée
+  (Alt+clic la choisit), les autres en objets qui se déplacent et se redimensionnent. Son volet règle sa place, son
+  opacité, sa description pour le lecteur d'écran et « En sombre, inverser ses couleurs » ; « Remplacer… », « Ajuster à la
+  page », « Retirer » (le fichier reste). « Forme ▾ » remplace « Zone » : rectangle, ellipse, nuage, cylindre (un texte,
+  une couleur, un remplissage), puis les zones, la note et la flèche. Chaque équipement a sa taille : petit, normal ou grand
+  (le nom garde la sienne ; volet ou Maj+F10 › Taille). « Câbles » : droits, à angle ou courbes ; un câble ou une relation a
+  son tracé (du schéma, droit, à angle, courbe), et une courbe sa poignée de courbure (Alt+flèches au clavier). Les exports
+  PNG, SVG et draw.io et l'impression gardent images, formes et courbes. Les nouvelles clés ne s'écrivent que si elles
+  servent : un schéma qui ne s'en sert pas reste identique à l'octet, et il reste au format 2 qu'une version précédente lit.
+- Schémas réseau, ouvrir un fichier Visio (.vsdx) (37B), sans Visio ni réseau : pages, formes réseau reconnues à leur nom
+  universel ou français, conteneurs en zones, texte en noms, données des formes en adresses, noms d'hôtes et inventaire,
+  connecteurs en câbles qui gardent leur tracé, images posées comme images. Le compte rendu « Avant de garder » fait
+  choisir le type des formes inconnues (leur nom en propose un), « Les montrer sur le plan », et « Retenir ces choix pour
+  les prochains imports Visio ». Un ancien .vsd reçoit la phrase qui dit de l'enregistrer en .vsdx. Pas d'export .vsdx.
+
+### Modifié
+- Schémas réseau : le compte rendu d'un import draw.io s'intitule « Avant de garder », comme celui des sorties de
+  commandes, et un connecteur courbe de draw.io reste courbe au lieu d'être redressé en coudé.
+- Schémas réseau, à 470 pixels (37D) : la barre garde Choisir, Câble, Forme et Image… ; Texte, Relation, la vue, les
+  câbles, Propriétés et Diagnostic passent sous « Plus ».
 
 ## [1.1.0-beta.6] - 2026-11-29
 

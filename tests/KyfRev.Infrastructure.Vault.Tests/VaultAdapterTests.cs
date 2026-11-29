@@ -145,6 +145,67 @@ public abstract class VaultAdapterTests(StorageKind storage)
     }
 
     [TestMethod]
+    public void Schema_images_are_kept_as_plain_files_of_their_folder_and_only_images_without_script_enter()
+    {
+        using var folder = TemporaryVault.Empty(storage);
+        using var vault = new VaultStore(storage: folder.Storage).Initialize(folder.Root, Now);
+        byte[] png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2];
+        byte[] jpeg = [0xFF, 0xD8, 0xFF, 0xE0];
+
+        // Une image entre sous un nom simple ; une autre du même nom prend un numéro, rien n'est remplacé.
+        Assert.AreEqual("plan-rdc.png", vault.AddSchemaImage("Plan RDC.png", png));
+        Assert.AreEqual("plan-rdc~2.png", vault.AddSchemaImage("plan rdc.PNG", png));
+        Assert.AreEqual("plan-rdc.jpg", vault.AddSchemaImage("Plan RDC.png", jpeg), "L'extension vient du contenu.");
+        Assert.AreEqual("image.png", vault.AddSchemaImage("  ", png));
+        Assert.IsTrue(folder.Storage.FileExists(folder.PathOf("schemas/images/plan-rdc.png")));
+        var (type, bytes) = vault.ReadSchemaImage("plan-rdc~2.png");
+        Assert.AreEqual("image/png", type);
+        CollectionAssert.AreEqual(png, bytes);
+        Assert.AreEqual("image/jpeg", vault.ReadSchemaImage("plan-rdc.jpg").Type);
+        Assert.IsEmpty(vault.Schemas(), "Une image n'est pas un schéma.");
+
+        // Un SVG sans script entre ; avec un script, un gestionnaire ou un objet étranger, non.
+        Assert.AreEqual("logo.svg", vault.AddSchemaImage("logo.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\"/>"u8.ToArray()));
+        Assert.AreEqual("image/svg+xml", vault.ReadSchemaImage("logo.svg").Type);
+        foreach (var piege in new[] { "<svg><script/></svg>", "<svg onclick=\"x\"/>", "<svg><iframe/></svg>", "<svg><embed/></svg>", "<svg><object/></svg>", "pas du tout une image" })
+        {
+            Assert.AreEqual(VaultErrorKind.InvalidSchema, Assert.ThrowsExactly<VaultException>(() => vault.AddSchemaImage("piege.svg", System.Text.Encoding.UTF8.GetBytes(piege))).Kind, piege);
+        }
+        Assert.AreEqual(VaultErrorKind.InvalidSchema, Assert.ThrowsExactly<VaultException>(() => vault.AddSchemaImage("vide.png", [])).Kind);
+        Assert.AreEqual(VaultErrorKind.InvalidSchema, Assert.ThrowsExactly<VaultException>(() => vault.AddSchemaImage("binaire.svg", [0x3C, 0xE9])).Kind);
+        Assert.ThrowsExactly<ArgumentNullException>(() => vault.AddSchemaImage("x.png", null!));
+        Assert.ThrowsExactly<ArgumentNullException>(() => vault.ReadSchemaImage(null!));
+
+        // Relire : un nom simple, un fichier qui existe et qui est bien une image.
+        Assert.AreEqual(VaultErrorKind.InvalidPath, Assert.ThrowsExactly<VaultException>(() => vault.ReadSchemaImage("../coffre.json")).Kind);
+        Assert.AreEqual(VaultErrorKind.InvalidPath, Assert.ThrowsExactly<VaultException>(() => vault.ReadSchemaImage("absente.png")).Kind);
+        folder.WriteBytes("schemas/images/abimee.png", [1, 2, 3]);
+        Assert.AreEqual(VaultErrorKind.InvalidSchema, Assert.ThrowsExactly<VaultException>(() => vault.ReadSchemaImage("abimee.png")).Kind);
+
+        // Une image choisie, et un fichier Visio : lus hors du coffre, vérifiés, rien n'est écrit.
+        var outside = Path.Combine(Path.GetTempPath(), "kyfrev-images-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(outside);
+        try
+        {
+            var image = Path.Combine(outside, "plan.png");
+            File.WriteAllBytes(image, png);
+            CollectionAssert.AreEqual(png, vault.ReadImageToAdd(image));
+            var visio = Path.Combine(outside, "plan.vsdx");
+            File.WriteAllBytes(visio, [0x50, 0x4B, 0x03, 0x04]);
+            CollectionAssert.AreEqual(new byte[] { 0x50, 0x4B, 0x03, 0x04 }, vault.ReadVisioToImport(visio));
+            Assert.AreEqual(VaultErrorKind.InvalidPath, Assert.ThrowsExactly<VaultException>(() => vault.ReadImageToAdd(Path.Combine(outside, "plan.bmp"))).Kind);
+            Assert.ThrowsExactly<VaultException>(() => vault.ReadImageToAdd(Path.Combine(outside, "absente.png")));
+            Assert.ThrowsExactly<VaultException>(() => vault.ReadVisioToImport(Path.Combine(outside, "absent.vsdx")));
+            Assert.ThrowsExactly<ArgumentNullException>(() => vault.ReadImageToAdd(null!));
+            Assert.ThrowsExactly<ArgumentNullException>(() => vault.ReadVisioToImport(null!));
+        }
+        finally
+        {
+            Directory.Delete(outside, recursive: true);
+        }
+    }
+
+    [TestMethod]
     public void Configurations_join_a_device_as_dated_text_files_and_none_is_ever_replaced()
     {
         using var folder = TemporaryVault.Empty(storage);

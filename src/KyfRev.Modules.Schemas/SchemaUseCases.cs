@@ -113,4 +113,19 @@ public sealed class SchemaUseCases(VaultHost host, TimeProvider? time = null)
 
     /// <summary>Le texte d'une configuration jointe.</summary>
     public Outcome<string> ReadConfig(string schemaId, string deviceId, string name) => host.Use(vault => vault.ReadSchemaConfig(schemaId, deviceId, name));
+
+    /// <summary>Copie une image choisie (PNG, JPEG, SVG) dans <c>schemas/images/</c> du coffre (37C) ; rend son nom.</summary>
+    /// <param name="path">Le fichier, hors du coffre.</param>
+    public Outcome<string> AddImageFile(string path) => host.Use(vault => vault.AddSchemaImage(Path.GetFileName(path), vault.ReadImageToAdd(path)));
+
+    /// <summary>Range une image déjà en main (tirée d'un fichier Visio) dans <c>schemas/images/</c> ; rend son nom.</summary>
+    /// <param name="wanted">Le nom voulu ; l'extension vient du contenu.</param>
+    /// <param name="bytes">Ses octets.</param>
+    public Outcome<string> AddImage(string wanted, byte[] bytes) => host.Use(vault => vault.AddSchemaImage(wanted, bytes));
+
+    /// <summary>Une image d'un schéma : son type MIME et ses octets.</summary>
+    public Outcome<(string Type, byte[] Bytes)> ReadImage(string name) => host.Use(vault => vault.ReadSchemaImage(name));
+
+    /// <summary>Lit un fichier Visio choisi pour l'import (37B) : rien n'est écrit dans le coffre.</summary>
+    public Outcome<byte[]> ReadVisio(string path) => host.Use(vault => vault.ReadVisioToImport(path));
 }
