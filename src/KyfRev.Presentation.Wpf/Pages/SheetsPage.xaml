@@ -81,7 +81,7 @@
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="RadioButton">
-              <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="16"
+              <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="16" kyf:Transitions.SmoothBrushes="True"
                       Padding="{TemplateBinding Padding}" MinHeight="{TemplateBinding MinHeight}" SnapsToDevicePixels="True">
                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}" />
               </Border>
@@ -268,8 +268,10 @@
                   <TextBlock Text="{x:Static pages:SheetsText.NewFolderAction}" VerticalAlignment="Center" />
                 </StackPanel>
               </Button>
-              <!-- Le choix glisse d'une entrée à l'autre (rangée 18B) ; les flèches parcourent, ← et → plient et déplient. -->
+              <!-- Le choix glisse d'une entrée à l'autre (rangée 18B) ; les flèches parcourent, ← et → plient et déplient. Les sous-dossiers
+                   d'un dossier qu'on ouvre arrivent en cascade, ceux d'un dossier qu'on referme s'effacent (rangée 19). -->
               <pages:PlacesList x:Name="PlacesList" ItemsSource="{Binding Places}" SelectedItem="{Binding SelectedPlace}" ItemTemplate="{StaticResource PlaceRow}"
+                       kyf:Transitions.NewcomerKey="Path" kyf:Transitions.Folds="True"
                        AutomationProperties.Name="{x:Static pages:SheetsText.PlacesName}"
                        PreviewKeyDown="OnPlacesKeyDown" AllowDrop="True" PreviewMouseLeftButtonDown="OnItemsPressed" PreviewMouseMove="OnItemsMoved"
                        DragOver="OnItemsDragOver" Drop="OnItemsDrop" DragLeave="OnItemsDragLeave">
@@ -316,7 +318,7 @@
           <ToggleButton x:Name="TagsToggle" Style="{DynamicResource Kyf.Button.Tool}" Padding="10,0" Margin="0,0,0,4" Content="{x:Static pages:SheetsText.TagsToggle}" IsChecked="{Binding AreTagsOpen}"
                         Visibility="{Binding HasTags, Converter={StaticResource Visible}}" />
         </WrapPanel>
-        <ItemsControl x:Name="TagFilter" ItemsSource="{Binding Tags}" Focusable="False" Margin="0,4,0,0" Visibility="{Binding ShowsTags, Converter={StaticResource Visible}}"
+        <ItemsControl x:Name="TagFilter" ItemsSource="{Binding Tags}" Focusable="False" Margin="0,4,0,0" Visibility="Collapsed" kyf:Transitions.Shown="{Binding ShowsTags}" kyf:Transitions.ShownFrom="Top"
                       AutomationProperties.Name="{x:Static pages:SheetsText.TagsFilterName}">
           <ItemsControl.ItemsPanel>
             <ItemsPanelTemplate>
@@ -369,7 +371,9 @@
           <!-- L'aperçu de la fiche choisie, quand il y a la place : la fiche comme une feuille posée sur le fond de la page, sans
                carte autour d'elle. « Lire » et « Écrire » sont au-dessus d'elle, avec son titre (gabarit CarnetPreview). -->
           <Border x:Name="PreviewCard" Grid.Column="2" Margin="16,0,0,0" Visibility="{Binding ShowsPreview, Converter={StaticResource Visible}}">
-            <ContentControl x:Name="PreviewHost" Content="{Binding Preview}" ContentTemplate="{StaticResource CarnetPreview}" Focusable="False" IsTabStop="False" />
+            <!-- Une autre fiche choisie : son aperçu arrive en fondu (famille « Listes »). -->
+            <ContentControl x:Name="PreviewHost" Content="{Binding Preview}" ContentTemplate="{StaticResource CarnetPreview}" Focusable="False" IsTabStop="False"
+                            kyf:Transitions.SwapKey="{Binding Preview.Title}" kyf:Transitions.SwapKind="Lists" />
           </Border>
         </Grid>
       </Grid>

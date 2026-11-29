@@ -118,6 +118,12 @@ public static partial class Transitions
             Settle(list, hasNewcomers: false);
             return 0;
         }
+        if (Unfold(list, path) is var unfolded and > 0)
+        {
+            Remember(list);
+            Settle(list, hasNewcomers: true);
+            return unfolded;
+        }
         var newcomers = Keyed(list.Items, path).Where(entry => !seen.Contains(entry.Key)).ToList();
         if (newcomers.Count is > 0 and <= MostNewcomers && !list.IsVisible)
         {

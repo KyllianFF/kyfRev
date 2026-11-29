@@ -69,7 +69,8 @@
         </WrapPanel>
 
         <!-- La nouvelle définition, en tête : le terme, l'explication, et l'endroit d'une fiche où l'accrocher. -->
-        <kyf:Card x:Name="DraftCard" DataContext="{Binding Draft}" Visibility="{Binding DataContext.IsAdding, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource Visible}}"
+        <kyf:Card x:Name="DraftCard" DataContext="{Binding Draft}" Visibility="Collapsed" kyf:Transitions.ShownFrom="Top"
+                  kyf:Transitions.Shown="{Binding DataContext.IsAdding, RelativeSource={RelativeSource AncestorType=UserControl}}"
                   HorizontalAlignment="Left" Padding="16,14" Margin="0,4,0,12" BorderThickness="2" BorderBrush="{DynamicResource Kyf.Brush.Primary}"
                   AutomationProperties.Name="{x:Static pages:DefinitionsText.NewDefinition}">
           <StackPanel>

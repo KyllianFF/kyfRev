@@ -14,7 +14,7 @@
           <ContextMenu />
         </Border.ContextMenu>
         <!-- Le survol couvre toute la ligne ; un clic hors des boutons ouvre la fiche. -->
-        <Border x:Name="RowHover" CornerRadius="{DynamicResource Kyf.Radius.Control}" Padding="0,0,8,0" Cursor="Hand" MouseLeftButtonUp="OnRowClicked">
+        <Border x:Name="RowHover" CornerRadius="{DynamicResource Kyf.Radius.Control}" Padding="0,0,8,0" Cursor="Hand" MouseLeftButtonUp="OnRowClicked" kyf:Transitions.SmoothBrushes="True">
           <Border.Style>
             <Style TargetType="Border">
               <Setter Property="Background" Value="Transparent" />
@@ -104,7 +104,7 @@
 
         <!-- La liste : virtualisée, pour qu'un grand coffre reste fluide ; elle défile seule. -->
         <kyf:Card x:Name="ListCard" Padding="8" Visibility="{Binding HasRows, Converter={StaticResource Visible}}">
-          <ItemsControl x:Name="Items" ItemsSource="{Binding Rows}" Focusable="False" VirtualizingPanel.IsVirtualizing="True"
+          <ItemsControl x:Name="Items" ItemsSource="{Binding Rows}" kyf:Transitions.NewcomerKey="Entry.Id" Focusable="False" VirtualizingPanel.IsVirtualizing="True"
                         VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel">
             <ItemsControl.Template>
               <ControlTemplate TargetType="ItemsControl">

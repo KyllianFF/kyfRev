@@ -550,7 +550,10 @@ internal sealed partial class SheetDocumentViewer : FlowDocumentScrollViewer
         var card = new LinkPreviewCard();
         card.MouseEnter += (_, _) => _hover.Keep();
         card.MouseLeave += (_, _) => _hover.Release();
-        return new Popup { Child = card, Placement = PlacementMode.Bottom, VerticalOffset = LinkPopupGap, AllowsTransparency = true, StaysOpen = true };
+        var popup = new Popup { Child = card, Placement = PlacementMode.Bottom, VerticalOffset = LinkPopupGap, AllowsTransparency = true, StaysOpen = true };
+        // Comme un menu : la carte grandit depuis son coin, en fondu.
+        DesignSystem.Controls.Transitions.SetGrowsOnOpen(popup, true);
+        return popup;
     }
 
     private void HideLinkPreview()

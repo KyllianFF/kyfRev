@@ -32,7 +32,8 @@
     </UniformGrid>
 
     <!-- Les fiches proposées après « [[ » : la frappe continue dans le champ, qui passe ses touches à la liste. -->
-    <Popup x:Name="ProposalsPopup" IsOpen="{Binding HasProposals, Mode=OneWay}" PlacementTarget="{Binding ElementName=VisualHost}" Placement="Relative" StaysOpen="True" Focusable="False">
+    <Popup x:Name="ProposalsPopup" IsOpen="{Binding HasProposals, Mode=OneWay}" PlacementTarget="{Binding ElementName=VisualHost}" Placement="Relative" StaysOpen="True" Focusable="False"
+           AllowsTransparency="True" kyf:Transitions.GrowsOnOpen="True">
       <Border Background="{DynamicResource Kyf.Brush.Surface}" BorderBrush="{DynamicResource Kyf.Brush.ControlBorder}" BorderThickness="1" MinWidth="240" MaxWidth="420" Padding="4">
         <ListBox x:Name="ProposalsList" ItemsSource="{Binding Proposals}" SelectedItem="{Binding ActiveProposal}" Focusable="False"
                  ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{x:Static editing:EditingText.Proposals}">

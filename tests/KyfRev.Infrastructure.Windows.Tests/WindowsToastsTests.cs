@@ -43,6 +43,8 @@ public sealed class WindowsToastsTests
         }
         Assert.IsNotNull(toasts.Prepare(Toast, _ => { }));
         Assert.IsNotNull(toasts.Prepare(Toast, _ => { }), "la suivante remplace la première");
+        // Une identité que Windows ne connaît pas (aucun raccourci ne la porte) : il prend la notification sans rien montrer.
+        Assert.IsTrue(toasts.Show(Toast, _ => { }));
         toasts.Dispose();
         toasts.Dispose();
 

@@ -40,6 +40,8 @@ public static partial class Transitions
         public List<RowPlace> Rows { get; } = [];
 
         public int Items { get; set; }
+
+        public double Width { get; set; }
     }
 
     private static readonly ConditionalWeakTable<ItemsControl, ListPlaces> Places = [];
@@ -91,6 +93,7 @@ public static partial class Transitions
         var places = Places.GetValue(list, _ => new ListPlaces());
         places.Rows.Clear();
         places.Items = list.Items.Count;
+        places.Width = list.ActualWidth;
         foreach (var (item, key) in Keyed(list.Items, GetNewcomerKey(list)))
         {
             if (list.ItemContainerGenerator.ContainerFromItem(item) is FrameworkElement { IsVisible: true } row)
@@ -138,7 +141,7 @@ public static partial class Transitions
     {
         // D'abord le compte, qui ne coûte rien : une liste qu'on reconstruit ligne à ligne passe ici à chaque ligne.
         var fewer = before.Items - list.Items.Count;
-        if (before.Rows.Count == 0 || fewer is < 1 or > MostLeavers)
+        if (before.Rows.Count == 0 || fewer < 1 || fewer > (GetFolds(list) ? MostFolded : MostLeavers))
         {
             return [];
         }
@@ -155,7 +158,7 @@ public static partial class Transitions
     internal static int Portray(ItemsControl list)
     {
         Leavers.Remove(list);
-        if (!Places.TryGetValue(list, out var before) || !list.IsVisible || !Moves(list, DesignKeys.FastDuration, out _, MotionKinds.Lists))
+        if (!Places.TryGetValue(list, out var before) || !list.IsVisible || !Moves(list, DesignKeys.FastDuration, out _, LeavingKind(list)))
         {
             return 0;
         }
@@ -190,7 +193,8 @@ public static partial class Transitions
     {
         Leavers.TryGetValue(list, out var pictures);
         Leavers.Remove(list);
-        if (!Places.TryGetValue(list, out var before) || !list.IsVisible || Gone(list, before) is not { Count: > 0 } gone)
+        // Une liste qui a changé de largeur a été refaite par la fenêtre (une colonne de plus, de moins) : pas un retrait.
+        if (!Places.TryGetValue(list, out var before) || !list.IsVisible || Math.Abs(before.Width - list.ActualWidth) >= 0.5 || Gone(list, before) is not { Count: > 0 } gone)
         {
             return 0;
         }
@@ -222,13 +226,13 @@ public static partial class Transitions
             {
                 var ghost = new LeaverAdorner(list, place, picture);
                 layer.Add(ghost);
-                Exit(ghost, () => layer.Remove(ghost), DesignKeys.FastDuration, kind: MotionKinds.Lists);
+                Exit(ghost, () => layer.Remove(ghost), DesignKeys.FastDuration, kind: LeavingKind(list));
             }
         }
         var glides = 0;
         foreach (var (row, from) in moves)
         {
-            if (FollowOnceShown(row, from, DesignKeys.NormalDuration, MotionKinds.Lists))
+            if (FollowOnceShown(row, from, DesignKeys.NormalDuration, LeavingKind(list)))
             {
                 glides++;
             }

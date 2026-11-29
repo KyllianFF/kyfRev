@@ -106,7 +106,7 @@
       </Border>
       <!-- L'historique se replie : le texte passe avant, et chaque étape dit déjà sa date au survol. -->
       <ScrollViewer x:Name="PreviewHistory" Grid.Row="4" MaxHeight="96" Margin="0,2,0,0" Focusable="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
-                    Visibility="{Binding IsChecked, ElementName=HistoryToggle, Converter={StaticResource Visible}}">
+                    Visibility="Collapsed" kyf:Transitions.Shown="{Binding IsChecked, ElementName=HistoryToggle}" kyf:Transitions.ShownFrom="Top">
         <ItemsControl ItemsSource="{Binding History}" Focusable="False">
           <ItemsControl.ItemTemplate>
             <DataTemplate>
@@ -178,7 +178,7 @@
       </DockPanel>
       <!-- L'historique se replie : le texte passe avant, et chaque étape dit déjà sa date au survol. -->
       <ScrollViewer x:Name="PreviewHistory" Grid.Row="4" MaxHeight="96" Margin="0,2,0,0" Focusable="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
-                    Visibility="{Binding IsChecked, ElementName=HistoryToggle, Converter={StaticResource Visible}}">
+                    Visibility="Collapsed" kyf:Transitions.Shown="{Binding IsChecked, ElementName=HistoryToggle}" kyf:Transitions.ShownFrom="Top">
         <ItemsControl ItemsSource="{Binding History}" Focusable="False">
           <ItemsControl.ItemTemplate>
             <DataTemplate>

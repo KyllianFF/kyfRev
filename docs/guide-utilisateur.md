@@ -164,9 +164,12 @@ main. Paramètres › Coffre et chiffrement permet d'en ouvrir ou d'en créer un
   se lancer avec Windows. Pour le quitter vraiment : clic droit sur son icône, « Quitter kyfRev ».
 - **Rappel du jour** : Paramètres › Démarrage et barre d'état, « Rappel du jour » (coupé au départ), avec son heure. À
   cette heure, une fois par jour au plus, une notification de Windows part de l'icône de kyfRev : « 6 révisions aujourd'hui
-  · 2 en retard », jamais un titre de fiche ; rien s'il n'y a rien à réviser. Un clic dessus ouvre Aujourd'hui. Il faut que
+  · 2 en retard », jamais un titre de fiche ; rien s'il n'y a rien à réviser. « Commencer » ouvre la séance, « Voir
+  Aujourd'hui » et un clic sur son texte ouvrent Aujourd'hui (version portable, ou sans le raccourci du menu Démarrer :
+  une bulle de l'icône, qu'un clic ouvre sur Aujourd'hui). Il faut que
   kyfRev tourne, même réduit : ordinateur éteint à l'heure choisie, le rappel vient au lancement suivant, le même jour. Coffre
-  chiffré verrouillé, il dit seulement que des révisions vous attendent. « Ne pas déranger » de Windows le retient.
+  chiffré verrouillé, il dit seulement que des révisions vous attendent, avec « Ouvrir kyfRev ». « Ne pas déranger » de
+  Windows le retient.
 - **Ce qui reste à chaque étape** : dans Statistiques, pour J1, J3, J7, J14, J30 et les rappels, la part validée et la part
   « J'avais oublié », pour tout le coffre, un dossier ou une étiquette, sur 4, 12 ou 52 semaines. Une phrase dit l'étape la
   plus fragile. Sous 20 révisions, une étape n'a pas de chiffre. En dessous, tous les dossiers d'un coup : un clic sur une
@@ -194,7 +197,8 @@ main. Paramètres › Coffre et chiffrement permet d'en ouvrir ou d'en créer un
 ## Écrire
 
 Dans une fiche, « Écrire » ouvre le texte mis en forme ; le code Markdown s'affiche à côté si vous le demandez. L'enregistrement est
-automatique, et l'historique garde les versions précédentes. Le ruban insère images, tableaux, formules, dessins et schémas.
+automatique, et l'historique garde les versions précédentes. Le ruban insère images, tableaux, formules, dessins et schémas ;
+Ctrl+Tab et Ctrl+Maj+Tab passent d'un de ses onglets à l'autre sans quitter le texte.
 - Dans une formule, `\ce{…}` écrit de la chimie : `$\ce{2H2 + O2 -> 2H2O}$`, `$\ce{SO4^2-}$`.
 - Les tailles sont en points, comme dans un traitement de texte : 12 pour le texte, 20, 16 et 14 pour les titres 1 à 3 ;
   le titre 4 a la taille du texte, en italique. « Taille du texte des fiches », dans les Paramètres, grandit le tout.
@@ -293,7 +297,8 @@ Ce qui sort est en clair, même depuis un coffre chiffré, sauf le coffre comple
   sur cet ordinateur (Paramètres › Sauvegardes et exports › « Changer… »). Elles sont gardées 14 jours, 8 semaines et
   24 mois, une durée qui se règle au même endroit : la raccourcir montre d'abord ce qui partirait, et rien ne part sans
   votre accord.
-- **Santé du coffre** signale les fichiers déplacés, les liens cassés et les annotations à vérifier.
+- **Santé du coffre** signale les fichiers déplacés, les liens cassés et les annotations à vérifier ; son entrée du menu
+  porte le nombre de points qui attendent une décision.
 - **Chiffrer** : Paramètres › Coffre et chiffrement › « Chiffrer ce coffre… » crée une copie chiffrée dans un nouveau dossier. **Notez la clé de
   récupération** : sans elle et sans le mot de passe, le coffre est perdu. Le coffre en clair reste en place tant que vous ne le
   retirez pas. Ctrl+Maj+L verrouille à tout moment. Ce que le chiffrement protège, et ce qu'il ne protège pas, est écrit dans
@@ -526,13 +531,15 @@ Ctrl+Alt+N, qui fait la même chose depuis une autre application tant que kyfRev
 |---|---|
 | Ctrl+K | Chercher partout |
 | Ctrl+E | Passer de la lecture à l'écriture |
+| Ctrl+Maj+O | Ouvrir ou fermer le plan de la fiche |
+| Ctrl+Tab, Ctrl+Maj+Tab | En écriture, onglet suivant ou précédent du ruban |
 | Ctrl+P | Imprimer la fiche : aperçu feuille par feuille, recto verso, copies |
 | Ctrl+Maj+P | Partager la fiche : PDF, page web à imprimer |
 | Ctrl+Maj+N | Noter une idée dans la boîte de réception |
 | Entrée, Espace | En révision, afficher le trou ou la partie suivante |
 | Ctrl+Maj+F | Mode concentration : masquer ou rendre le menu |
 | Ctrl+Maj+L | Verrouiller un coffre chiffré |
-| F1 | Aide |
+| F1, ? (hors d'un champ) | Aide |
 
 ## En cas de problème
 
