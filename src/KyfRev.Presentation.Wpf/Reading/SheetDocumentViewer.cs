@@ -1070,6 +1070,7 @@ internal sealed partial class SheetDocumentViewer : FlowDocumentScrollViewer
         if (e.VerticalChange != 0 || e.ExtentHeightChange != 0 || e.ViewportHeightChange != 0 || e.ViewportWidthChange != 0)
         {
             UpdateBands();
+            FollowAsk();
         }
         // L'aperçu est posé sous un lien qui vient de bouger ; seul celui du focus le suit.
         if (e.VerticalChange != 0 && !FollowsFocusedLink(e.ViewportHeight))

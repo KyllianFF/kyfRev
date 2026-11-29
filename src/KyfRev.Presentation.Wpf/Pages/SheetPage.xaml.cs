@@ -752,6 +752,7 @@ internal sealed partial class SheetPage : UserControl
         {
             return;
         }
+        // Entrée ou Espace affichent le trou suivant, sans bulle : c'est le geste le plus fréquent d'une séance.
         if (e.Key is Key.Enter or Key.Space && Keyboard.Modifiers == ModifierKeys.None && SheetText.RevealNextHole())
         {
             e.Handled = true;
@@ -785,7 +786,8 @@ internal sealed partial class SheetPage : UserControl
 
     private void TextClicked(object? target)
     {
-        if (SheetText.RevealHoleAt(target))
+        // Un trou encore masqué : la bulle demande si on le sait, pour l'écrire là ou l'afficher.
+        if (SheetText.AskHoleAt(target))
         {
             return;
         }
