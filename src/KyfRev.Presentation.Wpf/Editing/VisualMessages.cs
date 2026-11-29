@@ -14,6 +14,7 @@ namespace KyfRev.Presentation.Wpf.Editing;
 [JsonDerivedType(typeof(HeadingRequest), "heading")]
 [JsonDerivedType(typeof(ListRequest), "list")]
 [JsonDerivedType(typeof(QuoteRequest), "quote")]
+[JsonDerivedType(typeof(InOrderRequest), "inOrder")]
 [JsonDerivedType(typeof(CaseRequest), "case")]
 [JsonDerivedType(typeof(TableRequest), "table")]
 [JsonDerivedType(typeof(TableActionRequest), "tableAction")]
@@ -71,6 +72,9 @@ internal sealed record ListRequest(ListKind List) : EditorRequest;
 
 /// <summary>Met en citation, ou en sort.</summary>
 internal sealed record QuoteRequest : EditorRequest;
+
+/// <summary>Pose ou retire « à réviser dans l'ordre » sur la liste numérotée du curseur (rangée 33C).</summary>
+internal sealed record InOrderRequest : EditorRequest;
 
 /// <summary>Change la casse ; sans style, la suivante.</summary>
 internal sealed record CaseRequest(CaseStyle? Style) : EditorRequest;
@@ -236,7 +240,11 @@ internal sealed record TextEvent(int? Id, string Markdown) : EditorEvent;
 internal sealed record SaveEvent : EditorEvent;
 
 /// <summary>Ce que le ruban affiche.</summary>
-internal sealed record ToolsEvent(bool Bold, bool Italic, bool Underline, bool Strike, bool Superscript, bool Subscript, bool Link, int Heading, bool InCode, ListKind? List, bool Table, string? Color, string? Size, TextAlign Align, bool CanUndo, bool CanRedo, TableState? TableLook = null, bool Code = false, bool Quote = false, ImageState? ImageLook = null, NetworkState? Network = null) : EditorEvent;
+/// <remarks>
+/// <c>InOrder</c> : la liste numérotée du curseur se révise dans l'ordre (rangée 33C) ; rien hors d'une liste qui peut
+/// l'être.
+/// </remarks>
+internal sealed record ToolsEvent(bool Bold, bool Italic, bool Underline, bool Strike, bool Superscript, bool Subscript, bool Link, int Heading, bool InCode, ListKind? List, bool Table, string? Color, string? Size, TextAlign Align, bool CanUndo, bool CanRedo, TableState? TableLook = null, bool Code = false, bool Quote = false, ImageState? ImageLook = null, NetworkState? Network = null, bool? InOrder = null) : EditorEvent;
 
 /// <summary>Ctrl+K, ou la réponse à une demande : le lien à préremplir.</summary>
 internal sealed record AskLinkEvent(string Label, string Address) : EditorEvent;

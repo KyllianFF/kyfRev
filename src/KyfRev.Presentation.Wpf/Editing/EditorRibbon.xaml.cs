@@ -150,7 +150,7 @@ internal sealed partial class EditorRibbon : UserControl
         ReducedItem.IsChecked = reduced;
         ExtendedItem.IsChecked = !reduced;
         var rare = reduced ? Visibility.Collapsed : Visibility.Visible;
-        foreach (var button in new[] { GrowButton, ShrinkButton, CaseButton, StrikeButton, SuperscriptButton, SubscriptButton, InlineCodeButton, AlignRightButton, AlignJustifyButton })
+        foreach (var button in new Control[] { GrowButton, ShrinkButton, CaseButton, StrikeButton, SuperscriptButton, SubscriptButton, InlineCodeButton, AlignRightButton, AlignJustifyButton, InOrderBox })
         {
             button.Visibility = rare;
         }
@@ -251,9 +251,11 @@ internal sealed partial class EditorRibbon : UserControl
         MoreMenu.Items.Add(new Separator());
         More(EditingText.AlignRight, page => page.SetAlignCommand, TextAlign.Right, page => page.IsAlignRight);
         More(EditingText.AlignJustify, page => page.SetAlignCommand, TextAlign.Justify, page => page.IsAlignJustify);
+        MoreMenu.Items.Add(new Separator());
+        More(EditingText.InOrder, page => page.ToggleInOrderCommand, null, page => page.IsInOrder);
     }
 
-    private void More(string header, Func<SheetEditorViewModel, System.Windows.Input.ICommand> command, object parameter, Func<SheetEditorViewModel, bool>? isChecked = null)
+    private void More(string header, Func<SheetEditorViewModel, System.Windows.Input.ICommand> command, object? parameter, Func<SheetEditorViewModel, bool>? isChecked = null)
     {
         var item = new MenuItem { Header = header, IsCheckable = isChecked is not null };
         item.Click += (_, _) =>

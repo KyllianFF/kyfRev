@@ -113,6 +113,10 @@ public sealed class UnansweredSyncTests
         {
         }
 
+        void IEditorSurface.ToggleInOrder()
+        {
+        }
+
         void IEditorSurface.InsertDiagram(string info, string code, int? position)
         {
         }

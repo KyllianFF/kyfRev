@@ -10,6 +10,7 @@ import footnote from "markdown-it-footnote";
 import { apparenceDesTableaux } from "./apparence";
 import { balises } from "./balises";
 import { adresseRessource, decoder, estExterne, resoudre, separerSuffixe } from "./chemins";
+import { ordreDesListes } from "./ordre";
 
 /** Syntaxe reconnue dans les fiches : la même que celle de la lecture. */
 export function analyseurMarkdown(): Analyseur {
@@ -18,6 +19,7 @@ export function analyseurMarkdown(): Analyseur {
   md.use(katex, { output: "htmlAndMathml", throwOnError: false, trust: false, strict: "ignore" });
   md.use(balises);
   md.use(apparenceDesTableaux);
+  md.use(ordreDesListes);
   return md;
 }
 

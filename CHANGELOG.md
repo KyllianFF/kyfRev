@@ -71,6 +71,11 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 - Révision : les listes dans l'ordre (33C). `<!-- kyfrev liste ordre -->` au-dessus d'une liste numérotée la fait réviser
   élément par élément, ceux d'avant en vue et en pâle, le titre disant où l'on en est ; seul ce qui précède le tiret est
   demandé.
+- Écrire, « À réviser dans l'ordre » (33C) : dans le groupe Paragraphe de l'Accueil (sous « Plus » en ruban réduit), un
+  bouton à cocher, actif dans une liste numérotée, pose ou retire la ligne `<!-- kyfrev liste ordre -->` au-dessus
+  d'elle ; Ctrl+Z la défait. Le texte mis en forme ne montre plus cette ligne dans le texte : une petite flèche, à
+  gauche du premier numéro, marque la liste, et le lecteur d'écran le dit. La liste garde son texte à l'octet, et une fiche
+  qui n'a pas la ligne ne change pas. Le même bouton dans la vue Markdown.
 - Statistiques, « Ce qui reste à chaque étape » (32A) : pour chaque étape et pour les rappels, la part validée et la part
   « J'avais oublié », pour tout le coffre, un dossier ou une étiquette, sur 4, 12 ou 52 semaines ; une phrase dit l'étape la
   plus fragile, et rien n'est chiffré sous 20 révisions. Un vrai tableau pour le lecteur d'écran (en-têtes de lignes et de

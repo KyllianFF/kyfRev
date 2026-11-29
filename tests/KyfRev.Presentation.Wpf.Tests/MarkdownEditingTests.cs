@@ -440,4 +440,39 @@ public sealed class MarkdownEditingTests
         var skipped = MarkdownLines.Unchecked(line).Select(range => line[range.Start..range.End]);
         Assert.AreEqual("`code`|](adresse.md)|<u>|</u>|https://exemple.org|$x^2$", string.Join('|', skipped));
     }
+
+    [TestMethod]
+    [DataRow("## Couches\n1. Phy|sique\n2. Liaison\n", "## Couches\n<!-- kyfrev liste ordre -->\n1. Phy|sique\n2. Liaison\n")]
+    [DataRow("## Couches\n<!-- kyfrev liste ordre -->\n1. Physique\n2. Liai|son\n", "## Couches\n1. Physique\n2. Liai|son\n")]
+    [DataRow("Avant.\n\n1. Un\n\n   suite du point\n\n2. D|eux\n", "Avant.\n\n<!-- kyfrev liste ordre -->\n1. Un\n\n   suite du point\n\n2. D|eux\n")]
+    [DataRow("Les couches :\n1. Un\n2. |Deux\n", "Les couches :\n\n<!-- kyfrev liste ordre -->\n1. Un\n2. |Deux\n")]
+    [DataRow("3. Trois\n4. Qua|tre\n", "<!-- kyfrev liste ordre -->\n\n3. Trois\n4. Qua|tre\n")]
+    [DataRow("1.\n2. De|ux\n", "<!-- kyfrev liste ordre -->\n\n1.\n2. De|ux\n")]
+    [DataRow("Avant.\n\n<!-- kyfrev liste ordre -->\n\n\n3. Tr|ois\n", "Avant.\n\n3. Tr|ois\n")]
+    [DataRow("1. Un\n   1. Sous-|point\n2. Deux\n", "<!-- kyfrev liste ordre -->\n1. Un\n   1. Sous-|point\n2. Deux\n")]
+    [DataRow("1. Un\nsuite pa|resseuse\n", "<!-- kyfrev liste ordre -->\n1. Un\nsuite pa|resseuse\n")]
+    public void In_order_puts_or_takes_the_line_above_the_numbered_list(string model, string expected) =>
+        Assert.AreEqual(expected, Apply(model, (text, start, end) => MarkdownEdits.InOrder(text, start, end)!.Value));
+
+    [TestMethod]
+    [DataRow("1. Un|\n", false)]
+    [DataRow("<!-- kyfrev liste ordre -->\n1. Un|\n", true)]
+    [DataRow("# Titre\n<!-- kyfrev liste ordre -->\n\n1. Un|\n", true)]
+    [DataRow("Un texte\n<!-- kyfrev liste ordre -->\n\n1. Un|\n", false)]
+    [DataRow("Un paragraphe|\n", null)]
+    [DataRow("- Puce\n  1. Dans la pu|ce\n", null)]
+    [DataRow("- Puce\n1. Aprè|s la puce\n", false)]
+    [DataRow("1. Un\n\nParagraphe a|près\n", null)]
+    [DataRow("1. Un\n\n|\n", null)]
+    [DataRow("```\n1. Du co|de\n```\n", null)]
+    [DataRow("1. Un\n   ```\n   co|de\n   ```\n", false)]
+    [DataRow("> 1. Ci|té\n", null)]
+    [DataRow("## Titre|\n1. Un\n", null)]
+    public void In_order_is_read_from_the_numbered_list_of_the_caret(string model, bool? expected)
+    {
+        var (text, start, _) = Parse(model);
+
+        Assert.AreEqual(expected, MarkdownEdits.InOrderAt(text, start));
+        Assert.AreEqual(expected is null, MarkdownEdits.InOrder(text, start, start) is null);
+    }
 }

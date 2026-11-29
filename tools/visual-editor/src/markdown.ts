@@ -24,6 +24,7 @@ import {
 } from "prosemirror-model";
 import { analyseurMarkdown, normaliserLiens } from "./analyse";
 import { type Apparence, ecrireApparence } from "./apparence";
+import { avecLigneOrdre, sansLigneOrdre } from "./ordre";
 import { schema } from "./schema";
 
 /** Ce que l'analyse retient du texte d'origine, pour le réécrire à l'identique. */
@@ -235,6 +236,7 @@ function convertir(jetons: Token[]): Node {
           order: Number(attribut(jeton, "start") ?? 1),
           delim: jeton.markup || ".",
           tight: false,
+          ordre: jeton.meta?.ordre === true,
         });
         break;
       case "list_item_open":
@@ -430,22 +432,39 @@ export function versMarkdown(doc: Node, origine: Origine | null): string {
   /** Dernier bloc d'origine retrouvé, même séparé du bloc courant par des blocs nouveaux. */
   let dernierRetrouve = -1;
   let premier = true;
+  /** Le bloc écrit juste avant. */
+  let avantLui: Node | null = null;
   doc.forEach((noeud) => {
     let rang = origine?.rangs.get(noeud);
     // ProseMirror recrée parfois un bloc à l'identique (Entrée au début ou à la fin
     // d'un paragraphe le coupe en deux) : la copie est encore le bloc d'origine.
     if (rang === undefined && origine?.doc.maybeChild(dernierRetrouve + 1)?.eq(noeud))
       rang = dernierRetrouve + 1;
+    // Une liste qui n'a changé que de « à réviser dans l'ordre » garde son texte : seule la ligne au-dessus d'elle change.
+    let basculee: string | null = null;
+    if (rang === undefined && origine) {
+      const avant = origine.doc.maybeChild(dernierRetrouve + 1);
+      if (avant && seulOrdreChange(avant, noeud)) {
+        rang = dernierRetrouve + 1;
+        const liste = sansLigneOrdre(origine.sources[rang] ?? "");
+        basculee = noeud.attrs.ordre ? avecLigneOrdre(liste, noeud.attrs.order as number) : liste;
+      }
+    }
     if (rang !== undefined) dernierRetrouve = rang;
-    const texte = rang !== undefined && origine ? (origine.sources[rang] ?? "") : bloc(noeud);
+    const texte = basculee ?? (rang !== undefined && origine ? (origine.sources[rang] ?? "") : bloc(noeud));
     if (rang === undefined && texte.trim() === "") return;
     if (premier) morceaux.push(rang === 0 && origine ? origine.debut : "");
     else if (origine && rang !== undefined && precedent !== undefined && rang === precedent + 1) {
-      morceaux.push(origine.ecarts[precedent] ?? "\n\n");
+      const ecart = origine.ecarts[precedent] ?? "\n\n";
+      // La ligne posée sous un paragraphe collé à la liste en serait la suite : une ligne vide l'en sépare. Sous un titre,
+      // elle peut rester collée.
+      const colle = basculee !== null && noeud.attrs.ordre && !/\n[ \t]*\n/.test(ecart) && avantLui?.type !== n.heading;
+      morceaux.push(colle ? "\n\n" : ecart);
     } else morceaux.push("\n\n");
     morceaux.push(texte);
     premier = false;
     precedent = rang;
+    avantLui = noeud;
   });
   if (premier) return "";
   const dernier = origine ? origine.sources.length - 1 : -1;
@@ -455,6 +474,19 @@ export function versMarkdown(doc: Node, origine: Origine | null): string {
 
 const estListe = (noeud: Node) => noeud.type === n.bullet_list || noeud.type === n.ordered_list;
 
+/** Deux listes numérotées qui ne diffèrent que par « à réviser dans l'ordre ». */
+function seulOrdreChange(avant: Node, apres: Node): boolean {
+  return (
+    avant.type === n.ordered_list &&
+    apres.type === n.ordered_list &&
+    avant.attrs.ordre !== apres.attrs.ordre &&
+    avant.attrs.order === apres.attrs.order &&
+    avant.attrs.delim === apres.attrs.delim &&
+    avant.attrs.tight === apres.attrs.tight &&
+    avant.content.eq(apres.content)
+  );
+}
+
 /** Blocs enfants, séparés par une ligne vide (pas avant une sous-liste dans une liste serrée). */
 function blocs(parent: Node, serre = false): string {
   const parties: string[] = [];
@@ -462,7 +494,9 @@ function blocs(parent: Node, serre = false): string {
     const texte = bloc(enfant);
     if (texte === "" && parent.childCount > 1 && (enfant.type === n.paragraph || enfant.type === n.alignement))
       return;
-    if (parties.length > 0) parties.push(serre && estListe(enfant) ? "\n" : "\n\n");
+    // La ligne d'une liste dans l'ordre ne peut pas se coller sous un paragraphe : elle en serait la suite.
+    const collee = serre && estListe(enfant) && enfant.attrs.ordre !== true;
+    if (parties.length > 0) parties.push(collee ? "\n" : "\n\n");
     parties.push(texte);
   });
   return parties.join("");
@@ -504,8 +538,10 @@ function bloc(noeud: Node): string {
       return `$$\n${noeud.attrs.tex}\n$$`;
     case n.bullet_list:
       return liste(noeud, () => `${noeud.attrs.bullet || "-"} `);
-    case n.ordered_list:
-      return liste(noeud, (i) => `${(noeud.attrs.order as number) + i}${noeud.attrs.delim || "."} `);
+    case n.ordered_list: {
+      const texte = liste(noeud, (i) => `${(noeud.attrs.order as number) + i}${noeud.attrs.delim || "."} `);
+      return noeud.attrs.ordre ? avecLigneOrdre(texte, noeud.attrs.order as number) : texte;
+    }
     case n.table:
       return tableau(noeud);
     default:

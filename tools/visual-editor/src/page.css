@@ -312,6 +312,42 @@ html.en-pages body {
 }
 
 /*
+ * Une liste à réviser dans l'ordre (rangée 33C) : une petite flèche qui descend, au bord de la marge des numéros, à
+ * hauteur du premier. Posée en absolu, elle ne déplace rien, ni le texte ni les pages, et ne prend pas la souris.
+ */
+.editeur-visuel ol[data-ordre] {
+  position: relative;
+}
+
+.editeur-visuel ol[data-ordre]::before,
+.editeur-visuel ol[data-ordre]::after {
+  position: absolute;
+  left: 0.3em;
+  box-sizing: border-box;
+  pointer-events: none;
+  content: "";
+}
+
+/* La tige, sur la première ligne… */
+.editeur-visuel ol[data-ordre]::before {
+  top: 0.2lh;
+  width: 0;
+  height: 0.6lh;
+  border-left: 2px solid var(--principale);
+  transform: translateX(3px);
+}
+
+/* …et sa pointe, un chevron vers le bas. */
+.editeur-visuel ol[data-ordre]::after {
+  top: calc(0.8lh - 6px);
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid var(--principale);
+  border-bottom: 2px solid var(--principale);
+  transform: rotate(45deg);
+}
+
+/*
  * Le repli des sections (repli.ts) : une flèche dans la marge, à gauche de chaque titre qui a quelque chose sous lui.
  * Elle est dans le titre mais hors de son texte : posée en absolu, elle ne déplace rien et ne change pas la hauteur de
  * la ligne. Elle se montre au survol du titre, quand le curseur y est, quand elle a le focus du clavier, et toujours
