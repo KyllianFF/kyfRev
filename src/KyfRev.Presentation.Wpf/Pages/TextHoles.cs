@@ -164,8 +164,35 @@ public sealed partial class TextHoles : ObservableObject
     /// <summary>La barre a quelque chose à dire sous le compte.</summary>
     public bool HasCaption => Caption is not null;
 
-    /// <summary>« 1 identique, 1 presque, 1 différent » ; rien sans réponse tapée.</summary>
-    public string? AnswersSummary => AnswerText.Summary(_answers.Values);
+    /// <summary>
+    /// « 1 identique, 1 presque, 1 différent », et « 3 sur 4 justes à l'exercice » une fois l'énoncé du jour corrigé
+    /// (rangée 33D) ; rien sans réponse tapée.
+    /// </summary>
+    public string? AnswersSummary
+    {
+        get
+        {
+            var typed = AnswerText.Summary(_answers.Values);
+            if (_exercises.Count == 0)
+            {
+                return typed;
+            }
+            var exercise = ExerciseText.SummaryOf(_exercises.Values.Sum(score => score.Right), _exercises.Values.Sum(score => score.Total));
+            return typed is null ? exercise : $"{typed} · {exercise}";
+        }
+    }
+
+    private readonly Dictionary<string, (int Right, int Total)> _exercises = new(StringComparer.Ordinal);
+
+    /// <summary>L'énoncé du jour d'un exercice est corrigé : la bande le résume avec les réponses tapées.</summary>
+    internal void SetExercise(string blockId, int right, int total)
+    {
+        if (IsActive)
+        {
+            _exercises[blockId] = (right, total);
+            Notify();
+        }
+    }
 
     /// <summary>Compare une réponse tapée à ce que cache le trou : une commande avec la table, le reste mot à mot ; rien pour une zone d'image.</summary>
     public AnswerCheck? Compare(TextHole hole, string typed)
@@ -443,6 +470,7 @@ public sealed partial class TextHoles : ObservableObject
         _revealed.Clear();
         _answers.Clear();
         _said.Clear();
+        _exercises.Clear();
         IsTyping = false;
         Notify();
     }

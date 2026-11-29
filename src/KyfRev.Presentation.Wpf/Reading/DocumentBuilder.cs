@@ -160,6 +160,9 @@ internal sealed class DocumentBuilder
     /// </summary>
     public List<(NetworkView View, int Position)> NetworkViews { get; } = [];
 
+    /// <summary>Les blocs <c>exercice</c> de la fiche (rangée 33D), dans l'ordre, avec ce qu'ils disent.</summary>
+    public List<(ExerciseView View, KyfRev.Domain.Exercises.ExerciseBlock Block)> ExerciseViews { get; } = [];
+
     /// <summary>Les cases des colonnes de tableau cachées en révision : des trous, comme le gras.</summary>
     public List<(int Start, int End)> ReviewCells { get; } = [];
 
@@ -790,6 +793,14 @@ internal sealed class DocumentBuilder
         {
             var view = new ExtensionBlockView { BlockLanguage = code.Language!, Source = text, MaxWidth = DiagramWidth };
             blocks.Add(new BlockUIContainer(view) { Margin = new Thickness(0, 4, 0, 16) });
+            return;
+        }
+        if (code.Language == KyfRev.Domain.Exercises.ExerciseBlock.Language)
+        {
+            // Un exercice (33D) : un exemple en lecture, l'énoncé du jour en révision. Le fichier garde un bloc de code ordinaire.
+            var exercise = new ExerciseView { MaxWidth = DiagramWidth, HorizontalAlignment = HorizontalAlignment.Left };
+            blocks.Add(new BlockUIContainer(exercise) { Margin = new Thickness(0, 4, 0, 16) });
+            ExerciseViews.Add((exercise, KyfRev.Domain.Exercises.ExerciseBlock.Parse(code.CodeArguments, text)));
             return;
         }
         if (code.Language == SmartArt.Language && SmartArt.Draw(code.CodeArguments, text) is { } scene)

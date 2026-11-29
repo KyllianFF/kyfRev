@@ -112,9 +112,9 @@ public sealed class TextMap
         }
     }
 
-    /// <summary>Hors du texte affiché : un bloc de diagramme, avant ou après son dessin.</summary>
+    /// <summary>Hors du texte affiché : un bloc de diagramme, avant ou après son dessin, ou un exercice (rangée 33D).</summary>
     private static bool IsExcluded(RenderElement element) =>
-        element.Tag == "pre" && element.Children.OfType<RenderElement>().Any(child => child.Language is "mermaid" or "reseau");
+        element.Tag == "pre" && element.Children.OfType<RenderElement>().Any(child => child.Language is "mermaid" or "reseau" or "exercice");
 
     private void Separate()
     {

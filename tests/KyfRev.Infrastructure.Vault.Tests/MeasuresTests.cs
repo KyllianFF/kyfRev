@@ -101,6 +101,65 @@ public abstract class MeasuresTests(StorageKind storage)
         Assert.AreEqual(new SheetShape(2, 9, 2), shape);
         Assert.IsNull(vault.SheetShapeOf("f_inconnue"));
     }
+
+    /// <summary>
+    /// Sûr ou hésitant (rangée 32D) : « confiance » ne s'écrit que si elle est dite, se relit dans l'historique et l'état, et un
+    /// « sûr mais oublié » se signale à la révision suivante, pas le jour même.
+    /// </summary>
+    [TestMethod]
+    public void Confidence_is_written_only_when_said_and_read_back()
+    {
+        using var folder = TemporaryVault.Empty(storage);
+        var store = new VaultStore(storage: folder.Storage);
+        string silent;
+        string sure;
+        string hesitant;
+        using (var vault = store.Initialize(folder.Root, On(October(1))))
+        {
+            silent = vault.CreateSheet(null, "Sans rien dire", "Texte.\n", On(October(1)));
+            sure = vault.CreateSheet(null, "Sûr", "Texte.\n", On(October(1)));
+            hesitant = vault.CreateSheet(null, "Hésitant", "Texte.\n", On(October(1)));
+            vault.ValidateReview(ItemKind.Sheet, silent, On(October(2)));
+            vault.ValidateReview(ItemKind.Sheet, sure, On(October(2)), recall: ReviewRecall.Forgotten, confidence: ReviewConfidence.Sure);
+            vault.ValidateReview(ItemKind.Sheet, hesitant, On(October(2)), confidence: ReviewConfidence.Hesitant);
+            Assert.IsNull(vault.ReviewStateOf(ItemKind.Sheet, sure, October(2)).LastSureButForgotten, "pas le jour même");
+        }
+
+        Assert.IsFalse(folder.ReadText($".suivi/fiches/{silent}.json").Contains("confiance", StringComparison.Ordinal), "rien n'est écrit sans elle");
+        StringAssert.Contains(folder.ReadText($".suivi/fiches/{sure}.json"), "\"confiance\": \"sur\"", StringComparison.Ordinal);
+        StringAssert.Contains(folder.ReadText($".suivi/fiches/{hesitant}.json"), "\"confiance\": \"hesitant\"", StringComparison.Ordinal);
+        using var reopened = store.Open(folder.Root, On(October(3)));
+        var history = reopened.ReviewHistory(October(3));
+        Assert.IsNull(history.Items.Single(item => item.Id == silent).Marks.Single().Confidence);
+        Assert.AreEqual(ReviewConfidence.Sure, history.Items.Single(item => item.Id == sure).Marks.Single().Confidence);
+        Assert.AreEqual(ReviewConfidence.Hesitant, history.Items.Single(item => item.Id == hesitant).Marks.Single().Confidence);
+        Assert.AreEqual(new SureButForgotten("J1", October(2)), reopened.ReviewStateOf(ItemKind.Sheet, sure, October(3)).LastSureButForgotten);
+        Assert.IsNull(reopened.ReviewStateOf(ItemKind.Sheet, hesitant, October(3)).LastSureButForgotten);
+        Assert.IsNull(reopened.ReviewStateOf(ItemKind.Sheet, silent, October(3)).LastSureButForgotten);
+
+        // Révisé de nouveau, ce n'est plus sa dernière révision : rien ne se signale plus.
+        reopened.ValidateReview(ItemKind.Sheet, sure, On(October(3)));
+        Assert.IsNull(reopened.ReviewStateOf(ItemKind.Sheet, sure, October(4)).LastSureButForgotten);
+    }
+
+    [TestMethod]
+    public void An_unknown_confidence_is_refused()
+    {
+        using var folder = TemporaryVault.Empty(storage);
+        var store = new VaultStore(storage: folder.Storage);
+        string sheet;
+        using (var vault = store.Initialize(folder.Root, On(October(1))))
+        {
+            sheet = vault.CreateSheet(null, "Sûr", "Texte.\n", On(October(1)));
+            vault.ValidateReview(ItemKind.Sheet, sheet, On(October(2)), confidence: ReviewConfidence.Sure);
+        }
+        var file = $".suivi/fiches/{sheet}.json";
+        folder.Write(file, folder.ReadText(file).Replace("\"confiance\": \"sur\"", "\"confiance\": \"peut-etre\"", StringComparison.Ordinal));
+
+        using var reopened = store.Open(folder.Root, On(October(3)));
+
+        Assert.IsFalse(reopened.ReviewHistory(October(3)).Items.Any(item => item.Id == sheet && item.Marks.Length > 0), "un suivi illisible n'est pas lu");
+    }
 }
 
 /// <summary>Découper une fiche (rangée 32B) : chaque partie choisie devient une fiche qui garde l'étape.</summary>

@@ -38,6 +38,8 @@ public sealed class MachinePreferencesFileTests
         RelearnInSession = false,
         RelearnReturns = 3,
         RelearnMaximum = 20,
+        AskConfidence = true,
+        SignalSureButForgotten = false,
         Voice = "Microsoft Hortense Desktop",
         Rate = 1.5,
     };
@@ -51,7 +53,7 @@ public sealed class MachinePreferencesFileTests
 
         var text = File.ReadAllText(Path.Combine(folder.Path, "preferences.json"));
 
-        foreach (var key in new[] { "rappelDuJour", "rappelHeure", "rappelDonneLe", "resistentApres", "resistentSurAujourdhui", "resistentEcartes", "revoirEnFinDeSeance", "retoursParElement", "revusEnFinAuPlus" })
+        foreach (var key in new[] { "rappelDuJour", "rappelHeure", "rappelDonneLe", "resistentApres", "resistentSurAujourdhui", "resistentEcartes", "revoirEnFinDeSeance", "retoursParElement", "revusEnFinAuPlus", "direSiSur", "signalerSurMaisOublie" })
         {
             Assert.DoesNotContain(key, text, "un fichier qui ne s'en sert pas reste tel qu'il était");
         }
@@ -62,6 +64,8 @@ public sealed class MachinePreferencesFileTests
         Assert.AreEqual(Resistance.MaximumThreshold, odd.ResistThreshold);
         Assert.AreEqual((RelearnRules.MaximumReturns, RelearnRules.MaximumMaximum), (odd.RelearnReturns, odd.RelearnMaximum));
         Assert.IsTrue(odd.RelearnInSession, "activé au départ");
+        Assert.IsFalse(odd.AskConfidence, "sûr ou hésitant : coupé au départ");
+        Assert.IsTrue(odd.SignalSureButForgotten, "le signal : oui au départ");
         Assert.AreEqual(new RelearnRules(true, 5, 50), RelearnRules.Of(odd));
         Assert.IsEmpty(new MachinePreferences { ResistDismissed = " a , ,b" }.ResistDismissedSet.Except(["a", "b"]));
     }

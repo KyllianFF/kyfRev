@@ -58,7 +58,7 @@ public static class Calibration
                 if (mark.Confidence == ReviewConfidence.Sure)
                 {
                     sure = counts;
-                    last = mark.Forgotten ? mark : last;
+                    last = mark.Forgotten && (last is null || mark.Day >= last.Day) ? mark : last;
                 }
                 else
                 {
