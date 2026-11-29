@@ -298,7 +298,8 @@ describe("draw.io : l'import d'un fichier d'un autre outil", () => {
     expect(schema.annotations.find((n) => n.forme === "texte")).toMatchObject({ texte: "Note libre", taille: 18 });
 
     const uplink = schema.liens.find((l) => l.nom === "uplink");
-    expect(uplink).toMatchObject({ forme: "coudee", couleur: "#1f62b0", points: [{ x: 300, y: 200 }] });
+    // Un connecteur courbe reste courbe (37C) : il n'est plus redressé en coudé.
+    expect(uplink).toMatchObject({ forme: "courbe", couleur: "#1f62b0", points: [{ x: 300, y: 200 }] });
     const routeur = parNom("Routeur");
     expect(routeur?.interfaces.find((i) => i.id === uplink?.a.interface)?.nom).toBe("Gi0/1");
     expect(schema.liens.find((l) => l.nom !== "uplink")).toMatchObject({ forme: "coudee", trait: "tirets" });
@@ -308,7 +309,6 @@ describe("draw.io : l'import d'un fichier d'un autre outil", () => {
     expect(c.inconnus).toEqual([parNom("Fonction")?.id]);
     expect(remarquesImport(c).map((r) => r.texte)).toEqual([
       "1 forme de type inconnu, posée en « Générique »",
-      "1 connecteur courbe, redressé en coudé",
       "1 connecteur sans extrémité, laissé de côté",
     ]);
     expect(remarquesImport(c)[0]?.montrer).toBe(true);

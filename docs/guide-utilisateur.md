@@ -352,6 +352,44 @@ avec l'affichage choisi : noms et adresses, étiquettes des ports et des câbles
 sous leur cercle ; avec les icônes de kyfRev ou les formes réseau de draw.io. Il porte aussi le modèle complet : c'est lui
 qui revient à l'import, avec ce qui a changé dans draw.io.
 
+Un plan d'étage ou une photo de baie se pose sur le plan : « Image… » (dans la barre du mode avancé, et sous « Forme ▾ »
+en mode simplifié) choisit un PNG, un JPEG ou un SVG, qui est copié dans le dossier schemas/images/ du coffre. La première
+image d'une page se pose en fond, à 50 % : sous tout, verrouillée, les clics la traversent ; Alt+clic sur le plan la
+choisit (le bas du plan le rappelle), Tab aussi. Son volet dit son fichier et sa taille, la met en fond ou en objet (une
+seule image de fond par page ; une image objet se déplace et se redimensionne comme le reste, et garde sa proportion tirée
+par un coin, Alt pour l'étirer), règle son opacité, sa description pour le lecteur d'écran (sans elle, l'image de fond
+est tenue pour décorative) et « En sombre, inverser ses couleurs », pour un plan noir sur blanc : en thème sombre il
+s'affiche inversé, une photo reste telle quelle. « Remplacer… » change d'image à la même place, « Ajuster à la page » la
+pose sous ce qui est sur la page, « Retirer » l'enlève du schéma (son fichier reste dans le coffre). Un SVG qui porte un
+script n'entre pas.
+
+« Forme ▾ » remplace « Zone » : un rectangle, une ellipse, un nuage ou un cylindre, qui porte un texte (double clic pour
+l'écrire), une couleur et un remplissage, et ne prend aucun port ; puis les zones, la note et la flèche d'avant. Un clic
+pose la forme à sa taille courante, un rectangle tiré à la taille voulue ; ses poignées la redimensionnent.
+
+Chaque équipement a sa taille sur le plan : petit, normal ou grand (dans son volet, onglet Général, ou au clic droit,
+Maj+F10 au clavier, « Taille »). La baie et le cœur se voient, les postes restent discrets ; le nom et l'adresse gardent
+leur taille. « Câbles » a trois choix pour tout le schéma : droits, à angle, courbes. Un câble ou une relation peut faire
+autrement, dans son volet (« Tracé » : du schéma, droit, à angle, courbe) ; une relation suit le schéma quand ses câbles
+sont courbes, sinon elle reste droite. Une courbe choisie a une poignée en son milieu, qui règle sa courbure ; tirer le
+câble lui-même fait de même, et au clavier, Alt+flèches (Maj : au pixel). Les exports PNG, SVG et draw.io, l'impression et
+le dossier technique gardent les images, les formes et les courbes ; un connecteur courbe de draw.io revient courbe.
+Ces nouveautés ne s'écrivent dans le schéma que si elles servent : un schéma qui ne s'en sert pas reste tel quel, et une
+version précédente de kyfRev le lit sans erreur (elle ne montre pas les images et lit les formes comme des notes).
+
+« Importer… » ouvre aussi un fichier Visio (.vsdx), sans Visio et sans réseau. Les pages deviennent des pages (pas
+l'arrière-plan), les formes réseau des équipements, reconnues à leur nom universel (« Switch », « Router », « Wireless
+access point »…) ou à leur nom français, les conteneurs des zones, le texte d'une forme son nom, les connecteurs des câbles
+qui gardent leur tracé du fichier (droit, à angle ou courbe), les images des images du schéma ; les données des formes
+(IP Address et Subnet Mask, Network Name, Manufacturer, Product Number, Serial Number, Asset Number) donnent l'adresse, le
+nom d'hôte et l'inventaire. Le compte rendu, « Avant de garder », dit ce qui entre et fait choisir ce que deviennent les
+formes inconnues : leur nom propose un type (« Catalyst » : un switch), sinon « Générique » ; « Les montrer sur le plan »
+montre chaque page telle qu'importée, les formes inconnues entourées et numérotées, et « Retenir ces choix pour les
+prochains imports Visio » (décochée au départ) les garde sur ce poste. Rien n'entre avant « Garder » ; les images rejoignent
+alors schemas/images/. Un ancien fichier Visio (.vsd) ne se lit pas : dans Visio, « Enregistrer sous », type « Dessin Visio
+(*.vsdx) ». kyfRev n'écrit pas de .vsdx : pour aller vers Visio, exportez en draw.io puis, dans draw.io, « Exporter en ›
+VSDX », ou exportez en SVG, que Visio sait insérer.
+
 Un schéma peut avoir plusieurs pages, comme dans draw.io : Étage 1, Étage 2, Salle serveurs… Les onglets sont sous le plan,
 avec le nombre d'équipements de chaque page ; « + », « Nouvelle page » en ajoute une. Au clic droit sur un onglet : renommer, dupliquer,
 déplacer, supprimer (après une question ; Ctrl+Z la rend, et elle reste dans les versions du schéma). Un double clic

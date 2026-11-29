@@ -3,7 +3,7 @@
 
 import { definition } from "./catalogue";
 import type { ConfigurationCopiee } from "./configuration";
-import type { Schema } from "./modele";
+import { type Schema, TAILLES_EQUIPEMENT } from "./modele";
 
 export type ActionEquipement =
   | "connecter"
@@ -15,6 +15,9 @@ export type ActionEquipement =
   | "copier-configuration"
   | "coller-configuration"
   | "coller-sur-la-selection"
+  | "taille-petit"
+  | "taille-normal"
+  | "taille-grand"
   | "retirer";
 
 export type EntreeEquipement = {
@@ -26,6 +29,8 @@ export type EntreeEquipement = {
   desactivee?: boolean;
   /** En couleur d'alerte (Retirer…). */
   danger?: boolean;
+  /** Un choix parmi d'autres (la taille) : coché quand c'est celui de l'équipement. */
+  coche?: boolean;
   /** Un trait la sépare de l'entrée d'avant. */
   apresUnTrait?: boolean;
 };
@@ -77,6 +82,15 @@ export function entreesEquipement(
       nom: "Remettre le nom à sa place",
       titre: "Oublie la position et l'angle de son nom : il retrouve sa place sous l'équipement",
     });
+  // La taille sur le plan (37C) : petit, normal ou grand ; le nom garde sa taille.
+  for (const [rang, taille] of TAILLES_EQUIPEMENT.entries()) {
+    entrees.push({
+      action: `taille-${taille.valeur}`,
+      nom: `Taille : ${taille.nom.toLowerCase()}`,
+      coche: (e.taille ?? "normal") === taille.valeur,
+      apresUnTrait: rang === 0,
+    });
+  }
   if (!simplifie) {
     entrees.push(
       { action: "copier-configuration", nom: "Copier la configuration", apresUnTrait: true },

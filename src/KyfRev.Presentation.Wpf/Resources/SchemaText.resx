@@ -52,7 +52,13 @@
     <value>Configurations (*.txt, *.cfg, *.conf, *.log)|*.txt;*.cfg;*.conf;*.log</value>
   </data>
   <data name="FileFilter" xml:space="preserve">
-    <value>Schémas (*.json, *.drawio, *.xml)|*.json;*.drawio;*.xml</value>
+    <value>Schémas (*.json, *.drawio, *.xml, *.vsdx)|*.json;*.drawio;*.xml;*.vsdx;*.vsd</value>
+  </data>
+  <data name="ChooseImage" xml:space="preserve">
+    <value>Choisir une image pour le schéma</value>
+  </data>
+  <data name="ImageFilter" xml:space="preserve">
+    <value>Images (*.png, *.jpg, *.jpeg, *.svg)|*.png;*.jpg;*.jpeg;*.svg</value>
   </data>
   <data name="IslandName" xml:space="preserve">
     <value>Schémas réseau</value>

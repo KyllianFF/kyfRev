@@ -37,6 +37,12 @@ internal sealed partial class SchemaBridge(SchemaUseCases schemas, IFolderPicker
     /// <summary>Ouvre une fiche sur un morceau de son texte (là où un équipement est cité) ; rien : elle s'ouvre au début.</summary>
     internal Action<string, int, int>? OpenSheetAt { get; init; }
 
+    /// <summary>« Image… » (37C) : la fenêtre de Windows qui choisit une image ; rien : aucune ne se choisit.</summary>
+    internal Func<string?>? PickImage { get; init; }
+
+    /// <summary>Une image envoyée par l'îlot (tirée d'un fichier Visio) ne dépasse pas ce poids : au-delà, l'appel est refusé.</summary>
+    internal const int SchemaImageLimit = 20 * 1024 * 1024;
+
     /// <summary>Une image de schéma copiée ou imprimée ne dépasse pas ce poids : au-delà, l'appel est refusé.</summary>
     internal const int ImageLimit = 32 * 1024 * 1024;
 
@@ -284,6 +290,28 @@ internal sealed partial class SchemaBridge(SchemaUseCases schemas, IFolderPicker
             case "lireImportSchema":
                 var imported = Argument(args, 0);
                 return Answer(await Task.Run(() => schemas.ReadImport(imported)).ConfigureAwait(true), importedText => importedText);
+            case "lireImportVisio":
+                // Un fichier Visio (.vsdx, 37B) : ses octets, en base 64 ; l'îlot l'ouvre et le traduit.
+                var visio = Argument(args, 0);
+                return Answer(await Task.Run(() => schemas.ReadVisio(visio)).ConfigureAwait(true), bytes => Convert.ToBase64String(bytes));
+            case "choisirImageSchema":
+                // « Image… » (37C) : la fenêtre de Windows, puis l'image copiée dans schemas/images/ ; rien si rien n'est choisi.
+                if (PickImage?.Invoke() is not { } image)
+                {
+                    return (null, null);
+                }
+                return Answer(await Task.Run(() => schemas.AddImageFile(image)).ConfigureAwait(true), name => name);
+            case "ajouterImageSchema":
+                // Une image tirée d'un fichier Visio, gardée avec le schéma importé : rangée à côté des autres, jamais à leur place.
+                var (wanted, added) = (Argument(args, 0), Convert.FromBase64String(Argument(args, 1)));
+                if (added.Length is 0 or > SchemaImageLimit)
+                {
+                    throw new ArgumentException(SchemaText.BadCall);
+                }
+                return Answer(await Task.Run(() => schemas.AddImage(wanted, added)).ConfigureAwait(true), name => name);
+            case "lireImageSchema":
+                var imageName = Argument(args, 0);
+                return Answer(await Task.Run(() => schemas.ReadImage(imageName)).ConfigureAwait(true), read => new JsonObject { ["type"] = read.Type, ["donnees"] = Convert.ToBase64String(read.Bytes) });
             case "configsEquipement":
                 var (listedSchema, listedDevice) = (Argument(args, 0), Argument(args, 1));
                 return Answer(await Task.Run(() => schemas.Configs(listedSchema, listedDevice)).ConfigureAwait(true), Configs);

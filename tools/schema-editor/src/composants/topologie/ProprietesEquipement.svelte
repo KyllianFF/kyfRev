@@ -14,6 +14,7 @@
   import { auNombreDeMembres, changerProfil } from "../../lib/topologie/operations";
   import { MEMBRES_MAX } from "../../lib/topologie/ports";
   import { configurationCopiee, retenirType } from "../../lib/topologie/volet.svelte";
+  import ChoixTaille from "./ChoixTaille.svelte";
   import ChoixType from "./ChoixType.svelte";
   import ConfigsJointes from "./ConfigsJointes.svelte";
   import DialogueProfil from "./DialogueProfil.svelte";
@@ -270,6 +271,15 @@
           <input class="champ" value={equipement.role ?? ""} placeholder="Cœur de réseau, accès étage 2…" onchange={(e) => ecrireTexte("role", e.currentTarget.value)} />
         </label>
       </div>
+      <!-- Sa taille sur le plan (37C). -->
+      <ChoixTaille
+        {equipement}
+        onchoisir={(taille) =>
+          modifier((e) => {
+            if (taille) e.taille = taille;
+            else delete e.taille;
+          })}
+      />
       <!-- Sous son nom (34D) : les fiches où il est cité. -->
       <FichesEquipement {editeur} {equipement} />
       {#if def.champs.length > 0 || def.empilable || equipement.interfaces.some((i) => i.poe?.fournit)}

@@ -2,6 +2,7 @@
 
 import { dessinerAvecChamps, echapper } from "./lib/topologie/dessin";
 import { lireSchema } from "./lib/topologie/format";
+import { retenirImage } from "./lib/topologie/images";
 import { type ChampCache, descriptionDesChamps, genresDe, type Masquage } from "./lib/topologie/masquage";
 
 /**
@@ -104,9 +105,29 @@ export function poserBarres(svg: string, champs: ChampCache[], couleurs: Record<
   }
 }
 
+/**
+ * La clé où l'application joint les images d'un schéma (37C) au texte à dessiner : la page qui dessine les fiches ne lit
+ * pas le coffre. Jamais écrite dans le coffre.
+ */
+export const CLE_IMAGES = "kyfrevImages";
+
+/** Le texte sans la clé des images, chaque image (une adresse `data:` d'image, et rien d'autre) gardée pour le dessin. */
+export function extraireImages(texte: string): string {
+  if (!texte.includes(CLE_IMAGES)) return texte;
+  const brut = JSON.parse(texte) as Record<string, unknown>;
+  const images = brut[CLE_IMAGES];
+  delete brut[CLE_IMAGES];
+  if (typeof images === "object" && images !== null) {
+    for (const [fichier, url] of Object.entries(images)) {
+      if (typeof url === "string" && /^data:image\/(png|jpeg|svg\+xml);base64,[A-Za-z0-9+/=]+$/.test(url)) retenirImage(fichier, url);
+    }
+  }
+  return JSON.stringify(brut);
+}
+
 /** Le SVG d'un schéma, aux couleurs données ; en révision, ses champs cachés barrés et décrits (34A). */
 export function dessinerReseau(texte: string, couleurs: Record<string, string>): string {
-  const { texte: propre, masque } = extraireMasque(texte);
+  const { texte: propre, masque } = extraireMasque(extraireImages(texte));
   const { svg, champs } = dessinerAvecChamps(lireSchema(propre).schema, masque ? { masque } : {});
   const colore = colorer(svg, couleurs);
   return masque ? poserBarres(colore, champs, couleurs) : colore;

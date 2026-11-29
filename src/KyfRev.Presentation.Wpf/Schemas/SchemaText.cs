@@ -47,8 +47,14 @@ public static class SchemaText
     /// <summary>« Configurations (*.txt, *.cfg, *.conf, *.log)|… ».</summary>
     public static string ConfigFilter => Text(nameof(ConfigFilter));
 
-    /// <summary>« Schémas (*.json, *.drawio, *.xml)|*.json;*.drawio;*.xml ».</summary>
+    /// <summary>« Schémas (*.json, *.drawio, *.xml, *.vsdx)|… » ; un ancien .vsd se choisit aussi, pour que l'îlot dise quoi en faire.</summary>
     public static string FileFilter => Text(nameof(FileFilter));
+
+    /// <summary>« Choisir une image pour le schéma » (37C).</summary>
+    public static string ChooseImage => Text(nameof(ChooseImage));
+
+    /// <summary>« Images (*.png, *.jpg, *.jpeg, *.svg)|… ».</summary>
+    public static string ImageFilter => Text(nameof(ImageFilter));
 
     /// <summary>« Schémas réseau ».</summary>
     public static string IslandName => Text(nameof(IslandName));

@@ -167,6 +167,36 @@ public sealed partial class VaultSession
         return TryDecode(bytes, out var text) ? text : throw VaultException.InvalidSchema("fichier non UTF-8");
     }
 
+    /// <summary>Taille maximale d'un fichier Visio à importer : 32 Mo (ses images comprises).</summary>
+    public const int MaxVisioBytes = 32 * 1024 * 1024;
+
+    /// <summary>
+    /// Lit un fichier Visio choisi pour l'import (37B) : un <c>.vsdx</c>, au plus 32 Mo, qui commence comme une archive ZIP.
+    /// Rien n'est écrit ici : l'îlot l'ouvre, le traduit et le vérifie.
+    /// </summary>
+    public static byte[] ReadVisioToImport(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        if (!string.Equals(Path.GetExtension(path), ".vsdx", StringComparison.OrdinalIgnoreCase))
+        {
+            throw VaultException.InvalidPath(path, "un fichier Visio .vsdx est attendu");
+        }
+        byte[] bytes;
+        try
+        {
+            if (new FileInfo(path).Length > MaxVisioBytes)
+            {
+                throw VaultException.InvalidSchema("fichier de plus de 32 Mo");
+            }
+            bytes = File.ReadAllBytes(path);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw VaultException.Io(path, exception);
+        }
+        return bytes.AsSpan().StartsWith("PK\u0003\u0004"u8) ? bytes : throw VaultException.InvalidSchema("ce fichier n'est pas un dessin Visio (.vsdx)");
+    }
+
     /// <summary>Lit un schéma.</summary>
     public SchemaContent ReadSchema(string id)
     {

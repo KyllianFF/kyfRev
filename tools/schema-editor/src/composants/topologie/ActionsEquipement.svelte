@@ -104,6 +104,22 @@
         modifier(un.id, (x) => delete x.pose, "Nom remis à sa place.");
         rendre(origine);
         return;
+      case "taille-petit":
+      case "taille-normal":
+      case "taille-grand": {
+        if (!un) return;
+        const taille = action.slice(7) as "petit" | "normal" | "grand";
+        modifier(
+          un.id,
+          (x) => {
+            if (taille === "normal") delete x.taille;
+            else x.taille = taille;
+          },
+          `Taille ${taille === "petit" ? "petite" : taille === "grand" ? "grande" : "normale"} sur le plan ; le nom garde la sienne.`,
+        );
+        rendre(origine);
+        return;
+      }
       case "copier-configuration":
         if (!un) return;
         configurationCopiee.valeur = copierConfiguration($state.snapshot(editeur.schema) as Schema, un.id);

@@ -9,11 +9,13 @@
 
 import { definition } from "./catalogue";
 import { DEFINITIONS_ILLUSTRATIONS, emprise, illustration } from "./illustrations";
+import { imageDe } from "./images";
 import type {
   Affichage,
   Annotation,
   CleEtiquette,
   Equipement,
+  FormeLien,
   Groupe,
   Lien,
   Point,
@@ -24,7 +26,7 @@ import type {
   Support,
   Vue,
 } from "./modele";
-import { interfaceDe, RELATIONS_SYMETRIQUES } from "./modele";
+import { COURBURE_MAX, interfaceDe, RELATIONS_SYMETRIQUES } from "./modele";
 import {
   agregatDe,
   configDuBout,
@@ -78,8 +80,18 @@ export const couleurDe = (equipement: Pick<Equipement, "type">): string => coule
 /** Repère de statut : prévu (tirets), maintenance (pastille orange), hors service (grisé). */
 export const COULEUR_MAINTENANCE = "#d97706";
 
-/** Côté du pavé d'un équipement ; sa position est son centre. */
+/** Côté du pavé d'un équipement de taille normale ; sa position est son centre. */
 export const COTE = 56;
+
+/**
+ * Le côté du pavé d'un équipement, selon sa taille (37C) : l'illustration d'un équipement normal mesure 38 pixels, celle
+ * d'un petit 24, d'un grand 52 ; le pavé grandit d'autant. Le nom et l'adresse, eux, gardent leur taille.
+ */
+export function coteDe(e: Pick<Equipement, "taille">): number {
+  if (e.taille === "petit") return (COTE * 24) / 38;
+  if (e.taille === "grand") return (COTE * 52) / 38;
+  return COTE;
+}
 const POLICE = "Segoe UI, system-ui, sans-serif";
 const TEXTE = "var(--texte, #221d2e)";
 const SECONDAIRE = "var(--texte-secondaire, #5d566d)";
@@ -211,11 +223,12 @@ export function bordVers(de: Point, vers: Point, demi = COTE / 2 + 2): Point {
 export type Boite = { x0: number; y0: number; x1: number; y1: number };
 
 /** Ce qu'occupe l'illustration d'un équipement dans le plan, à `marge` près (D50). */
-export function boiteDe(e: Pick<Equipement, "type" | "position">, marge = 2): Boite {
+export function boiteDe(e: Pick<Equipement, "type" | "position" | "taille">, marge = 2): Boite {
   const [x0, y0, x1, y1] = emprise(definition(e.type).icone);
-  const k = COTE / 64;
-  const ox = e.position.x - COTE / 2;
-  const oy = e.position.y - COTE / 2;
+  const cote = coteDe(e);
+  const k = cote / 64;
+  const ox = e.position.x - cote / 2;
+  const oy = e.position.y - cote / 2;
   return {
     x0: ox + x0 * k - marge,
     y0: oy + y0 * k - marge,
@@ -441,19 +454,143 @@ export function traceCoudee(
   return trace.filter((p, i) => i === 0 || p.x !== trace[i - 1]?.x || p.y !== trace[i - 1]?.y);
 }
 
-/** Le tracé d'un câble : coudé ou droit (le sien, sinon celui du schéma). */
+/** Le tracé d'un câble : coudé, courbe ou droit (le sien, sinon celui du schéma). */
 export function traceDuLien(
-  schema: Pick<Schema, "cablesCoudes">,
+  schema: Pick<Schema, "cablesCoudes" | "cablesCourbes">,
   lien: Lien,
-  de: Pick<Equipement, "type" | "position">,
-  vers: Pick<Equipement, "type" | "position">,
+  de: Pick<Equipement, "type" | "position" | "taille">,
+  vers: Pick<Equipement, "type" | "position" | "taille">,
   ecart = 0,
   route?: Route,
 ): Point[] {
   const bornes: Bornes = [boiteDe(de), boiteDe(vers)];
+  if (estCourbe(schema, lien)) return traceCourbe(de.position, vers.position, lien.points, ecart, bornes, lien.courbure);
   return estCoude(schema, lien)
     ? traceCoudee(de.position, vers.position, lien.points, ecart, bornes, routeDuPalier(lien) ?? route)
     : traceEntre(de.position, vers.position, lien.points, ecart, bornes);
+}
+
+/** Le tracé qu'un câble suit vraiment : le sien, sinon celui du schéma. */
+export function formeDuLien(schema: Pick<Schema, "cablesCoudes" | "cablesCourbes">, lien: Pick<Lien, "forme">): FormeLien {
+  if (lien.forme) return lien.forme;
+  return schema.cablesCourbes ? "courbe" : schema.cablesCoudes ? "coudee" : "droite";
+}
+
+/** Le tracé d'une relation : le sien ; sinon courbe quand les câbles du schéma le sont, droit autrement (comme avant 37C). */
+export function formeDeRelation(schema: Pick<Schema, "cablesCourbes">, relation: Pick<Relation, "forme">): FormeLien {
+  return relation.forme ?? (schema.cablesCourbes ? "courbe" : "droite");
+}
+
+/** Un câble courbe (37C) : le sien, sinon celui du schéma. */
+export const estCourbe = (schema: Pick<Schema, "cablesCoudes" | "cablesCourbes">, lien: Pick<Lien, "forme">): boolean =>
+  formeDuLien(schema, lien) === "courbe";
+
+/** Le nombre de segments d'une courbe dessinée : assez pour qu'elle paraisse lisse, même agrandie. */
+const PAS_COURBE = 32;
+
+/**
+ * La courbure par défaut d'un câble courbe entre `p` et `q` : un cinquième de la distance (90 pixels au plus), du côté
+ * du bas (ou de la droite pour un câble vertical), quel que soit le sens du câble. Comptée à gauche de `p` vers `q`.
+ */
+export function courbureParDefaut(p: Point, q: Point): number {
+  const l = Math.hypot(q.x - p.x, q.y - p.y);
+  if (l === 0) return 0;
+  const n = { x: -(q.y - p.y) / l, y: (q.x - p.x) / l };
+  const sens = Math.abs(n.y) > 0.01 ? Math.sign(n.y) : Math.sign(n.x) || 1;
+  return Math.round(Math.min(l * 0.2, 90)) * sens;
+}
+
+/** La normale à gauche de `p` vers `q`, unitaire. */
+function normale(p: Point, q: Point): Point {
+  const l = Math.hypot(q.x - p.x, q.y - p.y) || 1;
+  return { x: -(q.y - p.y) / l, y: (q.x - p.x) / l };
+}
+
+/** Une courbe de Catmull-Rom par des points (passant par chacun), échantillonnée. */
+function catmullRom(centres: Point[]): Point[] {
+  const resultat: Point[] = [centres[0] as Point];
+  const pas = Math.max(6, Math.round(PAS_COURBE / (centres.length - 1)));
+  for (let i = 0; i < centres.length - 1; i++) {
+    const p0 = centres[i - 1] ?? (centres[i] as Point);
+    const p1 = centres[i] as Point;
+    const p2 = centres[i + 1] as Point;
+    const p3 = centres[i + 2] ?? p2;
+    for (let k = 1; k <= pas; k++) {
+      const t = k / pas;
+      const t2 = t * t;
+      const t3 = t2 * t;
+      const f = (a: number, b: number, c: number, d: number) =>
+        0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
+      resultat.push({ x: f(p0.x, p1.x, p2.x, p3.x), y: f(p0.y, p1.y, p2.y, p3.y) });
+    }
+  }
+  return resultat;
+}
+
+/** Une courbe quadratique de `p` à `q`, dont le milieu s'écarte de `ecartMilieu` à gauche de la droite, échantillonnée. */
+function quadratique(p: Point, q: Point, ecartMilieu: number): Point[] {
+  const n = normale(p, q);
+  // Le milieu d'une courbe quadratique est à mi-chemin de son point de contrôle : le contrôle va deux fois plus loin.
+  const c = { x: (p.x + q.x) / 2 + n.x * ecartMilieu * 2, y: (p.y + q.y) / 2 + n.y * ecartMilieu * 2 };
+  return Array.from({ length: PAS_COURBE + 1 }, (_, k) => {
+    const t = k / PAS_COURBE;
+    const u = 1 - t;
+    return { x: u * u * p.x + 2 * u * t * c.x + t * t * q.x, y: u * u * p.y + 2 * u * t * c.y + t * t * q.y };
+  });
+}
+
+const dedans = (b: Boite, p: Point) => p.x > b.x0 && p.x < b.x1 && p.y > b.y0 && p.y < b.y1;
+
+/** Une courbe coupée aux bords des deux équipements : elle part de leur bord, pas de leur centre. */
+function rogner(courbe: Point[], bornes: Bornes): Point[] {
+  let debut = 0;
+  const [a, b] = bornes;
+  if (a) while (debut < courbe.length - 2 && dedans(a, courbe[debut + 1] as Point)) debut++;
+  let fin = courbe.length - 1;
+  if (b) while (fin > debut + 1 && dedans(b, courbe[fin - 1] as Point)) fin--;
+  const milieu = courbe.slice(debut + 1, fin);
+  const premier = a ? bordDe(a, courbe[debut] as Point, courbe[debut + 1] as Point) : (courbe[debut] as Point);
+  const dernier = b ? bordDe(b, courbe[fin] as Point, courbe[fin - 1] as Point) : (courbe[fin] as Point);
+  return [premier, ...milieu, dernier];
+}
+
+/**
+ * Tracé courbe (37C) : sans point de passage, une courbe dont le milieu s'écarte de `courbure` (sinon de la courbure par
+ * défaut) ; avec des points de passage, une courbe lisse qui passe par chacun. `ecart` décale le tracé de côté, pour les
+ * câbles parallèles et les traits d'un agrégat. Le tracé est une suite de points, comme les autres : les étiquettes,
+ * la prise du pointeur et les exports s'en servent tels quels.
+ */
+export function traceCourbe(
+  de: Point,
+  vers: Point,
+  passages: Point[],
+  ecart = 0,
+  bornes: Bornes = [undefined, undefined],
+  courbure?: number,
+): Point[] {
+  if (de.x === vers.x && de.y === vers.y && passages.length === 0) return traceEntre(de, vers, passages, ecart, bornes);
+  let courbe: Point[];
+  if (passages.length === 0) {
+    const n = normale(de, vers);
+    const p = { x: de.x + n.x * ecart, y: de.y + n.y * ecart };
+    const q = { x: vers.x + n.x * ecart, y: vers.y + n.y * ecart };
+    courbe = quadratique(p, q, courbure ?? courbureParDefaut(de, vers));
+  } else courbe = decaler(catmullRom([de, ...passages, vers]), ecart);
+  return rogner(courbe, bornes);
+}
+
+/** Le point de la poignée de courbure : le milieu du tracé. */
+export const poigneeDeCourbure = (trace: Point[]): Point => milieu(trace);
+
+/**
+ * La courbure qui amène le milieu d'une courbe de `de` à `vers` au point `ici` : son écart à la droite, compté à gauche,
+ * arrondi au pixel.
+ */
+export function courbureVers(de: Point, vers: Point, ici: Point): number {
+  const n = normale(de, vers);
+  const m = { x: (de.x + vers.x) / 2, y: (de.y + vers.y) / 2 };
+  const c = (ici.x - m.x) * n.x + (ici.y - m.y) * n.y;
+  return Math.max(-COURBURE_MAX, Math.min(COURBURE_MAX, Math.round(c)));
 }
 
 /** Route d'un câble dont le palier a été coulissé à la main (D53). */
@@ -462,8 +599,8 @@ export const routeDuPalier = (lien: Lien): Route | undefined =>
     ? { forme: lien.palier.axe === "y" ? "z-vertical" : "z-horizontal", palier: lien.palier.position }
     : undefined;
 
-export const estCoude = (schema: Pick<Schema, "cablesCoudes">, lien: Lien) =>
-  lien.forme ? lien.forme === "coudee" : schema.cablesCoudes === true;
+export const estCoude = (schema: Pick<Schema, "cablesCoudes" | "cablesCourbes">, lien: Pick<Lien, "forme">) =>
+  formeDuLien(schema, lien) === "coudee";
 
 type Segment = [Point, Point];
 
@@ -831,8 +968,9 @@ export function cadreDuSchema(schema: Schema, marge = 40): Cadre {
   const xs: number[] = [];
   const ys: number[] = [];
   for (const e of schema.equipements) {
-    xs.push(e.position.x - COTE, e.position.x + COTE);
-    ys.push(e.position.y - COTE / 2, e.position.y + COTE / 2 + 34);
+    const cote = coteDe(e);
+    xs.push(e.position.x - Math.max(COTE, cote), e.position.x + Math.max(COTE, cote));
+    ys.push(e.position.y - cote / 2, e.position.y + cote / 2 + 34);
     // Un nom placé à la main loin de son équipement reste dans le cadre.
     if (e.pose) {
       const b = occupationDuBloc(e, true);
@@ -910,6 +1048,87 @@ function dessinerGroupe(g: Groupe): string {
 
 export const estZone = (n: Annotation): boolean => n.forme === "rectangle" || n.forme === "ellipse";
 
+/** Une forme (37C) : rectangle, ellipse, nuage ou cylindre, avec son texte au milieu. */
+export const estForme = (n: Pick<Annotation, "forme">): boolean =>
+  n.forme === "boite" || n.forme === "ovale" || n.forme === "nuage" || n.forme === "cylindre";
+
+/** Une image (37C), de fond ou objet. */
+export const estImage = (n: Pick<Annotation, "forme">): boolean => n.forme === "image";
+
+/** L'image de fond d'une page : sous tout, verrouillée. */
+export const estFond = (n: Pick<Annotation, "forme" | "fond">): boolean => n.forme === "image" && n.fond === true;
+
+/** Ce qui se redimensionne par ses poignées : les zones, les formes et les images objets. */
+export const seRedimensionne = (n: Annotation): boolean => estZone(n) || estForme(n) || (estImage(n) && !n.fond);
+
+/** Ce qui se dessine sous les câbles : les zones, les formes et les images. */
+export const sousLesCables = (n: Annotation): boolean => estZone(n) || estForme(n) || estImage(n);
+
+/** La taille d'une forme ou d'une image sans taille écrite. */
+const LARGEUR_FORME = 160;
+const HAUTEUR_FORME = 100;
+
+/** Le chemin d'un nuage dans son cadre. */
+function cheminNuage(x: number, y: number, l: number, h: number): string {
+  const p = (u: number, v: number) => `${(x + u * l).toFixed(1)} ${(y + v * h).toFixed(1)}`;
+  return [
+    `M${p(0.25, 0.86)}`,
+    `C${p(0.06, 0.86)} ${p(0.02, 0.58)} ${p(0.18, 0.5)}`,
+    `C${p(0.12, 0.26)} ${p(0.36, 0.14)} ${p(0.48, 0.28)}`,
+    `C${p(0.56, 0.06)} ${p(0.86, 0.1)} ${p(0.82, 0.38)}`,
+    `C${p(1.02, 0.4)} ${p(1.02, 0.86)} ${p(0.78, 0.86)}`,
+    "Z",
+  ].join(" ");
+}
+
+/** Le dessin d'une forme : son contour, son remplissage, et son texte au milieu (centré, coupé à sa largeur). */
+function dessinerForme(n: Annotation): string {
+  const l = n.largeur ?? LARGEUR_FORME;
+  const h = n.hauteur ?? HAUTEUR_FORME;
+  const { x, y } = n.position;
+  const couleur = n.couleur ?? "#4b5563";
+  const fond = n.remplissage ? `fill="${n.remplissage}" fill-opacity="0.22"` : `fill="${SURFACE}"`;
+  const trait = `stroke="${couleur}" stroke-width="1.8"`;
+  let figure: string;
+  let haut = y;
+  if (n.forme === "ovale") figure = `<ellipse cx="${x + l / 2}" cy="${y + h / 2}" rx="${l / 2}" ry="${h / 2}" ${fond} ${trait}/>`;
+  else if (n.forme === "nuage") figure = `<path d="${cheminNuage(x, y, l, h)}" ${fond} ${trait}/>`;
+  else if (n.forme === "cylindre") {
+    const r = Math.min(h / 5, 18);
+    haut = y + r;
+    figure = [
+      `<path d="M${x} ${y + r} A${l / 2} ${r} 0 0 1 ${x + l} ${y + r} V${y + h - r} A${l / 2} ${r} 0 0 1 ${x} ${y + h - r} Z" ${fond} ${trait}/>`,
+      `<path d="M${x} ${y + r} A${l / 2} ${r} 0 0 0 ${x + l} ${y + r}" fill="none" ${trait}/>`,
+    ].join("");
+  } else figure = `<rect x="${x}" y="${y}" width="${l}" height="${h}" rx="6" ${fond} ${trait}/>`;
+  const contenu = n.texte ? lignes(n.texte, l - 12).slice(0, 8) : [];
+  const milieuY = (haut + y + h) / 2;
+  const premiere = milieuY - ((contenu.length - 1) * 16) / 2 + 4.5;
+  return [
+    figure,
+    ...contenu.map((ligne, i) =>
+      texteSvg(x + l / 2, premiere + i * 16, ligne, `text-anchor="middle" fill="${TEXTE}" font-size="13" font-weight="600"`),
+    ),
+  ].join("");
+}
+
+/**
+ * Le dessin d'une image (37C), à sa place, avec son opacité ; une description la nomme pour le lecteur d'écran. Une
+ * image pas encore lue ne se dessine pas (le canevas montre son cadre). `inverser` : le thème est sombre et l'image
+ * demande à s'inverser (un plan noir sur blanc) ; seul le canevas le demande, un fichier exporté reste en clair.
+ */
+export function dessinerImage(n: Annotation, inverser = false): string {
+  const image = imageDe(n.fichier);
+  if (!image) return "";
+  const l = n.largeur ?? LARGEUR_FORME;
+  const h = n.hauteur ?? HAUTEUR_FORME;
+  const description = n.texte.trim();
+  const opacite = n.opacite !== undefined ? ` opacity="${n.opacite}"` : "";
+  const filtre = inverser && n.inverser ? ' style="filter: invert(1) hue-rotate(180deg)"' : "";
+  const nom = description ? ` role="img" aria-label="${echapper(description)}"` : ' aria-hidden="true"';
+  return `<image href="${image.url}" x="${n.position.x}" y="${n.position.y}" width="${l}" height="${h}" preserveAspectRatio="none"${opacite}${filtre}${nom}>${description ? `<title>${echapper(description)}</title>` : ""}</image>`;
+}
+
 /** Taille du texte libre. */
 const tailleTexte = (n: Annotation) => n.taille ?? 16;
 
@@ -930,6 +1149,9 @@ export function cadreAnnotation(n: Annotation): Cadre {
   if (forme === "rectangle" || forme === "ellipse") {
     return { x: n.position.x, y: n.position.y, largeur: n.largeur ?? 240, hauteur: n.hauteur ?? 160 };
   }
+  if (estForme(n) || estImage(n)) {
+    return { x: n.position.x, y: n.position.y, largeur: n.largeur ?? LARGEUR_FORME, hauteur: n.hauteur ?? HAUTEUR_FORME };
+  }
   if (forme === "texte") {
     const t = tailleTexte(n);
     const contenu = (n.texte || "Texte").split("\n");
@@ -946,8 +1168,10 @@ export function cadreAnnotation(n: Annotation): Cadre {
 }
 
 /** Dessin SVG d'une annotation ; une zone se dessine sous les câbles, le reste au-dessus. */
-export function dessinerAnnotation(n: Annotation): string {
+export function dessinerAnnotation(n: Annotation, inverser = false): string {
   const forme = n.forme ?? "note";
+  if (estForme(n)) return dessinerForme(n);
+  if (estImage(n)) return dessinerImage(n, inverser);
   const couleur = n.couleur ?? (forme === "note" ? "" : "#4b5563");
   if (forme === "rectangle" || forme === "ellipse") {
     const l = n.largeur ?? 240;
@@ -1066,8 +1290,9 @@ export function occupationDuBloc(e: Equipement, adresses: boolean): Boite {
 function dessinerEquipement(e: Equipement, adresses = true, champs?: Champs): string {
   const def = definition(e.type);
   const couleur = couleurDe(e);
-  const x = e.position.x - COTE / 2;
-  const y = e.position.y - COTE / 2;
+  const cote = coteDe(e);
+  const x = e.position.x - cote / 2;
+  const y = e.position.y - cote / 2;
   const b = boiteDe(e, 0);
   const adresse = adresses ? adresseAffichee(e) : "";
   const bloc = transformeDuBloc(e, adresses);
@@ -1082,7 +1307,7 @@ function dessinerEquipement(e: Equipement, adresses = true, champs?: Champs): st
   return [
     `<g${e.statut === "hors-service" ? ' opacity="0.45"' : ""}>`,
     `<title>${echapper(nomCache ? `${def.nom}${statut}` : `${e.nom} — ${def.nom}${statut}`)}</title>`,
-    `<g filter="url(#ombre)"${e.statut === "prevu" ? ' opacity="0.55"' : ""}><g transform="translate(${x} ${y}) scale(${COTE / 64})">${illustration(def.icone, couleur)}</g></g>`,
+    `<g filter="url(#ombre)"${e.statut === "prevu" ? ' opacity="0.55"' : ""}><g transform="translate(${+x.toFixed(2)} ${+y.toFixed(2)}) scale(${+(cote / 64).toFixed(5)})">${illustration(def.icone, couleur)}</g></g>`,
     e.statut === "prevu"
       ? `<rect x="${(b.x0 - 5).toFixed(1)}" y="${(b.y0 - 5).toFixed(1)}" width="${(b.x1 - b.x0 + 10).toFixed(1)}" height="${(b.y1 - b.y0 + 10).toFixed(1)}" rx="8" fill="none" stroke="${SECONDAIRE}" stroke-width="1.5" stroke-dasharray="5 3"/>`
       : "",
@@ -1551,12 +1776,14 @@ export type MiseEnPage = {
     trace: Point[];
     trait: Trait;
     coude: boolean;
+    /** Tracé courbe (37C) : le canevas en montre la poignée de courbure. */
+    courbe: boolean;
     route?: Route;
     brins?: Point[][];
     cercle?: Marque;
   }[];
   /** `fleche` : relation orientée (une paire haute disponibilité n'en a pas). */
-  relations: { relation: Relation; trace: Point[]; trait: Trait; nom: string; fleche: boolean }[];
+  relations: { relation: Relation; trace: Point[]; trait: Trait; nom: string; fleche: boolean; courbe: boolean }[];
   etiquettes: Map<string, Etiquette[]>;
   affichage: Affichage;
 };
@@ -1634,6 +1861,7 @@ export function mettreEnPage(schema: Schema, v: Vue, caches: Set<string>, sauf?:
       trace,
       trait: traitDuLien(lien),
       coude,
+      courbe: estCourbe(schema, lien),
       ...(route ? { route } : {}),
       ...(brins ? { brins } : {}),
     });
@@ -1706,14 +1934,18 @@ export function mettreEnPage(schema: Schema, v: Vue, caches: Set<string>, sauf?:
       cables > 0 && relation.points.length === 0
         ? (((cables - 1) / 2) * 16 + 14) * (relation.de <= relation.vers ? 1 : -1)
         : 0;
-    const trace = traceEntre(de.position, vers.position, relation.points, ecart, [
-      boiteDe(de),
-      boiteDe(vers),
-    ]);
+    const bornes: Bornes = [boiteDe(de), boiteDe(vers)];
+    const forme = formeDeRelation(schema, relation);
+    const trace =
+      forme === "courbe"
+        ? traceCourbe(de.position, vers.position, relation.points, ecart, bornes, relation.courbure)
+        : forme === "coudee"
+          ? traceCoudee(de.position, vers.position, relation.points, ecart, bornes)
+          : traceEntre(de.position, vers.position, relation.points, ecart, bornes);
     const nom =
       relation.nom || (typeof relation.proprietes.ssid === "string" ? relation.proprietes.ssid : "");
     const fleche = !RELATIONS_SYMETRIQUES.has(relation.genre);
-    relations.push({ relation, trace, trait: traitDeRelation(relation), nom, fleche });
+    relations.push({ relation, trace, trait: traitDeRelation(relation), nom, fleche, courbe: forme === "courbe" });
     if (nom && affichage.nomsCables)
       aTaguer.push({ id: relation.id, trace, nom, ...(relation.poses ? { poses: relation.poses } : {}) });
   }
@@ -1811,9 +2043,12 @@ export function dessinerAvecChamps(
     ...renvois.map((r) => boiteDuRenvoi(r, 12)),
   ]);
   const parties: string[] = [];
+  // L'image de fond d'abord (37C), sous tout ; puis les cadres, les zones, les images objets et les formes.
+  for (const n of schema.annotations) if (estFond(n)) parties.push(dessinerImage(n));
   for (const g of schema.groupes) parties.push(dessinerGroupe(g));
   if (affichageDe(schema, v).zones)
     for (const n of schema.annotations) if (estZone(n)) parties.push(dessinerAnnotation(n));
+  for (const n of schema.annotations) if ((estImage(n) && !n.fond) || estForme(n)) parties.push(dessinerAnnotation(n));
   const legende = new Map<string, Trait>();
   let cercles = false;
   for (const { lien, trace, trait, brins, cercle } of page.liens) {
@@ -1833,7 +2068,7 @@ export function dessinerAvecChamps(
   for (const e of schema.equipements)
     if (!caches.has(e.id)) parties.push(dessinerEquipement(e, page.affichage.adresses, champs));
   if (page.affichage.annotations)
-    for (const n of schema.annotations) if (!estZone(n)) parties.push(dessinerAnnotation(n));
+    for (const n of schema.annotations) if (!sousLesCables(n)) parties.push(dessinerAnnotation(n));
 
   let hauteur = cadre.hauteur;
   if (options.legende) {

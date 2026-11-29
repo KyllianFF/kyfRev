@@ -455,6 +455,21 @@ public interface ISchemaStore
 
     /// <summary>Lit un fichier texte choisi pour être joint comme configuration : rien n'est écrit ici.</summary>
     string ReadConfigToAttach(string path);
+
+    /// <summary>
+    /// Ajoute une image de schéma (37C) dans <c>schemas/images/</c>, nommée d'après <paramref name="wanted"/> ; rien n'est
+    /// remplacé. Rend son nom. Seuls des PNG, JPEG et SVG sans script sont acceptés.
+    /// </summary>
+    string AddSchemaImage(string wanted, byte[] bytes);
+
+    /// <summary>Lit une image de schéma : son type MIME et ses octets.</summary>
+    (string Type, byte[] Bytes) ReadSchemaImage(string name);
+
+    /// <summary>Lit une image choisie pour un schéma (PNG, JPEG, SVG), vérifiée : rien n'est écrit ici.</summary>
+    byte[] ReadImageToAdd(string path);
+
+    /// <summary>Lit un fichier Visio (.vsdx) choisi pour l'import (37B), au plus 32 Mo : rien n'est écrit dans le coffre.</summary>
+    byte[] ReadVisioToImport(string path);
 }
 
 /// <summary>Citations du coffre (module Citations).</summary>

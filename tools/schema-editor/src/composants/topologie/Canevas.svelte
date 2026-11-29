@@ -18,14 +18,23 @@
     adresseAffichee,
     blocDuNom,
     boiteDe,
-    COTE,
+    coteDe,
     COULEUR_MAINTENANCE,
     cadreAnnotation,
     cadreDuSchema,
     cadreEtiquette,
     cheminDe,
     couleurDe,
+    courbureParDefaut,
+    courbureVers,
     dessinerAnnotation,
+    estCoude,
+    estFond,
+    estForme,
+    estImage,
+    poigneeDeCourbure,
+    seRedimensionne,
+    sousLesCables,
     dessinerEtiquette,
     dessinerRenvoi,
     dessinerMarque,
@@ -53,6 +62,8 @@
     tourner,
   } from "../../lib/topologie/etiquettes";
   import { illustration } from "../../lib/topologie/illustrations";
+  import { chargerImage, ecouterImages, imageDe } from "../../lib/topologie/images";
+  import { type FormeOutil, nomDeLaForme, nouvelleForme, tailleParDefaut } from "../../lib/topologie/formes";
   import {
     type Annotation,
     COULEURS_ANNOTATION,
@@ -106,6 +117,7 @@
     outil = $bindable("choisir"),
     pose = $bindable(null),
     genreRelation = "dependance",
+    formeOutil = "rectangle",
     onconnecter,
     ondeposer,
     onretirer,
@@ -125,6 +137,8 @@
     pose?: string | null;
     /** Genre de la relation que trace l'outil Relation. */
     genreRelation?: GenreRelation;
+    /** Ce que dessine l'outil « Forme » (37C) : une zone ou une forme. */
+    formeOutil?: FormeOutil;
     /** Passer en mode avancé (lien d'une bulle), la sélection gardée. */
     onavance?: () => void;
     /** Aimantation à la grille. */
@@ -167,6 +181,23 @@
   const dessine = $derived(simplifie ? epurer(schema) : schema);
   const caches = $derived(masques(schema));
   const parId = $derived(new Map(schema.equipements.map((e) => [e.id, e])));
+
+  // Les images (37C) : lues dans le coffre une fois chacune ; le plan se redessine quand l'une arrive.
+  let imagesLues = $state(0);
+  onMount(() => ecouterImages(() => imagesLues++));
+  $effect(() => {
+    for (const n of editeur.vuePage.annotations) if (n.fichier) void chargerImage(n.fichier);
+  });
+  /** Le thème est sombre : un plan noir sur blanc qui le demande s'y inverse. */
+  let sombre = $state(false);
+  const lireTheme = () => {
+    sombre = getComputedStyle(document.documentElement).getPropertyValue("--schema").trim() === "dark";
+  };
+  onMount(() => {
+    lireTheme();
+    document.addEventListener("theme", lireTheme);
+    return () => document.removeEventListener("theme", lireTheme);
+  });
 
   let svg = $state<SVGSVGElement>();
   let largeur = $state(800);
@@ -251,6 +282,11 @@
     /** Outil Texte : le texte naît où le bouton est relâché. */
     | { genre: "texte"; point: Point }
     | { genre: "passage"; lien: string; indice: number; avant: string; relation: boolean }
+    /**
+     * La poignée de courbure d'un câble ou d'une relation courbe (37C) : le milieu du tracé suit le pointeur. `decal` est
+     * l'écart de côté du tracé (un câble parallèle), qui ne compte pas dans la courbure.
+     */
+    | { genre: "courbure"; id: string; relation: boolean; decal: number; avant: string }
     /** Une étiquette saisie : elle suit le pointeur, accrochée à son tracé (ou décalée de son équipement). */
     | { genre: "etiquette"; cible: CibleEtiquette; depart: Point; centre: Point; avant: string; bouge: boolean }
     /** La poignée de rotation d'une étiquette : par crans de 15°, Alt maintenu au degré près. */
@@ -279,7 +315,9 @@
   type Coulisse =
     | { genre: "palier"; axe: "x" | "y"; base: number }
     | { genre: "coins"; coins: Point[]; decales: number[]; axe: "x" | "y" }
-    | { genre: "passage"; indice: number };
+    | { genre: "passage"; indice: number }
+    /** Un câble courbe sans point de passage (37C) : tiré par son corps, il se courbe comme par sa poignée. */
+    | { genre: "courbure"; decal: number };
 
   /** Poignées d'une zone ou d'un groupe choisi : quatre coins, quatre côtés (D51). */
   type Poignee = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
@@ -621,7 +659,7 @@
   /** Le cadre d'un objet du plan, dans le plan : un équipement et son nom, un câble, une annotation, un cadre. */
   function cadreDeLObjet(id: string): Boite | null {
     const e = parId.get(id);
-    if (e) return { x: e.position.x - COTE / 2 - 24, y: e.position.y - COTE / 2, largeur: COTE + 48, hauteur: COTE + 36 };
+    if (e) return { x: e.position.x - coteDe(e) / 2 - 24, y: e.position.y - coteDe(e) / 2, largeur: coteDe(e) + 48, hauteur: coteDe(e) + 36 };
     const trace = traces.find((t) => t.lien.id === id)?.trace ?? tracesRelations.find((t) => t.relation.id === id)?.trace;
     // Un câble : son milieu, là où sont son nom et ses VLAN ; un long câble ne tiendrait pas entier sous un tiroir.
     if (trace && trace.length > 0) {
@@ -637,7 +675,7 @@
   /** Où se pose le repère d'un objet : en haut à gauche d'un équipement, au tiers d'un câble depuis son premier bout. */
   function placeDuRepere(id: string): Point | null {
     const e = parId.get(id);
-    if (e) return { x: e.position.x - COTE / 2 - 6, y: e.position.y - COTE / 2 - 2 };
+    if (e) return { x: e.position.x - coteDe(e) / 2 - 6, y: e.position.y - coteDe(e) / 2 - 2 };
     const trace = traces.find((t) => t.lien.id === id)?.trace;
     if (!trace || trace.length < 2) return null;
     const longueurs = trace.slice(1).map((p, i) => Math.hypot(p.x - (trace[i] as Point).x, p.y - (trace[i] as Point).y));
@@ -897,6 +935,13 @@
       };
       return;
     }
+    // Alt+clic (37C) : l'image de fond de la page, que les clics traversent d'ordinaire, se choisit.
+    const fond = evenement.altKey ? schema.annotations.find(estFond) : undefined;
+    if (fond) {
+      editeur.selection = [fond.id];
+      etiquette = null;
+      return;
+    }
     const point = dansLePlan(evenement);
     const zone = zoneSous(point);
     if (zone && editeur.estChoisi(zone) && !evenement.shiftKey && !evenement.ctrlKey && !editeur.fige) {
@@ -1076,6 +1121,12 @@
     const a = parId.get(lien.a.equipement);
     const b = parId.get(lien.b.equipement);
     if (!t || !a || !b) return null;
+    if (t.courbe && lien.points.length === 0) {
+      const bouts = boutsCourbes(lien.id, false);
+      if (!bouts) return null;
+      // L'écart entre le point saisi et la courbe ne compte pas : la courbe ne saute pas sous le pointeur.
+      return { genre: "courbure", decal: courbureVers(bouts.de, bouts.vers, point) - bouts.courbure };
+    }
     const k = segmentProche(t.trace, point);
     const debut = t.trace[k] as Point;
     const fin = t.trace[k + 1] as Point;
@@ -1101,6 +1152,27 @@
     const indice = segmentProche(centres, point);
     lien.points.splice(indice, 0, { x: aimanter(point.x), y: aimanter(point.y) });
     return { genre: "passage", indice };
+  }
+
+  /** Les deux bouts d'un câble ou d'une relation, et sa courbure actuelle. */
+  function boutsCourbes(id: string, relation: boolean): { de: Point; vers: Point; courbure: number } | null {
+    const objet = relation ? schema.relations.find((r) => r.id === id) : schema.liens.find((l) => l.id === id);
+    if (!objet) return null;
+    const de = parId.get(relation ? (objet as { de: string }).de : (objet as Lien).a.equipement);
+    const vers = parId.get(relation ? (objet as { vers: string }).vers : (objet as Lien).b.equipement);
+    if (!de || !vers) return null;
+    return { de: de.position, vers: vers.position, courbure: objet.courbure ?? courbureParDefaut(de.position, vers.position) };
+  }
+
+  /** La poignée de courbure saisie (37C) : elle suit le pointeur, et la courbe avec elle. */
+  function appuiSurCourbure(evenement: PointerEvent, id: string, relation: boolean, trace: Point[]) {
+    if (evenement.button !== 0 || plan || versLePlan() || editeur.fige) return;
+    const bouts = boutsCourbes(id, relation);
+    if (!bouts) return;
+    evenement.stopPropagation();
+    capturer(evenement);
+    const decal = courbureVers(bouts.de, bouts.vers, poigneeDeCourbure(trace)) - bouts.courbure;
+    geste = { genre: "courbure", id, relation, decal, avant: editeur.commencerGeste() };
   }
 
   function appuiSurPassage(evenement: PointerEvent, lien: string, indice: number, relation: boolean) {
@@ -1158,7 +1230,8 @@
     capturer(evenement);
     const n = annotation ? schema.annotations.find((x) => x.id === groupe) : undefined;
     const g = annotation ? undefined : schema.groupes.find((x) => x.id === groupe);
-    const taille = n ? { largeur: n.largeur ?? 240, hauteur: n.hauteur ?? 160 } : g?.taille;
+    const cadre = n ? cadreAnnotation(n) : undefined;
+    const taille = cadre ? { largeur: cadre.largeur, hauteur: cadre.hauteur } : g?.taille;
     const position = n?.position ?? g?.position;
     if (!taille || !position) return;
     geste = {
@@ -1326,6 +1399,9 @@
         delete lien.palier;
       } else if (mode?.genre === "passage") {
         lien.points[mode.indice] = { x: aimanter(point.x), y: aimanter(point.y) };
+      } else if (mode?.genre === "courbure") {
+        const bouts = boutsCourbes(lien.id, false);
+        if (bouts) lien.courbure = courbureVers(bouts.de, bouts.vers, point) - mode.decal;
       }
     } else if (geste.genre === "etiquette") {
       const g = geste;
@@ -1355,6 +1431,11 @@
         ? schema.relations.find((r) => r.id === g.lien)
         : schema.liens.find((l) => l.id === g.lien);
       if (objet) objet.points[g.indice] = { x: aimanter(point.x), y: aimanter(point.y) };
+    } else if (geste.genre === "courbure") {
+      const g = geste;
+      const bouts = boutsCourbes(g.id, g.relation);
+      const objet = g.relation ? schema.relations.find((r) => r.id === g.id) : schema.liens.find((l) => l.id === g.id);
+      if (bouts && objet) objet.courbure = courbureVers(bouts.de, bouts.vers, point) - g.decal;
     } else if (geste.genre === "pointe") {
       const g = geste;
       const n = schema.annotations.find((x) => x.id === g.annotation);
@@ -1363,7 +1444,13 @@
       const g = geste;
       const n = schema.annotations.find((x) => x.id === g.groupe);
       if (n) {
-        const cadre = cadreTire(g, point, { largeur: 40, hauteur: 30 });
+        const cadre = cadreTire(g, point, { largeur: estImage(n) ? 20 : 40, hauteur: estImage(n) ? 20 : 30 });
+        // Une image tirée par un coin garde sa proportion (Alt : libre) ; par un côté, elle s'étire.
+        if (estImage(n) && g.poignee.length === 2 && !sansAimant) {
+          const hauteur = Math.max(20, Math.round(cadre.taille.largeur * (g.taille.hauteur / Math.max(1, g.taille.largeur))));
+          if (g.poignee.includes("n")) cadre.position.y = g.position.y + g.taille.hauteur - hauteur;
+          cadre.taille.hauteur = hauteur;
+        }
         n.position = cadre.position;
         n.largeur = cadre.taille.largeur;
         n.hauteur = cadre.taille.hauteur;
@@ -1409,6 +1496,8 @@
           .map((e) => e.id),
         ...schema.annotations
           .filter((n) => {
+            // L'image de fond est verrouillée : seul Alt+clic (ou le clavier) la choisit.
+            if (estFond(n)) return false;
             const c = cadreAnnotation(n);
             return c.x >= x0 && c.x + c.largeur <= x1 && c.y >= y0 && c.y + c.hauteur <= y1;
           })
@@ -1418,6 +1507,7 @@
     } else if (
       fini.genre === "deplacement" ||
       fini.genre === "passage" ||
+      fini.genre === "courbure" ||
       fini.genre === "taille" ||
       fini.genre === "pointe" ||
       fini.genre === "coulisse" ||
@@ -1458,8 +1548,8 @@
     visibles.find(
       (e) =>
         e.id !== sauf &&
-        Math.abs(e.position.x - point.x) <= COTE / 2 + 6 &&
-        Math.abs(e.position.y - point.y) <= COTE / 2 + 6,
+        Math.abs(e.position.x - point.x) <= coteDe(e) / 2 + 6 &&
+        Math.abs(e.position.y - point.y) <= coteDe(e) / 2 + 6,
     );
 
   // --- Outils Câble et Relation : d'un équipement à un autre, sans choisir de port ---
@@ -1717,7 +1807,7 @@
   const TAILLE_TEXTE = 15;
 
   /** Les annotations dont le texte se change sur place : texte libre et nom d'une zone. */
-  const seModifieEnPlace = (n: Annotation) => n.forme === "texte" || estZone(n);
+  const seModifieEnPlace = (n: Annotation) => n.forme === "texte" || estZone(n) || estForme(n);
 
   function commencerTexte(point: Point) {
     edition = {
@@ -1732,11 +1822,16 @@
   function modifierTexte(n: Annotation) {
     if (!seModifieEnPlace(n) || outil !== "choisir" || editeur.fige) return;
     const zone = estZone(n);
+    const c = cadreAnnotation(n);
     edition = {
       id: n.id,
-      position: zone ? { x: n.position.x + 8, y: n.position.y + 4 } : { ...n.position },
+      position: zone
+        ? { x: n.position.x + 8, y: n.position.y + 4 }
+        : estForme(n)
+          ? { x: c.x + 8, y: c.y + c.hauteur / 2 - 10 }
+          : { ...n.position },
       valeur: n.texte.split("\n")[0] ?? "",
-      taille: zone ? 13 : (n.taille ?? 16),
+      taille: zone || estForme(n) ? 13 : (n.taille ?? 16),
     };
     void tick().then(() => {
       champTexte?.focus();
@@ -1796,28 +1891,31 @@
 
   // --- Outil Zone ---
 
-  /** Une zone rectangulaire : le rectangle tiré, ou une zone de taille courante autour d'un simple clic. */
+  /**
+   * Une zone ou une forme (37C) : le rectangle tiré, ou une de taille courante autour d'un simple clic. L'outil « Forme »
+   * dit laquelle.
+   */
   function poserZone(depart: Point, fin: Point) {
     const [l, h] = [Math.abs(fin.x - depart.x), Math.abs(fin.y - depart.y)];
     const clic = l < 12 / camera.zoom && h < 12 / camera.zoom;
+    const courante = tailleParDefaut(formeOutil);
     const position = clic
-      ? { x: aimanter(depart.x - 120), y: aimanter(depart.y - 80) }
+      ? { x: aimanter(depart.x - courante.largeur / 2), y: aimanter(depart.y - courante.hauteur / 2) }
       : { x: aimanter(Math.min(depart.x, fin.x)), y: aimanter(Math.min(depart.y, fin.y)) };
-    const id = nouvelId("n");
-    editeur.agir((s) => {
-      s.annotations.push({
-        id,
-        texte: "Zone",
-        forme: "rectangle",
-        position,
-        largeur: clic ? 240 : Math.max(40, aimanter(l)),
-        hauteur: clic ? 160 : Math.max(30, aimanter(h)),
-        couleur: "#1f62b0",
-      });
-    }, "Zone posée : ses poignées la redimensionnent, un double-clic sur son bord change son nom.");
-    editeur.selection = [id];
+    const taille = clic ? courante : { largeur: Math.max(40, aimanter(l)), hauteur: Math.max(30, aimanter(h)) };
+    const nouvelle = nouvelleForme(formeOutil, position, taille);
+    const zone = formeOutil === "rectangle" || formeOutil === "ellipse";
+    editeur.agir(
+      (s) => {
+        s.annotations.push(nouvelle);
+      },
+      zone
+        ? "Zone posée : ses poignées la redimensionnent, un double-clic sur son bord change son nom."
+        : `Forme « ${nomDeLaForme(formeOutil)} » posée : ses poignées la redimensionnent, un double-clic change son texte.`,
+    );
+    editeur.selection = [nouvelle.id];
     outil = "choisir";
-    rendreLaMain(id);
+    rendreLaMain(nouvelle.id);
   }
 
   /** Ce que l'outil en cours attend (dit aussi aux lecteurs d'écran). */
@@ -1840,7 +1938,7 @@
         : "Relation : cliquez un équipement, puis celui dont il dépend. Échap pour arrêter.";
     }
     if (outil === "texte") return edition ? null : "Texte : cliquez à l'endroit voulu. Échap pour arrêter.";
-    if (outil === "zone") return "Zone : cliquez, ou tirez un rectangle. Échap pour arrêter.";
+    if (outil === "zone") return `${nomDeLaForme(formeOutil)} : cliquez, ou tirez un rectangle. Échap pour arrêter.`;
     if (outil === "effacer") return "Effacer : cliquez ce qu'il faut retirer. Ctrl+Z annule, Échap arrête.";
     return null;
   });
@@ -1883,8 +1981,8 @@
     if (presents.length === 0) return null;
     const xs = [camera.x, camera.x + largeur / camera.zoom];
     const ys = [camera.y, camera.y + hauteur / camera.zoom];
-    for (const e of presents) xs.push(e.position.x - COTE / 2, e.position.x + COTE / 2);
-    for (const e of presents) ys.push(e.position.y - COTE / 2, e.position.y + COTE / 2);
+    for (const e of presents) xs.push(e.position.x - coteDe(e) / 2, e.position.x + coteDe(e) / 2);
+    for (const e of presents) ys.push(e.position.y - coteDe(e) / 2, e.position.y + coteDe(e) / 2);
     for (const g of schema.groupes) {
       xs.push(g.position.x, g.position.x + g.taille.largeur);
       ys.push(g.position.y, g.position.y + g.taille.hauteur);
@@ -1929,7 +2027,7 @@
     if (!cadre || !e) return;
     const ecran = evenement
       ? { x: evenement.clientX - cadre.left, y: evenement.clientY - cadre.top }
-      : versEcran({ x: e.position.x + COTE / 2, y: e.position.y });
+      : versEcran({ x: e.position.x + coteDe(e) / 2, y: e.position.y });
     menuPorts = {
       equipement,
       x: Math.max(8, Math.min(ecran.x + 12, cadre.width - 308)),
@@ -2066,7 +2164,7 @@
     const equipements = editeur.selection.map((id) => parId.get(id)).filter((e) => e !== undefined);
     if (editeur.selection.length === 1 && equipements.length === 1) {
       const e = equipements[0] as Equipement;
-      const haut = versEcran({ x: e.position.x, y: e.position.y - COTE / 2 });
+      const haut = versEcran({ x: e.position.x, y: e.position.y - coteDe(e) / 2 });
       return { genre: "equipement" as const, equipement: e, x: haut.x, y: haut.y - 10 };
     }
     const note =
@@ -2086,7 +2184,7 @@
     }
     // Le haut de chaque élément choisi : équipements, annotations, cadres.
     const hauts: Point[] = [
-      ...equipements.map((e) => ({ x: e.position.x, y: e.position.y - COTE / 2 })),
+      ...equipements.map((e) => ({ x: e.position.x, y: e.position.y - coteDe(e) / 2 })),
       ...schema.annotations
         .filter((n) => editeur.selection.includes(n.id))
         .map((n) => {
@@ -2140,8 +2238,14 @@
   );
   const zones = $derived(affichage.zones ? schema.annotations.filter(estZone) : []);
   const autresAnnotations = $derived(
-    affichage.annotations ? schema.annotations.filter((n) => !estZone(n)) : [],
+    affichage.annotations ? schema.annotations.filter((n) => !sousLesCables(n)) : [],
   );
+  /** L'image de fond de la page (37C), sous tout ; les images objets et les formes, avec les zones. */
+  const fonds = $derived(schema.annotations.filter(estFond));
+  const objetsPoses = $derived(schema.annotations.filter((n) => estForme(n) || (estImage(n) && !n.fond)));
+  /** Le nom d'une image, dit au lecteur d'écran : sa description, sinon son fichier. */
+  const nomDeLImage = (n: Annotation) =>
+    `${n.fond ? "Image de fond" : "Image"} : ${n.texte.trim() || n.fichier || "sans fichier"}`;
 
   function renommer(equipement: Equipement, champ: HTMLInputElement) {
     const nom = champ.value.trim();
@@ -2245,6 +2349,26 @@
     <rect x={camera.x} y={camera.y} width={largeur / camera.zoom} height={hauteur / camera.zoom} fill="url(#grille-topologie)" />
   {/if}
 
+  <!-- L'image de fond (37C) : sous tout, verrouillée, les clics la traversent ; Alt+clic ou le clavier la choisissent. -->
+  {#each fonds as n (n.id)}
+    {@const c = cadreAnnotation(n)}
+    <g
+      class="annotation image-fond"
+      class:choisi={choisis.has(n.id)}
+      data-id={n.id}
+      role="button"
+      tabindex="0"
+      aria-label={nomDeLImage(n)}
+      pointer-events="none"
+      onkeydown={(ev) => toucheSurObjet(ev, n.id)}
+    >
+      {#key imagesLues}{@html dessinerAnnotation(n, sombre)}{/key}
+      {#if !imageDe(n.fichier)}
+        <rect x={c.x} y={c.y} width={c.largeur} height={c.hauteur} class="image-absente" />
+      {/if}
+    </g>
+  {/each}
+
   {#each groupesTries as g (g.id)}
     <g class="groupe" class:choisi={choisis.has(g.id)}>
       <rect
@@ -2308,6 +2432,29 @@
       {:else}
         <rect x={n.position.x} y={n.position.y} width={n.largeur ?? 240} height={n.hauteur ?? 160} rx="8" class="prise-zone" />
       {/if}
+    </g>
+  {/each}
+
+  <!-- Les images objets et les formes (37C) : elles se prennent entières, se déplacent et se redimensionnent. -->
+  {#each objetsPoses as n (n.id)}
+    {@const c = cadreAnnotation(n)}
+    <g
+      class="annotation objet-pose"
+      class:choisi={choisis.has(n.id)}
+      class:image={estImage(n)}
+      data-id={n.id}
+      role="button"
+      tabindex="0"
+      aria-label={estImage(n) ? nomDeLImage(n) : `Forme : ${n.texte.split("\n")[0] || "sans texte"}`}
+      onpointerdown={(ev) => appuiSurObjet(ev, n.id)}
+      ondblclick={() => modifierTexte(n)}
+      onkeydown={(ev) => toucheSurObjet(ev, n.id)}
+    >
+      {#key imagesLues}{@html dessinerAnnotation(n, sombre)}{/key}
+      {#if estImage(n) && !imageDe(n.fichier)}
+        <rect x={c.x} y={c.y} width={c.largeur} height={c.hauteur} class="image-absente" />
+      {/if}
+      <rect x={c.x} y={c.y} width={c.largeur} height={c.hauteur} class="prise-objet" />
     </g>
   {/each}
 
@@ -2379,6 +2526,13 @@
             ondblclick={(e) => retirerPassage(e, t.lien.id, i, false)}
           />
         {/each}
+        {#if t.courbe && t.lien.points.length === 0 && !simplifie && !editeur.fige}
+          {@const m = poigneeDeCourbure(t.trace)}
+          <!-- svelte-ignore a11y_no_static_element_interactions -->
+          <circle cx={m.x} cy={m.y} r={7 / camera.zoom} class="poignee-courbure" onpointerdown={(e) => appuiSurCourbure(e, t.lien.id, false, t.trace)}>
+            <title>Faire glisser pour régler la courbure (Alt+flèches au clavier)</title>
+          </circle>
+        {/if}
       {/if}
     </g>
   {/each}
@@ -2412,6 +2566,13 @@
             ondblclick={(e) => retirerPassage(e, t.relation.id, i, true)}
           />
         {/each}
+        {#if t.courbe && t.relation.points.length === 0 && !editeur.fige}
+          {@const m = poigneeDeCourbure(t.trace)}
+          <!-- svelte-ignore a11y_no_static_element_interactions -->
+          <circle cx={m.x} cy={m.y} r={7 / camera.zoom} class="poignee-courbure" onpointerdown={(e) => appuiSurCourbure(e, t.relation.id, true, t.trace)}>
+            <title>Faire glisser pour régler la courbure (Alt+flèches au clavier)</title>
+          </circle>
+        {/if}
       {/if}
     </g>
   {/each}
@@ -2510,7 +2671,7 @@
         opacity={e.statut === "hors-service" ? 0.45 : e.statut === "prevu" ? 0.55 : 1}
         pointer-events="none"
       >
-        <g transform="translate({e.position.x - COTE / 2} {e.position.y - COTE / 2}) scale({COTE / 64})">
+        <g transform="translate({e.position.x - coteDe(e) / 2} {e.position.y - coteDe(e) / 2}) scale({coteDe(e) / 64})">
           {@html illustration(def.icone, couleur)}
         </g>
       </g>
@@ -2606,7 +2767,16 @@
           <path d="M{px} {py - 7}v14M{px - 7} {py}h14M{px} {py - 7}l-3 3M{px} {py - 7}l3 3M{px} {py + 7}l-3 -3M{px} {py + 7}l3 -3M{px - 7} {py}l3 -3M{px - 7} {py}l3 3M{px + 7} {py}l-3 -3M{px + 7} {py}l-3 3" />
         </g>
       {/if}
-      {#if estZone(n)}
+      {#if estFond(n)}
+        <!-- L'image de fond choisie : ce qu'elle est, et son opacité, en haut à gauche (37C). -->
+        {@const z = 1 / camera.zoom}
+        {@const texte = `Image de fond · ${Math.round((n.opacite ?? 1) * 100)} %`}
+        <g transform="translate({c.x} {c.y - 4 - 22 * z}) scale({z})" class="pastille-fond" aria-hidden="true">
+          <rect width={texte.length * 6.6 + 18} height="20" rx="10" />
+          <text x="9" y="14">{texte}</text>
+        </g>
+      {/if}
+      {#if seRedimensionne(n) || estFond(n)}
         {@const cote = 11 / camera.zoom}
         {#each POIGNEES as p (p.poignee)}
           <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -2619,7 +2789,7 @@
             style="cursor: {p.curseur}"
             onpointerdown={(e) => appuiSurTaille(e, n.id, p.poignee, true)}
           >
-            <title>Faire glisser pour redimensionner la zone</title>
+            <title>{estImage(n) ? "Faire glisser pour redimensionner l'image (par un coin, elle garde sa proportion ; Alt : libre)" : estForme(n) ? "Faire glisser pour redimensionner la forme" : "Faire glisser pour redimensionner la zone"}</title>
           </rect>
         {/each}
       {/if}
@@ -2886,7 +3056,7 @@
       >
         {#each SUPPORTS as x (x.valeur)}<option value={x.valeur}>{x.nom}</option>{/each}
       </select>
-      {@const coude = lien.forme ? lien.forme === "coudee" : schema.cablesCoudes === true}
+      {@const coude = estCoude(schema, lien)}
       <button
         type="button"
         class="bouton discret"
@@ -2905,6 +3075,7 @@
       </button>
     {:else if barre.genre === "annotation"}
       {@const note = barre.annotation}
+      {#if estImage(note)}<span class="nombre-rapide">{note.fond ? "Image de fond" : "Image"}</span>{:else}
       <span class="couleurs-rapides" role="group" aria-label="Couleur">
         {#each COULEURS_ANNOTATION as c (c.valeur)}
           <button
@@ -2918,7 +3089,7 @@
             onclick={() => modifierAnnotation(note.id, (n) => (n.couleur = c.valeur))}
           ></button>
         {/each}
-      </span>
+      </span>{/if}
     {:else}
       <span class="nombre-rapide">{editeur.groupement.unSeul ? `Groupe de ${barre.nombre} éléments` : `${barre.nombre} éléments`}</span>
       {#if editeur.groupement.peutGrouper}
@@ -2998,7 +3169,7 @@
     {/each}
     {#each schema.equipements as e (e.id)}
       {#if !caches.has(e.id)}
-        <rect x={e.position.x - COTE / 2} y={e.position.y - COTE / 2} width={COTE} height={COTE} rx="8" fill={couleurDe(e)} />
+        <rect x={e.position.x - coteDe(e) / 2} y={e.position.y - coteDe(e) / 2} width={coteDe(e)} height={coteDe(e)} rx="8" fill={couleurDe(e)} />
       {/if}
     {/each}
     <rect
@@ -3615,12 +3786,54 @@
   }
 
   /* Le dessin d'une annotation ne prend pas le pointeur : sa prise (invisible) le fait. */
-  .annotation :global(:not(.prise-zone, .prise-fleche, .prise-note)) {
+  .annotation :global(:not(.prise-zone, .prise-fleche, .prise-note, .prise-objet)) {
     pointer-events: none;
   }
 
-  .prise-note {
+  .prise-note,
+  .prise-objet {
     fill: transparent;
+  }
+
+  /* L'image de fond (37C) : les clics la traversent ; au clavier, elle a son repère comme le reste. */
+  .image-fond {
+    pointer-events: none;
+    outline: none;
+  }
+
+  .image-fond:not(.choisi):focus-visible .image-absente,
+  .annotation.objet-pose:not(.choisi):focus-visible .prise-objet {
+    stroke: var(--focus);
+    stroke-width: 3;
+    vector-effect: non-scaling-stroke;
+  }
+
+  /* Une image pas encore lue (ou absente du coffre) : son cadre seul, en tirets. */
+  .image-absente {
+    fill: var(--surface-2);
+    fill-opacity: 0.5;
+    stroke: var(--texte-secondaire);
+    stroke-dasharray: 6 4;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .pastille-fond rect {
+    fill: var(--principale);
+  }
+
+  .pastille-fond text {
+    fill: var(--sur-principale);
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  /* La poignée du milieu d'une courbe (37C). */
+  .poignee-courbure {
+    fill: var(--surface);
+    stroke: var(--focus);
+    stroke-width: 2;
+    vector-effect: non-scaling-stroke;
+    cursor: move;
   }
 
   /* Une zone se saisit par son bord ; un clic à l'intérieur la choisit, puis l'intérieur la fait glisser (D51). */

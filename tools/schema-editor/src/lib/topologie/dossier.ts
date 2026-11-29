@@ -9,6 +9,7 @@ import { ipv4, planIp, type SousReseau } from "./adressage";
 import { definition } from "./catalogue";
 import { adresseAffichee } from "./dessin";
 import { diagnostiquer } from "./diagnostic";
+import { chargerImages } from "./images";
 import { type Equipement, equipementDe, type Interface, liensDeLInterface, type Schema, STATUTS, type Vue } from "./modele";
 import { nomDeLaPage, pageDeLElement } from "./pages";
 import { dimensionsSvg, echelleImpression, enPng, feuillesAImprimer, svgAutonome } from "./sorties";
@@ -626,6 +627,7 @@ export async function enregistrerDossier(
     dossier = choisi;
   }
   const images: [string, Uint8Array][] = [];
+  await chargerImages(schema);
   for (const image of imagesDuDossier(pages)) {
     const svg = svgAutonome(schema, vue, image.page);
     const tourne = format === "pdf" && sens === "paysage" && plusLarge(svg);
