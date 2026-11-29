@@ -374,6 +374,58 @@ public sealed class FluidityTests
     }
 
     [STATestMethod]
+    public void A_gauge_told_again_and_again_keeps_one_course_and_is_never_taken_for_a_loop()
+    {
+        // Le journal du 22/11 : « Animation relancée en boucle : ProgressBar « UpdateDialogBar » (Kyf.Duration.Normal,
+        // Feedback) », dix-huit fois pendant un téléchargement. Chaque morceau reçu changeait la jauge sans que l'application
+        // reprenne la main, et chaque changement lançait une course de plus.
+        var design = new DesignResources(ThemeKind.Light, reducedMotion: false);
+        var gauge = new ProgressBar { Name = "UpdateDialogBar", Maximum = 100, Value = 1, Width = 200 };
+        var fill = new Border { Height = 4, Width = 200 };
+        var count = new TextBlock();
+        Transitions.SetFill(fill, 0.1);
+        Transitions.SetRollingText(count, "1");
+        var host = Host.Of(design, new StackPanel { Children = { gauge, fill, count } });
+        using var source = new HwndSource(new HwndSourceParameters("kyfRev essai") { Width = 480, Height = 320 }) { RootVisual = host };
+        Host.Layout(host);
+        Host.Flush();
+        var cut = new List<string>();
+        void Note(object? sender, LoopCutEventArgs e) => cut.Add(e.Element);
+        Transitions.LoopCut += Note;
+        try
+        {
+            var indicator = Host.Part<FrameworkElement>(gauge, "PART_Indicator");
+            for (var received = 2; received <= 100; received++)
+            {
+                gauge.Value = received;
+                Transitions.SetFill(fill, received / 100.0);
+                Transitions.SetRollingText(count, received.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            }
+            Assert.IsEmpty(cut, "une rafale de valeurs n'est pas une boucle");
+            Assert.IsTrue(Transitions.IsAdvancing(gauge), "la barre glisse encore, dans sa course");
+            Assert.AreEqual("100", count.Text, "le compte montre la dernière valeur");
+            var stretch = (ScaleTransform)indicator.RenderTransform;
+            Wait(() => !Transitions.IsAdvancing(gauge));
+            Assert.AreEqual(1.0, stretch.ScaleX, "et la barre arrive à la dernière");
+            Assert.AreEqual(1.0, ((ScaleTransform)fill.RenderTransform).ScaleX);
+
+            // Au repos, la valeur suivante lance une course nouvelle, comptée comme les autres.
+            gauge.Value = 50;
+            gauge.Value = 60;
+            Assert.IsTrue(Transitions.IsAdvancing(gauge));
+            Assert.IsEmpty(cut);
+            // Remise à zéro en pleine course : la barre est au repos tout de suite.
+            gauge.Value = 0;
+            Assert.IsFalse(Transitions.IsAdvancing(gauge));
+            Assert.AreEqual(Transform.Identity, indicator.RenderTransform);
+        }
+        finally
+        {
+            Transitions.LoopCut -= Note;
+        }
+    }
+
+    [STATestMethod]
     public void A_gauge_advances_and_a_count_rolls()
     {
         var design = new DesignResources(ThemeKind.Light, reducedMotion: false);
