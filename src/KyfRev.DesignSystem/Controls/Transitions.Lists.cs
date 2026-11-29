@@ -189,6 +189,28 @@ public static partial class Transitions
     /// (elle a défilé, la fenêtre a changé de taille), rien ne s'anime : on ne ferait que la secouer.
     /// </summary>
     /// <returns>Combien de lignes glissent.</returns>
+    /// <summary>
+    /// La place de chaque ligne vue, par sa clé ; une clé vide, ou portée par deux lignes (des dossiers sans identifiant, par
+    /// exemple), ne dit pas quelle ligne est laquelle : ces lignes ne glissent pas, et les autres glissent quand même.
+    /// </summary>
+    private static Dictionary<object, Rect> Unique(IEnumerable<RowPlace> rows)
+    {
+        var places = new Dictionary<object, Rect>();
+        var twice = new HashSet<object>();
+        foreach (var row in rows.Where(row => row.Key is not string { Length: 0 }))
+        {
+            if (!places.TryAdd(row.Key, row.Place))
+            {
+                twice.Add(row.Key);
+            }
+        }
+        foreach (var key in twice)
+        {
+            places.Remove(key);
+        }
+        return places;
+    }
+
     internal static int Close(ItemsControl list)
     {
         Leavers.TryGetValue(list, out var pictures);
@@ -200,7 +222,7 @@ public static partial class Transitions
         }
         var first = gone.Min(place => place.Place.Top);
         var most = gone.Sum(place => place.Place.Height + RowSpacingAllowance);
-        var was = before.Rows.ToDictionary(place => place.Key, place => place.Place);
+        var was = Unique(before.Rows);
         var moves = new List<(FrameworkElement Row, double From)>();
         foreach (var (item, key) in Keyed(list.Items, GetNewcomerKey(list)))
         {

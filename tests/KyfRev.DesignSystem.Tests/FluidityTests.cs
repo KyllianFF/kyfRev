@@ -119,6 +119,26 @@ public sealed class FluidityTests
     }
 
     [STATestMethod]
+    public void Rows_without_a_key_or_with_the_same_key_do_not_stop_a_list_from_closing()
+    {
+        // Des dossiers du Carnet n'ont pas d'identifiant : leur clé est vide, et deux lignes la portent. Le retrait d'une ligne
+        // ne doit pas planter ; les lignes à la clé ambiguë ne glissent pas, les autres glissent.
+        var design = new DesignResources(ThemeKind.Light, reducedMotion: false);
+        var list = new ItemsControl { ItemsSource = Lines("a", "", "", "b", "b", "c") };
+        Transitions.SetNewcomerKey(list, "Card.Id");
+        var host = Host.Of(design, new AdornerDecorator { Child = list });
+        using var source = new HwndSource(new HwndSourceParameters("kyfRev essai") { Width = 480, Height = 320 }) { RootVisual = host };
+        Host.Layout(host);
+        Transitions.Welcome(list);
+        Host.Flush();
+        Assert.AreEqual(6, Transitions.Place(list));
+        list.ItemsSource = Lines("", "", "b", "b", "c");
+        Host.Layout(host);
+        Assert.AreEqual(1, Transitions.Close(list), "seule « c », à la clé unique, glisse");
+        Wait(() => RowOf(list, 4).RenderTransform == Transform.Identity);
+    }
+
+    [STATestMethod]
     public void A_row_taken_away_fades_where_it_was_and_those_below_glide_up()
     {
         var design = new DesignResources(ThemeKind.Light, reducedMotion: false);
