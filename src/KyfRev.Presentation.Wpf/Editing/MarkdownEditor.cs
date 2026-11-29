@@ -108,6 +108,14 @@ internal sealed class MarkdownEditor : TextEditor, IEditorSurface
     }
 
     /// <inheritdoc/>
+    /// <remarks>Ici, un exercice est du code : il n'y a pas de carte à choisir ni à régler.</remarks>
+    event EventHandler? IEditorSurface.ExerciseSettingsAsked
+    {
+        add { }
+        remove { }
+    }
+
+    /// <inheritdoc/>
     event EventHandler<FormulaQuestion>? IEditorSurface.FormulaAsked
     {
         add { }
@@ -258,6 +266,16 @@ internal sealed class MarkdownEditor : TextEditor, IEditorSurface
     /// <inheritdoc/>
     public void InsertDiagram(string info, string code, int? position) =>
         Edit((text, start, _) => MarkdownEdits.Block(text, start, $"```{info}\n{code}\n```"));
+
+    /// <inheritdoc/>
+    /// <remarks>Le bloc tel qu'à la main : sa seule ligne d'ouverture, les réglages conseillés ne s'écrivent pas.</remarks>
+    public void InsertExercise(string type) => Edit((text, start, _) => MarkdownEdits.Block(text, start, $"```exercice type={type}\n```"));
+
+    /// <inheritdoc/>
+    public void SetExercise(string change, string? value)
+    {
+        // Ici, ses réglages s'écrivent à la main, une ligne « clé: valeur » chacun.
+    }
 
     /// <inheritdoc/>
     public void ShowDrawingCode(int position)

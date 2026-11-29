@@ -6,6 +6,7 @@
              xmlns:sys="clr-namespace:System;assembly=mscorlib"
              xmlns:editing="clr-namespace:KyfRev.Presentation.Wpf.Editing"
              xmlns:schemas="clr-namespace:KyfRev.Presentation.Wpf.Schemas"
+             xmlns:pages="clr-namespace:KyfRev.Presentation.Wpf.Pages"
              x:Name="Root">
   <UserControl.Resources>
     <BooleanToVisibilityConverter x:Key="Visible" />
@@ -61,7 +62,7 @@
           </ToggleButton>
           <ToggleButton x:Name="FormatToggle" Style="{DynamicResource Kyf.Button.Tool}" Padding="8,0" Margin="0,0,2,0" Click="OnFormatToggle"
                         ToolTip="{x:Static editing:EditingText.FormattingHelp}" AutomationProperties.Name="{x:Static editing:EditingText.Formatting}"
-                        Visibility="{Binding IsNotCropping, Converter={StaticResource Visible}, FallbackValue=Visible}">
+                        Visibility="{Binding ShowsTextTools, Converter={StaticResource Visible}, FallbackValue=Visible}">
             <StackPanel Orientation="Horizontal">
               <kyf:Icon Text="{x:Static kyf:Icons.TextFormat}" VerticalAlignment="Center" />
               <TextBlock x:Name="FormatLabel" Text="{x:Static editing:EditingText.Formatting}" Margin="8,0,0,0" VerticalAlignment="Center" />
@@ -107,7 +108,30 @@
             </Button.ContextMenu>
           </Button>
         </StackPanel>
-        <StackPanel x:Name="CompactTools" Orientation="Horizontal" ClipToBounds="True" Visibility="{Binding IsNotCropping, Converter={StaticResource Visible}, FallbackValue=Visible}">
+        <!-- L'exercice choisi (rangée 38C) : la barre « Exercice » courte, comme celle du rognage. « Régler » ouvre le tiroir. -->
+        <StackPanel x:Name="CompactExerciseTools" Orientation="Horizontal" ClipToBounds="True" Visibility="{Binding ShowsExerciseTools, Converter={StaticResource Visible}, FallbackValue=Collapsed}">
+          <Border x:Name="CompactExerciseLabel" Background="{DynamicResource Kyf.Brush.NavigationActiveBackground}" CornerRadius="{DynamicResource Kyf.Radius.Control}" Padding="10,0" Margin="0,4,6,4">
+            <StackPanel Orientation="Horizontal">
+              <editing:RibbonGlyph Icon="{x:Static editing:RibbonIcons.Exercise}" Margin="0,0,6,0" VerticalAlignment="Center" Foreground="{DynamicResource Kyf.Brush.NavigationActiveText}" />
+              <TextBlock Text="{x:Static editing:ExerciseWritingText.Exercise}" FontWeight="SemiBold" Foreground="{DynamicResource Kyf.Brush.NavigationActiveText}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Border>
+          <Button x:Name="CompactExerciseSettleButton" Style="{DynamicResource Kyf.Button.Tool}" Command="{Binding OpenExerciseSettingsCommand}" Padding="10,0" Margin="0,0,4,0" BorderThickness="1" BorderBrush="{DynamicResource Kyf.Brush.ControlBorder}"
+                  ToolTip="{x:Static editing:ExerciseWritingText.DrawerTitle}" AutomationProperties.Name="{x:Static editing:ExerciseWritingText.DrawerTitle}">
+            <StackPanel Orientation="Horizontal">
+              <editing:RibbonGlyph Icon="{x:Static editing:RibbonIcons.Settle}" Margin="0,0,6,0" VerticalAlignment="Center" />
+              <TextBlock Text="{x:Static editing:ExerciseWritingText.SettleShort}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button x:Name="CompactAnotherExampleButton" Style="{DynamicResource Kyf.Button.Tool}" Command="{Binding AnotherExampleCommand}" Padding="10,0" BorderThickness="1" BorderBrush="{DynamicResource Kyf.Brush.ControlBorder}"
+                  IsEnabled="{Binding IsKnownExercise}" ToolTip="{x:Static editing:ExerciseWritingText.AnotherExampleHelp}" AutomationProperties.Name="{x:Static editing:ExerciseWritingText.AnotherExample}">
+            <StackPanel Orientation="Horizontal">
+              <editing:RibbonGlyph Icon="{x:Static editing:RibbonIcons.AnotherExample}" Margin="0,0,6,0" VerticalAlignment="Center" />
+              <TextBlock x:Name="CompactAnotherExampleLabel" Text="{x:Static editing:ExerciseWritingText.AnotherExampleShort}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+        <StackPanel x:Name="CompactTools" Orientation="Horizontal" ClipToBounds="True" Visibility="{Binding ShowsTextTools, Converter={StaticResource Visible}, FallbackValue=Visible}">
           <Button x:Name="CompactUndoButton" Style="{DynamicResource Kyf.Button.Tool}" Command="{Binding UndoCommand}" ToolTip="{x:Static editing:EditingText.Undo}" AutomationProperties.Name="{x:Static editing:EditingText.Undo}">
             <kyf:Icon Text="{x:Static kyf:Icons.Undo}" />
           </Button>
@@ -160,6 +184,9 @@
           <!-- L'onglet du schéma (34A) : il n'existe qu'un schéma du coffre choisi, comme celui de l'image. -->
           <ToggleButton x:Name="NetworkTab" Style="{DynamicResource Kyf.Button.Tab}" Height="{DynamicResource Kyf.Target.Tab}" VerticalAlignment="Bottom" Click="OnNetworkTab" AutomationProperties.Name="{x:Static schemas:NetworkText.RibbonTab}"
                         Visibility="{Binding IsOnNetwork, Converter={StaticResource Visible}, FallbackValue=Collapsed}" Content="{x:Static schemas:NetworkText.RibbonTab}" />
+          <!-- L'onglet de l'exercice (38A) : il n'existe qu'un exercice choisi, comme celui de l'image ; il paraît en fondu. -->
+          <ToggleButton x:Name="ExerciseTab" Style="{DynamicResource Kyf.Button.Tab}" Height="{DynamicResource Kyf.Target.Tab}" VerticalAlignment="Bottom" Click="OnExerciseTab" AutomationProperties.Name="{x:Static editing:ExerciseWritingText.Exercise}"
+                        Visibility="Collapsed" kyf:Transitions.SwappedIn="{Binding IsOnExercise, FallbackValue=False}" Content="{x:Static editing:ExerciseWritingText.Exercise}" />
         </StackPanel>
       </DockPanel>
 
@@ -810,6 +837,85 @@
           </HeaderedContentControl>
         </WrapPanel>
 
+        <!-- L'exercice choisi (38A) : son type, ses réglages, un autre exemple, le retirer. Chaque choix réécrit son bloc ; un
+             réglage remis à sa valeur conseillée s'en efface. -->
+        <WrapPanel x:Name="ExercisePanel" Visibility="Collapsed">
+          <HeaderedContentControl x:Name="ExerciseTypeGroup" Style="{StaticResource Group}" Header="{x:Static editing:ExerciseWritingText.TypeGroup}">
+            <StackPanel VerticalAlignment="Center">
+              <Border BorderBrush="{DynamicResource Kyf.Brush.ControlBorder}" BorderThickness="1" CornerRadius="{DynamicResource Kyf.Radius.Control}" Padding="2" HorizontalAlignment="Left">
+                <StackPanel x:Name="ExerciseTypes" Orientation="Horizontal" />
+              </Border>
+              <TextBlock x:Name="ExerciseTypeHelp" Text="{x:Static editing:ExerciseWritingText.TypeHelp}" Style="{DynamicResource Kyf.Text.Caption}" Margin="2,4,0,0" />
+            </StackPanel>
+          </HeaderedContentControl>
+          <HeaderedContentControl x:Name="ExerciseSettingsGroup" Style="{StaticResource Group}" Header="{x:Static editing:ExerciseWritingText.SettingsGroup}">
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock x:Name="ExerciseUnknownNotice" Text="{x:Static editing:ExerciseWritingText.Unknown}" Style="{DynamicResource Kyf.Text.Secondary}" TextWrapping="Wrap" MaxWidth="240"
+                         Visibility="{Binding IsUnknownExercise, Converter={StaticResource Visible}, FallbackValue=Collapsed}" />
+              <!-- Sous-réseaux : les masques, de … à …. -->
+              <StackPanel x:Name="ExerciseMasksRow" Orientation="Horizontal" Margin="0,0,0,4" Visibility="{Binding IsSubnetExercise, Converter={StaticResource Visible}, FallbackValue=Collapsed}">
+                <TextBlock Text="{x:Static editing:ExerciseWritingText.MasksFrom}" Foreground="{DynamicResource Kyf.Brush.Text}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <ComboBox x:Name="ExerciseMaskLowBox" MinHeight="32" MinWidth="72" Padding="10,0,30,0" ItemsSource="{x:Static editing:SheetEditorViewModel.MaskChoices}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                          SelectedValue="{Binding ExerciseMaskLow}" AutomationProperties.Name="{x:Static editing:ExerciseWritingText.MaskLow}" />
+                <TextBlock Text="{x:Static editing:ExerciseWritingText.To}" Foreground="{DynamicResource Kyf.Brush.Text}" VerticalAlignment="Center" Margin="8,0" />
+                <ComboBox x:Name="ExerciseMaskHighBox" MinHeight="32" MinWidth="72" Padding="10,0,30,0" ItemsSource="{x:Static editing:SheetEditorViewModel.MaskChoices}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                          SelectedValue="{Binding ExerciseMaskHigh}" AutomationProperties.Name="{x:Static editing:ExerciseWritingText.MaskHigh}" />
+              </StackPanel>
+              <!-- VLSM : le réseau à découper et le nombre de besoins. -->
+              <StackPanel x:Name="ExerciseVlsmRow" Orientation="Horizontal" Margin="0,0,0,4" Visibility="{Binding IsVlsmExercise, Converter={StaticResource Visible}, FallbackValue=Collapsed}">
+                <TextBlock Text="{x:Static editing:ExerciseWritingText.Network}" Foreground="{DynamicResource Kyf.Brush.Text}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <ComboBox x:Name="ExerciseNetworkBox" MinHeight="32" MinWidth="72" Padding="10,0,30,0" ItemsSource="{x:Static editing:SheetEditorViewModel.NetworkChoices}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                          SelectedValue="{Binding ExerciseNetwork}" AutomationProperties.Name="{x:Static editing:ExerciseWritingText.Network}" />
+                <TextBlock Text="{x:Static editing:ExerciseWritingText.Needs}" Foreground="{DynamicResource Kyf.Brush.Text}" VerticalAlignment="Center" Margin="12,0,8,0" />
+                <ComboBox x:Name="ExerciseNeedsBox" MinHeight="32" MinWidth="72" Padding="10,0,30,0" ItemsSource="{x:Static editing:SheetEditorViewModel.NeedsChoices}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                          SelectedValue="{Binding ExerciseNeeds}" AutomationProperties.Name="{x:Static editing:ExerciseWritingText.Needs}" />
+              </StackPanel>
+              <!-- Binaire : les bits ; hexadécimal : les chiffres. -->
+              <StackPanel x:Name="ExerciseBitsRow" Orientation="Horizontal" Margin="0,0,0,4" Visibility="{Binding IsBinaryExercise, Converter={StaticResource Visible}, FallbackValue=Collapsed}">
+                <TextBlock Text="{x:Static editing:ExerciseWritingText.Bits}" Foreground="{DynamicResource Kyf.Brush.Text}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <ComboBox x:Name="ExerciseBitsBox" MinHeight="32" MinWidth="72" Padding="10,0,30,0" ItemsSource="{x:Static editing:SheetEditorViewModel.BitsChoices}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                          SelectedValue="{Binding ExerciseBits}" AutomationProperties.Name="{x:Static editing:ExerciseWritingText.Bits}" />
+              </StackPanel>
+              <StackPanel x:Name="ExerciseDigitsRow" Orientation="Horizontal" Margin="0,0,0,4" Visibility="{Binding IsHexadecimalExercise, Converter={StaticResource Visible}, FallbackValue=Collapsed}">
+                <TextBlock Text="{x:Static editing:ExerciseWritingText.Digits}" Foreground="{DynamicResource Kyf.Brush.Text}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <ComboBox x:Name="ExerciseDigitsBox" MinHeight="32" MinWidth="72" Padding="10,0,30,0" ItemsSource="{x:Static editing:SheetEditorViewModel.DigitsChoices}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                          SelectedValue="{Binding ExerciseDigits}" AutomationProperties.Name="{x:Static editing:ExerciseWritingText.Digits}" />
+              </StackPanel>
+              <!-- Les adresses (sous-réseaux et VLSM), ou le nombre de questions (binaire et hexadécimal). -->
+              <StackPanel x:Name="ExerciseAddressesRow" Orientation="Horizontal" Visibility="{Binding HasExerciseAddresses, Converter={StaticResource Visible}, FallbackValue=Collapsed}">
+                <TextBlock Text="{x:Static editing:ExerciseWritingText.Addresses}" Foreground="{DynamicResource Kyf.Brush.Text}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <RadioButton x:Name="ExercisePrivateChoice" Style="{DynamicResource Kyf.Button.Tool}" Padding="10,0" Margin="0,0,2,0" GroupName="RibbonExerciseAddresses" Content="{x:Static editing:ExerciseWritingText.Private}"
+                             Command="{Binding SetExerciseCommand}" CommandParameter="adresses=privees" IsChecked="{Binding IsPrivateExercise, Mode=OneWay}" />
+                <RadioButton x:Name="ExerciseEverywhereChoice" Style="{DynamicResource Kyf.Button.Tool}" Padding="10,0" GroupName="RibbonExerciseAddresses" Content="{x:Static editing:ExerciseWritingText.All}"
+                             Command="{Binding SetExerciseCommand}" CommandParameter="adresses=toutes" IsChecked="{Binding IsEverywhereExercise, Mode=OneWay}" />
+              </StackPanel>
+              <StackPanel x:Name="ExerciseQuestionsRow" Orientation="Horizontal" Visibility="{Binding HasExerciseQuestions, Converter={StaticResource Visible}, FallbackValue=Collapsed}">
+                <TextBlock Text="{x:Static editing:ExerciseWritingText.Questions}" Foreground="{DynamicResource Kyf.Brush.Text}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <ComboBox x:Name="ExerciseQuestionsBox" MinHeight="32" MinWidth="72" Padding="10,0,30,0" ItemsSource="{x:Static editing:SheetEditorViewModel.QuestionsChoices}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                          SelectedValue="{Binding ExerciseQuestions}" AutomationProperties.Name="{x:Static editing:ExerciseWritingText.Questions}" />
+              </StackPanel>
+            </StackPanel>
+          </HeaderedContentControl>
+          <HeaderedContentControl Style="{StaticResource Group}" Header="{x:Static editing:ExerciseWritingText.ExampleGroup}" IsEnabled="{Binding IsKnownExercise}">
+            <Button x:Name="AnotherExampleButton" Style="{DynamicResource Kyf.Button.ToolLarge}" Command="{Binding AnotherExampleCommand}"
+                    ToolTip="{x:Static editing:ExerciseWritingText.AnotherExampleHelp}" AutomationProperties.Name="{x:Static editing:ExerciseWritingText.AnotherExample}" AutomationProperties.HelpText="{x:Static editing:ExerciseWritingText.AnotherExampleHelp}">
+              <StackPanel>
+                <editing:RibbonGlyph Icon="{x:Static editing:RibbonIcons.AnotherExample}" Width="20" Height="20" HorizontalAlignment="Center" />
+                <TextBlock Text="{x:Static editing:ExerciseWritingText.AnotherExample}" Style="{DynamicResource Kyf.Text.Caption}" Foreground="{DynamicResource Kyf.Brush.Text}" HorizontalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </HeaderedContentControl>
+          <HeaderedContentControl Style="{StaticResource Group}" Header="{x:Static editing:ExerciseWritingText.Exercise}">
+            <Button x:Name="DeleteExerciseButton" Style="{DynamicResource Kyf.Button.ToolLarge}" Command="{Binding DeleteExerciseCommand}"
+                    ToolTip="{x:Static editing:ExerciseWritingText.DeleteHelp}" AutomationProperties.Name="{x:Static editing:ExerciseWritingText.DeleteExercise}" AutomationProperties.HelpText="{x:Static editing:ExerciseWritingText.DeleteHelp}">
+              <StackPanel>
+                <editing:RibbonGlyph Icon="{x:Static editing:RibbonIcons.Delete}" Width="20" Height="20" HorizontalAlignment="Center" />
+                <TextBlock Text="{x:Static editing:ExerciseWritingText.Delete}" Style="{DynamicResource Kyf.Text.Caption}" Foreground="{DynamicResource Kyf.Brush.Text}" HorizontalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </HeaderedContentControl>
+        </WrapPanel>
+
         <WrapPanel x:Name="InsertPanel" Visibility="Collapsed">
           <HeaderedContentControl Style="{StaticResource Group}" Header="{x:Static editing:EditingText.BlocksGroup}">
             <StackPanel Orientation="Horizontal">
@@ -892,6 +998,25 @@
                   <TextBlock Text="{x:Static editing:EditingText.Rule}" Style="{DynamicResource Kyf.Text.Caption}" Foreground="{DynamicResource Kyf.Brush.Text}" HorizontalAlignment="Center" />
                 </StackPanel>
               </Button>
+            </StackPanel>
+          </HeaderedContentControl>
+          <!-- Un exercice (38A) : ses quatre types, chacun dit ce qu'il demande ; un clic l'insère au curseur, sans réglage écrit. -->
+          <HeaderedContentControl x:Name="ReviewGroup" Style="{StaticResource Group}" Header="{x:Static editing:ExerciseWritingText.ReviewGroup}">
+            <StackPanel Orientation="Horizontal">
+              <Button x:Name="ExerciseButton" Style="{DynamicResource Kyf.Button.ToolLarge}" Click="OnExerciseButton" ToolTip="{x:Static editing:ExerciseWritingText.InsertHelp}"
+                      AutomationProperties.Name="{x:Static editing:ExerciseWritingText.Exercise}" AutomationProperties.HelpText="{x:Static editing:ExerciseWritingText.InsertHelp}">
+                <StackPanel>
+                  <editing:RibbonGlyph Icon="{x:Static editing:RibbonIcons.Exercise}" Width="20" Height="20" HorizontalAlignment="Center" />
+                  <TextBlock Style="{DynamicResource Kyf.Text.Caption}" Foreground="{DynamicResource Kyf.Brush.Text}" HorizontalAlignment="Center">
+                    <Run Text="{x:Static editing:ExerciseWritingText.Exercise}" /><Run Text=" " /><Run Text="{x:Static kyf:Icons.ChevronDown}" FontFamily="{DynamicResource Kyf.Font.Icons}" FontSize="8" />
+                  </TextBlock>
+                </StackPanel>
+                <Button.ContextMenu>
+                  <ContextMenu x:Name="ExerciseMenu" MaxWidth="460" />
+                </Button.ContextMenu>
+              </Button>
+              <ContentControl x:Name="ExerciseNewBadge" Style="{DynamicResource Kyf.Badge.New}" VerticalAlignment="Top" Margin="2,4,0,0" Content="{x:Static pages:NewSettingsText.New}"
+                              AutomationProperties.Name="{x:Static editing:ExerciseWritingText.NewSpoken}" />
             </StackPanel>
           </HeaderedContentControl>
           <!-- Les pages : seulement quand la fiche a une feuille (A4, A5, A6). -->

@@ -23,6 +23,14 @@ internal sealed partial class SheetEditorView : UserControl
     public SheetEditorView()
     {
         InitializeComponent();
+        EditorRibbon.FillExerciseTypes(DrawerExerciseTypes, "DrawerExerciseType");
+        // Dans le tiroir, les segments se partagent la largeur : peu de marge, pour que « Sous-réseaux » tienne à 470 px.
+        foreach (var choice in DrawerExerciseTypes.Children.OfType<RadioButton>())
+        {
+            choice.Padding = new Thickness(2, 0, 2, 0);
+            choice.Margin = new Thickness(0, 0, 1, 0);
+        }
+        ExerciseDrawer.IsVisibleChanged += OnExerciseDrawerShown;
         SetResourceReference(PaperProperty, Reading.SheetPaper.ResourceKey);
         Source.KeyFilter = (key, modifiers) => _page?.TakeKey(key, modifiers) == true;
         Source.ImagePasted += content => _ = _page?.InsertImageAsync("image.png", content);
@@ -408,6 +416,31 @@ internal sealed partial class SheetEditorView : UserControl
     }
 
     private void OnSpareExpired(object? sender, EventArgs e) => DropSpare();
+
+    /// <summary>Le tiroir de l'exercice paraît (38C) : le focus va au type en cours, pour le régler au clavier.</summary>
+    private void OnExerciseDrawerShown(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is true)
+        {
+            Dispatcher.BeginInvoke(FocusDrawerType, DispatcherPriority.Loaded);
+        }
+    }
+
+    private void FocusDrawerType()
+    {
+        var choices = DrawerExerciseTypes.Children.OfType<RadioButton>().ToList();
+        (choices.Find(choice => choice.IsChecked == true) ?? choices[0]).Focus();
+    }
+
+    /// <summary>Échap, dans le tiroir : il se referme, comme « Fait ».</summary>
+    private void OnExerciseDrawerKey(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && _page is { } page)
+        {
+            page.CloseExerciseDrawerCommand.Execute(null);
+            e.Handled = true;
+        }
+    }
 
     /// <summary>Renonce à la réserve : son moteur se ferme.</summary>
     internal void DropSpare()

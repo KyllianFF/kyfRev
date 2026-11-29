@@ -194,6 +194,9 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
     public event EventHandler? SaveAsked;
 
     /// <inheritdoc/>
+    public event EventHandler? ExerciseSettingsAsked;
+
+    /// <inheritdoc/>
     public event EventHandler<Key>? ListKeyPressed;
 
     /// <summary>« Masquer des zones… » est demandé sur une image du coffre, au clic droit.</summary>
@@ -480,6 +483,12 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
     public void ShowDrawingCode(int position) => Post(new ShowBlockCodeRequest(position));
 
     /// <inheritdoc/>
+    public void InsertExercise(string type) => Post(new InsertExerciseRequest(type));
+
+    /// <inheritdoc/>
+    public void SetExercise(string change, string? value) => Post(new ExerciseRequest(change, value));
+
+    /// <inheritdoc/>
     public void SetColor(string? color) => Post(new ColorRequest(color));
 
     /// <inheritdoc/>
@@ -638,13 +647,16 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
                 SaveAsked?.Invoke(this, EventArgs.Empty);
                 break;
             case ToolsEvent tools:
-                ToolsChanged?.Invoke(this, new EditorTools(tools.Bold, tools.Italic, tools.Underline, tools.Strike, tools.Superscript, tools.Subscript, tools.Heading, tools.List, tools.CanUndo, tools.CanRedo, tools.Color, tools.Size, tools.Align, tools.TableLook, tools.Code, tools.Quote, tools.ImageLook, tools.Network, tools.InOrder));
+                ToolsChanged?.Invoke(this, new EditorTools(tools.Bold, tools.Italic, tools.Underline, tools.Strike, tools.Superscript, tools.Subscript, tools.Heading, tools.List, tools.CanUndo, tools.CanRedo, tools.Color, tools.Size, tools.Align, tools.TableLook, tools.Code, tools.Quote, tools.ImageLook, tools.Network, tools.InOrder, tools.Exercise));
                 break;
             case AskDiagramEvent diagram:
                 _ = AnswerDiagramAsync(diagram);
                 break;
             case EditDiagramEvent edit:
                 DiagramAsked?.Invoke(this, new DiagramQuestion(edit.Language, edit.Code, edit.Position));
+                break;
+            case ExerciseSettingsEvent:
+                ExerciseSettingsAsked?.Invoke(this, EventArgs.Empty);
                 break;
             case AskLinkEvent link:
                 LinkAsked?.Invoke(this, new LinkQuestion(link.Label, link.Address));
@@ -681,6 +693,10 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
     /// <summary>Les éléments du menu natif, selon ce que la page a dit de l'endroit visé.</summary>
     internal List<Control> MenuItems(MenuEvent menu, SpellingCorrection? correction)
     {
+        if (menu.ExercisePosition is { } exercise)
+        {
+            return ExerciseMenuItems(exercise);
+        }
         if (!menu.InCode && menu.DrawingPosition is { } drawing)
         {
             return DrawingMenuItems(menu, drawing);
@@ -732,6 +748,27 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
         items.Add(new Separator());
         items.Add(ActionMenus.Item(EditingText.DeleteImage, () => Post(new DeleteBlockRequest(image))));
         return items;
+    }
+
+    /// <summary>
+    /// Le menu d'un exercice (rangée 38A) : le clic droit l'a déjà choisi. Le régler (l'onglet Exercice), un autre exemple,
+    /// le copier tel qu'il s'écrit dans la fiche, le retirer. Rien de la mise en forme du texte.
+    /// </summary>
+    private List<Control> ExerciseMenuItems(int position)
+    {
+        static MenuItem With(MenuItem item, string glyph)
+        {
+            item.Icon = new KyfRev.DesignSystem.Controls.Icon { Text = glyph };
+            return item;
+        }
+        return
+        [
+            With(ActionMenus.Item(ExerciseWritingText.Settle, () => ExerciseSettingsAsked?.Invoke(this, EventArgs.Empty), "Entrée"), Icons.Settings),
+            With(ActionMenus.Item(ExerciseWritingText.AnotherExample, () => Post(new ExerciseRequest("exemple"))), Icons.Sync),
+            With(ActionMenus.Item(EditingText.Copy, () => Post(new ClipboardRequest("copy"))), Icons.Copy),
+            new Separator(),
+            With(ActionMenus.Item(ExerciseWritingText.DeleteExercise, () => Post(new DeleteBlockRequest(position)), ExerciseWritingText.DeleteKey), Icons.Trash),
+        ];
     }
 
     private List<Control> TextMenuItems(MenuEvent menu, SpellingCorrection? correction)

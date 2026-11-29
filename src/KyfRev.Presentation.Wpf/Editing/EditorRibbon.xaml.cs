@@ -55,6 +55,9 @@ internal sealed partial class EditorRibbon : UserControl
         TableTab.IsVisibleChanged += OnTableTabShown;
         ImageTab.IsVisibleChanged += OnImageTabShown;
         NetworkTab.IsVisibleChanged += OnNetworkTabShown;
+        ExerciseTab.IsVisibleChanged += OnExerciseTabShown;
+        FillExerciseTypes(ExerciseTypes, "RibbonExerciseType");
+        BuildExerciseMenu();
         SizeChanged += (_, e) => Fit(e.NewSize.Width);
         foreach (var menu in new[] { StyleMenu, CompactStyleMenu })
         {
@@ -104,6 +107,8 @@ internal sealed partial class EditorRibbon : UserControl
         {
             (e.OldValue as SheetEditorViewModel)?.PropertyChanged -= OnEditorChanged;
             (e.NewValue as SheetEditorViewModel)?.PropertyChanged += OnEditorChanged;
+            (e.OldValue as SheetEditorViewModel)?.ExerciseSettingsAsked -= OnExerciseSettingsAsked;
+            (e.NewValue as SheetEditorViewModel)?.ExerciseSettingsAsked += OnExerciseSettingsAsked;
         };
         _chooser.Chosen += OnTableChosen;
         _tablePopup = new Popup { Child = _chooser, StaysOpen = false, Placement = PlacementMode.Bottom, PlacementTarget = TableButton, AllowsTransparency = false };
@@ -139,7 +144,7 @@ internal sealed partial class EditorRibbon : UserControl
     private void FollowHome()
     {
         var known = _homeHeights.TryGetValue(IsReduced, out var heights);
-        foreach (var panel in new WrapPanel[] { InsertPanel, TablePanel, ImagePanel, NetworkPanel, PagePanel })
+        foreach (var panel in new WrapPanel[] { InsertPanel, TablePanel, ImagePanel, NetworkPanel, ExercisePanel, PagePanel })
         {
             panel.MinHeight = known ? heights.Panel : 0;
             panel.ItemHeight = known && heights.Line > 0 ? heights.Line : double.NaN;
@@ -163,7 +168,7 @@ internal sealed partial class EditorRibbon : UserControl
             rows.Orientation = reduced ? Orientation.Horizontal : Orientation.Vertical;
             second.Margin = reduced ? default : new Thickness(0, 2, 0, 0);
         }
-        foreach (var button in new[] { TableButton, CodeButton, SchemaButton, ChartButton, NetworkButton, SmartArtButton, LinkButton, ImagesButton, FormulaButton, RuleButton, PageBreakButton, BlankPageButton, ImageCropButton, ImageMaskButton })
+        foreach (var button in new[] { TableButton, CodeButton, SchemaButton, ChartButton, NetworkButton, SmartArtButton, LinkButton, ImagesButton, FormulaButton, RuleButton, ExerciseButton, PageBreakButton, BlankPageButton, ImageCropButton, ImageMaskButton, AnotherExampleButton, DeleteExerciseButton })
         {
             Lay(button, reduced);
         }
@@ -305,6 +310,11 @@ internal sealed partial class EditorRibbon : UserControl
     /// </summary>
     private void OnEditorChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(SheetEditorViewModel.IsOnExercise) && sender is SheetEditorViewModel { IsOnExercise: true })
+        {
+            OnExerciseChosen();
+            return;
+        }
         if (e.PropertyName != nameof(SheetEditorViewModel.IsCropping) || sender is not SheetEditorViewModel page)
         {
             return;
@@ -455,6 +465,138 @@ internal sealed partial class EditorRibbon : UserControl
 
     private void OnPageTab(object sender, RoutedEventArgs e) => ShowTab(PagePanel);
 
+    private void OnExerciseTab(object sender, RoutedEventArgs e) => ShowTab(ExercisePanel);
+
+    /// <summary>L'exercice n'est plus choisi : son onglet disparaît, et l'Accueil revient s'il était ouvert.</summary>
+    private void OnExerciseTabShown(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is false && ExerciseTab.Visibility != Visibility.Visible && ExercisePanel.Visibility == Visibility.Visible)
+        {
+            ShowTab(HomePanel);
+        }
+    }
+
+    /// <summary>
+    /// Un exercice vient d'être choisi (38A). Inséré depuis l'onglet Insertion, son onglet s'ouvre sur lui ; dans la barre
+    /// courte, le volet se referme et la barre « Exercice » prend la place des outils (38C).
+    /// </summary>
+    private void OnExerciseChosen()
+    {
+        if (IsCompact)
+        {
+            IsPanelOpen = false;
+            Arrange();
+        }
+        else if (InsertPanel.Visibility == Visibility.Visible)
+        {
+            // L'onglet paraît en fondu : il se choisit dès qu'il est là.
+            Dispatcher.BeginInvoke(ShowExerciseTab, System.Windows.Threading.DispatcherPriority.Loaded);
+        }
+    }
+
+    private void ShowExerciseTab()
+    {
+        if (ExerciseTab.Visibility == Visibility.Visible)
+        {
+            ShowTab(ExercisePanel);
+        }
+    }
+
+    /// <summary>
+    /// Entrée sur la carte, « Régler l'exercice… » du clic droit, ou « Régler » de la barre courte : l'onglet Exercice, le focus
+    /// sur son type ; à l'étroit, le tiroir par le bas.
+    /// </summary>
+    private void OnExerciseSettingsAsked(object? sender, EventArgs e)
+    {
+        if (sender is not SheetEditorViewModel page)
+        {
+            return;
+        }
+        if (IsCompact)
+        {
+            page.IsExerciseDrawerOpen = true;
+            return;
+        }
+        ShowTab(ExercisePanel);
+        Dispatcher.BeginInvoke(FocusExerciseType, System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    /// <summary>Le focus va au type en cours ; un type inconnu : au premier.</summary>
+    internal void FocusExerciseType()
+    {
+        var choices = ExerciseTypes.Children.OfType<RadioButton>().ToList();
+        (choices.Find(choice => choice.IsChecked == true) ?? choices[0]).Focus();
+    }
+
+    /// <summary>« Exercice ▾ » : la liste des quatre types, sous le bouton.</summary>
+    private void OnExerciseButton(object sender, RoutedEventArgs e) => OnMenuButton(sender, e);
+
+    /// <summary>
+    /// La liste des types d'exercice : ce qu'elle fait en tête, puis chaque type avec son repère et ce qu'il demande, puis où
+    /// se changent ses réglages. Un clic insère le type au curseur.
+    /// </summary>
+    private void BuildExerciseMenu()
+    {
+        ExerciseMenu.Items.Add(Note(ExerciseWritingText.MenuTitle, bold: true));
+        foreach (var type in ExerciseWritingText.Types)
+        {
+            var mark = new TextBlock { Text = type.Mark, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeights.SemiBold };
+            mark.SetResourceReference(TextBlock.FontFamilyProperty, "Kyf.Font.Code");
+            mark.SetResourceReference(TextBlock.ForegroundProperty, "Kyf.Brush.Text");
+            var markBox = new Border { Width = 30, Height = 26, CornerRadius = new CornerRadius(6), Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center, Child = mark };
+            markBox.SetResourceReference(Border.BackgroundProperty, "Kyf.Brush.SurfaceAlt");
+            var title = new TextBlock { Text = type.Title, FontWeight = FontWeights.SemiBold };
+            var help = new TextBlock { Text = type.Help, TextWrapping = TextWrapping.Wrap, MaxWidth = 340 };
+            help.SetResourceReference(StyleProperty, "Kyf.Text.Caption");
+            var header = new DockPanel { Margin = new Thickness(0, 4, 0, 4) };
+            DockPanel.SetDock(markBox, Dock.Left);
+            header.Children.Add(markBox);
+            header.Children.Add(new StackPanel { Children = { title, help } });
+            var item = new MenuItem { Header = header, Tag = type.Name };
+            System.Windows.Automation.AutomationProperties.SetName(item, type.Title);
+            System.Windows.Automation.AutomationProperties.SetHelpText(item, type.Help);
+            var name = type.Name;
+            item.Click += (_, _) => (DataContext as SheetEditorViewModel)?.InsertExerciseCommand.Execute(name);
+            ExerciseMenu.Items.Add(item);
+        }
+        ExerciseMenu.Items.Add(new Separator());
+        ExerciseMenu.Items.Add(Note(ExerciseWritingText.MenuNote, bold: false));
+    }
+
+    /// <summary>Une ligne de la liste qui se lit sans se choisir : les flèches passent par-dessus.</summary>
+    private static MenuItem Note(string text, bool bold)
+    {
+        var line = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, MaxWidth = 380, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal };
+        line.SetResourceReference(StyleProperty, "Kyf.Text.Caption");
+        return new MenuItem { Header = line, Focusable = false, IsHitTestVisible = false, IsTabStop = false };
+    }
+
+    /// <summary>
+    /// Les quatre types en segments (onglet Exercice et tiroir) : le type en cours ressort ; en choisir un autre réécrit le bloc,
+    /// en gardant les réglages qui servent encore.
+    /// </summary>
+    internal static void FillExerciseTypes(Panel panel, string group)
+    {
+        ArgumentNullException.ThrowIfNull(panel);
+        foreach (var type in ExerciseWritingText.Types)
+        {
+            var choice = new RadioButton { Content = type.Label, GroupName = group, CommandParameter = "type=" + type.Name, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 0, 2, 0), ToolTip = type.Help };
+            choice.SetResourceReference(StyleProperty, "Kyf.Button.Tool");
+            System.Windows.Automation.AutomationProperties.SetName(choice, type.Title);
+            System.Windows.Automation.AutomationProperties.SetHelpText(choice, type.Help);
+            choice.SetBinding(ButtonBase.CommandProperty, new System.Windows.Data.Binding(nameof(SheetEditorViewModel.SetExerciseCommand)));
+            var chosen = type.Name switch
+            {
+                "sous-reseau" => nameof(SheetEditorViewModel.IsSubnetExercise),
+                "vlsm" => nameof(SheetEditorViewModel.IsVlsmExercise),
+                "binaire" => nameof(SheetEditorViewModel.IsBinaryExercise),
+                _ => nameof(SheetEditorViewModel.IsHexadecimalExercise),
+            };
+            choice.SetBinding(ToggleButton.IsCheckedProperty, new System.Windows.Data.Binding(chosen) { Mode = System.Windows.Data.BindingMode.OneWay });
+            panel.Children.Add(choice);
+        }
+    }
+
     /// <summary>La mise en page de la fiche ouverte ; sans elle, l'onglet n'existe pas.</summary>
     public static readonly DependencyProperty PageSetupProperty = DependencyProperty.Register(
         nameof(PageSetup), typeof(Pages.PageSetupViewModel), typeof(EditorRibbon), new PropertyMetadata(null, (ribbon, e) => ((EditorRibbon)ribbon).OnPageSetupChanged(e.NewValue is not null)));
@@ -522,7 +664,7 @@ internal sealed partial class EditorRibbon : UserControl
     {
         (ToggleButton Tab, Panel Panel)[] tabs =
         [
-            (HomeTab, HomePanel), (InsertTab, InsertPanel), (PageTab, PagePanel), (TableTab, TablePanel), (ImageTab, ImagePanel), (NetworkTab, NetworkPanel),
+            (HomeTab, HomePanel), (InsertTab, InsertPanel), (PageTab, PagePanel), (TableTab, TablePanel), (ImageTab, ImagePanel), (NetworkTab, NetworkPanel), (ExerciseTab, ExercisePanel),
         ];
         var shown = tabs.Where(tab => tab.Tab.Visibility == Visibility.Visible).ToList();
         var at = shown.FindIndex(tab => tab.Panel.Visibility == Visibility.Visible);
@@ -607,7 +749,7 @@ internal sealed partial class EditorRibbon : UserControl
     private void Select(Panel shown)
     {
         // Le contenu d'un autre onglet arrive en fondu, en glissant un peu depuis le côté de l'onglet choisi (rangée 18B).
-        Panel[] order = [HomePanel, InsertPanel, PagePanel, TablePanel, ImagePanel, NetworkPanel];
+        Panel[] order = [HomePanel, InsertPanel, PagePanel, TablePanel, ImagePanel, NetworkPanel, ExercisePanel];
         var before = Array.FindIndex(order, panel => panel.Visibility == Visibility.Visible);
         var after = Array.IndexOf(order, shown);
         if (before >= 0 && after >= 0 && before != after)
@@ -619,8 +761,9 @@ internal sealed partial class EditorRibbon : UserControl
         TableTab.IsChecked = shown == TablePanel;
         ImageTab.IsChecked = shown == ImagePanel;
         NetworkTab.IsChecked = shown == NetworkPanel;
+        ExerciseTab.IsChecked = shown == ExercisePanel;
         PageTab.IsChecked = shown == PagePanel;
-        foreach (var panel in new Panel[] { HomePanel, InsertPanel, TablePanel, ImagePanel, NetworkPanel, PagePanel })
+        foreach (var panel in new Panel[] { HomePanel, InsertPanel, TablePanel, ImagePanel, NetworkPanel, ExercisePanel, PagePanel })
         {
             panel.Visibility = panel == shown ? Visibility.Visible : Visibility.Collapsed;
         }
@@ -639,8 +782,9 @@ internal sealed partial class EditorRibbon : UserControl
         {
             Select(HomePanel);
         }
-        // Et pour le schéma qui ne l'est plus (34A).
-        if (NetworkPanel.Visibility == Visibility.Visible && NetworkTab.Visibility != Visibility.Visible)
+        // Et pour le schéma qui ne l'est plus (34A), ou l'exercice (38A).
+        if ((NetworkPanel.Visibility == Visibility.Visible && NetworkTab.Visibility != Visibility.Visible)
+            || (ExercisePanel.Visibility == Visibility.Visible && ExerciseTab.Visibility != Visibility.Visible))
         {
             Select(HomePanel);
         }

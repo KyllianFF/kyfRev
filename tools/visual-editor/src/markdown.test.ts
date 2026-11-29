@@ -151,14 +151,23 @@ describe("réécriture", () => {
     expect(reecrire("***")).toBe("***\n");
   });
 
-  it("un bloc exercice reste un bloc de code ordinaire, sa ligne d'ouverture entière (33D)", () => {
+  it("un bloc exercice devient une carte, et s'écrit comme avant, sa ligne d'ouverture entière (33D, 38A)", () => {
     const bloc = "```exercice type=sous-reseau\nmasques: /24 à /30\nadresses: privées\n```";
     expect(reecrire(bloc)).toBe(`${bloc}\n`);
     const origine = depuisMarkdown(`## S'entraîner\n\n${bloc}\n`);
     expect(versMarkdown(origine.doc, origine)).toBe(`## S'entraîner\n\n${bloc}\n`);
-    expect(origine.doc.lastChild?.type.name).toBe("code_block");
-    expect(origine.doc.lastChild?.attrs.language).toBe("exercice type=sous-reseau");
+    expect(origine.doc.lastChild?.type.name).toBe("exercice");
+    expect(origine.doc.lastChild?.attrs.info).toBe("exercice type=sous-reseau");
+    expect(origine.doc.lastChild?.attrs.code).toBe("masques: /24 à /30\nadresses: privées");
     stable(bloc);
+    // Sans réglage, en tildes, sans type, dans une liste : le même texte, à l'octet.
+    for (const autre of ["```exercice type=vlsm\n```", "~~~exercice type=binaire\nbits: 12\n~~~", "```exercice\n```", "- point\n\n  ```exercice type=hexa\n  questions: 5\n  ```"]) {
+      expect(reecrire(autre)).toBe(`${autre}\n`);
+      stable(autre);
+    }
+    // « exercices » ou un autre langage restent du code.
+    expect(depuisMarkdown("```exercices\nx\n```").doc.firstChild?.type.name).toBe("code_block");
+    expect(depuisMarkdown("```python exercice\nx\n```").doc.firstChild?.type.name).toBe("code_block");
   });
 
   it("tableaux : alignements et barres verticales", () => {

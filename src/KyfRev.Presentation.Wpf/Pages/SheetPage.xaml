@@ -641,6 +641,22 @@
         </Border>
         <TextBlock Text="{x:Static editing:EditingText.CropStatusCancel}" Style="{DynamicResource Kyf.Text.Secondary}" VerticalAlignment="Center" />
       </StackPanel>
+      <!-- Un exercice choisi (rangée 38A) : ce que font les touches. À l'étroit (38C), la barre « Exercice » suffit : rien ici. -->
+      <Border x:Name="ExerciseStatus" Grid.Row="4" HorizontalAlignment="Left" Margin="16,0,16,8" ClipToBounds="True"
+              Visibility="{Binding Editor.ShowsExerciseTools, Converter={StaticResource Visible}, FallbackValue=Collapsed}">
+      <StackPanel x:Name="ExerciseStatusContent" Orientation="Horizontal" AutomationProperties.LiveSetting="Polite">
+        <TextBlock x:Name="ExerciseStatusTitle" Text="{x:Static editing:ExerciseWritingText.StatusTitle}" FontWeight="SemiBold" Foreground="{DynamicResource Kyf.Brush.Text}" VerticalAlignment="Center" />
+        <TextBlock x:Name="ExerciseStatusDot" Text=" · " Style="{DynamicResource Kyf.Text.Secondary}" VerticalAlignment="Center" />
+        <Border Style="{StaticResource KeyCap}">
+          <TextBlock Text="{x:Static editing:ExerciseWritingText.DeleteKey}" Style="{DynamicResource Kyf.Text.Caption}" Foreground="{DynamicResource Kyf.Brush.Text}" />
+        </Border>
+        <TextBlock Text="{x:Static editing:ExerciseWritingText.StatusDelete}" Style="{DynamicResource Kyf.Text.Secondary}" VerticalAlignment="Center" Margin="0,0,8,0" />
+        <Border Style="{StaticResource KeyCap}">
+          <TextBlock Text="{x:Static editing:ExerciseWritingText.BackKey}" Style="{DynamicResource Kyf.Text.Caption}" Foreground="{DynamicResource Kyf.Brush.Text}" />
+        </Border>
+        <TextBlock Text="{x:Static editing:ExerciseWritingText.StatusBack}" Style="{DynamicResource Kyf.Text.Secondary}" VerticalAlignment="Center" />
+      </StackPanel>
+      </Border>
       <StackPanel x:Name="SheetZoomBar" Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right" Margin="16,0,16,8">
         <!-- La feuille, la page où l'on est (rangée 36B), puis le zoom qui la fait tenir dans la largeur. -->
         <TextBlock x:Name="PageStatus" Text="{Binding PageSetup.Status}" Style="{DynamicResource Kyf.Text.Secondary}" VerticalAlignment="Center" Margin="0,0,12,0" TextTrimming="CharacterEllipsis"

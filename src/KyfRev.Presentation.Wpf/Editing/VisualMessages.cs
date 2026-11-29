@@ -50,6 +50,8 @@ namespace KyfRev.Presentation.Wpf.Editing;
 [JsonDerivedType(typeof(PaperRequest), "paper")]
 [JsonDerivedType(typeof(GoToPageRequest), "goToPage")]
 [JsonDerivedType(typeof(CropRequest), "crop")]
+[JsonDerivedType(typeof(InsertExerciseRequest), "insertExercise")]
+[JsonDerivedType(typeof(ExerciseRequest), "exercise")]
 internal abstract record EditorRequest;
 
 /// <summary>Ouvre ce Markdown : rien à enregistrer, rien à annuler.</summary>
@@ -200,6 +202,19 @@ internal sealed record GoToPageRequest(int Page) : EditorRequest;
 /// </summary>
 internal sealed record CropRequest(string Action, string? Value = null) : EditorRequest;
 
+/// <summary>
+/// Insère un exercice neuf de ce type (rangée 38A), sans réglage écrit : <c>sous-reseau</c>, <c>vlsm</c>, <c>binaire</c> ou
+/// <c>hexadecimal</c>. Il est choisi : l'onglet Exercice s'ouvre sur lui.
+/// </summary>
+internal sealed record InsertExerciseRequest(string Type) : EditorRequest;
+
+/// <summary>
+/// Règle l'exercice choisi (rangée 38A) : « type » (un autre type, qui garde les réglages qui servent encore), « masques-de » et
+/// « masques-a », « reseau », « besoins », « bits », « chiffres », « questions » (un nombre), « adresses » (<c>privees</c> ou
+/// <c>toutes</c>) ; un réglage remis à sa valeur conseillée s'efface du bloc. « exemple » tire un autre énoncé, sans rien écrire.
+/// </summary>
+internal sealed record ExerciseRequest(string Change, string? Value = null) : EditorRequest;
+
 /// <summary>Entre dans le code du bloc à cet endroit.</summary>
 internal sealed record ShowBlockCodeRequest(int Position) : EditorRequest;
 
@@ -221,6 +236,7 @@ internal sealed record ShowBlockCodeRequest(int Position) : EditorRequest;
 [JsonDerivedType(typeof(PagesEvent), "pages")]
 [JsonDerivedType(typeof(AskDiagramEvent), "askDiagram")]
 [JsonDerivedType(typeof(EditDiagramEvent), "editDiagram")]
+[JsonDerivedType(typeof(ExerciseSettingsEvent), "exerciseSettings")]
 internal abstract record EditorEvent;
 
 /// <summary>La page est prête.</summary>
@@ -244,7 +260,7 @@ internal sealed record SaveEvent : EditorEvent;
 /// <c>InOrder</c> : la liste numérotée du curseur se révise dans l'ordre (rangée 33C) ; rien hors d'une liste qui peut
 /// l'être.
 /// </remarks>
-internal sealed record ToolsEvent(bool Bold, bool Italic, bool Underline, bool Strike, bool Superscript, bool Subscript, bool Link, int Heading, bool InCode, ListKind? List, bool Table, string? Color, string? Size, TextAlign Align, bool CanUndo, bool CanRedo, TableState? TableLook = null, bool Code = false, bool Quote = false, ImageState? ImageLook = null, NetworkState? Network = null, bool? InOrder = null) : EditorEvent;
+internal sealed record ToolsEvent(bool Bold, bool Italic, bool Underline, bool Strike, bool Superscript, bool Subscript, bool Link, int Heading, bool InCode, ListKind? List, bool Table, string? Color, string? Size, TextAlign Align, bool CanUndo, bool CanRedo, TableState? TableLook = null, bool Code = false, bool Quote = false, ImageState? ImageLook = null, NetworkState? Network = null, bool? InOrder = null, ExerciseState? Exercise = null) : EditorEvent;
 
 /// <summary>Ctrl+K, ou la réponse à une demande : le lien à préremplir.</summary>
 internal sealed record AskLinkEvent(string Label, string Address) : EditorEvent;
@@ -260,9 +276,10 @@ internal sealed record ListKeyEvent(string Key) : EditorEvent;
 
 /// <summary>
 /// Un clic droit : ce qu'il faut pour le menu natif. Sur la marque d'un saut de page ou d'une page blanche, sa position
-/// (<c>PageMarkPosition</c>) : le menu ne propose alors que de la supprimer.
+/// (<c>PageMarkPosition</c>) : le menu ne propose alors que de la supprimer. Sur un exercice, sa position
+/// (<c>ExercisePosition</c>) : le menu de l'exercice (rangée 38A).
 /// </summary>
-internal sealed record MenuEvent(string? Word, int WordStart, bool HasSelection, bool InCode, bool InTable, bool OnLink, int? DrawingPosition = null, string? DrawingLanguage = null, string? DrawingCode = null, int? ImagePosition = null, string? ImageAddress = null, string? ImageTitle = null, bool Bold = false, bool Italic = false, bool Underline = false, bool Strike = false, int? CodePosition = null, int? PageMarkPosition = null, bool PageMarkBlank = false) : EditorEvent;
+internal sealed record MenuEvent(string? Word, int WordStart, bool HasSelection, bool InCode, bool InTable, bool OnLink, int? DrawingPosition = null, string? DrawingLanguage = null, string? DrawingCode = null, int? ImagePosition = null, string? ImageAddress = null, string? ImageTitle = null, bool Bold = false, bool Italic = false, bool Underline = false, bool Strike = false, int? CodePosition = null, int? PageMarkPosition = null, bool PageMarkBlank = false, int? ExercisePosition = null) : EditorEvent;
 
 /// <summary>Une image collée ou déposée ; sans contenu, elle est trop lourde pour être lue.</summary>
 internal sealed record DroppedEvent(string Name, string? Base64, int? Position) : EditorEvent;
@@ -281,6 +298,9 @@ internal sealed record AskDiagramEvent(string Language, string Code) : EditorEve
 
 /// <summary>L'utilisateur veut modifier ce dessin.</summary>
 internal sealed record EditDiagramEvent(string Language, string Code, int Position) : EditorEvent;
+
+/// <summary>Entrée sur l'exercice choisi : ses réglages s'ouvrent (l'onglet Exercice, ou le tiroir à l'étroit).</summary>
+internal sealed record ExerciseSettingsEvent : EditorEvent;
 
 /// <summary>
 /// Le contrat du bus : le même des deux côtés. Les types de la page (<c>tools/visual-editor/src/messages.ts</c>)
@@ -333,7 +353,7 @@ internal static class VisualContract
             _ when type == typeof(bool) => "boolean",
             _ when type == typeof(IReadOnlyList<string>) => "string[]",
             { IsEnum: true } => string.Join(" | ", Enum.GetNames(type).Select(name => $"\"{JsonNamingPolicy.CamelCase.ConvertName(name)}\"")),
-            _ when type == typeof(TableState) || type == typeof(ImageState) || type == typeof(NetworkState) => "{ " + string.Join("; ", type.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            _ when type == typeof(TableState) || type == typeof(ImageState) || type == typeof(NetworkState) || type == typeof(ExerciseState) => "{ " + string.Join("; ", type.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
                 .Where(inner => inner.CanWrite)
                 .Select(inner => $"{JsonNamingPolicy.CamelCase.ConvertName(inner.Name)}: {Shape(inner, context)}")) + " }",
             _ => "Record<string, string>",

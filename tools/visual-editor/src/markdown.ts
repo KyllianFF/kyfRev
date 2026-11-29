@@ -24,6 +24,7 @@ import {
 } from "prosemirror-model";
 import { analyseurMarkdown, normaliserLiens } from "./analyse";
 import { type Apparence, ecrireApparence } from "./apparence";
+import { estExercice } from "./exercice";
 import { avecLigneOrdre, sansLigneOrdre } from "./ordre";
 import { schema } from "./schema";
 
@@ -277,6 +278,11 @@ function convertir(jetons: Token[]): Node {
         break;
       case "fence":
       case "code_block":
+        // Un exercice (38A) : une carte qui ne se tape pas ; sa ligne d'ouverture et son contenu restent tels qu'écrits.
+        if (jeton.type === "fence" && estExercice(jeton.info.trim())) {
+          ajouter(n.exercice.create({ info: jeton.info.trim(), code: jeton.content.replace(/\n$/, ""), fence: jeton.markup }));
+          break;
+        }
         ajouter(
           n.code_block.create(
             { language: jeton.info.trim(), fence: jeton.type === "fence" ? jeton.markup : "```" },
@@ -524,16 +530,10 @@ function bloc(noeud: Node): string {
       return (noeud.attrs.markup as string) || "---";
     case n.saut_de_page:
       return `<!-- kyfrev ${noeud.attrs.blanche ? "page-blanche" : "saut-de-page"} -->`;
-    case n.code_block: {
-      const contenu = noeud.textContent;
-      const signe = ((noeud.attrs.fence as string) || "```")[0] === "~" ? "~" : "`";
-      const plusLongue = Math.max(
-        0,
-        ...[...contenu.matchAll(signe === "~" ? /~+/g : /`+/g)].map((r) => r[0].length),
-      );
-      const barriere = signe.repeat(Math.max(3, plusLongue + 1));
-      return `${barriere}${noeud.attrs.language}\n${contenu ? `${contenu}\n` : ""}${barriere}`;
-    }
+    case n.exercice:
+      return barriere(noeud.attrs.info as string, noeud.attrs.code as string, noeud.attrs.fence as string);
+    case n.code_block:
+      return barriere(noeud.attrs.language as string, noeud.textContent, noeud.attrs.fence as string);
     case n.math_block:
       return `$$\n${noeud.attrs.tex}\n$$`;
     case n.bullet_list:
@@ -548,6 +548,14 @@ function bloc(noeud: Node): string {
       // Bloc Markdown (et tout ce qui n'a pas d'écriture propre) : tel quel.
       return noeud.textContent;
   }
+}
+
+/** Un bloc entre barrières : assez d'accents graves (ou de tildes) pour qu'aucune ligne du contenu ne le ferme. */
+function barriere(info: string, contenu: string, fence: string): string {
+  const signe = (fence || "```")[0] === "~" ? "~" : "`";
+  const plusLongue = Math.max(0, ...[...contenu.matchAll(signe === "~" ? /~+/g : /`+/g)].map((r) => r[0].length));
+  const trait = signe.repeat(Math.max(3, plusLongue + 1));
+  return `${trait}${info}\n${contenu ? `${contenu}\n` : ""}${trait}`;
 }
 
 function liste(noeud: Node, marqueur: (rang: number) => string): string {

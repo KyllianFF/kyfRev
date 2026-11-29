@@ -128,6 +128,13 @@ main. Paramètres › Coffre et chiffrement permet d'en ouvrir ou d'en créer un
   « attendu : … », et la correction se déroule étape par étape, en disant d'où vient l'erreur. « Un autre énoncé »
   s'entraîne encore, sans compter. La bande résume « 3 sur 4 justes à l'exercice » : à vous de choisir entre Valider et
   « J'avais oublié ». Le bloc suit le calendrier de sa fiche ; rien ne s'écrit dans le fichier.
+  Dans Écrire, sans passer par le Markdown : Insertion › Exercice ▾ (groupe Révision) insère l'un des quatre types au
+  curseur. La feuille le montre en carte, comme en lecture ; un clic le choisit et ouvre l'onglet « Exercice » : le type
+  (changer de type garde les réglages qui servent encore), ses réglages, « Un autre exemple » pour voir un autre énoncé, et
+  « Supprimer ». Un réglage laissé à sa valeur conseillée ne s'écrit pas ; Ctrl+Z défait chaque changement. Au clavier,
+  Entrée ouvre les réglages, Suppr retire l'exercice et Échap revient au texte ; le clic droit propose les mêmes actions.
+  Dans une fenêtre étroite, l'exercice choisi remplace la barre courte par la barre « Exercice », dont « Régler » ouvre les
+  réglages en tiroir, par le bas.
 - **« J'avais oublié »**, à côté de « Valider » : la révision compte, mais l'étape recule d'un cran au lieu d'avancer (après un
   oubli à J7, la fiche revient à J3 trois jours plus tard). « Recommencer à J0 » reste pour repartir de zéro.
 - **Réapprendre dans la séance** : en séance, ce que vous avez oublié revient une fois les autres faits. La barre de séance

@@ -204,6 +204,18 @@ public static class RibbonIcons
     /// <summary>Recto verso, bord court : la reliure est sur le petit côté.</summary>
     public static RibbonIcon PrintShortEdge { get; } = new(All(Box(6, 7, 12, 14, 1.5), Lines("M9 12h6M9 16h6")), Solid: Box(6, 3, 12, 2, 1));
 
+    /// <summary>Un exercice (rangée 38A) : une feuille sur sa planchette, ses lignes à remplir.</summary>
+    public static RibbonIcon Exercise { get; } = new(All(Box(5, 4, 14, 17, 2), Lines("M9 2.5h6v3H9zM8.5 10.5h7M8.5 14h7M8.5 17.5h4")));
+
+    /// <summary>Un autre exemple : un dé.</summary>
+    public static RibbonIcon AnotherExample { get; } = new(Box(4, 4, 16, 16, 3), Solid: All(Dot(8.5, 8.5, 1.4), Dot(15.5, 8.5, 1.4), Dot(12, 12, 1.4), Dot(8.5, 15.5, 1.4), Dot(15.5, 15.5, 1.4)));
+
+    /// <summary>Régler : deux curseurs sur leurs glissières.</summary>
+    public static RibbonIcon Settle { get; } = new(Lines("M4 8h16M4 16h16"), Solid: All(Box(7, 5.5, 4, 5, 1), Box(13, 13.5, 4, 5, 1)));
+
+    /// <summary>Supprimer : une corbeille.</summary>
+    public static RibbonIcon Delete { get; } = new(Lines("M4 6.5h16M9.5 6.5V4h5v2.5M6.5 6.5l1 13.5h9l1-13.5M10.5 10v6.5M13.5 10v6.5"));
+
     private static Geometry Lines(string data) => Frozen(Geometry.Parse(data));
 
     private static Geometry Box(double x, double y, double width, double height, double radius = 0) =>

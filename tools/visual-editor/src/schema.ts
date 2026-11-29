@@ -34,6 +34,7 @@ type NomNoeud =
   | "blockquote"
   | "horizontal_rule"
   | "saut_de_page"
+  | "exercice"
   | "code_block"
   | "math_block"
   | "brut"
@@ -122,6 +123,37 @@ const noeuds: Record<NomNoeud, NodeSpec> = {
       "div",
       { class: "marque-de-page", "data-page": noeud.attrs.blanche ? "blanche" : "saut", contenteditable: "false" },
       ["span", noeud.attrs.blanche ? "Page blanche" : "Saut de page"],
+    ],
+  },
+
+  /**
+   * Un exercice (rangées 33D et 38A) : le bloc « ```exercice type=sous-reseau » et ses réglages, une ligne « clé: valeur »
+   * chacun. Il ne se tape pas : il paraît en carte, comme en lecture, se choisit d'un clic et se règle dans l'onglet
+   * Exercice. `info` est sa ligne d'ouverture entière, `code` son contenu, tels qu'ils sont écrits.
+   */
+  exercice: {
+    attrs: { info: { default: "exercice type=sous-reseau" }, code: { default: "" }, fence: { default: "```" } },
+    group: "block",
+    atom: true,
+    selectable: true,
+    draggable: false,
+    // Copié en texte : le bloc tel qu'il s'écrit dans la fiche.
+    leafText: (noeud) => `${noeud.attrs.fence}${noeud.attrs.info}\n${noeud.attrs.code ? `${noeud.attrs.code}\n` : ""}${noeud.attrs.fence}`,
+    parseDOM: [
+      {
+        tag: "pre[data-exercice]",
+        priority: 60,
+        getAttrs: (dom) => ({
+          info: dom.getAttribute("data-exercice") ?? "exercice",
+          code: dom.getAttribute("data-code") ?? "",
+          fence: dom.getAttribute("data-fence") ?? "```",
+        }),
+      },
+    ],
+    toDOM: (noeud) => [
+      "pre",
+      { "data-exercice": noeud.attrs.info, "data-code": noeud.attrs.code, "data-fence": noeud.attrs.fence },
+      ["code", `${noeud.attrs.info}\n${noeud.attrs.code}`],
     ],
   },
 

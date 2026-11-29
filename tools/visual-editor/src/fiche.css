@@ -1125,3 +1125,126 @@ figure.bloc-extension {
 .editeur-visuel .ProseMirror-gapcursor::after {
   border-top-color: var(--texte);
 }
+
+/*
+ * Un exercice (rangée 38A, carte-exercice.ts) : une carte comme en lecture, qui ne se tape pas. Son type et ses réglages
+ * en tête, un exemple d'énoncé, les champs grisés. Choisie, son contour prend la couleur principale et la pastille
+ * « Exercice » paraît : l'onglet du même nom la règle.
+ */
+.editeur-visuel .exercice {
+  position: relative;
+  margin: 0 0 1em;
+  padding: 12px 16px 10px;
+  border: 1px solid var(--bordure);
+  border-radius: var(--rayon-carte);
+  background: var(--surface);
+  color: var(--texte);
+  font-size: 0.92em;
+  line-height: 1.45;
+  cursor: default;
+  user-select: none;
+}
+
+.editeur-visuel .exercice:hover {
+  border-color: var(--texte-secondaire);
+}
+
+.editeur-visuel .exercice.choisie {
+  border-color: var(--principale);
+  box-shadow: 0 0 0 1px var(--principale);
+}
+
+.editeur-visuel .exercice-pastille {
+  display: none;
+  position: absolute;
+  top: -10px;
+  right: 14px;
+  padding: 0 8px;
+  border-radius: 9px;
+  background: var(--principale);
+  color: var(--surface);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.editeur-visuel .exercice.choisie .exercice-pastille {
+  display: block;
+}
+
+.editeur-visuel .exercice-tete {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 12px;
+  margin-bottom: 6px;
+  color: var(--texte-secondaire);
+  font-size: 0.86em;
+}
+
+.editeur-visuel .exercice-icone {
+  align-self: center;
+  display: inline-flex;
+  margin-right: -6px;
+}
+
+.editeur-visuel .exercice-titre {
+  font-weight: 600;
+  color: var(--texte);
+}
+
+/* Les réglages en clair se rangent à droite, et passent dessous quand la carte est étroite. */
+.editeur-visuel .exercice-reglages {
+  margin-left: auto;
+}
+
+.editeur-visuel .exercice-enonce {
+  margin: 0 0 8px;
+}
+
+.editeur-visuel .exercice-valeur {
+  font-family: var(--police-code);
+  font-weight: 600;
+}
+
+.editeur-visuel .exercice-champs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 6px 12px;
+  margin-bottom: 8px;
+}
+
+.editeur-visuel .exercice-libelle {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--texte-secondaire);
+  font-size: 0.82em;
+}
+
+.editeur-visuel .exercice-case {
+  display: block;
+  height: 26px;
+  border: 1px solid var(--bordure);
+  border-radius: 6px;
+  background: var(--surface-2);
+}
+
+.editeur-visuel .exercice-note {
+  margin: 0;
+  color: var(--texte-secondaire);
+  font-size: 0.8em;
+}
+
+.editeur-visuel .exercice-inconnu .exercice-enonce {
+  color: var(--avertissement);
+}
+
+/* Ce que dit le lecteur d'écran quand un exercice est choisi : hors de la vue. */
+.exercice-annonce {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

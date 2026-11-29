@@ -8,6 +8,16 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 ## [Non publié]
 
 ### Ajouté
+- Exercices dans Écrire (38A) : Insertion › Exercice (groupe Révision) propose les quatre types, chacun avec ce qu'il
+  demande, et en insère un au curseur sans réglage écrit. Dans la feuille, l'exercice paraît en carte, comme en lecture (son
+  type, ses réglages en clair, un exemple d'énoncé, les champs grisés) ; il ne se tape pas, un clic le choisit. Choisi,
+  l'onglet contextuel « Exercice » règle son type (changer de type garde ce qui sert encore) et ses réglages (masques et
+  adresses ; réseau, besoins et adresses pour VLSM ; bits ou chiffres et questions pour binaire et hexadécimal), « Un autre
+  exemple » redessine l'énoncé de la carte, et « Supprimer » le retire. Un réglage remis à sa valeur conseillée s'efface du
+  bloc, qui garde la forme qu'on écrivait à la main ; Ctrl+Z défait chaque changement. Au clavier, Entrée ouvre les réglages,
+  Suppr retire l'exercice, Échap revient au texte ; le clic droit propose Régler l'exercice…, Un autre exemple, Copier et
+  Supprimer l'exercice. À l'étroit, la barre courte devient la barre « Exercice » (Régler, Autre exemple), et « Régler »
+  ouvre un tiroir par le bas.
 - Rappel du jour (32E) : kyfRev installé, c'est une vraie notification de Windows, avec « Commencer » (la séance des
   révisions du jour) et « Voir Aujourd'hui » ; un clic sur son texte ouvre Aujourd'hui. Coffre verrouillé, elle dit
   seulement que des révisions attendent, avec « Ouvrir kyfRev ». Sans le raccourci du menu Démarrer, notifications de

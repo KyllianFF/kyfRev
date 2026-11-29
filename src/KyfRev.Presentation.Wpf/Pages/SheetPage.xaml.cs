@@ -485,6 +485,8 @@ internal sealed partial class SheetPage : UserControl
         PagePositionShortLabel.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
         CropStatusTitle.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         CropStatusHint.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        // L'exercice choisi (38C) : à l'étroit, la barre « Exercice » du ruban suffit ; la place va au numéro et au zoom.
+        ExerciseStatusContent.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         // La feuille se dit déjà dans l'onglet Mise en page : à l'étroit, la place va au numéro et au zoom.
         if (DataContext is SheetPageViewModel { PageSetup: { } setup })
         {
@@ -495,9 +497,12 @@ internal sealed partial class SheetPage : UserControl
         FitCropStatus();
     }
 
-    /// <summary>Le rappel du rognage prend ce que le zoom lui laisse : il ne passe jamais sous lui.</summary>
-    private void FitCropStatus() =>
+    /// <summary>Le rappel du rognage, ou de l'exercice choisi, prend ce que le zoom lui laisse : il ne passe jamais sous lui.</summary>
+    private void FitCropStatus()
+    {
         CropStatus.MaxWidth = Math.Max(0, ActualWidth - SheetZoomBar.ActualWidth - SheetZoomBar.Margin.Left - SheetZoomBar.Margin.Right - CropStatus.Margin.Left);
+        ExerciseStatus.MaxWidth = CropStatus.MaxWidth;
+    }
 
     /// <summary>« Aller à la page » s'ouvre : le numéro est prêt à être remplacé.</summary>
     private void OnGoToOpened(object? sender, EventArgs e) =>

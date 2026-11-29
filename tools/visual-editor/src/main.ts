@@ -121,7 +121,7 @@ const editeur: EditeurVisuel = new EditeurVisuel(parent, {
     envoyer({ kind: "listKey", key: touche });
     return true;
   },
-  onmenu: (vise, image, marque) => {
+  onmenu: (vise, image, marque, exercice) => {
     const etat = editeur.etatOutils();
     const dessin = vise ?? editeur.dessinSousLeCurseur();
     envoyer({
@@ -143,8 +143,10 @@ const editeur: EditeurVisuel = new EditeurVisuel(parent, {
       imageTitle: image?.title ?? null,
       pageMarkPosition: marque?.position ?? null,
       pageMarkBlank: marque?.blank ?? false,
+      exercisePosition: exercice ?? null,
     });
   },
+  onreglerexercice: () => envoyer({ kind: "exerciseSettings" }),
   dessin: demanderDessin,
   ondessin: (language, code, position) => envoyer({ kind: "editDiagram", language, code, position }),
   onpages: (count, current) => envoyer({ kind: "pages", count, current }),
@@ -296,6 +298,12 @@ function traiter(message: VersEditeur): void {
       break;
     case "crop":
       editeur.rognage(message.action, message.value ?? null);
+      break;
+    case "insertExercise":
+      editeur.insererExercice(message.type);
+      break;
+    case "exercise":
+      editeur.exercice(message.change, message.value ?? null);
       break;
     case "listOpen":
       listeOuverte = message.open;
