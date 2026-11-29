@@ -1086,7 +1086,8 @@ public sealed partial class SchemasPageTests
             scene.Test.Design.Theme = theme;
             TestShell.Flush();
             UiThread.Until(() => scene.Script("document.documentElement.clientWidth") != before, TimeSpan.FromSeconds(20));
-            var sides = scene.Script("(() => { const v = document.querySelector('.vue').getBoundingClientRect(); return [Math.round(v.left), Math.round(document.documentElement.clientWidth - v.right)].join(' '); })()");
+            // Au milieu de la place où la page se dispose : celle de la barre de défilement est toujours gardée à droite.
+            var sides = scene.Script("(() => { const v = document.querySelector('.vue').getBoundingClientRect(); return [Math.round(v.left), Math.round(document.body.clientWidth - v.right)].join(' '); })()");
             var (left, right) = (int.Parse(sides.Trim('"').Split(' ')[0], CultureInfo.InvariantCulture), int.Parse(sides.Trim('"').Split(' ')[1], CultureInfo.InvariantCulture));
             Assert.IsLessThanOrEqualTo(1, Math.Abs(left - right), $"au milieu à {width} : {sides}");
             if (width > 1300)

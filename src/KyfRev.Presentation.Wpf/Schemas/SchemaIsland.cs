@@ -76,6 +76,7 @@ internal sealed class SchemaIsland : UserControl, IDisposable
     private readonly Dictionary<int, TaskCompletionSource<bool>> _finishing = [];
     private int _lastFinish;
     private SchemaOpening? _toOpen;
+    private Window? _window;
     private bool _ready;
     private bool _covered;
     private bool _disposed;
@@ -93,6 +94,8 @@ internal sealed class SchemaIsland : UserControl, IDisposable
         Content = ground;
         SetResourceReference(ThemeProbeProperty, "Kyf.Brush.Text");
         Loaded += OnLoaded;
+        Loaded += (_, _) => FollowWindow(Window.GetWindow(this));
+        Unloaded += (_, _) => FollowWindow(null);
         LayoutUpdated += (_, _) => KeepOffTheFrame();
         _bridge.Finished += OnFinished;
     }
@@ -120,6 +123,29 @@ internal sealed class SchemaIsland : UserControl, IDisposable
         {
             _view.Margin = inset;
             _snapshot.Margin = inset;
+        }
+    }
+
+    /// <summary>
+    /// Suit la fenêtre qui montre l'îlot : quand elle perd la main (une autre application, une autre fenêtre), la page l'apprend
+    /// et referme ce qui ne vaut que sous les yeux, un menu ouvert. Le moteur, lui, ne distingue pas ce cas de la main qui passe
+    /// de la page à l'application, dans la même fenêtre.
+    /// </summary>
+    private void FollowWindow(Window? window)
+    {
+        _window?.Deactivated -= OnWindowDeactivated;
+        _window = window;
+        _window?.Deactivated += OnWindowDeactivated;
+    }
+
+    private void OnWindowDeactivated(object? sender, EventArgs e) => WindowDeactivated();
+
+    /// <summary>La fenêtre a perdu la main : la page le sait.</summary>
+    internal void WindowDeactivated()
+    {
+        if (_ready)
+        {
+            Post(new JsonObject { ["kind"] = "inactive" }.ToJsonString());
         }
     }
 
@@ -276,6 +302,7 @@ internal sealed class SchemaIsland : UserControl, IDisposable
         {
             _disposed = true;
             _bridge.Finished -= OnFinished;
+            FollowWindow(null);
             // La page fermée ne répondra plus : ce qu'elle finissait n'est pas tenu pour enregistré.
             foreach (var waiting in _finishing.Values)
             {
