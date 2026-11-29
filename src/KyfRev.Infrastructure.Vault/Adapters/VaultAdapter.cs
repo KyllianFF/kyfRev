@@ -121,6 +121,10 @@ public sealed class VaultAdapter(VaultSession inner, IDisposable? owned = null) 
     public ImportReport ImportFolder(string source, string name, bool track, Moment now) => inner.ImportFolder(source, name, track, now);
 
     /// <inheritdoc/>
+    public OutsideFileAdded AddOutsideFile(string source, string? folder, bool withImages, bool asNote, bool move, Moment now) =>
+        inner.AddOutsideFile(source, folder, withImages, asNote, move, now);
+
+    /// <inheritdoc/>
     public string ShareSheet(string id, ShareFormat format, string folder, string? content) => inner.ShareSheet(id, format, folder, content);
 
     /// <inheritdoc/>
@@ -404,6 +408,13 @@ public sealed class VaultAdapter(VaultSession inner, IDisposable? owned = null) 
 
     /// <inheritdoc/>
     public string ExportSchema(string folder, string name, string extension, ReadOnlySpan<byte> content) => inner.ExportSchema(folder, name, extension, content);
+
+    /// <inheritdoc/>
+    public string ExportSchemaPage(string folder, string title, ReadOnlySpan<byte> html) => inner.ExportSchemaPage(folder, title, html);
+
+    /// <inheritdoc/>
+    public string ExportSchemaDossier(string folder, string title, string markdown, IReadOnlyList<KeyValuePair<string, byte[]>> images) =>
+        inner.ExportSchemaDossier(folder, title, markdown, images);
 
     /// <inheritdoc/>
     public string ReadSchemaToImport(string path) => VaultSession.ReadSchemaToImport(path);

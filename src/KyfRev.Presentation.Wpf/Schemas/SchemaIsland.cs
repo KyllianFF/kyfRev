@@ -52,6 +52,20 @@ internal sealed class SchemaIsland : UserControl, IDisposable
         ("--succes-fond", "Kyf.Brush.SuccessBackground"),
     ];
 
+    /// <summary>
+    /// Le papier du dossier technique (35A) : les couleurs du thème clair, quel que soit celui de l'écran. L'aperçu d'une
+    /// feuille se montre comme elle s'imprime, sur fond blanc, même en sombre.
+    /// </summary>
+    internal static readonly (string Variable, string Color)[] Paper =
+    [
+        ("--papier", HexOf(ColorRole.Surface)),
+        ("--papier-texte", HexOf(ColorRole.Text)),
+        ("--papier-secondaire", HexOf(ColorRole.TextSecondary)),
+        ("--papier-filet", HexOf(ColorRole.Divider)),
+        ("--papier-principale", HexOf(ColorRole.Primary)),
+        ("--papier-fond-2", HexOf(ColorRole.SurfaceAlt)),
+    ];
+
     private static readonly DependencyProperty ThemeProbeProperty = DependencyProperty.Register(
         "ThemeProbe", typeof(Brush), typeof(SchemaIsland), new PropertyMetadata(null, (sender, _) => ((SchemaIsland)sender).SendTheme()));
 
@@ -132,6 +146,13 @@ internal sealed class SchemaIsland : UserControl, IDisposable
 
     /// <summary>Le temps laissé à la page pour finir ce qui est en cours ; au-delà, rien n'est tenu pour enregistré.</summary>
     internal TimeSpan FinishPatience { get; set; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>Une couleur du thème clair, en hexadécimal.</summary>
+    private static string HexOf(ColorRole role)
+    {
+        var color = KyfRev.DesignSystem.Tokens.ThemeColors.For(ThemeKind.Light)[role];
+        return string.Create(CultureInfo.InvariantCulture, $"#{color.R:X2}{color.G:X2}{color.B:X2}");
+    }
 
     /// <summary>Les couleurs de l'application, sous les noms de la page ; pour dessiner un schéma hors de l'îlot aussi.</summary>
     internal static Dictionary<string, string> ThemeOf(FrameworkElement element)
@@ -404,6 +425,10 @@ internal sealed class SchemaIsland : UserControl, IDisposable
         }
         var variables = new JsonObject();
         foreach (var (variable, color) in ThemeOf(this))
+        {
+            variables[variable] = color;
+        }
+        foreach (var (variable, color) in Paper)
         {
             variables[variable] = color;
         }

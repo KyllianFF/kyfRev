@@ -302,7 +302,19 @@ internal static class Composition
         });
         services.AddSingleton<SheetsSettingsViewModel>();
         // Le menu se lit dans la coquille, qui n'existe qu'après les vues : on la demande au moment de montrer l'onglet.
-        services.AddSingleton(provider => new ShortcutsSettingsViewModel(provider.GetRequiredService<MachineSettings>(), () => provider.GetRequiredService<ShellViewModel>().OrderedNavigation));
+        services.AddSingleton(provider => new ShortcutsSettingsViewModel(provider.GetRequiredService<MachineSettings>(), () => provider.GetRequiredService<ShellViewModel>().OrderedNavigation)
+        {
+            // Les fichiers .md (rangée 35C) : proposé seulement par le vrai kyfRev, jamais par un hôte d'essais.
+            Association = provider.GetService<IFileAssociation>(),
+        });
+        // Un fichier Markdown pris d'ailleurs (rangée 35C) : lu et écrit à sa place, sans coffre.
+        services.AddSingleton<IOutsideFiles, OutsideFiles>();
+        services.AddSingleton(provider => new OutsideFileUseCases(provider.GetRequiredService<IOutsideFiles>()));
+        services.AddSingleton(provider => new OutsideFileOpener(provider.GetRequiredService<ShellViewModel>(), OutsideServices(provider)));
+        if (Environment.ProcessPath is { } executable && string.Equals(Path.GetFileName(executable), "kyfRev.exe", StringComparison.OrdinalIgnoreCase))
+        {
+            services.AddSingleton<IFileAssociation>(_ => MarkdownAssociation.ForCurrentUser(executable));
+        }
         services.AddSingleton<SettingsHubViewModel>();
         services.AddSingleton(provider => new HealthPageViewModel(
             provider.GetRequiredService<MaintenanceUseCases>(),
@@ -392,6 +404,7 @@ internal static class Composition
                 provider.GetRequiredService<KyfRev.Presentation.Wpf.Printing.IPrintService>())
             {
                 IsEncrypted = () => provider.GetRequiredService<VaultUseCases>().State().Encrypted,
+                LinkedSheets = id => SchemasPageViewModel.SheetsCiting(schemas, provider.GetRequiredService<SheetUseCases>(), id),
             }), .. extensionPages.Entries()]);
             modules.Changed += (_, _) => ShowEntries();
             void ShowExtensions()
@@ -528,6 +541,31 @@ internal static class Composition
         var machine = provider.GetRequiredService<MachineSettings>();
         application.Host.ChosenBackupFolder = root => machine.Current.BackupFolders.Of(root);
         return application;
+    }
+
+    /// <summary>
+    /// Ce dont a besoin un fichier pris d'ailleurs (rangée 35C) : le coffre ouvert et ses dossiers pour l'y ajouter, la fiche à
+    /// ouvrir ensuite, la corbeille pour « Déplacer », l'Explorateur, et les noms de dossiers tels qu'il les montre.
+    /// </summary>
+    private static OutsideFileServices OutsideServices(IServiceProvider provider)
+    {
+        var vaults = provider.GetRequiredService<VaultUseCases>();
+        var folders = provider.GetRequiredService<FolderUseCases>();
+        var sheets = provider.GetRequiredService<SheetUseCases>();
+        return new OutsideFileServices(
+            provider.GetRequiredService<OutsideFileUseCases>(),
+            provider.GetRequiredService<EditorEnvironment>(),
+            provider.GetRequiredService<IExternalLinks>(),
+            Path.Combine(provider.GetRequiredService<VaultLocations>().LocalData, "ailleurs"))
+        {
+            VaultOpen = () => vaults.State().Vault is not null,
+            Folders = () => folders.Folders() is { Succeeded: true } listed ? listed.Value : [],
+            VaultEncrypted = () => vaults.State().Encrypted,
+            Add = sheets.AddOutside,
+            OpenSheet = id => provider.GetRequiredService<IReviewOpener>().OpenSheet(id),
+            Reveal = ShellNames.Reveal,
+            FolderName = ShellNames.DisplayNameOf,
+        };
     }
 
     /// <summary>Ouvre un dossier dans l'Explorateur de Windows.</summary>

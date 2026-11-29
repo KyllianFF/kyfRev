@@ -20,6 +20,19 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   puces ; une image, une formule, un schéma jamais. La même coupe dans l'éditeur, en lecture et à l'impression. La barre
   d'état d'Écrire et de Lire dit « Page 3 sur 7 » (« 3/7 » à l'étroit ; rien en « Sans fin » ni en révision), et un clic
   ouvre « Aller à la page ».
+- Ouvrir un fichier Markdown d'ailleurs (35C). Un fichier `.md` donné à kyfRev (double clic, « Ouvrir avec », glissé sur son
+  icône, même quand kyfRev tourne déjà) s'ouvre en lecture, sous un bandeau « Ce fichier n'est pas dans votre coffre. » avec
+  son chemin. « Écrire » l'écrit à sa place, avec les protections du coffre (écriture atomique, conflit s'il a changé
+  ailleurs) ; « Réviser », les passages et les définitions attendent qu'il soit au coffre. Ses images et ses liens ne sortent
+  pas de son dossier, et seules des images en sortent. « Ajouter au coffre… » le copie (ou le déplace, sauf dans un coffre
+  chiffré) dans le dossier choisi, avec ses images, en fiche ou en note, puis l'ouvre. Paramètres › Démarrage et barre
+  d'état, « Ouvrir les fichiers .md avec kyfRev » (coupé au départ) ajoute kyfRev à « Ouvrir avec », pour vous seul ; la
+  désinstallation le retire.
+- Schémas réseau : un dossier technique en un clic (35A). Dans le Détail d'un schéma, « Exporter… », « Dossier
+  technique… » : page de garde et sommaire, pages du schéma, plan d'adressage, VLAN, inventaire, ports par switch,
+  configurations jointes datées, et, si on les coche, les fiches liées en annexe et le diagnostic ; l'ordre se glisse (ou
+  Alt+flèches). L'aperçu A4 reste sur papier blanc, même en sombre. En PDF par la fenêtre « Imprimer », en page web d'un
+  seul fichier ou en Markdown (un dossier, le texte et une image par page du schéma), sans rien écraser ni envoyer.
 - Schémas réseau : s'entraîner au dépannage (34B). Dans le Détail d'un schéma, « Plus », « S'entraîner au dépannage… »
   ouvre une copie en mémoire, jamais enregistrée, avec une à trois fautes (deux par défaut) : on clique un câble ou un
   équipement, le volet montre sa configuration, et l'on désigne ce qui ne va pas. La correction reprend les phrases du

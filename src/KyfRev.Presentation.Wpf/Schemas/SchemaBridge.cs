@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using KyfRev.Application;
 using KyfRev.Application.Model;
 using KyfRev.Modules.Schemas;
@@ -19,9 +20,15 @@ namespace KyfRev.Presentation.Wpf.Schemas;
 /// Les configurations jointes à un équipement (35B) : « configsEquipement » les liste, « joindreConfig » en ajoute une (du texte
 /// importé ou collé), « joindreFichierConfig » demande un fichier texte et le joint, « lireConfig » en rend le texte. Aucune
 /// n'est jamais remplacée.
+/// Le dossier technique d'un schéma (35A) : « fichesDuSchema » rend le texte des fiches qui le citent, pour l'annexe ;
+/// « dossierTechnique » reçoit le texte et les images PNG des pages du schéma, et l'application l'imprime (PDF), en fait une
+/// page web ou l'écrit en Markdown, dans le dossier choisi. Rien d'autre n'en sort.
 /// </remarks>
-internal sealed class SchemaBridge(SchemaUseCases schemas, IFolderPicker folders, Func<string?> pickFile, Action<string> openSheet, Action? editorClosed = null, Action<byte[]>? copyImage = null, Func<string, IReadOnlyList<PrintedSheet>, int, Task<string?>>? print = null, Func<bool>? isEncrypted = null, Func<string?>? pickConfig = null)
+internal sealed partial class SchemaBridge(SchemaUseCases schemas, IFolderPicker folders, Func<string?> pickFile, Action<string> openSheet, Action? editorClosed = null, Action<byte[]>? copyImage = null, Func<string, IReadOnlyList<PrintedSheet>, int, Task<string?>>? print = null, Func<bool>? isEncrypted = null, Func<string?>? pickConfig = null, Func<string, Task<IReadOnlyList<LinkedSheet>>>? linkedSheets = null, Func<DossierRequest, Task<string?>>? dossier = null)
 {
+    /// <summary>Le texte d'un dossier technique ne dépasse pas cette longueur : au-delà, l'appel est refusé.</summary>
+    internal const int DossierTextLimit = 8 * 1024 * 1024;
+
     /// <summary>Une image de schéma copiée ou imprimée ne dépasse pas ce poids : au-delà, l'appel est refusé.</summary>
     internal const int ImageLimit = 32 * 1024 * 1024;
 
@@ -97,6 +104,33 @@ internal sealed class SchemaBridge(SchemaUseCases schemas, IFolderPicker folders
         }
         return [new PrintedSheet(title, Convert.FromBase64String(Argument(args, 1)))];
     }
+
+    /// <summary>
+    /// Ce que l'îlot envoie pour un dossier technique : le format, le dossier choisi (vide pour le PDF), le titre, le texte et
+    /// les images, chacune <c>[images/schema-1.png, PNG]</c>. Un format inconnu, un texte trop long, une image mal nommée, trop
+    /// lourde ou qui n'est pas un PNG refusent l'appel.
+    /// </summary>
+    private static DossierRequest Dossier(JsonArray args)
+    {
+        var format = Argument(args, 0);
+        var (folder, title, markdown) = (Argument(args, 1), Argument(args, 2), Argument(args, 3));
+        if (format is not ("pdf" or "web" or "markdown") || markdown.Length is 0 or > DossierTextLimit || (format != "pdf" && folder.Length == 0)
+            || args.Count < 5 || args[4] is not JsonArray list || list.Count > PrintedPagesLimit)
+        {
+            throw new ArgumentException(SchemaText.BadCall);
+        }
+        var images = list.Select(item => item is JsonArray pair && pair.Count == 2
+            ? new KeyValuePair<string, byte[]>(Argument(pair, 0), Convert.FromBase64String(Argument(pair, 1)))
+            : throw new ArgumentException(SchemaText.BadCall)).ToList();
+        if (images.Any(image => !DossierImageName().IsMatch(image.Key) || !IsPicture(image.Value)))
+        {
+            throw new ArgumentException(SchemaText.BadCall);
+        }
+        return new DossierRequest(format, folder, title, markdown, images);
+    }
+
+    [GeneratedRegex(@"\Aimages/schema-[0-9]{1,3}\.png\z", RegexOptions.CultureInvariant)]
+    private static partial Regex DossierImageName();
 
     private static int Number(JsonArray args, int index) =>
         index < args.Count && args[index] is JsonValue value && value.TryGetValue<int>(out var number)
@@ -259,6 +293,20 @@ internal sealed class SchemaBridge(SchemaUseCases schemas, IFolderPicker folders
             case "lireConfig":
                 var (readSchema, readDevice, readName) = (Argument(args, 0), Argument(args, 1), Argument(args, 2));
                 return Answer(await Task.Run(() => schemas.ReadConfig(readSchema, readDevice, readName)).ConfigureAwait(true), configRead => configRead);
+            case "fichesDuSchema":
+                var cited = Argument(args, 0);
+                if (linkedSheets is null)
+                {
+                    return (new JsonArray(), null);
+                }
+                return (new JsonArray([.. (await linkedSheets(cited).ConfigureAwait(true)).Select(sheet => (JsonNode)new JsonObject { ["titre"] = sheet.Title, ["corps"] = sheet.Body })]), null);
+            case "dossierTechnique":
+                var asked = Dossier(args);
+                if (dossier is null)
+                {
+                    throw new ArgumentException(SchemaText.BadCall);
+                }
+                return (await dossier(asked).ConfigureAwait(true) is { } told ? JsonValue.Create(told) : null, null);
             case "ouvrirFiche":
                 openSheet(Argument(args, 0));
                 return (null, null);
@@ -279,6 +327,19 @@ internal sealed class SchemaBridge(SchemaUseCases schemas, IFolderPicker folders
 /// <param name="Request">Le numéro de la demande.</param>
 /// <param name="Done">Rien ne reste à enregistrer : le schéma l'est, ou aucun n'était ouvert.</param>
 internal readonly record struct FinishReport(int Request, bool Done);
+
+/// <summary>Une fiche qui cite un schéma, pour l'annexe de son dossier technique : son titre et son texte Markdown.</summary>
+/// <param name="Title">Son titre.</param>
+/// <param name="Body">Son texte, sans en-tête.</param>
+internal sealed record LinkedSheet(string Title, string Body);
+
+/// <summary>Un dossier technique à sortir (35A).</summary>
+/// <param name="Format"><c>pdf</c>, <c>web</c> ou <c>markdown</c>.</param>
+/// <param name="Folder">Le dossier choisi ; vide pour le PDF, qui passe par la fenêtre « Imprimer ».</param>
+/// <param name="Title">Son titre.</param>
+/// <param name="Markdown">Son texte, ses pages séparées par des sauts de page.</param>
+/// <param name="Images">Les images PNG des pages du schéma, par chemin relatif.</param>
+internal sealed record DossierRequest(string Format, string Folder, string Title, string Markdown, IReadOnlyList<KeyValuePair<string, byte[]>> Images);
 
 /// <summary>Une feuille d'une impression de schéma : une page, son titre et son image PNG.</summary>
 /// <param name="Title">Le titre imprimé au-dessus de l'image (« Réseau - Étage 2 »).</param>

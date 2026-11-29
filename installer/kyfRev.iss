@@ -559,11 +559,26 @@ var
   { La réponse à la question des réglages, posée avant de retirer kyfRev et appliquée après. }
   RemovesSettings: Boolean;
 
+{ kyfRev proposé pour les fichiers .md (rangée 35C), si l'utilisateur l'a demandé dans Paramètres › Démarrage : seul ce que
+  kyfRev a écrit s'en va, son type de fichier et son nom dans « Ouvrir avec ». Le reste de .md n'est pas touché. }
+procedure RemoveMarkdownAssociation;
+begin
+  if RegKeyExists(HKCU, 'Software\Classes\kyfRev.Markdown') then
+  begin
+    RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\kyfRev.Markdown');
+    Log('Fichiers .md : kyfRev n''est plus proposé.');
+  end;
+  RegDeleteValue(HKCU, 'Software\Classes\.md\OpenWithProgids', 'kyfRev.Markdown');
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   Log(Format('Réglages : étape %d de la désinstallation, suppression demandée : %d.', [Ord(CurUninstallStep), Ord(RemovesSettings)]));
   if CurUninstallStep = usUninstall then
-    RemovesSettings := SettingsToRemove
+  begin
+    RemovesSettings := SettingsToRemove;
+    RemoveMarkdownAssociation;
+  end
   else if (CurUninstallStep = usPostUninstall) and RemovesSettings then
     RemoveSettings;
 end;

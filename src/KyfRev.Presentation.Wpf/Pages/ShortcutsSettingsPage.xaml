@@ -123,6 +123,15 @@
                 </kyf:SlidingSelectionPanel>
               </Border>
             </kyf:AdaptiveRow>
+            <!-- Les fichiers .md (rangée 35C) : kyfRev proposé dans « Ouvrir avec », pour l'utilisateur seul ; Windows garde le dernier mot. -->
+            <CheckBox x:Name="OpensMarkdownBox" Style="{DynamicResource Kyf.Switch}" IsChecked="{Binding OpensMarkdown}" Margin="0,16,0,0"
+                      Visibility="{Binding HasAssociation, Converter={StaticResource Visible}}"
+                      AutomationProperties.Name="{x:Static pages:OutsideText.Association}" AutomationProperties.HelpText="{x:Static pages:OutsideText.AssociationHelp}">
+              <StackPanel>
+                <TextBlock Text="{x:Static pages:OutsideText.Association}" Style="{DynamicResource Kyf.Text.BodyStrong}" TextWrapping="Wrap" />
+                <TextBlock Text="{x:Static pages:OutsideText.AssociationHelp}" Style="{DynamicResource Kyf.Text.Secondary}" TextWrapping="Wrap" Margin="0,2,0,0" />
+              </StackPanel>
+            </CheckBox>
             <!-- Le rappel du jour (rangée 32E) : une ligne à part, son heure et son interrupteur ; il faut que kyfRev tourne. -->
             <StackPanel x:Name="DailyReminderBlock" DataContext="{Binding DailyReminder}" Margin="0,16,0,0">
               <Border BorderBrush="{DynamicResource Kyf.Brush.Divider}" BorderThickness="0,1,0,0" Margin="0,0,0,16" />

@@ -259,6 +259,15 @@ poste (rien du coffre n'y est) ; un import se défait par « Annuler », juste a
 - **Partager** une fiche : page web, PDF, Markdown, archive avec images, texte, presse-papiers.
 - **Importer** un dossier de notes, Obsidian par exemple, depuis la vue Fiches. Les liens `[[…]]`, les encadrés `> [!note]` et le
   surlignage `==…==` sont convertis ; les commentaires `%%…%%` ne sont pas repris, et le bilan le dit.
+- **Ouvrir un fichier Markdown d'ailleurs** : un fichier `.md` hors du coffre (un cours téléchargé, par exemple) s'ouvre
+  dans kyfRev d'un double clic, par « Ouvrir avec », ou glissé sur son icône. Un bandeau dit qu'il n'est pas dans votre
+  coffre, avec son chemin et « Montrer dans l'Explorateur ». Il se lit, et « Écrire » le modifie à sa place, enregistré comme
+  une fiche (rien n'est écrasé s'il a changé ailleurs entre-temps). Réviser, surligner et définir attendent qu'il soit dans
+  le coffre ; ses images ne se lisent que dans son dossier. « Ajouter au coffre… » le copie (par défaut) ou le déplace dans
+  le dossier choisi, avec ses images, en fiche de révision ou en simple note, puis l'ouvre comme les autres ; un coffre
+  chiffré n'en reçoit qu'une copie. Pour que kyfRev soit proposé pour les fichiers `.md` : Paramètres › Démarrage et barre
+  d'état, « Ouvrir les fichiers .md avec kyfRev ». Windows garde le dernier mot : c'est lui qui demande quelle application
+  les ouvre d'un double clic. La désinstallation retire ce réglage.
 - **Exporter** le suivi, les annotations, les citations ou le coffre complet depuis Paramètres › Sauvegardes et exports.
 - **Réviser ailleurs** : au même endroit, « Passages et définitions pour Anki » donne un fichier à importer dans Anki ou
   AnkiDroid, et « Échéances pour un agenda » un fichier `.ics`. Ce sont des copies à sens unique : ce que vous faites
@@ -349,6 +358,18 @@ page à l'écran ; un fichier draw.io garde toutes les pages, une page draw.io p
 « Imprimer… » sort toutes les pages, une par feuille, dans l'ordre des onglets, le nom de la page en tête de sa feuille
 (une page sans équipement est sautée). L'aperçu s'ouvre sur la page montrée, et « Certaines », sous « Feuilles », propose
 déjà son numéro : de quoi n'imprimer qu'elle. Pour un PDF, choisissez l'imprimante « Microsoft Print to PDF ».
+
+Un dossier technique en un clic : dans le Détail d'un schéma, « Exporter… », « Dossier technique… » (sous « Plus » dans
+une fenêtre étroite). Il réunit, tiré du schéma, une page de garde (titre, sous-titre, auteur, date) et un sommaire, les
+pages du schéma, une par feuille, le plan d'adressage (réseaux, VLAN, passerelles, plages utilisées, équipements
+administrables, sous-interfaces), les VLAN, l'inventaire, les ports de chaque switch et les configurations jointes, datées.
+Les fiches qui citent le schéma (en annexe) et le diagnostic s'ajoutent en les cochant. L'ordre se change en glissant une
+ligne, ou au clavier avec Alt+flèche haut ou bas ; la page de garde reste en tête. L'aperçu, sur papier blanc même en
+sombre, se met à jour au fil des cases ; un clic sur une vignette montre la feuille en grand (dans une fenêtre étroite,
+l'aperçu passe sous les choix, une feuille à la fois, avec des flèches). Trois formats : PDF, par la fenêtre « Imprimer »
+(choisissez « Microsoft Print to PDF »), les pages du schéma tournées en paysage sur la feuille ou laissées droites ; page
+web, un seul fichier, images comprises ; Markdown, un dossier avec le texte et une image par page du schéma, à relire et
+compléter. Rien n'est envoyé : le fichier s'écrit là où vous le dites, sans en remplacer aucun.
 
 Le diagnostic (mode avancé) signale aussi un VLAN dont les deux côtés d'un trunk se servent mais que le trunk ne porte
 pas, un masque différent de celui de son réseau (celui de la passerelle, ou de la plupart des voisins) et une passerelle

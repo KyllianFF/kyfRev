@@ -356,8 +356,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
     private const int SaveAttempts = 3;
 
     private readonly OpenedSheet _sheet;
-    private readonly EditingUseCases _editing;
-    private readonly SheetUseCases _sheets;
+    private readonly IEditedFile _file;
     private readonly bool _crlf;
     private readonly ulong _session;
     private readonly DispatcherTimer _saveTimer;
@@ -398,16 +397,20 @@ public sealed partial class SheetEditorViewModel : ObservableObject
     private bool _mustWrite;
     private int? _formulaPosition;
 
-    /// <summary>L'écriture de <paramref name="sheet"/>.</summary>
+    /// <summary>L'écriture de <paramref name="sheet"/>, une fiche du coffre.</summary>
     public SheetEditorViewModel(OpenedSheet sheet, EditingUseCases editing, SheetUseCases sheets, EditorEnvironment environment)
+        : this(sheet, new VaultEditedFile(sheet?.Id ?? throw new ArgumentNullException(nameof(sheet)), editing ?? throw new ArgumentNullException(nameof(editing)), sheets ?? throw new ArgumentNullException(nameof(sheets))), environment)
+    {
+    }
+
+    /// <summary>L'écriture de <paramref name="sheet"/>, enregistrée par <paramref name="file"/> : une fiche du coffre ou un fichier d'ailleurs (rangée 35C).</summary>
+    public SheetEditorViewModel(OpenedSheet sheet, IEditedFile file, EditorEnvironment environment)
     {
         ArgumentNullException.ThrowIfNull(sheet);
-        ArgumentNullException.ThrowIfNull(editing);
-        ArgumentNullException.ThrowIfNull(sheets);
+        ArgumentNullException.ThrowIfNull(file);
         ArgumentNullException.ThrowIfNull(environment);
         _sheet = sheet;
-        _editing = editing;
-        _sheets = sheets;
+        _file = file;
         Environment = environment;
         _crlf = sheet.Body.Contains("\r\n", StringComparison.Ordinal);
         _fingerprint = sheet.Fingerprint;
@@ -887,7 +890,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         var version = ++_previewVersion;
         await surface.SyncAsync().ConfigureAwait(true);
         var text = surface.Text;
-        var reading = await Task.Run(() => SheetReading.Of(_sheet with { Body = text, Annotations = [] }, _sheets)).ConfigureAwait(true);
+        var reading = await Task.Run(() => SheetReading.Of(_sheet with { Body = text, Annotations = [] }, _file.ReadResource)).ConfigureAwait(true);
         if (version == _previewVersion)
         {
             Preview = reading;
@@ -895,7 +898,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
     }
 
     /// <summary>Le contenu d'une image du coffre, pour le texte mis en forme.</summary>
-    public Outcome<byte[]> ReadResource(string path) => _sheets.ReadResource(path);
+    public Outcome<byte[]> ReadResource(string path) => _file.ReadResource(path);
 
     /// <summary>Copie des images choisies à côté de la fiche et les insère.</summary>
     public async Task InsertImageFilesAsync(IReadOnlyList<string> paths, int? position = null)
@@ -933,7 +936,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
             Problem = EditingText.ImageTooLarge(name);
             return false;
         }
-        var outcome = await Task.Run(() => _editing.AddImage(SheetId, name, content)).ConfigureAwait(true);
+        var outcome = await Task.Run(() => _file.AddImage(name, content)).ConfigureAwait(true);
         if (!outcome.Succeeded)
         {
             Problem = outcome.Error;
@@ -1072,7 +1075,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
                 _mustWrite = false;
                 State = SaveState.Saving;
                 var (fingerprint, session, written) = (_fingerprint, _session, ToDisk(current));
-                var outcome = await Task.Run(() => _editing.Save(SheetId, written, fingerprint, session)).ConfigureAwait(true);
+                var outcome = await Task.Run(() => _file.Save(written, fingerprint, session)).ConfigureAwait(true);
                 if (!outcome.Succeeded)
                 {
                     Problem = outcome.Error;
@@ -1127,7 +1130,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         ConflictRows = null;
         await surface.SyncAsync().ConfigureAwait(true);
         var mine = ToDisk(Full(surface.Text));
-        var kept = await Task.Run(() => _editing.KeepAsVersion(SheetId, mine)).ConfigureAwait(true);
+        var kept = await Task.Run(() => _file.KeepAsVersion(mine)).ConfigureAwait(true);
         if (!kept.Succeeded)
         {
             Problem = kept.Error;
@@ -1336,8 +1339,14 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         {
             return;
         }
+        if (_file.Versions is not { } versions)
+        {
+            // Hors du coffre, il n'y a pas d'historique : il vit dans le coffre.
+            Problem = EditingText.NoHistoryOutside;
+            return;
+        }
         await surface.SyncAsync().ConfigureAwait(true);
-        var history = new VersionsViewModel(_editing, SheetId, Full(surface.Text), RestoreVersionAsync);
+        var history = new VersionsViewModel(versions, SheetId, Full(surface.Text), RestoreVersionAsync);
         history.Closed += (_, _) => CloseHistory();
         History = history;
     }
@@ -1361,8 +1370,8 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         {
             return false;
         }
-        var (id, fingerprint) = (SheetId, _fingerprint);
-        var restored = await Task.Run(() => _editing.RestoreVersion(id, name, fingerprint)).ConfigureAwait(true);
+        var fingerprint = _fingerprint;
+        var restored = await Task.Run(() => _file.RestoreVersion(name, fingerprint)).ConfigureAwait(true);
         if (!restored.Succeeded)
         {
             Problem = restored.Error;
@@ -1642,7 +1651,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
             return;
         }
         _loadingKnown = true;
-        var listed = await Task.Run(_sheets.List).ConfigureAwait(true);
+        var listed = await Task.Run(_file.Sheets).ConfigureAwait(true);
         _known = listed.Succeeded ? listed.Value : [];
         _loadingKnown = false;
         if (_inputStart is not null)

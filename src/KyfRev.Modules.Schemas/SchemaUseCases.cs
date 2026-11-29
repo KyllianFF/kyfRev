@@ -57,6 +57,24 @@ public sealed class SchemaUseCases(VaultHost host, TimeProvider? time = null)
         return host.Use(vault => vault.ExportSchema(folder, stem, extension, content));
     }
 
+    /// <summary>Écrit la page web d'un dossier technique (35A) hors du coffre, sans rien écraser ; rend le fichier créé.</summary>
+    /// <param name="folder">Le dossier choisi.</param>
+    /// <param name="title">Le titre du dossier.</param>
+    /// <param name="html">La page, images intégrées.</param>
+    public Outcome<string> ExportDossierPage(string folder, string title, byte[] html) =>
+        host.Use(vault => vault.ExportSchemaPage(folder, title, html));
+
+    /// <summary>
+    /// Écrit un dossier technique en Markdown (35A) dans un nouveau dossier, hors du coffre : le texte et ses images ; rend le
+    /// dossier créé.
+    /// </summary>
+    /// <param name="folder">Le dossier choisi.</param>
+    /// <param name="title">Le titre du dossier.</param>
+    /// <param name="markdown">Le texte.</param>
+    /// <param name="images">Les images PNG, par chemin relatif.</param>
+    public Outcome<string> ExportDossier(string folder, string title, string markdown, IReadOnlyList<KeyValuePair<string, byte[]>> images) =>
+        host.Use(vault => vault.ExportSchemaDossier(folder, title, markdown, images));
+
     /// <summary>Lit un fichier choisi pour l'import : rien n'est écrit dans le coffre.</summary>
     [ZeroXCommand("lire_import_schema")]
     public Outcome<string> ReadImport(string path) => host.Use(vault => vault.ReadSchemaToImport(path));

@@ -189,6 +189,19 @@ public sealed partial class SheetUseCases(VaultHost host, TimeProvider time, ILo
         return outcome;
     }
 
+    /// <summary>
+    /// « Ajouter au coffre… » (rangée 35C) : le fichier <paramref name="source"/>, pris hors du coffre, y entre dans
+    /// <paramref name="folder"/>, avec ses images si <paramref name="withImages"/>, en fiche de révision (ce jour vaut J0) ou en
+    /// simple note. Copié, l'original reste où il est ; déplacé (<paramref name="move"/>), c'est lui qui entre dans le coffre.
+    /// </summary>
+    public Outcome<OutsideFileAdded> AddOutside(string source, string? folder, bool withImages, bool asNote, bool move = false)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        var now = Present.Of(time).Now;
+        var target = string.IsNullOrWhiteSpace(folder) ? null : folder;
+        return host.Use(vault => vault.AddOutsideFile(source, target, withImages, asNote, move, now));
+    }
+
     /// <summary>Partage : le fichier créé dans <paramref name="folder"/>, choisi par l'utilisateur hors du coffre ; rend son chemin.</summary>
     [ZeroXCommand("partager_fiche")]
     public Outcome<string> Share(string id, ShareFormat format, string folder, string? content)
