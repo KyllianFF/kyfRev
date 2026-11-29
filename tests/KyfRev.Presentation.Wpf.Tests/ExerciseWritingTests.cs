@@ -186,13 +186,9 @@ public sealed class ExerciseWritingTests
         {
         }
 
-        void IEditorSurface.Undo()
-        {
-        }
+        void IEditorSurface.Undo() => Asked.Add("undo");
 
-        void IEditorSurface.Redo()
-        {
-        }
+        void IEditorSurface.Redo() => Asked.Add("redo");
 
         void IEditorSurface.Focus() => Asked.Add("focus");
 
@@ -407,6 +403,43 @@ public sealed class ExerciseWritingTests
             Assert.IsTrue(ribbon.ExerciseMenu.IsOpen);
             types[2].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             ribbon.ExerciseMenu.IsOpen = false;
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [STATestMethod]
+    public void Undo_and_redo_reach_the_sheet_when_the_keyboard_is_on_a_ribbon_button()
+    {
+        // Essayé dans l'application : après un réglage d'exercice choisi au ruban, Ctrl+Z restait sur le bouton et ne défaisait rien.
+        using var ui = new UiThread();
+        using var vault = new ReadingVault(Body, passage: false);
+        var editor = new SheetEditorViewModel(vault.App.Sheets.Open(vault.SheetId).Value, vault.App.Editing, vault.App.Sheets, FakeEnvironment.Markdown());
+        var surface = new RecordingSurface();
+        editor.Attach(surface, () => null);
+        var test = new TestShell();
+        var ribbon = new EditorRibbon { DataContext = editor };
+        var window = new Window { Content = ribbon, Left = -10000, Top = -10000, Width = 1200, Height = 300, ShowActivated = false, ShowInTaskbar = false };
+        window.Resources.MergedDictionaries.Add(test.Design.Dictionary);
+        window.Show();
+        try
+        {
+            TestShell.Flush();
+            var button = (DependencyObject)ribbon.FindName("UndoButton");
+            Assert.IsFalse(ribbon.OnShortcut(Key.Z, ModifierKeys.Control, button), "rien à défaire : la touche n'est pas prise");
+            surface.Tell(Tools(Subnet()) with { CanUndo = true, CanRedo = true });
+            TestShell.Flush();
+            Assert.IsTrue(ribbon.OnShortcut(Key.Z, ModifierKeys.Control, button));
+            Assert.IsTrue(ribbon.OnShortcut(Key.Y, ModifierKeys.Control, button));
+            Assert.IsTrue(ribbon.OnShortcut(Key.Z, ModifierKeys.Control | ModifierKeys.Shift, button));
+            Assert.AreEqual("undo redo redo", string.Join(" ", surface.Asked.Where(asked => asked is "undo" or "redo")));
+
+            // Un champ du ruban garde ses touches ; hors du ruban, rien ne se fait ici ; une autre touche non plus.
+            Assert.IsFalse(ribbon.OnShortcut(Key.Z, ModifierKeys.Control, new TextBox()));
+            Assert.IsFalse(ribbon.OnShortcut(Key.Z, ModifierKeys.Control, new Button()));
+            Assert.IsFalse(ribbon.OnShortcut(Key.X, ModifierKeys.Control, button));
         }
         finally
         {

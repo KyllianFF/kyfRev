@@ -685,10 +685,34 @@ internal sealed partial class EditorRibbon : UserControl
         }
     }
 
-    /// <summary>Ces touches, le focus là : vrai si elles ont changé l'onglet (Ctrl+Tab, Ctrl+Maj+Tab).</summary>
-    internal bool OnShortcut(Key key, ModifierKeys modifiers, DependencyObject? focused) =>
-        key == Key.Tab && (modifiers & ~ModifierKeys.Shift) == ModifierKeys.Control && IsVisible && !InDialog(focused)
-        && StepTab(backward: modifiers.HasFlag(ModifierKeys.Shift));
+    /// <summary>
+    /// Ces touches, le focus là : vrai si elles ont servi. Ctrl+Tab et Ctrl+Maj+Tab changent l'onglet ; Ctrl+Z, Ctrl+Y et
+    /// Ctrl+Maj+Z défont et refont la fiche quand le clavier est resté sur un bouton du ruban (un réglage d'exercice, une
+    /// couleur…) : sans cela, ils n'arrivaient pas à l'éditeur. Un champ du ruban garde les siens.
+    /// </summary>
+    internal bool OnShortcut(Key key, ModifierKeys modifiers, DependencyObject? focused)
+    {
+        if (key == Key.Tab && (modifiers & ~ModifierKeys.Shift) == ModifierKeys.Control && IsVisible && !InDialog(focused))
+        {
+            return StepTab(backward: modifiers.HasFlag(ModifierKeys.Shift));
+        }
+        if (focused is not System.Windows.Media.Visual inside || !inside.IsDescendantOf(this) || focused is TextBoxBase or ComboBox { IsEditable: true } || DataContext is not SheetEditorViewModel editor)
+        {
+            return false;
+        }
+        var command = (key, modifiers) switch
+        {
+            (Key.Z, ModifierKeys.Control) => editor.UndoCommand,
+            (Key.Y, ModifierKeys.Control) or (Key.Z, ModifierKeys.Control | ModifierKeys.Shift) => editor.RedoCommand,
+            _ => null,
+        };
+        if (command is null || !command.CanExecute(null))
+        {
+            return false;
+        }
+        command.Execute(null);
+        return true;
+    }
 
     /// <summary>Le focus est dans un dialogue : Ctrl+Tab ne change pas l'onglet du ruban caché derrière.</summary>
     private static bool InDialog(DependencyObject? focused) => Shell.Ancestry.Of(focused).Any(node => node is Dialog);

@@ -39,6 +39,8 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   Archives et de la Charge, le bouton « Filtres » et le contour des champs changent de couleur en fondu.
 
 ### Corrigé
+- Écrire : Ctrl+Z, Ctrl+Y et Ctrl+Maj+Z défont et refont la fiche même quand le clavier est resté sur un bouton du ruban
+  (un réglage d'exercice, une couleur) ; ils n'arrivaient pas à l'éditeur. Un champ du ruban garde les siens.
 - Réviser : 1 et 2 répondent à la bulle « Sûr, Hésitant, L'écrire » même quand elle n'a pas le clavier (une fenêtre
   flottante ne le reçoit pas toujours) : c'est le texte qui répond pour elle, comme O et Échap. Sur un clavier français, la
   touche 2 compte avec ou sans Maj (elle donne « é » sans Maj, et ce caractère ne s'écrit plus en plus) ; le caractère « 1 » ou
