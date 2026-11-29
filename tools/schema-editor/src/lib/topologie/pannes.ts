@@ -342,5 +342,8 @@ export function texteDeLaLigne(schema: Schema, ligne: LigneCorrection): string {
   return `Manquée : vous aviez désigné « ${definitionPanne(ligne.autreFaute).nom} » sur ${objet}. ${lequel}, pas la bonne faute.`;
 }
 
-/** Un repère numéroté sur le plan : une faute désignée (pendant l'exercice), trouvée ou manquée (après la correction). */
-export type Repere = { objet: string; numero: number; ton: "designe" | "trouvee" | "manquee"; titre: string };
+/**
+ * Un repère numéroté sur le plan : une faute désignée (pendant l'exercice), trouvée ou manquée (après la correction) ; un écart
+ * d'un schéma refait de mémoire (34C).
+ */
+export type Repere = { objet: string; numero: number; ton: "designe" | "trouvee" | "manquee" | "ecart"; titre: string };

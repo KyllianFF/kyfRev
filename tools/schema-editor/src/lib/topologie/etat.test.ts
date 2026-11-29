@@ -119,3 +119,24 @@ describe("copie d'un exercice de dépannage (34B)", () => {
     expect(enregistrerSchema).not.toHaveBeenCalled();
   });
 });
+
+describe("copie à refaire de mémoire (34C)", () => {
+  it("se modifie, s'annule, et ne s'enregistre jamais", async () => {
+    const editeur = new EditeurSchema();
+    editeur.ouvrirCopie({ ...schemaVide("Copie"), id: "s_1" }, true);
+    expect([editeur.fige, editeur.enMemoire, editeur.id]).toEqual([false, true, ""]);
+    expect(editeur.agir((s) => (s.titre = "Autre"))).toBe(true);
+    expect(editeur.schema.titre).toBe("Autre");
+    expect(editeur.peutAnnuler).toBe(true);
+    expect(editeur.sauvegarde).toBe("enregistre");
+    editeur.annuler();
+    expect(editeur.schema.titre).toBe("Copie");
+    await editeur.enregistrer();
+    expect(await editeur.finir()).toBe("enregistre");
+    expect(enregistrerSchema).not.toHaveBeenCalled();
+    // Une autre copie repart d'un historique neuf.
+    editeur.agir((s) => (s.titre = "Encore"));
+    editeur.ouvrirCopie({ ...schemaVide("Neuve"), id: "s_1" }, true);
+    expect([editeur.peutAnnuler, editeur.peutRetablir]).toEqual([false, false]);
+  });
+});

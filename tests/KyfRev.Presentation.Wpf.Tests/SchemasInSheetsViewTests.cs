@@ -27,7 +27,7 @@ public sealed class SchemasInSheetsViewTests
 
     private static readonly string[] TheSchema = [SchemaId];
 
-    private static readonly string[] SchemaItems = [NetworkText.EditSchema, NetworkText.Troubleshoot, ReadingText.CopyDrawing];
+    private static readonly string[] SchemaItems = [NetworkText.EditSchema, NetworkText.Troubleshoot, NetworkText.RebuildFromMemory, ReadingText.CopyDrawing];
 
     private static readonly byte[] Png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==");
 
@@ -345,6 +345,97 @@ public sealed class SchemasInSheetsViewTests
         }
     }
 
+    [STATestMethod]
+    public void The_right_click_offers_to_rebuild_the_schema_and_in_review_its_outcome_counts()
+    {
+        using var ui = new UiThread();
+        using var vault = new ReadingVault($"Avant.\n\n```reseau\n{SchemasInSheetsTests.Reference}\n```\n", passage: false);
+        var schemas = new Schemas();
+        var page = vault.Page(markdown: false, schemas: schemas);
+        page.LoadCommand.Execute(null);
+        UiThread.Until(() => !page.IsLoading);
+        var sheet = new SheetPage { DataContext = page, Width = 1000, Height = 700 };
+        var window = Host(sheet, new Engine(), schemas);
+        try
+        {
+            NetworkView? Found() => sheet.SheetText.Document?.Blocks.OfType<BlockUIContainer>().Select(block => block.Child).OfType<NetworkView>().FirstOrDefault();
+            UiThread.Until(() => Found() is { ShowsPicture: true });
+            sheet.TextMenuItems(Found()).OfType<MenuItem>().Single(item => (string)item.Header == NetworkText.RebuildFromMemory).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Assert.AreEqual(SchemaId, schemas.Rebuilt.Single().Id);
+            Assert.IsNull(schemas.Rebuilt.Single().Outcome, "hors révision, l'issue ne s'écrit nulle part");
+            Assert.IsNull(SheetPage.OutcomeFor(null));
+        }
+        finally
+        {
+            window.Close();
+        }
+
+        // En révision, le lendemain : l'issue choisie est celle des boutons de la barre de révision.
+        vault.Advance(TimeSpan.FromDays(1));
+        var revising = vault.Page(markdown: false, revising: true, schemas: schemas);
+        revising.LoadCommand.Execute(null);
+        UiThread.Until(() => !revising.IsLoading && revising.Review is not null);
+        var outcome = SheetPage.OutcomeFor(revising);
+        Assert.IsNotNull(outcome);
+        Assert.IsTrue(revising.Review!.ForgotCommand.CanExecute(null));
+        outcome(KyfRev.Domain.Reviews.ReviewRecall.Forgotten);
+        UiThread.Until(() => revising.Review.WasForgotten);
+        outcome(KyfRev.Domain.Reviews.ReviewRecall.Remembered);
+        TestShell.Flush();
+        Assert.IsTrue(revising.Review.WasForgotten, "une seule révision par jour : la seconde issue ne s'écrit pas");
+    }
+
+    [STATestMethod]
+    [DataRow(KyfRev.DesignSystem.Tokens.ThemeKind.Light, 1280)]
+    [DataRow(KyfRev.DesignSystem.Tokens.ThemeKind.Dark, 470)]
+    [DataRow(KyfRev.DesignSystem.Tokens.ThemeKind.HighContrast, 1280)]
+    public void In_review_a_schema_to_rebuild_shows_a_band_first(KyfRev.DesignSystem.Tokens.ThemeKind theme, int width)
+    {
+        using var ui = new UiThread();
+        using var vault = new ReadingVault($"Avant.\n\n```reseau\n{SchemasInSheetsTests.Reference}\nreviser: de-memoire\n```\n\nAprès.\n", passage: false);
+        vault.Advance(TimeSpan.FromDays(1));
+        var schemas = new Schemas();
+        var page = vault.Page(markdown: false, revising: true, activeRecall: () => true, schemas: schemas);
+        page.LoadCommand.Execute(null);
+        UiThread.Until(() => !page.IsLoading);
+        var sheet = new SheetPage { DataContext = page, Width = width, Height = 760 };
+        var engine = new Engine();
+        var window = Host(sheet, engine, schemas, theme, width, 760);
+        try
+        {
+            NetworkView? Found() => sheet.SheetText.Document?.Blocks.OfType<BlockUIContainer>().Select(block => block.Child).OfType<NetworkView>().FirstOrDefault();
+            UiThread.Until(() => Found() is { ShowsMemoryBand: true });
+            var view = Found()!;
+            TestShell.Flush();
+            Assert.IsFalse(view.ShowsPicture, "le schéma ne se montre pas d'emblée");
+            Assert.IsEmpty(engine.Drawn, "ni ne se dessine");
+            Assert.AreEqual(NetworkText.FromMemoryTitle, AutomationProperties.GetName(view));
+            Assert.IsTrue(view.MemoryRebuildButton is { ActualWidth: > 0 }, "le bouton tient dans la largeur");
+            Assert.IsLessThanOrEqualTo(width + 1.0, view.MemoryRebuildButton!.TranslatePoint(new Point(view.MemoryRebuildButton.ActualWidth, 0), window).X, "rien ne sort de la fenêtre");
+            sheet.Capture($"34c-bandeau-{Name(theme)}-{width}");
+
+            view.MemoryRebuildButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            var asked = schemas.Rebuilt.Single();
+            Assert.AreEqual(SchemaId, asked.Id);
+            Assert.IsNotNull(asked.Outcome, "en révision, l'issue s'écrira dans la fiche");
+
+            Descendants(view).OfType<Button>().Single(button => button.Content as string == NetworkText.ShowSchemaAnyway).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            UiThread.Until(() => view.ShowsPicture && view.Drawing.IsCompleted);
+            Assert.IsFalse(view.ShowsMemoryBand);
+
+            // Une autre révision la redemande ; hors révision, la ligne ne change rien.
+            view.Masking = false;
+            view.Masking = true;
+            UiThread.Until(() => view.ShowsMemoryBand, TimeSpan.FromSeconds(10));
+            view.Masking = false;
+            UiThread.Until(() => view.ShowsPicture && view.Drawing.IsCompleted, TimeSpan.FromSeconds(10));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     /// <summary>La fiche des planches 34 : un paragraphe, le schéma qui cache adresses et VLAN, un autre paragraphe.</summary>
     private const string Trunks = $"""
         # Fiche 12 — VLAN et trunks
@@ -520,6 +611,17 @@ public sealed class SchemasInSheetsViewTests
 
             page.Editor.HidesAddresses = false;
             page.Editor.HidesVlans = false;
+            UiThread.Until(() => page.Editor.Tools?.Network?.Code == SchemasInSheetsTests.Reference, TimeSpan.FromSeconds(20));
+
+            // « Refaire de mémoire » (34C) : la ligne reviser: de-memoire, posée puis retirée.
+            Assert.IsFalse(page.Editor.RebuildsFromMemory);
+            page.Editor.RebuildsFromMemory = true;
+            UiThread.Until(() => page.Editor.Tools?.Network?.Code == $"{SchemasInSheetsTests.Reference}\nreviser: de-memoire", TimeSpan.FromSeconds(20));
+            Assert.IsTrue(page.Editor.RebuildsFromMemory);
+            TestShell.Flush();
+            Assert.IsTrue(sheet.Ribbon.FromMemoryBox.IsChecked);
+            sheet.Ribbon.Capture($"34c-ruban-{Name(theme)}");
+            page.Editor.RebuildsFromMemory = false;
             UiThread.Until(() => page.Editor.Tools?.Network?.Code == SchemasInSheetsTests.Reference, TimeSpan.FromSeconds(20));
         }
         finally
@@ -811,6 +913,11 @@ public sealed class SchemasInSheetsViewTests
         public void OpenAt(string id, string device, string? page) => OpenedAt.Add((id, device, page));
 
         public void Troubleshoot(string id) => Troubleshot.Add(id);
+
+        /// <summary>Les reconstructions demandées (34C) : le schéma, et ce qui recevra l'issue (rien hors révision).</summary>
+        public List<(string Id, Action<KyfRev.Domain.Reviews.ReviewRecall>? Outcome)> Rebuilt { get; } = [];
+
+        public void RebuildFromMemory(string id, Action<KyfRev.Domain.Reviews.ReviewRecall>? outcome = null) => Rebuilt.Add((id, outcome));
 
         public Task<IReadOnlyList<SchemaDevices>> DevicesAsync() => Task.FromResult(Devices);
 

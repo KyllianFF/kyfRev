@@ -22,7 +22,11 @@ export type ConfigJointe = { nom: string; libelle: string; origine: OrigineConfi
 export type FicheQuiEnParle = { id: string; titre: string; quoi: string; debut: number; fin: number };
 
 /** Ce que l'application demande en ouvrant un schéma : l'éditeur, un équipement choisi (34D), ou le dépannage (34B). */
-export type DemandeOuverture = { id: string; equipement?: string; page?: string; depannage?: boolean };
+/**
+ * Ce que l'application demande en ouvrant un schéma depuis une fiche : un équipement choisi (34D), le dépannage (34B), ou
+ * le schéma à refaire de mémoire (34C), depuis une fiche en révision (`revision`) ou non.
+ */
+export type DemandeOuverture = { id: string; equipement?: string; page?: string; depannage?: boolean; memoire?: boolean; revision?: boolean };
 
 type Attente = { resoudre: (valeur: never) => void; rejeter: (raison: unknown) => void };
 
@@ -147,6 +151,8 @@ export const api = {
   /** Les fiches où un équipement du coffre est marqué (34D), d'après le réglage de son schéma enregistré. */
   fichesEquipement: (schema: string, equipement: string) => appeler<FicheQuiEnParle[]>("fichesEquipement", schema, equipement),
   editeurFerme: () => appeler<null>("editeurFerme"),
+  /** L'issue d'un schéma refait de mémoire (34C), pour la révision de la fiche d'où il a été ouvert ; écrite à la fermeture. */
+  issueMemoire: (issue: "valide" | "oublie") => appeler<null>("issueMemoire", issue),
   etatSauvegarde: (numero: number, etat: EtatFin) => appeler<null>("etatSauvegarde", numero, etat),
   /** Les configurations jointes à un équipement d'un schéma du coffre, la plus récente d'abord. */
   configsEquipement: (schema: string, equipement: string) => appeler<ConfigJointe[]>("configsEquipement", schema, equipement),

@@ -34,6 +34,12 @@ internal sealed partial class SchemaBridge(SchemaUseCases schemas, IFolderPicker
     /// </summary>
     internal Func<string, string, Task<IReadOnlyList<DeviceSheet>>>? SheetsAbout { get; init; }
 
+    /// <summary>
+    /// L'issue d'un schéma refait de mémoire (34C) : « valide » ou « oublie », retenue pour la révision de la fiche d'où il a été
+    /// ouvert. Rien : l'appel est accepté, et l'issue ne va nulle part.
+    /// </summary>
+    internal Action<KyfRev.Domain.Reviews.ReviewRecall>? MemoryOutcome { get; init; }
+
     /// <summary>Ouvre une fiche sur un morceau de son texte (là où un équipement est cité) ; rien : elle s'ouvre au début.</summary>
     internal Action<string, int, int>? OpenSheetAt { get; init; }
 
@@ -342,6 +348,15 @@ internal sealed partial class SchemaBridge(SchemaUseCases schemas, IFolderPicker
                 })]), null);
             case "editeurFerme":
                 editorClosed?.Invoke();
+                return (null, null);
+            case "issueMemoire":
+                var recall = Argument(args, 0) switch
+                {
+                    "valide" => KyfRev.Domain.Reviews.ReviewRecall.Remembered,
+                    "oublie" => KyfRev.Domain.Reviews.ReviewRecall.Forgotten,
+                    _ => throw new ArgumentException(SchemaText.BadCall),
+                };
+                MemoryOutcome?.Invoke(recall);
                 return (null, null);
             case "etatSauvegarde":
                 var (request, state) = (Number(args, 0), Argument(args, 1));

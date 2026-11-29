@@ -35,6 +35,8 @@ internal sealed partial class SheetPage : UserControl
         Ribbon.ChooseImages = EditorView.ChooseImages;
         // La liste des champs cachés d'un schéma monte en tiroir en bas de la page, à l'étroit (34E).
         SheetText.FieldsDrawer = FieldsDrawerHost;
+        // Un schéma que la fiche demande de refaire de mémoire (34C) : la reconstruction, son issue pour la révision de la fiche.
+        SheetText.RebuildNetwork = view => RebuildFromMemory(DataContext as SheetPageViewModel, view);
         AddPanelsToRibbon();
         Unloaded += (_, _) => (DataContext as SheetPageViewModel)?.ReadAloud?.CloseCommand.Execute(null);
         EditorView.CoveredTextClicked = () => (DataContext as SheetPageViewModel)?.CloseOverlayCommand.Execute(null);
@@ -878,7 +880,33 @@ internal sealed partial class SheetPage : UserControl
             () => OpenDevice(target))),
     ];
 
-    /// <summary>Le clic droit sur un schéma inséré : le modifier, s'entraîner au dépannage (34B), le copier.</summary>
+    /// <summary>
+    /// « Refaire ce schéma de mémoire » (34C), sur le schéma d'un bloc de la fiche : en révision, l'issue choisie (« Valider »,
+    /// « J'avais oublié ») s'écrit dans la révision de la fiche, une fois revenu à elle ; hors révision, rien ne s'écrit.
+    /// </summary>
+    internal void RebuildFromMemory(SheetPageViewModel? page, NetworkView view)
+    {
+        if (NetworkBlock.ReferenceOf(view.Source) is { } id && TryFindResource(NetworkBlock.ResourceKey) is INetworkSchemas { IsActive: true } schemas)
+        {
+            schemas.RebuildFromMemory(id, OutcomeFor(page));
+        }
+    }
+
+    /// <summary>Ce qui écrit l'issue d'une reconstruction dans la révision de la fiche ; rien hors révision.</summary>
+    internal static Action<KyfRev.Domain.Reviews.ReviewRecall>? OutcomeFor(SheetPageViewModel? page) =>
+        page is { IsRevising: true, Review: { } review } ? recall => Record(review, recall) : null;
+
+    /// <summary>« Valider » ou « J'avais oublié », comme leurs boutons : rien si la révision ne l'accepte plus.</summary>
+    private static void Record(ReviewBarViewModel review, KyfRev.Domain.Reviews.ReviewRecall recall)
+    {
+        System.Windows.Input.ICommand command = recall == KyfRev.Domain.Reviews.ReviewRecall.Forgotten ? review.ForgotCommand : review.ValidateCommand;
+        if (command.CanExecute(null))
+        {
+            command.Execute(null);
+        }
+    }
+
+    /// <summary>Le clic droit sur un schéma inséré : le modifier, s'entraîner au dépannage (34B), le refaire de mémoire (34C), le copier.</summary>
     private List<Control> NetworkMenuItems(SheetPageViewModel page, NetworkView view)
     {
         var items = new List<Control>();
@@ -886,6 +914,7 @@ internal sealed partial class SheetPage : UserControl
         {
             items.Add(ActionMenus.Quick(NetworkText.EditSchema, Icons.Edit, view.OpenEditor));
             items.Add(Item(NetworkText.Troubleshoot, () => schemas.Troubleshoot(id)));
+            items.Add(Item(NetworkText.RebuildFromMemory, () => schemas.RebuildFromMemory(id, OutcomeFor(page))));
         }
         else
         {

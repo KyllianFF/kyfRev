@@ -800,6 +800,10 @@
               <CheckBox x:Name="HideNamesBox" Content="{x:Static schemas:NetworkText.HideNames}" IsChecked="{Binding HidesNames}" Margin="0,1,16,1" AutomationProperties.HelpText="{x:Static schemas:NetworkText.HiddenHelp}" />
             </UniformGrid>
           </HeaderedContentControl>
+          <HeaderedContentControl Style="{StaticResource Group}" Header="{x:Static schemas:NetworkText.ReviseGroup}">
+            <CheckBox x:Name="FromMemoryBox" Content="{x:Static schemas:NetworkText.FromMemoryOption}" IsChecked="{Binding RebuildsFromMemory}" VerticalAlignment="Center" Margin="4,0,8,0"
+                      ToolTip="{x:Static schemas:NetworkText.FromMemoryHelp}" AutomationProperties.HelpText="{x:Static schemas:NetworkText.FromMemoryHelp}" />
+          </HeaderedContentControl>
           <HeaderedContentControl Style="{StaticResource Group}" Header="{x:Static schemas:NetworkText.SchemaGroup}">
             <Button x:Name="NetworkEditButton" Content="{x:Static schemas:NetworkText.Modify}" Click="OnNetworkEdit" VerticalAlignment="Center" Padding="14,0"
                     AutomationProperties.Name="{x:Static schemas:NetworkText.EditSchema}" />

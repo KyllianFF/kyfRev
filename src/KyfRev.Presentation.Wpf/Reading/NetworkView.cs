@@ -208,6 +208,12 @@ internal sealed partial class NetworkView : Border
             Show(SchemaText.EmptyBlock);
             return;
         }
+        // En révision, la fiche demande de le refaire de mémoire (34C) : un bandeau à sa place, tant qu'on ne demande pas à le voir.
+        if (AsksFromMemory)
+        {
+            ShowMemoryBand();
+            return;
+        }
         var text = await NetworkBlock.TextOfAsync(schemas, Source).ConfigureAwait(true);
         if (request != _request)
         {

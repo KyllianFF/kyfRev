@@ -104,6 +104,19 @@
   import { type Bilan, importerSorties, type Lecture } from "../../lib/topologie/commandes";
   import { configs } from "../../lib/topologie/configsJointes.svelte";
   import PanneauPanne from "./PanneauPanne.svelte";
+  import PanneauMemoire from "./PanneauMemoire.svelte";
+  import {
+    type Comparaison,
+    comparer,
+    type Issue,
+    preparerMemoire,
+    type ReglagesMemoire,
+    reperesDesEcarts,
+    texteDesEcarts,
+    texteDesJustes,
+    texteDuTemps,
+    tonsDesEcarts,
+  } from "../../lib/topologie/memoire";
 
   // Éditeur de schémas réseau (D39), en plein écran au-dessus de la fiche.
   // Le schéma vit dans schemas/<id>.json : il s'enregistre seul, et la fiche
@@ -119,6 +132,8 @@
     choisis = [],
     page = null,
     exercice = null,
+    memoire = null,
+    enRevision = false,
     onouvrir,
     onfermer,
   }: {
@@ -139,6 +154,13 @@
      * regarde et ne s'enregistre jamais.
      */
     exercice?: ReglagesExercice | null;
+    /**
+     * « Refaire ce schéma de mémoire » (34C) : une copie de la page, vidée de ce qu'il faut refaire, se remplit puis se compare
+     * au modèle ; elle ne s'enregistre jamais.
+     */
+    memoire?: ReglagesMemoire | null;
+    /** Le schéma vient d'une fiche en révision : l'issue de la reconstruction s'écrit dans sa révision. */
+    enRevision?: boolean;
     /** Ouvrir un autre schéma à la place de celui-ci (un import « dans un nouveau schéma »), ces éléments choisis, cette page. */
     onouvrir?: (id: string, choisis: string[], page?: string) => void;
     onfermer: () => void;
@@ -228,6 +250,94 @@
         ? `Correction · ${correction.trouvees} sur ${correction.lignes.length}`
         : `${enCours.pannes.length} ${enCours.pannes.length > 1 ? "fautes" : "faute"} · ${designations.length} ${designations.length > 1 ? "désignées" : "désignée"}`
       : "",
+  );
+
+  // --- « Refaire ce schéma de mémoire » (34C) ---
+
+  /** La comparaison faite ; rien tant que l'on refait. */
+  let comparaison = $state<Comparaison | null>(null);
+  /** Ce que montre le plan une fois comparé : les écarts sur le modèle, le modèle seul, ou ce que l'on a refait. */
+  let vueMemoire = $state<"ecarts" | "modele" | "mien">("ecarts");
+  let mien = $state.raw<Schema | null>(null);
+  let debutMemoire = $state(Date.now());
+  let maintenant = $state(Date.now());
+  let menuMemoire = $state(false);
+  const VUES_MEMOIRE: { valeur: "ecarts" | "modele" | "mien"; nom: string }[] = [
+    { valeur: "ecarts", nom: "Écarts" },
+    { valeur: "modele", nom: "Le modèle" },
+    { valeur: "mien", nom: "Le mien" },
+  ];
+
+  $effect(() => {
+    if (!memoire) return;
+    const minuterie = setInterval(() => (maintenant = Date.now()), 15_000);
+    return () => clearInterval(minuterie);
+  });
+
+  /** Une copie vide de la page, d'après les réglages : on recommence de zéro. */
+  function demarrerMemoire() {
+    if (!original || !memoire) return;
+    comparaison = null;
+    mien = null;
+    vueMemoire = "ecarts";
+    menuMemoire = false;
+    editeur.ouvrirCopie(preparerMemoire(original, memoire), true);
+    editeur.page = memoire.page;
+    editeur.selection = [];
+    editeur.annonce = null;
+    debutMemoire = Date.now();
+    maintenant = debutMemoire;
+    voletOuvert = false;
+    requestAnimationFrame(() => canevas?.toutVoir());
+  }
+
+  /** « Comparer » : le modèle passe sous le travail, les écarts se numérotent ; le plan se regarde, il ne se modifie plus. */
+  function comparerMemoire() {
+    if (!original || !memoire) return;
+    reposer();
+    const copie = $state.snapshot(editeur.schema) as Schema;
+    mien = copie;
+    comparaison = comparer(original, copie, memoire, { ports: mode === "avance" });
+    menuMemoire = false;
+    montrerVueMemoire("ecarts");
+    editeur.annonce = `${texteDesEcarts(comparaison.ecarts.length)} · ${texteDesJustes(comparaison)}.`;
+  }
+
+  function montrerVueMemoire(vue: "ecarts" | "modele" | "mien") {
+    const montre = vue === "mien" ? mien : original;
+    if (!montre || !memoire) return;
+    vueMemoire = vue;
+    editeur.ouvrirCopie(structuredClone(montre));
+    editeur.page = memoire.page;
+    editeur.selection = [];
+    // À l'étroit, le volet des écarts recouvre le plan : il revient avec « Écarts », et laisse voir le modèle ou le sien.
+    voletOuvert = vue === "ecarts";
+    requestAnimationFrame(() => canevas?.toutVoir());
+  }
+
+  /** Un écart de la liste : son objet amené au centre du plan, sur la vue des écarts. */
+  function montrerEcart(objet: string) {
+    if (vueMemoire !== "ecarts") montrerVueMemoire("ecarts");
+    requestAnimationFrame(() => canevas?.montrer(objet));
+  }
+
+  /** L'issue, dans la révision de la fiche : l'application l'écrit une fois revenue à la fiche. */
+  async function choisirIssue(issue: Issue) {
+    try {
+      await api.issueMemoire(issue === "oublie" ? "oublie" : "valide");
+    } catch (e) {
+      editeur.annonce = `L'issue n'a pas pu être transmise : ${messageErreur(e)}.`;
+      return;
+    }
+    dialogue.close();
+  }
+
+  const tempsMemoire = $derived(texteDuTemps(debutMemoire, maintenant));
+  const ecartsDuPlan = $derived(comparaison && vueMemoire === "ecarts" ? tonsDesEcarts(comparaison.ecarts) : null);
+  const reperesMemoire = $derived(
+    comparaison && vueMemoire === "ecarts"
+      ? reperesDesEcarts(comparaison.ecarts).map((r): Repere => ({ ...r, ton: "ecart" }))
+      : [],
   );
 
   // Dans l'exercice, choisir un objet ouvre le volet de sa configuration.
@@ -551,10 +661,11 @@
     dialogue.showModal();
     (async () => {
       try {
-        if (id && exercice) {
-          // L'exercice lit l'original, puis ne travaille que sur sa copie en mémoire.
+        if (id && (exercice || memoire)) {
+          // L'exercice et la reconstruction lisent l'original, puis ne travaillent que sur leur copie en mémoire.
           original = lireSchema((await api.lireSchema(id)).texte).schema;
-          tirerExercice(exercice);
+          if (exercice) tirerExercice(exercice);
+          else demarrerMemoire();
         } else if (id) await editeur.ouvrir(id);
         else if (ancien !== null) editeur.ouvrirAncien(ancien, (nouveau) => onconverti?.(nouveau));
         pret = true;
@@ -733,8 +844,8 @@
     const cible = evenement.target as HTMLElement;
     const saisie = cible.closest("input, textarea, select, [contenteditable]");
     const ctrl = evenement.ctrlKey || evenement.metaKey;
-    // L'exercice se regarde : seuls Échap (rien de choisi) et la recherche servent.
-    if (exercice) {
+    // L'exercice, et un schéma refait une fois comparé, se regardent : seuls Échap (rien de choisi) et la recherche servent.
+    if (exercice || comparaison) {
       if (ctrl && evenement.key.toLowerCase() === "f") {
         evenement.preventDefault();
         rechercheOuverte = true;
@@ -998,6 +1109,47 @@
       </span>
     {/if}
   </header>
+  {:else if memoire}
+  <header class="entete exercice memoire">
+    {#if comparaison}
+      <h2 id="titre-topologie" class="titre-exercice">
+        <span class="nom-exercice">Comparé au modèle</span>
+        <span class="copie">{texteDesJustes(comparaison)}</span>
+      </h2>
+      <span class="ressort"></span>
+      <div class="segments vues-memoire" role="group" aria-label="Ce que montre le plan">
+        {#each VUES_MEMOIRE as v (v.valeur)}
+          <button type="button" aria-pressed={vueMemoire === v.valeur} onclick={() => montrerVueMemoire(v.valeur)}>{v.nom}</button>
+        {/each}
+      </div>
+    {:else}
+      <h2 id="titre-topologie" class="titre-exercice">
+        <span class="nom-exercice">De mémoire</span>
+        {#if original}<span class="copie">{original.titre}</span>{/if}
+      </h2>
+      <span class="ressort"></span>
+      <span class="compte-exercice" role="status" title="Le temps passé à refaire ce schéma">{tempsMemoire}</span>
+      <button type="button" class="bouton principal" disabled={!original} onclick={comparerMemoire}>Comparer</button>
+      <button type="button" class="bouton abandon" onclick={() => dialogue.close()}>Abandonner</button>
+    {/if}
+    <span class="ancre plus-memoire">
+      <button type="button" class="outil carre" aria-label="Autres actions" aria-haspopup="menu" aria-expanded={menuMemoire} onclick={() => (menuMemoire = !menuMemoire)}>⋯</button>
+      {#if menuMemoire}
+        <div class="menu a-droite" role="menu" aria-label="De mémoire">
+          {#if comparaison}
+            <button type="button" role="menuitem" onclick={() => { menuMemoire = false; demarrerMemoire(); }}>Refaire</button>
+            <button type="button" role="menuitem" onclick={() => dialogue.close()}>Fermer</button>
+          {:else}
+            {#each MODES as m (m.valeur)}
+              <button type="button" role="menuitemradio" aria-checked={mode === m.valeur} onclick={() => { menuMemoire = false; changerMode(m.valeur); }}>Mode {m.nom.toLowerCase()}</button>
+            {/each}
+            <hr />
+            <button type="button" role="menuitem" onclick={() => dialogue.close()}>Abandonner</button>
+          {/if}
+        </div>
+      {/if}
+    </span>
+  </header>
   {:else}
   <header class="entete">
     <button type="button" class="outil retour" title="Enregistrer et quitter l'éditeur" onclick={fermer}>
@@ -1069,7 +1221,7 @@
   {:else if !pret}
     <p class="chargement" aria-busy="true">Ouverture du schéma…</p>
   {:else}
-    {#if !exercice}
+    {#if !exercice && !comparaison}
     <nav class="outils" class:avance={!simplifie} aria-label="Outils">
       {#if simplifie}
         {#each OUTILS_SIMPLES as o (o.valeur)}
@@ -1204,6 +1356,7 @@
             {/if}
             <button type="button" role="menuitem" disabled={!editeur.peutAnnuler} onclick={() => editeur.annuler()}>Annuler</button>
             <button type="button" role="menuitem" disabled={!editeur.peutRetablir} onclick={() => editeur.retablir()}>Rétablir</button>
+            {#if !memoire}
             <hr />
             {#if !simplifie}
               <button type="button" role="menuitem" onclick={() => { menu = null; planIpOuvert = true; }}>Plan IP</button>
@@ -1216,13 +1369,14 @@
             <hr />
             <button type="button" role="menuitem" onclick={() => void enregistrerCommeModele()}>Enregistrer comme modèle…</button>
             <button type="button" role="menuitem" onclick={() => { menu = null; modelesOuverts = true; }}>Nouveau schéma depuis un modèle…</button>
+            {/if}
           </div>
         {/if}
       </span>
     </nav>
     {/if}
 
-    <div class="corps" class:avance={!simplifie}>
+    <div class="corps" class:avance={!simplifie || comparaison !== null}>
       <div class="plan" class:avance={!simplifie}>
         <Canevas
           bind:this={canevas}
@@ -1236,7 +1390,8 @@
           {genreRelation}
           {trouves}
           {editeur}
-          {reperes}
+          reperes={memoire ? reperesMemoire : reperes}
+          ecarts={ecartsDuPlan}
           {recouvrement}
           onretirer={retirerSelection}
           oncopier={copierSelection}
@@ -1245,7 +1400,7 @@
           ondeposer={(genre, point) => ajouter(genre, point)}
           onavance={() => changerMode("avance")}
           onmenu={(ids, ancre, origine) => {
-            if (!exercice) menuEquipement = { ids, ancre, origine };
+            if (!exercice && !memoire) menuEquipement = { ids, ancre, origine };
           }}
         />
         {#if !simplifie}
@@ -1281,7 +1436,7 @@
             <button type="button" class="outil carre" aria-pressed={miniCarte} aria-label="Mini-carte" title="Mini-carte" onclick={() => (miniCarte = !miniCarte)}><MapIcone size={16} aria-hidden="true" /></button>
             <button type="button" class="outil carre" aria-pressed={grille} title="Grille et aimantation (Alt maintenu pendant un déplacement : au pixel près, sans grille ni aimantation)" aria-label="Grille et aimantation" onclick={() => (grille = !grille)}><Grid3x3 size={16} aria-hidden="true" /></button>
           </div>
-          {#if !exercice}
+          {#if !exercice && !memoire}
           <p class="etat-diagnostic">
             {schema.equipements.length} équipement(s) · {schema.liens.length} lien(s)
             {#if nombreAvertissements > 0}· <button type="button" class="lien-texte" onclick={() => { editeur.selection = []; voletOuvert = true; }}>{nombreAvertissements} point(s) à vérifier</button>{/if}
@@ -1305,8 +1460,8 @@
           <p class="invite">Commencez par un équipement du plateau, en bas : glissez-le ici, ou cliquez-le puis cliquez sur le plan.</p>
         {/if}
       </div>
-      {#if !simplifie}
-        <div bind:this={volet} class="volet" class:ouvert={voletOuvert} class:large={voletLarge && !exercice} style:--hauteur-tiroir={hauteurTiroir === null ? null : `${hauteurTiroir}px`}>
+      {#if !simplifie || comparaison}
+        <div bind:this={volet} class="volet" class:ouvert={voletOuvert} class:large={voletLarge && !exercice && !memoire} style:--hauteur-tiroir={hauteurTiroir === null ? null : `${hauteurTiroir}px`}>
           <!-- Fenêtre étroite (30F) : le volet est un tiroir, tiré par sa poignée. -->
           <button
             type="button"
@@ -1324,7 +1479,16 @@
               basculerTiroir(e.currentTarget);
             }}
           ><span aria-hidden="true"></span></button>
-          {#if exercice}
+          {#if comparaison}
+            <PanneauMemoire
+              {comparaison}
+              {enRevision}
+              onmontrer={montrerEcart}
+              onrefaire={demarrerMemoire}
+              onissue={(issue) => void choisirIssue(issue)}
+              onfermer={() => dialogue.close()}
+            />
+          {:else if exercice}
             <PanneauPanne {editeur} {designations} corrige={correction !== null} ondesigner={designer} />
           {:else}
             <PanneauProprietes {editeur} bind:large={voletLarge} onaction={agirSurEquipements} onmontrer={(x) => canevas?.montrer(x)} />
@@ -1333,7 +1497,7 @@
       {/if}
     </div>
 
-    {#if !exercice}
+    {#if !exercice && !memoire}
     <OngletsPages
       {editeur}
       onautresPages={() => (autresPagesOuvert = true)}
@@ -1342,6 +1506,8 @@
       onmodele={(page) => void enregistrerCommeModele(page)}
       onpagesModele={() => (pagesModeleOuvert = true)}
     />
+    {/if}
+    {#if !exercice && !comparaison}
     <Plateau avance={!simplifie} bind:pose onposer={(genre) => ajouter(genre)} />
     {/if}
   {/if}
@@ -1636,6 +1802,16 @@
 
   .ancre.plus-exercice {
     display: none;
+  }
+
+  /* Un schéma refait de mémoire (34C) : « ⋯ » garde le mode et « Abandonner », à toutes les largeurs. */
+  .ancre.plus-memoire {
+    display: inline-flex;
+    flex: none;
+  }
+
+  .vues-memoire {
+    flex: none;
   }
 
   @media (max-width: 620px) {
