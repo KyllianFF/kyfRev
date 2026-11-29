@@ -32,17 +32,20 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   technique… » : page de garde et sommaire, pages du schéma, plan d'adressage, VLAN, inventaire, ports par switch,
   configurations jointes datées, et, si on les coche, les fiches liées en annexe et le diagnostic ; l'ordre se glisse (ou
   Alt+flèches). L'aperçu A4 reste sur papier blanc, même en sombre. En PDF par la fenêtre « Imprimer », en page web d'un
-  seul fichier ou en Markdown (un dossier, le texte et une image par page du schéma), sans rien écraser ni envoyer.
+  seul fichier ou en Markdown (un dossier, le texte et une image par page du schéma), sans rien écraser ni envoyer. Le PDF
+  a son en-tête courant (le titre du dossier à gauche, la partie en cours à droite) et, en bas, la date et « page 3 sur
+  14 » ; la page de garde n'en a pas, et le sommaire prend le numéro de la page de chaque partie.
 - Schémas dans les fiches : masquer en révision (34A). Une ligne `reviser-cache: adresses, vlan, interfaces, noms` sous
   `schema:` dans le bloc ` ```reseau ` cache ces champs en révision : une barre de même largeur par genre, sur le vrai
   dessin. Clic ou Entrée dévoile, R tape la réponse (comparée comme une réponse tapée, posée sous le schéma ; fausse,
   « J'avais oublié » est proposé sans être imposé), Ctrl+Entrée dévoile tout ; « Liste » montre les champs sous le plan,
-  au clavier et au lecteur d'écran. Les champs sont des trous de la fiche. Sans la ligne, rien ne change. En écriture,
+  au clavier et au lecteur d'écran ; dans une fenêtre étroite (moins de 600 px), elle monte du bas en tiroir, au-dessus de
+  la barre de révision, le plan restant en vue (Échap la referme). Les champs sont des trous de la fiche. Sans la ligne, rien ne change. En écriture,
   l'onglet « Schéma » du ruban écrit la ligne avec quatre cases. Au clic droit sur un schéma dans une fiche : « Modifier le
   schéma », « S'entraîner au dépannage… » (34B) et « Copier l'image ».
 - Schémas dans les fiches : les équipements reliés aux fiches (34D). En lecture, les noms d'équipements, noms d'hôtes et
-  adresses des schémas du coffre se marquent d'un tiret vert (noms exacts seulement) ; leur carte (survol, ou Maj+F10) dit
-  le type, l'adresse, les VLAN et « Schéma › Page », et un clic ouvre le schéma sur l'équipement. Chaque schéma règle ce
+  adresses des schémas du coffre se marquent d'un tiret vert (noms exacts seulement) ; leur carte (survol, ou Maj+F10)
+  montre l'illustration de l'équipement, celle de l'éditeur, et dit le type, l'adresse, les VLAN et « Schéma › Page », et un clic ouvre le schéma sur l'équipement. Chaque schéma règle ce
   qu'il marque (« Plus », « Marquer dans les fiches… » : noms et adresses, VLAN non par défaut ; seul un choix différent du
   défaut s'écrit dans le schéma, clé `marquage`). L'onglet Général d'un équipement liste « Fiches qui en parlent ».
 - Schémas réseau : s'entraîner au dépannage (34B). Dans le Détail d'un schéma, « Plus », « S'entraîner au dépannage… »
@@ -71,6 +74,11 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 - Révision : les listes dans l'ordre (33C). `<!-- kyfrev liste ordre -->` au-dessus d'une liste numérotée la fait réviser
   élément par élément, ceux d'avant en vue et en pâle, le titre disant où l'on en est ; seul ce qui précède le tiret est
   demandé.
+- Écrire, « À réviser dans l'ordre » (33C) : dans le groupe Paragraphe de l'Accueil (sous « Plus » en ruban réduit), un
+  bouton à cocher, actif dans une liste numérotée, pose ou retire la ligne `<!-- kyfrev liste ordre -->` au-dessus
+  d'elle ; Ctrl+Z la défait. Le texte mis en forme ne montre plus cette ligne dans le texte : une petite flèche, à
+  gauche du premier numéro, marque la liste, et le lecteur d'écran le dit. La liste garde son texte à l'octet, et une fiche
+  qui n'a pas la ligne ne change pas. Le même bouton dans la vue Markdown.
 - Statistiques, « Ce qui reste à chaque étape » (32A) : pour chaque étape et pour les rappels, la part validée et la part
   « J'avais oublié », pour tout le coffre, un dossier ou une étiquette, sur 4, 12 ou 52 semaines ; une phrase dit l'étape la
   plus fragile, et rien n'est chiffré sous 20 révisions. Un vrai tableau pour le lecteur d'écran (en-têtes de lignes et de
@@ -267,6 +275,12 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   à l'ouverture (mesuré : 335 ms au pire au lieu de 953 ms sur 120 parties).
 
 ### Corrigé
+- Schémas réseau : le menu « Exporter… » (et les autres menus) ne se referme plus tout seul juste après l'ouverture du
+  Détail. Le Détail, plus haut que la fenêtre, faisait paraître la barre de défilement de la page, que le moteur signalait
+  comme un redimensionnement : sa place est désormais toujours gardée. Un menu ne se referme plus que si la largeur de la
+  fenêtre change vraiment, ou si la fenêtre de kyfRev perd la main (pas quand la main passe au reste de l'application).
+- Imprimer : après avoir tourné les feuilles de l'aperçu, les pages envoyées à l'imprimante étaient décalées d'autant de
+  feuilles (en voyant la quatrième, la première imprimée était la quatrième). Elles partent désormais dans l'ordre.
 - Réviser, réponse tapée dans une case cachée d'un tableau : la comparaison prenait toute la hauteur de la case (plus de
   300 pixels, « Je l'avais quand même » coupé). Elle tient désormais sur une ligne, au bout du texte de la case : le
   signe et le mot tapé, barré s'il diffère ; la phrase entière est dans l'infobulle et dite au lecteur d'écran, et « Je

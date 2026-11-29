@@ -253,6 +253,9 @@ internal sealed class MarkdownEditor : TextEditor, IEditorSurface
     public void ToggleQuote() => Edit(MarkdownEdits.Quote);
 
     /// <inheritdoc/>
+    public void ToggleInOrder() => EditIfAny(MarkdownEdits.InOrder);
+
+    /// <inheritdoc/>
     public void InsertDiagram(string info, string code, int? position) =>
         Edit((text, start, _) => MarkdownEdits.Block(text, start, $"```{info}\n{code}\n```"));
 
@@ -485,6 +488,7 @@ internal sealed class MarkdownEditor : TextEditor, IEditorSurface
             Color = MarkdownEdits.StyleAround(text, selectionStart, selectionEnd, ColorProperty),
             Size = MarkdownEdits.StyleAround(text, selectionStart, selectionEnd, SizeProperty),
             Align = MarkdownEdits.AlignAt(text, selectionStart),
+            InOrder = MarkdownEdits.InOrderAt(text, selectionStart),
         });
         var before = CaretLine[..CaretColumn];
         var input = SelectionLength == 0 ? SheetLinks.InputBefore(before) : null;

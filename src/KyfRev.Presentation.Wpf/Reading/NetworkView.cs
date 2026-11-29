@@ -73,6 +73,10 @@ internal sealed partial class NetworkView : Border
         PreviewKeyDown += OnReviewKey;
         Child = _notice;
         Loaded += (_, _) => Redraw();
+        // À l'étroit, la liste des champs monte en tiroir en bas de la page (34E) : la vue suit la largeur de la page tant
+        // qu'elle est à l'écran, et rend la place du tiroir en partant.
+        Loaded += (_, _) => FollowDrawer(true);
+        Unloaded += (_, _) => FollowDrawer(false);
         // Un aperçu qu'on ne touche pas (l'impression) n'a pas de sélecteur : il montre la page choisie.
         IsHitTestVisibleChanged += (_, _) => ShowPages();
         // Au clavier, comme les onglets de l'éditeur : les flèches, Début et Fin passent d'une page à l'autre.

@@ -166,6 +166,9 @@ public static class RibbonIcons
     /// <summary>Le saut de page : la fin d'une feuille, un trait de coupe, le début de la suivante.</summary>
     public static RibbonIcon PageBreak { get; } = new(Lines("M5 2v6h14V2M5 22v-6h14v6M9 5h6M9 19h6"), Faint: Lines("M2 12h2.5M6.5 12h2.5M11 12h2M15 12h2.5M19.5 12H22"));
 
+    /// <summary>La liste dans l'ordre (rangée 33C) : ses lignes, et la flèche qui les descend l'une après l'autre.</summary>
+    public static RibbonIcon InOrder { get; } = new(Lines("M5 4v15M2.5 16.5 5 19l2.5-2.5M11 6h10M11 12h10M11 18h10"));
+
     /// <summary>La page blanche : une feuille vide, et le signe plus de ce qu'on ajoute.</summary>
     public static RibbonIcon BlankPage { get; } = new(Lines("M14 2H6v20h12V6zM14 2v4h4M12 11v6M9 14h6"));
 

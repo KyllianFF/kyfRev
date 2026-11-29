@@ -39,9 +39,16 @@ internal sealed partial class SheetDocumentViewer
         return found;
     }
 
+    /// <summary>
+    /// La place, en bas de la page qui montre la fiche, où la liste des champs d'un schéma monte en tiroir à l'étroit (34E) ;
+    /// rien : elle reste sous le plan.
+    /// </summary>
+    internal System.Windows.Controls.Decorator? FieldsDrawer { get; set; }
+
     /// <summary>Ce que le schéma demande à la fiche : dévoiler un champ ou tous, comparer une réponse ; ses champs ont changé.</summary>
     private void Connect(NetworkView view, int index)
     {
+        view.DrawerHost = FieldsDrawer;
         view.FieldsFound = ComputeHoles;
         view.RevealField = field => Holes?.Reveal(NetworkKey(index, field));
         view.RevealEvery = () => Holes?.Reveal(view.Fields.Select(field => NetworkKey(index, field.Id)));

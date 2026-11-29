@@ -72,4 +72,10 @@
   <data name="DossierSaved" xml:space="preserve">
     <value>Dossier technique enregistré dans {0} : le texte et ses images, à relire et compléter dans kyfRev.</value>
   </data>
+  <data name="DossierPart" xml:space="preserve">
+    <value>Partie</value>
+  </data>
+  <data name="DossierPage" xml:space="preserve">
+    <value>Page</value>
+  </data>
 </root>

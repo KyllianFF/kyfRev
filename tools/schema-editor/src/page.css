@@ -85,6 +85,13 @@ body {
   overflow-x: hidden;
 }
 
+/* La page défile dans `body`, qui remplit la fenêtre : la place de sa barre de défilement est toujours gardée. Sans elle, la
+   barre qui paraît (un détail plus haut que la fenêtre) décale tout le contenu, et le moteur le signale comme un
+   redimensionnement de la fenêtre, qui refermait un menu ouvert à l'instant. */
+body {
+  scrollbar-gutter: stable;
+}
+
 button,
 input,
 select,

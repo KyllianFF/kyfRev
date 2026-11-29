@@ -76,6 +76,7 @@ import { depuisMarkdown, type Origine, trancheBrute, trancheCollee, versMarkdown
 import { type ApparenceImage, changerTitre, lireTitre } from "./image";
 import { ecritCadre, type Proportions, PROPORTIONS, RognageEnCours } from "./rognage";
 import { motsEntiers } from "./mots-entiers";
+import { listeDansLOrdre } from "./ordre";
 import { allerALaPage, MiseEnPage, pages, refairePages } from "./pages";
 import { repli } from "./repli";
 import { schema } from "./schema";
@@ -110,6 +111,11 @@ export type EtatOutils = {
   heading: number;
   inCode: boolean;
   list: "bullets" | "numbers" | "tasks" | null;
+  /**
+   * La liste numérotée du curseur se révise dans l'ordre (rangée 33C) ; `null` hors d'une liste qui peut l'être (voir
+   * `listeDansLOrdre`).
+   */
+  inOrder: boolean | null;
   table: boolean;
   /** Le tableau où est le curseur, pour l'onglet Tableau ; rien hors d'un tableau. */
   tableLook: EtatTableau | null;
@@ -1456,6 +1462,16 @@ export class EditeurVisuel {
     });
   }
 
+  /** Pose ou retire « à réviser dans l'ordre » sur la liste numérotée du curseur (rangée 33C) ; Ctrl+Z le défait. */
+  basculerOrdre(): void {
+    this.executer((etat, dispatch) => {
+      const liste = listeDansLOrdre(etat);
+      if (!liste) return false;
+      dispatch?.(etat.tr.setNodeAttribute(liste.pos, "ordre", !liste.noeud.attrs.ordre).scrollIntoView());
+      return true;
+    });
+  }
+
   /** Le tableau autour du curseur, et sa position ; rien hors d'un tableau. */
   private tableauCourant(etat: EditorState): { pos: number; noeud: Node } | null {
     const { $from } = etat.selection;
@@ -1826,6 +1842,7 @@ export class EditeurVisuel {
       heading: parent.type === n.heading ? (parent.attrs.level as number) : 0,
       inCode: parent.type === n.code_block,
       list,
+      inOrder: ((liste) => (liste ? liste.noeud.attrs.ordre === true : null))(listeDansLOrdre(etat)),
       table: isInTable(etat),
       tableLook: this.etatTableau(etat),
       imageLook: this.etatImage(etat),

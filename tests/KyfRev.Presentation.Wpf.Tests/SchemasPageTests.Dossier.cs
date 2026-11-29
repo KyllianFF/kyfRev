@@ -180,6 +180,66 @@ public sealed partial class SchemasPageTests
     }
 
     /// <summary>
+    /// Le menu « Exporter… » du Détail reste ouvert juste après l'ouverture du Détail. Le Détail, plus haut que la fenêtre, fait
+    /// paraître la barre de défilement de la page, que le moteur signalait comme un redimensionnement : sa place est désormais
+    /// toujours gardée, et seul un vrai changement de largeur referme le menu. La main qui passe à l'application ne le referme
+    /// pas ; la fenêtre de kyfRev qui perd la main, si.
+    /// </summary>
+    [EngineTest]
+    public void The_export_menu_of_the_detail_stays_open_after_the_detail_opens()
+    {
+        using var scene = new IslandScene(LyceePanne);
+        scene.Page.Width = 1056;
+        scene.Page.Height = 820;
+        TestShell.Flush();
+        UiThread.Until(() => scene.Script("document.documentElement.clientWidth") == "1056", TimeSpan.FromSeconds(30));
+        scene.WaitFor("document.querySelector('li.carte button.apercu') !== null");
+        // Le redimensionnement voulu ci-dessus est signalé à l'image suivante : on le laisse passer avant de compter.
+        Pause(TimeSpan.FromSeconds(1));
+        scene.Script("window.__redimensionnements = 0; window.__vus = []; window.addEventListener('resize', () => { window.__redimensionnements++; window.__vus.push(`${innerWidth}x${innerHeight}`); })");
+        scene.Script("document.querySelector('li.carte button.apercu').click()");
+        scene.WaitFor("document.querySelector('.grand-apercu svg') !== null");
+        Assert.AreEqual("true", scene.Script("document.body.scrollHeight > document.body.clientHeight"), "le Détail est plus haut que la fenêtre : la page défile");
+        const string ouvert = "document.querySelector('.menu[role=menu]') !== null";
+        scene.Script("[...document.querySelectorAll('.entete-lecture button')].find((b) => b.textContent.includes('Exporter')).click()");
+        scene.WaitFor(ouvert);
+
+        // Le temps que la vue se réarrange : le menu ne se referme pas, et la page n'a pas été redimensionnée.
+        Pause(TimeSpan.FromSeconds(2));
+        Assert.AreEqual("true", scene.Script(ouvert), "le menu reste ouvert");
+        Assert.AreEqual("0", scene.Script("window.__redimensionnements"), "la barre de défilement qui paraît ne redimensionne plus la page : " + scene.Script("JSON.stringify(window.__vus)"));
+
+        // Un « redimensionnement » sans changement de largeur, ou presque : le menu reste.
+        scene.Script("window.dispatchEvent(new Event('resize'))");
+        TestShell.Flush();
+        Assert.AreEqual("true", scene.Script(ouvert), "rien n'a changé de taille : le menu reste");
+
+        // La main passe à l'application, dans la même fenêtre : le menu reste ; la fenêtre perd la main : il se referme.
+        scene.Script("window.dispatchEvent(new Event('blur'))");
+        TestShell.Flush();
+        Assert.AreEqual("true", scene.Script(ouvert));
+        scene.Page.Island!.WindowDeactivated();
+        scene.WaitFor("document.querySelector('.menu[role=menu]') === null");
+
+        // Rouvert, il se referme quand la largeur change vraiment.
+        scene.Script("[...document.querySelectorAll('.entete-lecture button')].find((b) => b.textContent.includes('Exporter')).click()");
+        scene.WaitFor(ouvert);
+        scene.Page.Width = 900;
+        TestShell.Flush();
+        UiThread.Until(() => scene.Script("document.querySelector('.menu[role=menu]') === null") == "true", TimeSpan.FromSeconds(30));
+    }
+
+    /// <summary>Laisse la page et la fenêtre travailler un moment.</summary>
+    private static void Pause(TimeSpan duration)
+    {
+        var end = DateTime.UtcNow + duration;
+        while (DateTime.UtcNow < end)
+        {
+            TestShell.Flush();
+        }
+    }
+
+    /// <summary>
     /// La fenêtre du dossier dans l'îlot, aux largeurs et thèmes de la planche : 1 056 px en clair (l'aperçu à droite, les
     /// vignettes), 470 px en sombre (l'aperçu sous les choix, une feuille à la fois). Le contenu se réordonne au clavier, et le
     /// dossier Markdown s'écrit avec ses images.

@@ -8,6 +8,7 @@ export type VersEditeur =
   | { kind: "heading"; level: number }
   | { kind: "list"; list: "bullets" | "numbers" | "tasks" }
   | { kind: "quote" }
+  | { kind: "inOrder" }
   | { kind: "case"; style: "sentence" | "lower" | "upper" | "words" | "invert" | "alternate" | null }
   | { kind: "table"; rows: number; columns: number }
   | { kind: "tableAction"; action: string }
@@ -50,7 +51,7 @@ export type DepuisEditeur =
   | { kind: "edited" }
   | { kind: "text"; id: number | null; markdown: string }
   | { kind: "save" }
-  | { kind: "tools"; bold: boolean; italic: boolean; underline: boolean; strike: boolean; superscript: boolean; subscript: boolean; link: boolean; heading: number; inCode: boolean; list: "bullets" | "numbers" | "tasks" | null; table: boolean; color: string | null; size: string | null; align: "left" | "center" | "right" | "justify"; canUndo: boolean; canRedo: boolean; tableLook: { header: string; total: boolean; bands: string; lines: string; theme: string; hidden: number | null; width: string; column: number; columnAlign: string | null; sortable: boolean } | null; code: boolean; quote: boolean; imageLook: { position: number; address: string; title: string | null; alt: string; editable: boolean; width: number | null; align: string; crop: string | null; masks: number; shownWidth: number; shownHeight: number; room: number; cropping: boolean; ratio: string } | null; network: { position: number; code: string } | null }
+  | { kind: "tools"; bold: boolean; italic: boolean; underline: boolean; strike: boolean; superscript: boolean; subscript: boolean; link: boolean; heading: number; inCode: boolean; list: "bullets" | "numbers" | "tasks" | null; table: boolean; color: string | null; size: string | null; align: "left" | "center" | "right" | "justify"; canUndo: boolean; canRedo: boolean; tableLook: { header: string; total: boolean; bands: string; lines: string; theme: string; hidden: number | null; width: string; column: number; columnAlign: string | null; sortable: boolean } | null; code: boolean; quote: boolean; imageLook: { position: number; address: string; title: string | null; alt: string; editable: boolean; width: number | null; align: string; crop: string | null; masks: number; shownWidth: number; shownHeight: number; room: number; cropping: boolean; ratio: string } | null; network: { position: number; code: string } | null; inOrder: boolean | null }
   | { kind: "askLink"; label: string; address: string }
   | { kind: "askFormula"; position: number | null; tex: string; block: boolean }
   | { kind: "linkInput"; query: string | null; start: number; x: number; y: number }

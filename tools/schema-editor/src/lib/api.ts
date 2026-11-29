@@ -33,7 +33,8 @@ export type DepuisHote =
   | { kind: "theme"; variables: Record<string, string> }
   | ({ kind: "open" } & DemandeOuverture)
   | { kind: "finir"; numero: number }
-  | { kind: "revenu" };
+  | { kind: "revenu" }
+  | { kind: "inactive" };
 
 const attentes = new Map<number, Attente>();
 let suivant = 1;
@@ -74,6 +75,11 @@ export function recevoir(message: DepuisHote): void {
   if (message.kind === "revenu") {
     // La vue est de nouveau affichée, l'îlot gardé ouvert depuis : la liste relit le coffre.
     document.dispatchEvent(new Event("schemas-revenus"));
+    return;
+  }
+  if (message.kind === "inactive") {
+    // La fenêtre de kyfRev a perdu la main : ce qui ne vaut que sous les yeux (un menu ouvert) se referme.
+    document.dispatchEvent(new Event("fenetre-inactive"));
     return;
   }
   if (message.kind === "finir") {

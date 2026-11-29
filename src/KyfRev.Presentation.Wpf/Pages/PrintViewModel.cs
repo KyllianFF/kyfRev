@@ -141,6 +141,12 @@ public static class PrintText
     /// <summary>La case des numéros de page.</summary>
     public const string Numbers = "Numéros de page en bas (1/4)";
 
+    /// <summary>La case des numéros de page, quand le travail a son en-tête (le dossier technique d'un schéma).</summary>
+    public const string RunningNumbers = "En-tête et numéros de page (page 1 sur 4)";
+
+    /// <summary>Le numéro d'une page, en bas à droite, quand le travail a son en-tête : {0} sur {1}.</summary>
+    public const string PageOf = "page {0} sur {1}";
+
     /// <summary>La feuille montrée : {0} sur {1}.</summary>
     public const string SheetOf = "{0} sur {1}";
 
@@ -211,6 +217,19 @@ public sealed record PrintMarginOption(PrintMargin Kind, string Label)
     /// <inheritdoc/>
     public override string ToString() => Label;
 }
+
+/// <summary>
+/// L'en-tête et le pied propres à un travail d'impression, à la place du numéro « 1/4 » : le dossier technique d'un schéma
+/// (35A). En haut, le titre à gauche et la partie en cours à droite (le dernier titre « ## » commencé) ; en bas, la date à gauche
+/// et « page 3 sur 14 » à droite. La première feuille, la page de garde, n'a ni l'un ni l'autre.
+/// </summary>
+/// <param name="Title">Le titre, en haut à gauche.</param>
+/// <param name="Date">La date, en bas à gauche.</param>
+/// <param name="Contents">
+/// Refait le texte à imprimer avec les numéros de page au sommaire, d'après la page où commence chaque titre « ## » ; rien :
+/// pas de sommaire à numéroter.
+/// </param>
+public sealed record PrintRunning(string Title, string Date, Func<IReadOnlyList<(string Title, int Page)>, SheetReading?>? Contents = null);
 
 /// <summary>Une image à imprimer seule sur sa feuille, sous son titre : une page d'un schéma réseau.</summary>
 /// <param name="Title">Le titre, imprimé au-dessus de l'image.</param>
@@ -362,9 +381,17 @@ public sealed partial class PrintViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(Layout))]
     public partial string CustomMargin { get; set; } = "2";
 
-    /// <summary>Les numéros de page s'impriment en bas, au format « 1/4 ».</summary>
+    /// <summary>Les numéros de page s'impriment en bas, au format « 1/4 » ; avec l'en-tête du travail, s'il en a un.</summary>
     [ObservableProperty]
     public partial bool ShowsNumbers { get; set; } = true;
+
+    /// <summary>L'en-tête et le pied propres à ce travail ; rien : le numéro « 1/4 », au milieu du bas.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NumbersLabel))]
+    public partial PrintRunning? Running { get; private set; }
+
+    /// <summary>Ce que dit la case des numéros.</summary>
+    public string NumbersLabel => Running is null ? PrintText.Numbers : PrintText.RunningNumbers;
 
     /// <summary>Le nombre de feuilles de la fiche, mise en page comme elle sera imprimée ; zéro tant qu'il n'est pas connu.</summary>
     [ObservableProperty]
@@ -473,7 +500,8 @@ public sealed partial class PrintViewModel : ObservableObject
     /// <summary>Ouvre la fenêtre sur une fiche : ses réglages repartent de la mise en page de la fiche.</summary>
     /// <param name="reading">La fiche.</param>
     /// <param name="sheet">Sa mise en page ; sans fin, elle s'imprime en portrait sur le papier choisi pour cela (A4 au départ), avec des marges normales.</param>
-    public void Open(SheetReading reading, PageLayout? sheet)
+    /// <param name="running">L'en-tête et le pied propres à ce travail ; rien : le numéro « 1/4 ».</param>
+    public void Open(SheetReading reading, PageLayout? sheet, PrintRunning? running = null)
     {
         ArgumentNullException.ThrowIfNull(reading);
         var defaults = Defaults?.Invoke() ?? PrintDefaults.Default;
@@ -509,9 +537,26 @@ public sealed partial class PrintViewModel : ObservableObject
         IsPreparing = true;
         OnPropertyChanged(nameof(Layout));
         Pictures = [];
+        Running = running;
         Reading = reading;
         IsOpen = true;
         _ = ReadPrintersAsync();
+    }
+
+    /// <summary>
+    /// Le même texte, refait avec les numéros de page de son sommaire : l'aperçu le remet en page, les réglages ne bougent pas.
+    /// </summary>
+    /// <returns>Le texte refait est à mettre en page : la fenêtre imprime bien un travail qui a son en-tête.</returns>
+    internal bool Renumber(SheetReading reading)
+    {
+        ArgumentNullException.ThrowIfNull(reading);
+        if (Running is null || Reading is null)
+        {
+            return false;
+        }
+        IsPreparing = true;
+        Reading = reading;
+        return true;
     }
 
     /// <summary>
@@ -555,6 +600,7 @@ public sealed partial class PrintViewModel : ObservableObject
         PagesText = pictures.Count > 1 ? first.ToString(CultureInfo.InvariantCulture) : string.Empty;
         Sides = PrintSides.OneSided;
         Reading = null;
+        Running = null;
         Pictures = pictures;
         TotalPages = pictures.Count;
         CurrentPage = first;
@@ -570,6 +616,7 @@ public sealed partial class PrintViewModel : ObservableObject
         _request++;
         IsOpen = false;
         Reading = null;
+        Running = null;
         Pictures = [];
     }
 

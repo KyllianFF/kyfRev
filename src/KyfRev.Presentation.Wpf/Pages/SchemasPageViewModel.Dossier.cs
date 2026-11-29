@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using KyfRev.Application;
@@ -78,9 +79,49 @@ public sealed partial class SchemasPageViewModel
         var done = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
         _printing = done;
         Print.Printed = said => done.TrySetResult(said);
-        Print.Open(DossierReading(request), new PageLayout(PageFormat.A4));
+        Print.Open(DossierReading(request), new PageLayout(PageFormat.A4), DossierRunning(request));
         return done.Task;
     }
+
+    /// <summary>
+    /// L'en-tête et le pied du dossier imprimé : son titre et la partie en cours en haut, la date et « page 3 sur 14 » en bas ;
+    /// son sommaire prend les numéros des pages, une fois le dossier mis en page.
+    /// </summary>
+    internal PrintRunning DossierRunning(DossierRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var date = Time.GetLocalNow().ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+        return new PrintRunning(request.Title, date, parts => NumberedContents(request.Markdown, parts) is { } numbered ? DossierReading(request with { Markdown = numbered }) : null);
+    }
+
+    /// <summary>
+    /// Le sommaire du dossier, avec la page où commence chaque partie : la liste « 1. Pages du schéma » devient un tableau, la
+    /// partie et sa page, alignée à droite. La partie n se retrouve par son titre « n. … ». Rien sans sommaire.
+    /// </summary>
+    internal static string? NumberedContents(string markdown, IReadOnlyList<(string Title, int Page)> parts)
+    {
+        ArgumentNullException.ThrowIfNull(markdown);
+        ArgumentNullException.ThrowIfNull(parts);
+        var list = ContentsList().Match(markdown).Groups["liste"];
+        if (!list.Success)
+        {
+            return null;
+        }
+        var table = new StringBuilder($"| {SchemaText.DossierPart} | {SchemaText.DossierPage} |\n| --- | ---: |\n");
+        foreach (Match item in ContentsItem().Matches(list.Value))
+        {
+            var number = item.Groups["numero"].Value;
+            var page = parts.FirstOrDefault(part => part.Title.StartsWith(number + ". ", StringComparison.Ordinal)).Page;
+            table.Append(CultureInfo.InvariantCulture, $"| {number}. {item.Groups["texte"].Value.TrimEnd()} | {(page > 0 ? page.ToString(CultureInfo.InvariantCulture) : string.Empty)} |\n");
+        }
+        return string.Concat(markdown.AsSpan(0, list.Index), table.ToString(), markdown.AsSpan(list.Index + list.Length));
+    }
+
+    [GeneratedRegex("^## Sommaire\\n\\n(?<liste>(?:\\d+\\. [^\\n]*(?:\\n|$))+)", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
+    private static partial Regex ContentsList();
+
+    [GeneratedRegex("^(?<numero>\\d+)\\. (?<texte>[^\\n]*)$", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
+    private static partial Regex ContentsItem();
 
     /// <summary>Le dossier, prêt à lire : ses images viennent de l'appel, jamais du coffre ni du disque.</summary>
     internal static SheetReading DossierReading(DossierRequest request)

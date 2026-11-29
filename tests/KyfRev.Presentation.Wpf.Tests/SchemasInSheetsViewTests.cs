@@ -98,7 +98,7 @@ public sealed class SchemasInSheetsViewTests
         view.CloseAnswer(refocus: false);
         view.Rows[0].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         Assert.AreEqual("adresse:d_sw1", asked[^1]);
-        Descendants(view).OfType<Button>().Single(button => button.Content as string == NetworkText.RevealAll).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Descendants(view).OfType<Button>().Single(button => button.Content as string == NetworkText.RevealAll && button.IsVisible).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         Assert.AreEqual(1, all);
     }
 
@@ -360,6 +360,7 @@ public sealed class SchemasInSheetsViewTests
 
     [EngineTest]
     [DataRow(KyfRev.DesignSystem.Tokens.ThemeKind.Light, 1100)]
+    [DataRow(KyfRev.DesignSystem.Tokens.ThemeKind.Light, 1280)]
     [DataRow(KyfRev.DesignSystem.Tokens.ThemeKind.Dark, 1100)]
     [DataRow(KyfRev.DesignSystem.Tokens.ThemeKind.Dark, 470)]
     [DataRow(KyfRev.DesignSystem.Tokens.ThemeKind.Light, 470)]
@@ -373,8 +374,10 @@ public sealed class SchemasInSheetsViewTests
         var page = vault.Page(markdown: false, revising: true, activeRecall: () => true, schemas: schemas);
         page.LoadCommand.Execute(null);
         UiThread.Until(() => !page.IsLoading);
-        var sheet = new SheetPage { DataContext = page, Width = width, Height = 1500 };
-        var window = Host(sheet, engine, schemas, theme, width, 1500);
+        // À l'étroit, la hauteur d'une fenêtre : la liste y monte en tiroir, au-dessus de la barre de révision (34E).
+        var height = width < NetworkView.DrawerBelow ? 820 : 1500;
+        var sheet = new SheetPage { DataContext = page, Width = width, Height = height };
+        var window = Host(sheet, engine, schemas, theme, width, height);
         var name = $"34a-revision-{Name(theme)}-{width}";
         try
         {
@@ -402,6 +405,8 @@ public sealed class SchemasInSheetsViewTests
             TestShell.Flush();
             view.BringIntoView();
             TestShell.Flush();
+            Assert.AreEqual(width < NetworkView.DrawerBelow, view.ShowsDrawer, "en tiroir à l'étroit seulement");
+            Assert.IsTrue(view.ShowsList);
             sheet.Capture(name + "-liste");
 
             // Juste : le champ passe au vert ; faux : la bonne réponse à côté de la vôtre.
@@ -423,7 +428,8 @@ public sealed class SchemasInSheetsViewTests
     }
 
     [EngineTest]
-    [DataRow(KyfRev.DesignSystem.Tokens.ThemeKind.Light, 1100)]
+    [DataRow(KyfRev.DesignSystem.Tokens.ThemeKind.Light, 1280)]
+    [DataRow(KyfRev.DesignSystem.Tokens.ThemeKind.HighContrast, 1280)]
     [DataRow(KyfRev.DesignSystem.Tokens.ThemeKind.Dark, 470)]
     public void In_reading_the_devices_are_marked_and_their_card_shows(KyfRev.DesignSystem.Tokens.ThemeKind theme, int width)
     {
@@ -450,6 +456,11 @@ public sealed class SchemasInSheetsViewTests
             sheet.Capture($"34d-lecture-{Name(theme)}-{width}");
             sheet.ShowDevice(sheet.SheetText.DeviceMarks[0]);
             TestShell.Flush();
+            // L'illustration du switch, celle de l'éditeur, à gauche de son nom : faite par la page des dessins.
+            var illustration = Logical(sheet.DeviceCardPopup!.Child).OfType<Image>().Single();
+            UiThread.Until(() => illustration.Source is not null, TimeSpan.FromMinutes(1));
+            TestShell.Flush();
+            Assert.IsGreaterThan(illustration.Source!.Height * 1.2, illustration.Source.Width, "un switch, plus large que haut");
             ((FrameworkElement)sheet.DeviceCardPopup!.Child).Capture($"34d-carte-{Name(theme)}-{width}");
             var tip = (FrameworkElement)((ToolTip)sheet.SheetText.RunsBetween(sheet.SheetText.DeviceMarks[0].Start, sheet.SheetText.DeviceMarks[0].End)[0].ToolTip).Content;
             StringAssert.Contains(AutomationProperties.GetName(tip), "Switch administrable, 10.0.99.12/24, VLAN 10, 20, 30 · natif 99 · 2 ports, Réseau du lycée", StringComparison.Ordinal);
@@ -516,6 +527,199 @@ public sealed class SchemasInSheetsViewTests
             window.Close();
         }
     }
+
+    /// <summary>
+    /// À l'étroit (34E), la liste des champs monte en tiroir en bas de la page, au-dessus de la barre de révision ; au large,
+    /// elle reste sous le plan. Un seul schéma l'occupe à la fois, Échap la referme, et la vue qui part rend la place.
+    /// </summary>
+    [STATestMethod]
+    public void Narrow_the_list_of_fields_rises_in_a_drawer_and_wide_it_stays_under_the_plan()
+    {
+        using var scene = new Scene();
+        var (first, second, host) = scene.ShowTwoWithDrawer(SchemasInSheetsTests.Hiding, 470);
+        var all = 0;
+        first.RevealEvery = () => all++;
+        Assert.IsFalse(first.ShowsList);
+        Assert.IsNull(host.Child, "fermée, la liste ne prend pas la place du tiroir");
+
+        // Ouverte à l'étroit : dans le tiroir, pas sous le plan ; la main va à une ligne ; « Tout dévoiler » à côté du titre.
+        var list = ListButton(first);
+        list.Focus();
+        list.IsChecked = true;
+        list.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        TestShell.Flush();
+        Assert.IsTrue(first.ShowsDrawer);
+        Assert.IsTrue(first.ShowsList);
+        Assert.AreSame(first.Drawer, host.Child);
+        Assert.IsFalse(Descendants(first).OfType<Border>().Any(border => AutomationProperties.GetName(border) == NetworkText.FieldsTitle && border.IsVisible), "rien sous le plan");
+        CollectionAssert.AreEqual(Rows, first.Rows.Select(row => AutomationProperties.GetName(row)).ToArray());
+        Assert.IsTrue(first.Rows.Any(row => row.IsKeyboardFocused), "la main va aux lignes du tiroir");
+        Assert.AreEqual("Adresse de SW-Étage1", AutomationProperties.GetName(first.Rows[0]).Split(',')[0]);
+        Assert.IsTrue(Descendants(first.Drawer).OfType<ScrollViewer>().Any(), "les lignes défilent dans le tiroir");
+        var revealAll = Descendants(first.Drawer).OfType<Button>().Single(button => button.Content as string == NetworkText.RevealAll && button.IsVisible);
+        revealAll.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Assert.AreEqual(1, all);
+
+        // Un autre schéma ouvre sa liste : il prend le tiroir, la première se referme.
+        var other = ListButton(second);
+        other.IsChecked = true;
+        other.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        TestShell.Flush();
+        Assert.AreSame(second.Drawer, host.Child);
+        Assert.IsFalse(first.ShowsList);
+        Assert.IsTrue(second.ShowsDrawer);
+
+        // Échap la referme et rend la main au bouton « Liste ».
+        Press(second.Rows[0], Key.Escape);
+        TestShell.Flush();
+        Assert.IsFalse(second.ShowsList);
+        Assert.IsTrue(other.IsKeyboardFocused);
+        Assert.IsFalse(other.IsChecked == true);
+
+        // Au large, la liste ouverte reste sous le plan, et le tiroir est rendu.
+        other.IsChecked = true;
+        other.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        TestShell.Flush();
+        Assert.IsTrue(second.ShowsDrawer);
+        scene.Widen(900);
+        Assert.IsFalse(second.ShowsDrawer);
+        Assert.IsNull(host.Child);
+        Assert.IsTrue(second.ShowsList, "toujours ouverte, sous le plan");
+        CollectionAssert.AreEqual(Rows, second.Rows.Select(row => AutomationProperties.GetName(row)).ToArray());
+        Assert.IsFalse(Descendants(second).OfType<ScrollViewer>().Any(), "sous le plan, les lignes ne défilent pas à part : la molette fait défiler la fiche");
+
+        // De nouveau étroit : le tiroir revient ; la vue qui part le rend.
+        scene.Widen(470);
+        Assert.IsTrue(second.ShowsDrawer);
+        scene.Remove(second);
+        Assert.IsNull(host.Child);
+    }
+
+    /// <summary>Dans une fiche en révision à 470 px, la page donne la place du tiroir à ses schémas.</summary>
+    [STATestMethod]
+    public void A_revised_sheet_gives_its_schemas_the_drawer_place()
+    {
+        using var ui = new UiThread();
+        using var vault = new ReadingVault($"# VLAN et trunks\n\n```reseau\n{SchemasInSheetsTests.Hiding}\n```\n\nFin.\n", passage: false);
+        var schemas = new Schemas();
+        var page = vault.Page(markdown: false, revising: true, activeRecall: () => true, schemas: schemas);
+        page.LoadCommand.Execute(null);
+        UiThread.Until(() => !page.IsLoading);
+        var sheet = new SheetPage { DataContext = page, Width = 470, Height = 800 };
+        var window = Host(sheet, new Engine(), schemas);
+        try
+        {
+            NetworkView? Found() => sheet.SheetText.NetworkViews is [var found, ..] ? found : null;
+            UiThread.Until(() => Found() is { Fields.Count: 3 } found && found.Drawing.IsCompleted);
+            TestShell.Flush();
+            var view = Found()!;
+            Assert.AreSame(sheet.FieldsDrawerHost, view.DrawerHost);
+            var list = ListButton(view);
+            list.IsChecked = true;
+            list.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            TestShell.Flush();
+            Assert.IsTrue(view.ShowsDrawer);
+            Assert.AreSame(view.Drawer, sheet.FieldsDrawerHost.Child);
+            // Le bas du tiroir est le haut de la barre de révision.
+            var bottom = view.Drawer.TranslatePoint(new Point(0, view.Drawer.ActualHeight), sheet).Y;
+            var review = sheet.ReviewHost.TranslatePoint(default, sheet).Y;
+            Assert.AreEqual(review, bottom, 1);
+            Assert.AreEqual(sheet.ActualWidth, view.Drawer.ActualWidth, 1, "sur toute la largeur");
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    /// <summary>
+    /// La carte d'un équipement montre son illustration à gauche de son nom : la page des dessins la fait une fois par type,
+    /// puis elle est reprise ; un dessin qui échoue laisse la carte sans image, et sans page, la carte n'a pas sa place.
+    /// </summary>
+    [STATestMethod]
+    public void The_device_card_shows_the_illustration_of_its_type()
+    {
+        using var ui = new UiThread();
+        var schema = SchemaDevices.Read(SchemaId, SchemasInSheetsTests.Lycee)!;
+        DeviceMark Mark(string type) => new(0, 1, [new DeviceMention(schema, schema.Devices[0] with { TypeKey = type }, null, MentionKind.Name)]);
+        Image? Illustration(FrameworkElement card) => Logical(card).OfType<Image>().SingleOrDefault();
+
+        Assert.IsNull(Illustration(DeviceCard.Build(Mark("nas"), interactive: false)), "sans page des dessins, pas de place pour l'image");
+
+        var drawing = new IconEngine(Png);
+        var card = DeviceCard.Build(Mark("nas"), interactive: true, _ => { }, drawing);
+        var image = Illustration(card)!;
+        TestShell.Flush();
+        Assert.IsEmpty(drawing.Asked, "rien n'est demandé tant que la carte n'a pas paru");
+        using var shown = new Shown(card);
+        UiThread.Until(() => image.Source is not null);
+        Assert.AreEqual(1, drawing.Asked.Count);
+        StringAssert.Contains(drawing.Asked[0], DeviceIllustrations.SvgOf("nas")!, StringComparison.Ordinal);
+        // La même, déjà faite : reprise tout de suite, sans redemander, même sans page.
+        Assert.AreSame(image.Source, Illustration(DeviceCard.Build(Mark("nas"), interactive: false))!.Source);
+        Assert.AreSame(image.Source, Illustration(DeviceCard.Build(Mark("nas"), interactive: false, engine: drawing))!.Source);
+        Assert.AreEqual(1, drawing.Asked.Count);
+
+        // Une image qui ne se lit pas, ou pas d'image : la carte reste, sans illustration.
+        var unreadable = new IconEngine([1, 2, 3]);
+        var broken = DeviceCard.Build(Mark("baie"), interactive: false, engine: unreadable);
+        var failed = new IconEngine(null);
+        var none = DeviceCard.Build(Mark("onduleur"), interactive: false, engine: failed);
+        using var both = new Shown(new StackPanel { Children = { broken, none } });
+        UiThread.Until(() => failed.Asked.Count == 1 && unreadable.Asked.Count == 1);
+        TestShell.Flush();
+        Assert.IsNull(Illustration(broken)!.Source);
+        Assert.IsNull(Illustration(none)!.Source);
+        Assert.IsNull(DeviceIllustrations.Known("baie"));
+        Assert.ThrowsExactly<ArgumentNullException>(() => DeviceIllustrations.ImageOfAsync(null!, drawing).GetAwaiter().GetResult());
+        Assert.ThrowsExactly<ArgumentNullException>(() => DeviceIllustrations.ImageOfAsync("nas", null!).GetAwaiter().GetResult());
+
+        // Les cartes d'une fiche se préparent ensemble : un type déjà demandé attend le même dessin.
+        var gate = new TaskCompletionSource();
+        var slow = new IconEngine(Png, gate.Task);
+        var first = DeviceIllustrations.ImageOfAsync("imprimante", slow);
+        var again = DeviceIllustrations.ImageOfAsync("imprimante", slow);
+        Assert.AreSame(first, again);
+        Assert.HasCount(1, slow.Asked);
+        gate.SetResult();
+        UiThread.Until(() => first.IsCompleted);
+        Assert.IsNotNull(first.Result);
+        Assert.AreSame(first.Result, DeviceIllustrations.Known("imprimante"));
+    }
+
+    /// <summary>Un élément montré dans une fenêtre, le temps d'un essai.</summary>
+    private sealed class Shown : IDisposable
+    {
+        private readonly Window _window;
+
+        public Shown(FrameworkElement content)
+        {
+            _window = new Window { Content = content, Left = -10000, Top = -10000, Width = 400, Height = 300, ShowActivated = false, ShowInTaskbar = false };
+            _window.Show();
+            TestShell.Flush();
+        }
+
+        public void Dispose() => _window.Close();
+    }
+
+    /// <summary>Une page des dessins qui ne fait que des images de SVG : toujours la même, ou rien ; quand on le lui dit.</summary>
+    private sealed class IconEngine(byte[]? png, Task? gate = null) : IMermaidEngine
+    {
+        public List<string> Asked { get; } = [];
+
+        public Task<MermaidPicture?> DrawAsync(string code, IReadOnlyDictionary<string, string> theme) => Task.FromResult<MermaidPicture?>(null);
+
+        public async Task<MermaidPicture?> DrawSvgAsync(ReadOnlyMemory<byte> svg)
+        {
+            Asked.Add(System.Text.Encoding.UTF8.GetString(svg.Span));
+            await (gate ?? Task.CompletedTask).ConfigureAwait(true);
+            return png is null ? null : new MermaidPicture(png, "data:image/png;base64,", 62, 33);
+        }
+
+        public Task<MermaidPicture?> DrawNetworkAsync(string schema, IReadOnlyDictionary<string, string> colors) => Task.FromResult<MermaidPicture?>(null);
+    }
+
+    private static ToggleButton ListButton(NetworkView view) => Descendants(view).OfType<ToggleButton>().Single(button => button.Content as string == NetworkText.List);
 
     private static string Name(KyfRev.DesignSystem.Tokens.ThemeKind theme) => theme switch
     {
@@ -641,6 +845,7 @@ public sealed class SchemasInSheetsViewTests
     {
         private readonly UiThread _ui = new();
         private readonly Window _window;
+        private StackPanel? _stack;
 
         public Scene()
         {
@@ -662,6 +867,36 @@ public sealed class SchemasInSheetsViewTests
             UiThread.Until(() => view.Drawing.IsCompleted);
             TestShell.Flush();
             return view;
+        }
+
+        /// <summary>Deux schémas l'un sous l'autre, et la place du tiroir en bas de la fenêtre, à cette largeur.</summary>
+        public (NetworkView First, NetworkView Second, Decorator Host) ShowTwoWithDrawer(string source, double width)
+        {
+            var host = new Decorator { VerticalAlignment = VerticalAlignment.Bottom };
+            var first = new NetworkView { Source = source, Masking = true, DrawerHost = host };
+            var second = new NetworkView { Source = source, Masking = true, DrawerHost = host };
+            _stack = new StackPanel { Children = { first, second } };
+            _window.Content = new Grid { Children = { new ScrollViewer { Content = _stack }, host } };
+            _window.Width = width;
+            _window.Show();
+            TestShell.Flush();
+            UiThread.Until(() => first.Drawing.IsCompleted && second.Drawing.IsCompleted && first.Fields.Count > 0 && second.Fields.Count > 0);
+            TestShell.Flush();
+            return (first, second, host);
+        }
+
+        /// <summary>La fenêtre change de largeur.</summary>
+        public void Widen(double width)
+        {
+            _window.Width = width;
+            TestShell.Flush();
+        }
+
+        /// <summary>Une vue quitte la fenêtre.</summary>
+        public void Remove(NetworkView view)
+        {
+            _stack?.Children.Remove(view);
+            TestShell.Flush();
         }
 
         public void Dispose()

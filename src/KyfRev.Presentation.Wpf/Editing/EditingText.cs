@@ -915,6 +915,12 @@ public static class EditingText
     /// <summary>Liste numérotée.</summary>
     public const string Numbers = "Liste numérotée";
 
+    /// <summary>La liste numérotée se révise élément par élément, dans l'ordre (rangée 33C).</summary>
+    public const string InOrder = "À réviser dans l'ordre";
+
+    /// <summary>Ce que fait « À réviser dans l'ordre », pour l'infobulle et le lecteur d'écran.</summary>
+    public const string InOrderHelp = "À réviser dans l'ordre : en révision, la liste numérotée se retrouve élément par élément, celui d'avant en vue";
+
     /// <summary>Insérer un tableau.</summary>
     public const string Table = "Tableau";
 
