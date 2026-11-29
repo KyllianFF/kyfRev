@@ -81,7 +81,7 @@ public class Notification : Control
     /// page seule, un essai), toute notification reste à sa place.
     /// </summary>
     public static readonly DependencyProperty ToastAreaProperty =
-        DependencyProperty.RegisterAttached("ToastArea", typeof(FrameworkElement), typeof(Notification), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.Inherits, (element, _) => (element as Notification)?.UpdateToast()));
+        DependencyProperty.RegisterAttached("ToastArea", typeof(FrameworkElement), typeof(Notification), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.Inherits, (element, _) => (element as Notification)?.UpdateToastLater()));
 
     private static readonly DependencyPropertyKey IsToastPropertyKey =
         DependencyProperty.RegisterReadOnly(nameof(IsToast), typeof(bool), typeof(Notification), new PropertyMetadata(false, (notification, _) => ((Notification)notification).OnToastChanged()));
@@ -109,6 +109,9 @@ public class Notification : Control
     private static readonly List<Notification> ShownToasts = [];
 
     private Popup? _toast;
+
+    /// <summary>Un changement de la page où poser la pastille attend la fin de ce qui se passe (voir <see cref="UpdateToastLater"/>).</summary>
+    private bool _toastUpdatePending;
     private FrameworkElement? _pill;
     private FrameworkElement? _countdown;
     private Window? _window;
@@ -381,6 +384,25 @@ public class Notification : Control
             _pill.SizeChanged += OnPillResized;
         }
         ShowToast();
+    }
+
+    /// <summary>
+    /// La page où poser la pastille a changé. Elle change aussi quand la notification quitte la fenêtre avec sa page (une
+    /// autre section des Paramètres s'ouvre) : changer de modèle au milieu de ce retrait laissait toute la page peinte à
+    /// l'écran, par-dessus la suivante, sans qu'elle soit plus dans la fenêtre (WPF). Le choix attend donc la fin du retrait.
+    /// </summary>
+    private void UpdateToastLater()
+    {
+        if (_toastUpdatePending)
+        {
+            return;
+        }
+        _toastUpdatePending = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+        {
+            _toastUpdatePending = false;
+            UpdateToast();
+        });
     }
 
     /// <summary>Pastille ou à sa place : selon ce qu'elle dit, et s'il y a une page où la poser.</summary>

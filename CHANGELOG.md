@@ -39,6 +39,9 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   Archives et de la Charge, le bouton « Filtres » et le contour des champs changent de couleur en fondu.
 
 ### Corrigé
+- Paramètres : après « Révisions », la section ouverte ensuite restait couverte par la page des révisions, peinte à
+  l'écran alors qu'elle n'y était plus. Sa confirmation « Réglages enregistrés » changeait de forme au milieu du départ de
+  la page (pastille ou bande), ce que WPF ne redessine pas ; ce changement attend désormais la fin du départ.
 - Coffre synchronisé : quand les deux postes ont révisé la même fiche chacun de leur côté et que la synchronisation remplace
   le fichier du suivi (sans copie de conflit), la relecture gardait le suivi d'ici, et la prochaine écriture d'ici effaçait
   les révisions de l'autre poste. Les deux suivis se réunissent désormais sans perte, comme une copie de conflit (chaque
