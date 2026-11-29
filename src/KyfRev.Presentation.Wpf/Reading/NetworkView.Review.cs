@@ -215,7 +215,8 @@ internal sealed partial class NetworkView
         _revealed.Clear();
         _answers = NoAnswers;
         CloseAnswer(refocus: false);
-        if (NetworkBlock.HiddenOf(Source).Count > 0)
+        _memoryShown = false;
+        if (NetworkBlock.HiddenOf(Source).Count > 0 || NetworkBlock.FromMemoryOf(Source))
         {
             Redraw();
         }

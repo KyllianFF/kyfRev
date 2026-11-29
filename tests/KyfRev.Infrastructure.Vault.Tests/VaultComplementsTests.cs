@@ -11,6 +11,8 @@ namespace KyfRev.Infrastructure.Vault.Tests;
 /// <summary>Limites et défenses des annotations, réglages, citations, schémas et modèles, hors scénarios.</summary>
 public abstract class VaultComplementsTests(StorageKind storage)
 {
+    private static readonly string[] TodayNotes = ["Aujourd'hui (copie).md", "Aujourd'hui.md"];
+
     protected static readonly Moment Now = new(new DateOnly(2026, 9, 1), new DateTimeOffset(2026, 9, 1, 12, 0, 0, TimeSpan.Zero));
 
     [TestMethod]
@@ -44,6 +46,27 @@ public abstract class VaultComplementsTests(StorageKind storage)
         Assert.AreEqual($".suivi/annotations/{other}.json", vault.Health.Unreadable.Single().Path);
         Assert.AreEqual(VaultErrorKind.UnreadableAnnotations, Assert.ThrowsExactly<VaultException>(() =>
             vault.CreateAnnotation(other, new StoredAnchor("Texte", "", "", 0, 5, [], null, "sha256:x", UnknownProperties.None), null, Now)).Kind);
+    }
+
+    [TestMethod]
+    public void Root_notes_are_markdown_files_beside_the_sheets()
+    {
+        using var folder = TemporaryVault.Empty(storage);
+        using var vault = folder.Initialize(Now);
+        Assert.AreEqual(storage == StorageKind.Encrypted, vault.IsEncrypted);
+        Assert.IsEmpty(vault.RootNotes("Aujourd"));
+        vault.WriteRootNote("Aujourd'hui.md", "﻿# Aujourd'hui\n");
+        vault.WriteRootNote("Aujourd'hui (copie).md", "copie");
+        vault.WriteRootNote("Autre.md", "x");
+        CollectionAssert.AreEqual(TodayNotes, vault.RootNotes("aujourd").Select(note => note.Name).ToArray());
+        Assert.AreEqual("# Aujourd'hui\n", vault.RootNotes("Aujourd").Single(note => note.Name == "Aujourd'hui.md").Text, "sans la marque d'ordre des octets");
+        foreach (var name in new[] { string.Empty, "a/b.md", "a\\b.md", ".cache.md", "note.txt", "c:x.md" })
+        {
+            Assert.Contains("sans dossier", Refused(() => vault.WriteRootNote(name, "x")), name);
+        }
+        Assert.ThrowsExactly<ArgumentNullException>(() => vault.RootNotes(null!));
+        Assert.ThrowsExactly<ArgumentNullException>(() => vault.WriteRootNote(null!, "x"));
+        Assert.ThrowsExactly<ArgumentNullException>(() => vault.WriteRootNote("a.md", null!));
     }
 
     [TestMethod]

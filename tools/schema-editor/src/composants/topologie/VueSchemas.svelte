@@ -80,6 +80,8 @@
   import EditeurTopologie from "./EditeurTopologie.svelte";
   import DialoguePanne from "./DialoguePanne.svelte";
   import type { ReglagesExercice } from "../../lib/topologie/pannes";
+  import DialogueMemoire from "./DialogueMemoire.svelte";
+  import type { ReglagesMemoire } from "../../lib/topologie/memoire";
   import ListeSchemas from "./ListeSchemas.svelte";
   import RechercheGlobale from "./RechercheGlobale.svelte";
   import SelecteurPages from "./SelecteurPages.svelte";
@@ -171,6 +173,11 @@
   /** « S'entraîner au dépannage… » (34B) : le schéma dont on règle l'exercice, puis les réglages de celui qui s'ouvre. */
   let aDepanner = $state<string | null>(null);
   let exerciceAOuvrir = $state<ReglagesExercice | null>(null);
+  /** « Refaire ce schéma de mémoire… » (34C) : le schéma dont on règle le départ, puis les réglages de la copie qui s'ouvre. */
+  let aRefaire = $state<string | null>(null);
+  let memoireAOuvrir = $state<ReglagesMemoire | null>(null);
+  /** La reconstruction vient d'une fiche en révision : son issue s'y écrit. */
+  let memoireEnRevision = $state(false);
 
   function affichageRetenu(): "grille" | "liste" {
     try {
@@ -357,6 +364,27 @@
     }
   }
 
+  /** Le schéma à refaire de mémoire depuis une fiche, lu tout de suite s'il ne l'est pas encore : son titre et ses pages servent. */
+  async function chargerPourRefaire(id: string) {
+    if (details[id]?.schema) return;
+    try {
+      details[id] = { schema: lireSchema((await api.lireSchema(id)).texte).schema };
+    } catch (e) {
+      aRefaire = null;
+      erreur = messageErreur(e);
+    }
+  }
+
+  /** Les réglages de la reconstruction refermés sans commencer : venus d'une fiche, on y revient. */
+  function reconstructionFermee() {
+    aRefaire = null;
+    if (depuisFiche && !edite) {
+      depuisFiche = false;
+      memoireEnRevision = false;
+      void api.editeurFerme();
+    }
+  }
+
   /** Les réglages du dépannage refermés sans commencer : venus d'une fiche, on y revient. */
   function depannageFerme() {
     aDepanner = null;
@@ -376,6 +404,12 @@
       if (demande.depannage) {
         aDepanner = demande.id;
         void chargerPourDepanner(demande.id);
+        return;
+      }
+      if (demande.memoire) {
+        aRefaire = demande.id;
+        memoireEnRevision = demande.revision === true;
+        void chargerPourRefaire(demande.id);
         return;
       }
       choisisAOuvrir = demande.equipement ? [demande.equipement] : [];
@@ -1307,6 +1341,7 @@
           <hr />
         {/if}
         <button type="button" role="menuitem" disabled={occupe || !details[m.schema?.id ?? ""]?.schema} onclick={() => choisir((s) => (aDepanner = s.id))}>S'entraîner au dépannage…</button>
+        <button type="button" role="menuitem" disabled={occupe || !details[m.schema?.id ?? ""]?.schema} onclick={() => choisir((s) => { memoireEnRevision = false; aRefaire = s.id; })}>Refaire ce schéma de mémoire…</button>
         <hr />
         <button type="button" role="menuitem" disabled={occupe} onclick={() => choisir((s) => dupliquer(s.id))}>Dupliquer</button>
         <hr />
@@ -1491,16 +1526,31 @@
   />
 {/if}
 
+{#if aRefaire && details[aRefaire]?.schema}
+  {@const id = aRefaire}
+  <DialogueMemoire
+    schema={details[id]?.schema as Schema}
+    onvalider={(reglages) => {
+      memoireAOuvrir = reglages;
+      edite = id;
+    }}
+    onfermer={reconstructionFermee}
+  />
+{/if}
+
 {#if edite}
   {#key edite}
     <EditeurTopologie
       id={edite}
       exercice={exerciceAOuvrir}
+      memoire={memoireAOuvrir}
+      enRevision={memoireEnRevision}
       retour={depuisFiche ? "Fermer" : "Schémas"}
       choisis={choisisAOuvrir}
       page={pageAOuvrir}
       onouvrir={(id, choisis, page) => {
         exerciceAOuvrir = null;
+        memoireAOuvrir = null;
         choisisAOuvrir = choisis;
         pageAOuvrir = page ?? null;
         edite = id;
@@ -1509,6 +1559,8 @@
         choisisAOuvrir = [];
         pageAOuvrir = null;
         exerciceAOuvrir = null;
+        memoireAOuvrir = null;
+        memoireEnRevision = false;
         edite = null;
         depuisFiche = false;
         void charger();

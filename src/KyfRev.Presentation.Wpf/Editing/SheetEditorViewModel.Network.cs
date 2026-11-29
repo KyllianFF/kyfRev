@@ -10,7 +10,8 @@ public sealed record NetworkState(int Position, string Code);
 /// <remarks>
 /// L'onglet « Schéma » du ruban (rangée 34A), comme l'onglet « Image » : sur un schéma inséré, ce que la révision en cache. Chaque
 /// case réécrit la ligne <c>reviser-cache:</c> du bloc, sous <c>schema:</c> ; aucune case cochée, la ligne s'en va et le bloc
-/// redevient ce qu'il était. Ctrl+Z reprend le changement, comme toute écriture.
+/// redevient ce qu'il était. « Refaire de mémoire » pose ou retire la ligne <c>reviser: de-memoire</c> (34C). Ctrl+Z reprend le
+/// changement, comme toute écriture.
 /// </remarks>
 public sealed partial class SheetEditorViewModel
 {
@@ -48,6 +49,20 @@ public sealed partial class SheetEditorViewModel
         set => SetHidden("noms", value);
     }
 
+    /// <summary>En révision, le schéma se refait de mémoire avant de se montrer (34C) : la ligne <c>reviser: de-memoire</c>.</summary>
+    public bool RebuildsFromMemory
+    {
+        get => Tools?.Network is { } network && NetworkBlock.FromMemoryOf(network.Code);
+        set
+        {
+            if (Tools?.Network is not { } network || RebuildsFromMemory == value)
+            {
+                return;
+            }
+            Rewrite(network, NetworkBlock.WithFromMemory(network.Code, value));
+        }
+    }
+
     private bool Hides(string kind) => Tools?.Network is { } network && NetworkBlock.HiddenOf(network.Code).Contains(kind);
 
     /// <summary>Coche ou décoche un genre : le bloc est réécrit à sa place, s'il change.</summary>
@@ -58,12 +73,17 @@ public sealed partial class SheetEditorViewModel
             return;
         }
         var kinds = NetworkBlock.HiddenOf(network.Code).Where(known => known != kind).Concat(hidden ? [kind] : []);
-        var code = NetworkBlock.WithHidden(network.Code, kinds);
-        if (code != network.Code)
+        Rewrite(network, NetworkBlock.WithHidden(network.Code, kinds));
+    }
+
+    /// <summary>Le bloc réécrit à sa place, s'il change.</summary>
+    private void Rewrite(NetworkState network, string code)
+    {
+        if (code != network.Code && Tools is { } tools)
         {
             _surface?.InsertDiagram(NetworkBlock.Language, code, network.Position);
             // Le texte mis en forme dira le nouveau bloc ; d'ici là, la case suit le choix.
-            Tools = Tools with { Network = network with { Code = code } };
+            Tools = tools with { Network = network with { Code = code } };
         }
     }
 }

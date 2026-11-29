@@ -71,6 +71,27 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   correction pas à pas, qui dit d'où vient l'erreur (« Votre 64 compte aussi le réseau et la diffusion. »), et « Un autre
   énoncé », qui ne compte pas. La bande résume « 3 sur 4 justes à l'exercice » ; Valider et « J'avais oublié » décident
   seuls. Tout se calcule sur l'ordinateur, rien ne s'écrit dans la fiche, et l'éditeur visuel garde le bloc tel quel.
+- Refaire un schéma de mémoire (34C). « Refaire ce schéma de mémoire… », dans le Détail d'un schéma (Plus) et au clic droit
+  d'un schéma dans une fiche, ouvre une copie de la page jamais enregistrée : les équipements à leur place sans câbles, VLAN
+  ni adresses (ce qui est coché), ou le plateau seul, où les équipements se posent et se reconnaissent par leur nom. On la
+  remplit avec l'éditeur habituel ; « Comparer » montre le modèle, ce qui manque en tirets orangés, ce qui est faux en
+  orangé, chaque écart numéroté sur le plan et dans la liste (équipements, câbles, agrégats, ports en mode avancé, VLAN,
+  adresses et masques), « 14 justes sur 19 » ; « Le modèle » et « Le mien » montrent l'un ou l'autre. Depuis une fiche en
+  révision, « J'avais oublié » est proposé à partir de trois écarts, sinon « Valider quand même » (« Valider » sans écart),
+  et l'issue s'écrit dans la révision de la fiche au retour ; ailleurs, rien ne s'écrit. À l'étroit, la liste monte en
+  tiroir sous le plan et « Abandonner » passe sous « ⋯ ».
+- Une fiche peut demander la reconstruction : la ligne `reviser: de-memoire` du bloc `reseau` (case « Refaire de mémoire »
+  de l'onglet Schéma du ruban). En révision, le schéma ne se montre pas d'emblée : un bandeau propose « Reconstruire de
+  mémoire » ou « Voir le schéma ». Sans la ligne, rien ne change.
+- Aujourd'hui sur le téléphone (35D). Paramètres › Révisions, « Aujourd'hui, aussi en fichier » (coupé au départ) : kyfRev
+  écrit `Aujourd'hui.md` à la racine du coffre, à l'ouverture et chaque matin à 7 h tant qu'il tourne : les fiches et les
+  passages à réviser, une case par élément, les définitions dans un bloc replié. Le fichier est une simple note, hors
+  révision ; une synchronisation le porte au téléphone, où n'importe quelle application Markdown l'ouvre. À l'ouverture
+  suivante, les cases cochées (`[x]`, ou `[-]` pour « J'avais oublié ») font poser la question sur Aujourd'hui :
+  « 4 révisions faites ailleurs le 28/11 : les enregistrer ? ». Rien n'est enregistré sans réponse, et le fichier n'est pas
+  réécrit tant que la question attend ; les révisions se valident au jour du fichier, puis il est réécrit pour aujourd'hui.
+  Les copies de conflit d'une synchronisation sont relues aussi, sans perte, et jamais effacées. Un coffre chiffré refuse
+  l'option : le fichier serait en clair, et le réglage le dit.
 
 ## [1.1.0-beta.6] - 2026-11-29
 

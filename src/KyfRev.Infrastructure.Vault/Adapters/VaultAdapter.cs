@@ -454,6 +454,15 @@ public sealed class VaultAdapter(VaultSession inner, IDisposable? owned = null) 
     public void SaveExtensionData(string id, string json) => inner.SaveExtensionData(id, json);
 
     /// <inheritdoc/>
+    public bool IsEncrypted => inner.IsEncrypted;
+
+    /// <inheritdoc/>
+    public IReadOnlyList<RootNote> RootNotes(string prefix) => inner.RootNotes(prefix);
+
+    /// <inheritdoc/>
+    public void WriteRootNote(string name, string text) => inner.WriteRootNote(name, text);
+
+    /// <inheritdoc/>
     public string? ExtensionJournal(string id) => inner.ExtensionJournal(id);
 
     /// <inheritdoc/>

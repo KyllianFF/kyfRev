@@ -85,6 +85,7 @@
     tirerCable,
   } from "../../lib/topologie/simplifie";
   import type { Repere } from "../../lib/topologie/pannes";
+  import type { TonEcart } from "../../lib/topologie/memoire";
   import { adoucir, type Boite, DUREE_GLISSEMENT, englobante, glissement, partieVisible } from "../../lib/topologie/recadrage";
   import { agregatDe, champsDe, configDuBout, estTrunk, texteTrunk } from "../../lib/topologie/vlans";
   import { VUES, vue as vueDe } from "../../lib/topologie/vues";
@@ -115,6 +116,7 @@
     onmenu,
     recouvrement,
     reperes = [],
+    ecarts = null,
   }: {
     editeur: EditeurSchema;
     /** Mode simplifié (11A) : vue simplifiée, câbles sans choix de port, bulles près de l'objet choisi. */
@@ -157,6 +159,8 @@
     recouvrement?: () => DOMRect | null;
     /** Des repères numérotés sur des objets du plan (les fautes désignées d'un exercice de dépannage, 34B). */
     reperes?: Repere[];
+    /** Les écarts d'un schéma refait de mémoire (34C), sur le plan du modèle : ce qui manque en tirets, ce qui est faux. */
+    ecarts?: Map<string, TonEcart> | null;
   } = $props();
 
   const PAS = 20;
@@ -1689,7 +1693,8 @@
   });
 
   const bulle = $derived.by(() => {
-    if (!simplifie || outil !== "choisir" || pose || edition) return null;
+    // Une copie qui se regarde seulement (un dépannage, un schéma refait puis comparé) n'a rien à régler.
+    if (!simplifie || outil !== "choisir" || pose || edition || editeur.fige) return null;
     // Pendant un geste, la bulle s'efface : elle revient où l'objet s'arrête. Un simple clic ne la fait pas clignoter.
     if (geste && !((geste.genre === "deplacement" || geste.genre === "coulisse") && !geste.bouge)) return null;
     const seul = editeur.selection.length === 1 ? parId.get(editeur.selection[0] ?? "") : undefined;
@@ -2317,6 +2322,8 @@
       class="lien"
       class:choisi={choisis.has(t.lien.id)}
       class:prevu={t.lien.statut === "prevu"}
+      class:ecart-manquant={ecarts?.get(t.lien.id) === "manquant"}
+      class:ecart-faux={ecarts?.get(t.lien.id) === "faux"}
       class:relie={survole !== null && (t.lien.a.equipement === survole || t.lien.b.equipement === survole)}
       data-id={t.lien.id}
       role="button"
@@ -2485,6 +2492,8 @@
       class:verrouille={e.verrou}
       class:estompe={trouves !== null && !trouves.has(e.id)}
       class:depart={tirage?.depart === e.id}
+      class:ecart-manquant={ecarts?.get(e.id) === "manquant"}
+      class:ecart-faux={ecarts?.get(e.id) === "faux"}
       data-id={e.id}
       role="button"
       tabindex="0"
@@ -3653,6 +3662,27 @@
     pointer-events: none;
   }
 
+  /* Les écarts d'un schéma refait de mémoire (34C) : ce qui manque en tirets orangés, ce qui est faux en orangé. */
+  .lien.ecart-manquant > .trait,
+  .lien.ecart-faux > .trait {
+    stroke: var(--avertissement);
+  }
+
+  .lien.ecart-manquant > .trait {
+    stroke-dasharray: 7 5;
+  }
+
+  .equipement.ecart-faux .pave,
+  .equipement.ecart-manquant .pave {
+    fill: var(--avertissement-fond);
+    stroke: var(--avertissement);
+    stroke-width: 2;
+  }
+
+  .equipement.ecart-manquant .pave {
+    stroke-dasharray: 6 4;
+  }
+
   /* Les repères d'un exercice de dépannage (34B) : désigné, trouvé, manqué. */
   .repere circle {
     fill: var(--principale);
@@ -3675,8 +3705,13 @@
     fill: var(--avertissement);
   }
 
+  .repere.ecart circle {
+    fill: var(--avertissement);
+  }
+
   .repere.trouvee text,
-  .repere.manquee text {
+  .repere.manquee text,
+  .repere.ecart text {
     fill: var(--surface);
   }
 

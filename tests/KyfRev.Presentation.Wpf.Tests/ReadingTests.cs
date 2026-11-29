@@ -1340,6 +1340,9 @@ internal sealed class ReadingVault : IDisposable
     /// <summary>L'horloge du coffre : avancée, un autre jour commence.</summary>
     public FakeTime Time => _time;
 
+    /// <summary>L'horloge avance : la fiche créée la veille est due (J1).</summary>
+    public void Advance(TimeSpan by) => _time.Now += by;
+
     /// <summary>Le dossier du coffre.</summary>
     public string Root => _vaults.PathOf("Coffre");
 

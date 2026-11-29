@@ -70,6 +70,12 @@ export class EditeurSchema {
    */
   fige = $state(false);
 
+  /**
+   * Une copie en mémoire (34B, 34C) : elle ne s'enregistre jamais. Figée pour un dépannage ; modifiable pour refaire un schéma
+   * de mémoire, où l'on annule et rétablit comme d'habitude.
+   */
+  enMemoire = $state(false);
+
   #passe: string[] = [];
   #futur: string[] = [];
   peutAnnuler = $state(false);
@@ -189,11 +195,19 @@ export class EditeurSchema {
     }
   }
 
-  /** Ouvre une copie à regarder seulement (34B) : elle ne s'enregistre jamais, rien ne la modifie. */
-  ouvrirCopie(schema: Schema): void {
+  /**
+   * Ouvre une copie qui ne s'enregistre jamais : à regarder seulement (34B), rien ne la modifie ; ou modifiable, à refaire
+   * de mémoire (34C), avec un historique neuf.
+   */
+  ouvrirCopie(schema: Schema, modifiable = false): void {
     this.schema = schema;
     this.id = "";
-    this.fige = true;
+    this.fige = !modifiable;
+    this.enMemoire = true;
+    this.#passe = [];
+    this.#futur = [];
+    this.peutAnnuler = false;
+    this.peutRetablir = false;
     this.sauvegarde = "enregistre";
     this.messageSauvegarde = null;
   }
@@ -301,7 +315,7 @@ export class EditeurSchema {
 
   /** Programme l'enregistrement automatique. */
   programmer(): void {
-    if (this.fige) return;
+    if (this.fige || this.enMemoire) return;
     if (this.sauvegarde !== "conflit") this.sauvegarde = "modifie";
     if (this.#minuterie) clearTimeout(this.#minuterie);
     this.#minuterie = setTimeout(() => void this.enregistrer(), DELAI_SAUVEGARDE);
@@ -309,7 +323,7 @@ export class EditeurSchema {
 
   /** Enregistre tout de suite (fermeture, Ctrl+S). */
   async enregistrer(): Promise<void> {
-    if (this.fige) return;
+    if (this.fige || this.enMemoire) return;
     if (this.#minuterie) clearTimeout(this.#minuterie);
     this.#minuterie = null;
     if (this.#enCours) await this.#enCours;

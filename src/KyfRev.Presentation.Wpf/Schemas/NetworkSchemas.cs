@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using KyfRev.Application.Model;
+using KyfRev.Domain.Reviews;
 using KyfRev.Modules.Schemas;
 using KyfRev.Presentation.Wpf.Pages;
 using KyfRev.Presentation.Wpf.Shell;
@@ -32,6 +33,13 @@ public interface INetworkSchemas
 
     /// <summary>Ouvre les réglages de « S'entraîner au dépannage » (34B) sur ce schéma ; les fermer revient d'où l'on vient.</summary>
     void Troubleshoot(string id) => Open(id);
+
+    /// <summary>
+    /// Ouvre les réglages de « Refaire ce schéma de mémoire » (34C) ; les fermer revient d'où l'on vient. Depuis une fiche en
+    /// révision, <paramref name="outcome"/> reçoit l'issue choisie (« Valider », « J'avais oublié »), une fois revenu à la fiche ;
+    /// rien : l'issue ne s'écrit nulle part.
+    /// </summary>
+    void RebuildFromMemory(string id, Action<ReviewRecall>? outcome = null) => Open(id);
 
     /// <summary>Les équipements des schémas du coffre, pour les marquer dans les fiches (34D) ; aucun sans le module.</summary>
     Task<IReadOnlyList<SchemaDevices>> DevicesAsync() => Task.FromResult<IReadOnlyList<SchemaDevices>>([]);
@@ -125,6 +133,22 @@ public static partial class NetworkBlock
     /// <summary>La ligne du bloc qui dit ce que la révision cache dans le schéma (34A), sous <c>schema:</c>.</summary>
     public const string HiddenKey = "reviser-cache";
 
+    /// <summary>La ligne du bloc par laquelle une fiche demande de refaire le schéma de mémoire en révision (34C).</summary>
+    public const string ReviseKey = "reviser";
+
+    /// <summary>La valeur de cette ligne : <c>reviser: de-memoire</c>.</summary>
+    public const string FromMemoryValue = "de-memoire";
+
+    /// <summary>
+    /// La fiche demande de refaire ce schéma de mémoire en révision (34C) : une ligne <c>reviser: de-memoire</c> sous
+    /// <c>schema:</c>. Sans elle, rien ne change.
+    /// </summary>
+    public static bool FromMemoryOf(string? source) =>
+        ReferenceOf(source) is not null
+        && LinesOf(source).Skip(1).Select(line => SettingPattern().Match(line))
+            .Any(setting => setting.Groups[1].Value.Equals(ReviseKey, StringComparison.OrdinalIgnoreCase)
+                && setting.Groups[2].Value.Trim().Equals(FromMemoryValue, StringComparison.OrdinalIgnoreCase));
+
     /// <summary>Ce que la révision peut cacher, dans l'ordre où la ligne l'écrit et où l'onglet « Schéma » le propose.</summary>
     public static IReadOnlyList<string> HiddenKinds { get; } = ["adresses", "vlan", "interfaces", "noms"];
 
@@ -174,6 +198,23 @@ public static partial class NetworkBlock
         var kept = lines.Skip(1).Where(line => !SettingPattern().Match(line).Groups[1].Value.Equals(HiddenKey, StringComparison.OrdinalIgnoreCase));
         var hidden = HiddenKinds.Where(wanted.Contains).ToList();
         IEnumerable<string> written = hidden.Count > 0 ? [lines[0], $"{HiddenKey}: {string.Join(", ", hidden)}", .. kept] : [lines[0], .. kept];
+        return string.Join('\n', written);
+    }
+
+    /// <summary>
+    /// Le bloc qui demande, ou non, de refaire le schéma de mémoire en révision (34C) : la ligne <c>reviser: de-memoire</c> se
+    /// pose à la fin du bloc, ou s'en va ; le reste ne change pas. Un bloc qui ne cite pas de schéma reste tel quel.
+    /// </summary>
+    public static string WithFromMemory(string source, bool fromMemory)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        if (ReferenceOf(source) is null || FromMemoryOf(source) == fromMemory)
+        {
+            return source;
+        }
+        var lines = LinesOf(source);
+        var kept = lines.Where(line => !SettingPattern().Match(line).Groups[1].Value.Equals(ReviseKey, StringComparison.OrdinalIgnoreCase));
+        var written = fromMemory ? [.. kept, $"{ReviseKey}: {FromMemoryValue}"] : kept;
         return string.Join('\n', written);
     }
 
@@ -274,6 +315,9 @@ public sealed class NetworkSchemas(Func<SchemaUseCases?> current, Func<ShellView
     public void Troubleshoot(string id) => Open(new SchemaOpening(id, Troubleshoot: true));
 
     /// <inheritdoc/>
+    public void RebuildFromMemory(string id, Action<ReviewRecall>? outcome = null) => Open(new SchemaOpening(id, FromMemory: true, InReview: outcome is not null), outcome);
+
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<SchemaDevices>> DevicesAsync()
     {
         if (current() is not { } schemas)
@@ -285,12 +329,12 @@ public sealed class NetworkSchemas(Func<SchemaUseCases?> current, Func<ShellView
 
     private readonly SchemaDeviceIndex _devices = new();
 
-    private void Open(SchemaOpening opening)
+    private void Open(SchemaOpening opening, Action<ReviewRecall>? outcome = null)
     {
         if (shell() is { } view && view.AllNavigation.FirstOrDefault(item => item.Id == SchemasModule.ModuleId) is { Page: SchemasPageViewModel page } entry)
         {
             var from = view.Current;
-            page.OpenFrom(opening, () => view.Navigate(from));
+            page.OpenFrom(opening, () => view.Navigate(from), outcome);
             view.Navigate(entry);
         }
     }

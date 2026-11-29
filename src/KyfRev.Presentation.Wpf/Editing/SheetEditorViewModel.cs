@@ -517,7 +517,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsInOrder))]
     [NotifyPropertyChangedFor(nameof(IsInTable))]
     [NotifyPropertyChangedFor(nameof(IsOnImage), nameof(CanChangeImage), nameof(ShowsImageCaption), nameof(ImageAlt), nameof(ImageWidthCm), nameof(ImageHeightCm))]
-    [NotifyPropertyChangedFor(nameof(IsCropping), nameof(IsNotCropping), nameof(CanSetImage), nameof(CropRatioLabel), nameof(CropRatioShort), nameof(IsOnNetwork), nameof(NetworkId), nameof(HidesAddresses), nameof(HidesVlans), nameof(HidesInterfaces), nameof(HidesNames))]
+    [NotifyPropertyChangedFor(nameof(IsCropping), nameof(IsNotCropping), nameof(CanSetImage), nameof(CropRatioLabel), nameof(CropRatioShort), nameof(IsOnNetwork), nameof(NetworkId), nameof(HidesAddresses), nameof(HidesVlans), nameof(HidesInterfaces), nameof(HidesNames), nameof(RebuildsFromMemory))]
     public partial EditorTools? Tools { get; private set; }
 
     /// <summary>Une image est choisie dans le texte mis en forme : l'onglet Image se montre.</summary>

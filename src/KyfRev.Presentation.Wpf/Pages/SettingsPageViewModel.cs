@@ -44,6 +44,14 @@ public sealed partial class SettingsPageViewModel : ObservableObject
     /// <summary>Sûr ou hésitant, avant de voir (rangée 32D), retenu sur cet ordinateur ; rien sans ses préférences.</summary>
     public ConfidenceSettingsViewModel? Confidence { get; }
 
+    /// <summary>« Aujourd'hui, aussi en fichier » (rangée 35D), retenu sur cet ordinateur ; rien tant que l'application ne le donne pas.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasTodayFile))]
+    public partial TodayFileSettingsViewModel? TodayFile { get; set; }
+
+    /// <summary>Le réglage du fichier « Aujourd'hui » se montre.</summary>
+    public bool HasTodayFile => TodayFile is not null;
+
     /// <summary>Réapprendre dans la séance (rangée 32C), retenu sur cet ordinateur ; rien sans ses préférences.</summary>
     public RelearnSettingsViewModel? Relearn { get; }
 
@@ -190,6 +198,8 @@ public sealed partial class SettingsPageViewModel : ObservableObject
     [RelayCommand]
     private async Task LoadAsync()
     {
+        // Le coffre a pu changer : chiffré ou non, le réglage du fichier « Aujourd'hui » le dit.
+        TodayFile?.Refresh();
         if (HasChanges)
         {
             return;

@@ -410,6 +410,7 @@ public sealed class UseCaseTests
         _ when type == typeof(PageLayout) => new PageLayout(PageFormat.A4),
         _ when type == typeof(IReadOnlyList<ConfusableMember>) => Array.Empty<ConfusableMember>(),
         _ when type == typeof(IReadOnlyList<SessionItem>) => Array.Empty<SessionItem>(),
+        _ when type == typeof(IReadOnlyList<KyfRev.Application.Text.TodayCheck>) => Array.Empty<KyfRev.Application.Text.TodayCheck>(),
         _ when type.IsEnum => Enum.GetValues(type).GetValue(0),
         _ => throw new InvalidOperationException($"Pas d'exemple pour {type}"),
     };

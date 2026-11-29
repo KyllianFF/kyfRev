@@ -165,6 +165,41 @@
               </CheckBox>
             </StackPanel>
           </kyf:Card>
+          <!-- Aujourd'hui sur le téléphone (rangée 35D) : retenu sur cet ordinateur ; refusé à un coffre chiffré, qui le dit. -->
+          <kyf:Card x:Name="TodayFileCard" Padding="16" Margin="0,0,0,8" DataContext="{Binding TodayFile}"
+                    Visibility="{Binding DataContext.HasTodayFile, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource Visible}}">
+            <StackPanel>
+              <TextBlock Text="{x:Static pages:TodayFileText.SettingTitle}" Style="{DynamicResource Kyf.Text.Subtitle}" AutomationProperties.HeadingLevel="Level2" Margin="0,0,0,4" />
+              <TextBlock Text="{x:Static pages:TodayFileText.OnThisComputer}" Style="{StaticResource Hint}" Margin="0,0,0,8" />
+              <TextBlock Text="{x:Static pages:TodayFileText.Help}" Style="{DynamicResource Kyf.Text.Body}" TextWrapping="Wrap" Margin="0,0,0,12" />
+              <CheckBox x:Name="TodayFileBox" Style="{DynamicResource Kyf.Switch}" IsChecked="{Binding IsOn}" IsEnabled="{Binding CanChoose}"
+                        AutomationProperties.Name="{x:Static pages:TodayFileText.Write}" AutomationProperties.HelpText="{x:Static pages:TodayFileText.WriteHelp}">
+                <StackPanel>
+                  <TextBlock Text="{x:Static pages:TodayFileText.Write}" Style="{DynamicResource Kyf.Text.BodyStrong}" TextWrapping="Wrap" />
+                  <TextBlock Text="{x:Static pages:TodayFileText.WriteHelp}" Style="{StaticResource Hint}" Margin="0,2,0,0" />
+                </StackPanel>
+              </CheckBox>
+              <Border Height="1" Background="{DynamicResource Kyf.Brush.Divider}" Margin="0,12" />
+              <CheckBox x:Name="TodayFileChecksBox" IsChecked="{Binding ReadsChecks}" IsEnabled="{Binding IsWritten}"
+                        AutomationProperties.Name="{x:Static pages:TodayFileText.ReadChecks}" AutomationProperties.HelpText="{x:Static pages:TodayFileText.ReadChecksHelp}">
+                <StackPanel>
+                  <TextBlock Text="{x:Static pages:TodayFileText.ReadChecks}" Style="{DynamicResource Kyf.Text.BodyStrong}" TextWrapping="Wrap" />
+                  <TextBlock Text="{x:Static pages:TodayFileText.ReadChecksHelp}" Style="{StaticResource Hint}" Margin="0,2,0,0" />
+                </StackPanel>
+              </CheckBox>
+              <TextBlock x:Name="TodayFileLine" Text="{Binding FileLine}" Style="{StaticResource Hint}" Margin="0,12,0,0" />
+              <Border x:Name="TodayFileEncrypted" Background="{DynamicResource Kyf.Brush.WarningBackground}" CornerRadius="{DynamicResource Kyf.Radius.Control}" Padding="12,10" Margin="0,12,0,0"
+                      Visibility="{Binding IsEncrypted, Converter={StaticResource Visible}}" AutomationProperties.LiveSetting="Polite">
+                <DockPanel>
+                  <Ellipse DockPanel.Dock="Left" Width="7" Height="7" Fill="{DynamicResource Kyf.Brush.Warning}" VerticalAlignment="Top" Margin="0,7,10,0" />
+                  <TextBlock x:Name="TodayFileEncryptedText" Style="{DynamicResource Kyf.Text.Body}" TextWrapping="Wrap">
+                    <Run Text="{x:Static pages:TodayFileText.EncryptedTitle}" FontWeight="SemiBold" />
+                    <Run Text="{x:Static pages:TodayFileText.EncryptedText}" />
+                  </TextBlock>
+                </DockPanel>
+              </Border>
+            </StackPanel>
+          </kyf:Card>
         </UniformGrid>
       </ScrollViewer>
     </Grid>

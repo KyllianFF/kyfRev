@@ -73,6 +73,30 @@ public static class NetworkText
     /// <summary>L'entrée du clic droit qui lance le dépannage (34B).</summary>
     public const string Troubleshoot = "S'entraîner au dépannage…";
 
+    /// <summary>L'entrée du clic droit qui ouvre la reconstruction de mémoire (34C).</summary>
+    public const string RebuildFromMemory = "Refaire ce schéma de mémoire…";
+
+    /// <summary>Le titre du bandeau d'un schéma que la fiche demande de refaire de mémoire, en révision (34C).</summary>
+    public const string FromMemoryTitle = "À refaire de mémoire";
+
+    /// <summary>Ce que dit ce bandeau.</summary>
+    public const string FromMemoryText = "Cette fiche demande de reconstruire ce schéma avant de le revoir. Comparé au modèle, il propose « Valider » ou « J'avais oublié » pour cette révision.";
+
+    /// <summary>Le bouton du bandeau qui ouvre la reconstruction.</summary>
+    public const string FromMemoryButton = "Reconstruire de mémoire";
+
+    /// <summary>Le groupe du ruban où la fiche demande la reconstruction (34C).</summary>
+    public const string ReviseGroup = "En révision";
+
+    /// <summary>La case du ruban qui pose la ligne <c>reviser: de-memoire</c>.</summary>
+    public const string FromMemoryOption = "Refaire de mémoire";
+
+    /// <summary>Ce que fait cette case.</summary>
+    public const string FromMemoryHelp = "En révision, le schéma ne se montre pas d'emblée : la fiche propose de le reconstruire de mémoire, puis de le comparer au modèle (ligne « reviser: de-memoire » du bloc).";
+
+    /// <summary>Le bouton du bandeau qui montre le schéma sans le refaire.</summary>
+    public const string ShowSchemaAnyway = "Voir le schéma";
+
     /// <summary>L'onglet « Schéma » du ruban, et son groupe « En révision, cacher ».</summary>
     public const string RibbonTab = "Schéma";
 

@@ -193,6 +193,16 @@ main. Paramètres › Coffre et chiffrement permet d'en ouvrir ou d'en créer un
   kyfRev tourne, même réduit : ordinateur éteint à l'heure choisie, le rappel vient au lancement suivant, le même jour. Coffre
   chiffré verrouillé, il dit seulement que des révisions vous attendent, avec « Ouvrir kyfRev ». « Ne pas déranger » de
   Windows le retient.
+- **Aujourd'hui sur le téléphone** : Paramètres › Révisions, « Aujourd'hui, aussi en fichier » (coupé au départ, retenu sur
+  cet ordinateur). kyfRev écrit `Aujourd'hui.md` à la racine du coffre, à son ouverture et chaque matin à 7 h s'il tourne :
+  les fiches et les passages à réviser, une case par élément, les définitions dans un bloc replié. Votre synchronisation
+  (Proton Drive, OneDrive…) le porte au téléphone, où n'importe quelle application Markdown l'ouvre ; ce n'est pas une
+  fiche, il ne se révise pas. Cochez ce que vous avez revu (`[-]`, une case barrée, dit « J'avais oublié ») : à l'ouverture
+  suivante, Aujourd'hui demande « 4 révisions faites ailleurs le 28/11 : les enregistrer ? ». Décochez ce que vous n'avez
+  fait que survoler ; « Enregistrer » les valide au jour du fichier, puis le fichier est réécrit pour aujourd'hui. « Plus
+  tard » repose la question à l'ouverture suivante : rien n'est compté sans votre accord, et le fichier n'est pas réécrit
+  tant qu'elle attend. Si la synchronisation laisse une copie de conflit, ses cases sont lues aussi ; aucune copie n'est
+  effacée. Un coffre chiffré refuse l'option : le fichier serait en clair, lisible sans votre mot de passe.
 - **Ce qui reste à chaque étape** : dans Statistiques, pour J1, J3, J7, J14, J30 et les rappels, la part validée et la part
   « J'avais oublié », pour tout le coffre, un dossier ou une étiquette, sur 4, 12 ou 52 semaines. Une phrase dit l'étape la
   plus fragile. Sous 20 révisions, une étape n'a pas de chiffre. En dessous, tous les dossiers d'un coup : un clic sur une
@@ -435,6 +445,18 @@ correction, dans les phrases du diagnostic : trouvée, ou manquée (et, sur le b
 « Montrer sur le plan » repère les fautes, « Recommencer, autres fautes » tire une nouvelle copie, « Fermer » quitte. Le
 résultat ne compte pas dans la révision des fiches.
 
+Pour refaire un schéma de mémoire : dans le Détail d'un schéma, « Plus », « Refaire ce schéma de mémoire… » (ou au clic
+droit sur un schéma dans une fiche). Au départ, les équipements à leur place, sans ce qu'on coche (câbles et ports, VLAN,
+adresses) ; ou le plateau seul : on pose aussi les équipements, reconnus par leur nom (sans égard aux majuscules ni aux
+accents). L'éditeur s'ouvre sur une copie de la page, jamais enregistrée, avec le temps passé en haut ; « ⋯ » change de mode
+ou abandonne. En mode simplifié, les ports ne se choisissent pas : seuls les équipements reliés et le nombre de câbles
+comptent ; en mode avancé, les ports aussi. « Comparer » pose le modèle : ce qui manque en tirets orangés, ce qui est faux
+en orangé, chaque écart numéroté sur le plan et dans la liste à droite (un clic l'amène au centre du plan) ; « Le modèle »
+et « Le mien » montrent l'un ou l'autre. Depuis une fiche en révision, l'issue s'écrit dans sa révision au retour :
+« Valider » sans écart ; avec un ou deux écarts, « Valider quand même » est proposé et « J'avais oublié » possible ; à
+partir de trois, « J'avais oublié » est proposé. « Refaire » repart d'une copie vide. Ouvert ailleurs, rien ne s'écrit :
+« Refaire » ou « Fermer ». À l'étroit, la liste monte en tiroir sous le plan.
+
 Dans l'éditeur, « Importer… », « Des sorties de commandes » : collez ce qu'un switch Cisco (IOS, IOS-XE) a répondu, telles
 quelles, avec l'invite (« SW-Etage2#show cdp neighbors detail »), ou déposez un fichier .txt. kyfRev lit show cdp
 neighbors detail, show lldp neighbors detail, show vlan brief, show interfaces trunk, show running-config et show ip
@@ -471,7 +493,11 @@ sont des boutons, pour le toucher. Dans une fenêtre étroite (moins de 600 px),
 de la barre de révision : le plan reste en vue au-dessus, ses lignes défilent, « Tout dévoiler » est à côté de son titre,
 et Échap la referme. Les champs comptent dans « Texte à trous : 2 sur 14 affichés ». Une adresse se tape
 avec son masque (« 10.0.99.12/24 »). Au clic droit sur un schéma dans une fiche : « Modifier le schéma »,
-« S'entraîner au dépannage… » (les réglages du dépannage s'ouvrent ; les fermer revient à la fiche) et « Copier l'image ».
+« S'entraîner au dépannage… » (les réglages du dépannage s'ouvrent ; les fermer revient à la fiche), « Refaire ce schéma
+de mémoire… » et « Copier l'image ». Une fiche peut demander de refaire un schéma avant de le revoir : case « Refaire de
+mémoire » de l'onglet « Schéma » du ruban, qui écrit `reviser: de-memoire` dans le bloc. En révision (rappel actif), un
+bandeau « À refaire de mémoire » prend alors la place du schéma, avec « Reconstruire de mémoire » et « Voir le schéma ».
+Sans la ligne, rien ne change.
 
 Dans les fiches, en lecture, les noms d'équipements, les noms d'hôtes et les adresses des schémas du coffre se marquent
 d'un tiret vert, comme les mots définis d'un pointillé : noms exacts seulement, majuscules comprises (« le switch de

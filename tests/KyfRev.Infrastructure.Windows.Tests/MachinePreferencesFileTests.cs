@@ -40,6 +40,9 @@ public sealed class MachinePreferencesFileTests
         RelearnMaximum = 20,
         AskConfidence = true,
         SignalSureButForgotten = false,
+        TodayFile = true,
+        TodayFileReadsChecks = false,
+        TodayFileAnswered = new DateOnly(2026, 11, 28),
         Voice = "Microsoft Hortense Desktop",
         Rate = 1.5,
     };
@@ -53,11 +56,11 @@ public sealed class MachinePreferencesFileTests
 
         var text = File.ReadAllText(Path.Combine(folder.Path, "preferences.json"));
 
-        foreach (var key in new[] { "rappelDuJour", "rappelHeure", "rappelDonneLe", "resistentApres", "resistentSurAujourdhui", "resistentEcartes", "revoirEnFinDeSeance", "retoursParElement", "revusEnFinAuPlus", "direSiSur", "signalerSurMaisOublie" })
+        foreach (var key in new[] { "rappelDuJour", "rappelHeure", "rappelDonneLe", "resistentApres", "resistentSurAujourdhui", "resistentEcartes", "revoirEnFinDeSeance", "retoursParElement", "revusEnFinAuPlus", "direSiSur", "signalerSurMaisOublie", "aujourdhuiEnFichier", "aujourdhuiLireCases", "aujourdhuiRelu" })
         {
             Assert.DoesNotContain(key, text, "un fichier qui ne s'en sert pas reste tel qu'il était");
         }
-        File.WriteAllText(Path.Combine(folder.Path, "preferences.json"), "{\"rappelHeure\": \"25:00\", \"rappelDonneLe\": \"hier\", \"resistentApres\": 99, \"retoursParElement\": 9, \"revusEnFinAuPlus\": 500}");
+        File.WriteAllText(Path.Combine(folder.Path, "preferences.json"), "{\"rappelHeure\": \"25:00\", \"rappelDonneLe\": \"hier\", \"resistentApres\": 99, \"retoursParElement\": 9, \"revusEnFinAuPlus\": 500, \"aujourdhuiRelu\": \"jamais\"}");
         var odd = store.Load();
         Assert.AreEqual(MachinePreferences.DefaultReminderTime, odd.DailyReminderTime);
         Assert.IsNull(odd.DailyReminderDay);
@@ -66,6 +69,9 @@ public sealed class MachinePreferencesFileTests
         Assert.IsTrue(odd.RelearnInSession, "activé au départ");
         Assert.IsFalse(odd.AskConfidence, "sûr ou hésitant : coupé au départ");
         Assert.IsTrue(odd.SignalSureButForgotten, "le signal : oui au départ");
+        Assert.IsNull(odd.TodayFileAnswered);
+        Assert.IsTrue(odd.TodayFileReadsChecks, "les cases se relisent au départ");
+        Assert.IsFalse(odd.TodayFile, "coupé au départ");
         Assert.AreEqual(new RelearnRules(true, 5, 50), RelearnRules.Of(odd));
         Assert.IsEmpty(new MachinePreferences { ResistDismissed = " a , ,b" }.ResistDismissedSet.Except(["a", "b"]));
     }
