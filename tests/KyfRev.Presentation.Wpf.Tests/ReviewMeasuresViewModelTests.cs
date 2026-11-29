@@ -435,7 +435,7 @@ public sealed class ReviewMeasuresViewModelTests
 
         time.AdvanceDays(1);
         news = DayNews.Locked;
-        Assert.AreEqual(new ReminderBubble(DailyReminderText.LockedTitle, DailyReminderText.LockedText), await reminder.CheckAsync());
+        Assert.AreEqual(new ReminderBubble(DailyReminderText.LockedTitle, DailyReminderText.LockedText, IsLocked: true), await reminder.CheckAsync());
 
         time.AdvanceDays(1);
         machine.Update(preferences => preferences with { DailyReminder = false });

@@ -131,8 +131,10 @@ Source: "..\src\KyfRev.DesignSystem\Fonts\OFL-*.txt"; DestDir: "{app}\licences";
 Source: "{#WebView2Setup}"; DestName: "MicrosoftEdgeWebview2Setup.exe"; Flags: dontcopy
 
 [Icons]
-Name: "{autoprograms}\kyfRev"; Filename: "{app}\kyfRev.exe"; Check: ShortcutWanted(0)
-Name: "{autodesktop}\kyfRev"; Filename: "{app}\kyfRev.exe"; Check: ShortcutWanted(1)
+; L'identité de kyfRev chez Windows (WindowsToasts.AppId) : la notification du rappel du jour, avec ses boutons, vient de
+; l'application que nomme le raccourci du menu Démarrer. Sans lui (case décochée), le rappel reste la bulle de l'icône.
+Name: "{autoprograms}\kyfRev"; Filename: "{app}\kyfRev.exe"; AppUserModelID: "KyllianFF.kyfRev"; Check: ShortcutWanted(0)
+Name: "{autodesktop}\kyfRev"; Filename: "{app}\kyfRev.exe"; AppUserModelID: "KyllianFF.kyfRev"; Check: ShortcutWanted(1)
 
 [Run]
 ; L'installateur tient encore le mutex kyfRevInstallation : sans --apres-installation, kyfRev le verrait et se refermerait

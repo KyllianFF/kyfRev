@@ -36,6 +36,71 @@ public static class DailyReminderText
 
     /// <summary>La ligne sous le titre, coffre verrouillé.</summary>
     public const string LockedText = "Le coffre est verrouillé : ouvrez kyfRev pour les voir.";
+
+    /// <summary>Le bouton de la notification qui ouvre la séance.</summary>
+    public const string Start = "Commencer";
+
+    /// <summary>Le bouton de la notification qui ouvre Aujourd'hui.</summary>
+    public const string SeeToday = "Voir Aujourd'hui";
+
+    /// <summary>Le bouton de la notification, coffre verrouillé.</summary>
+    public const string OpenApp = "Ouvrir kyfRev";
+}
+
+/// <summary>Ce que demande un clic sur la notification du rappel, ou sur un de ses boutons.</summary>
+public enum ReminderAnswer
+{
+    /// <summary>Le texte, ou « Voir Aujourd'hui » : kyfRev sur Aujourd'hui.</summary>
+    Today,
+
+    /// <summary>« Commencer » : kyfRev sur la séance.</summary>
+    Start,
+
+    /// <summary>« Ouvrir kyfRev », coffre verrouillé : la fenêtre, qui demande de le déverrouiller.</summary>
+    Open,
+}
+
+/// <summary>
+/// La notification de Windows du rappel du jour (maquette 32E) : le nombre en titre, « Commencer » et « Voir Aujourd'hui » ;
+/// coffre verrouillé, le titre, sa ligne et « Ouvrir kyfRev ». Un clic sur le texte ouvre Aujourd'hui.
+/// </summary>
+public static class ReminderToast
+{
+    private const string Today = "aujourdhui";
+    private const string Start = "commencer";
+    private const string Open = "ouvrir";
+
+    /// <summary>Le contenu de la notification, dans le schéma des notifications de Windows.</summary>
+    public static string Xml(ReminderBubble bubble)
+    {
+        ArgumentNullException.ThrowIfNull(bubble);
+        static System.Xml.Linq.XElement Button(string content, string arguments) =>
+            new("action", new System.Xml.Linq.XAttribute("content", content), new System.Xml.Linq.XAttribute("arguments", arguments), new System.Xml.Linq.XAttribute("activationType", "foreground"));
+        var texts = new List<System.Xml.Linq.XElement> { new("text", bubble.Title) };
+        if (bubble.IsLocked)
+        {
+            texts.Add(new("text", bubble.Text));
+        }
+        var toast = new System.Xml.Linq.XElement(
+            "toast",
+            new System.Xml.Linq.XAttribute("launch", bubble.IsLocked ? Open : Today),
+            new System.Xml.Linq.XAttribute("activationType", "foreground"),
+            new System.Xml.Linq.XElement("visual", new System.Xml.Linq.XElement("binding", new System.Xml.Linq.XAttribute("template", "ToastGeneric"), texts)),
+            new System.Xml.Linq.XElement(
+                "actions",
+                bubble.IsLocked
+                    ? [Button(DailyReminderText.OpenApp, Open)]
+                    : new[] { Button(DailyReminderText.Start, Start), Button(DailyReminderText.SeeToday, Today) }));
+        return toast.ToString(System.Xml.Linq.SaveOptions.DisableFormatting);
+    }
+
+    /// <summary>Ce que demandent les arguments d'un clic ; ce qui ne se lit pas ramène sur Aujourd'hui.</summary>
+    public static ReminderAnswer AnswerOf(string? arguments) => arguments switch
+    {
+        Start => ReminderAnswer.Start,
+        Open => ReminderAnswer.Open,
+        _ => ReminderAnswer.Today,
+    };
 }
 
 /// <summary>Ce que kyfRev sait de la journée au moment du rappel.</summary>
@@ -67,10 +132,11 @@ public sealed record DayNews(DayNewsKind Kind, int Due = 0, int Late = 0)
 /// <summary>Une bulle de Windows : son titre et sa ligne.</summary>
 /// <param name="Title">« 6 révisions aujourd'hui · 2 en retard ».</param>
 /// <param name="Text">« Un clic ouvre Aujourd'hui. ».</param>
-public sealed record ReminderBubble(string Title, string Text);
+/// <param name="IsLocked">Le coffre chiffré est verrouillé : le nombre ne se lit pas.</param>
+public sealed record ReminderBubble(string Title, string Text, bool IsLocked = false);
 
 /// <summary>
-/// Le rappel du jour (rangée 32E) : à l'heure choisie, une fois par jour au plus, la bulle de l'icône de kyfRev dit combien de
+/// Le rappel du jour (rangée 32E) : à l'heure choisie, une fois par jour au plus, une notification de Windows (la bulle de l'icône en version portable) dit combien de
 /// révisions attendent ; rien s'il n'y a rien à réviser. Seulement quand kyfRev tourne : passé l'heure, il vient au lancement
 /// suivant, le même jour. Coffre verrouillé, il dit seulement que des révisions attendent. Windows garde la main : « Ne pas
 /// déranger » le retient, et ses paramètres de notifications le coupent.
@@ -116,7 +182,7 @@ public sealed class DailyReminder
             }
             _machine.Update(current => current with { DailyReminderDay = today });
             return news.Kind == DayNewsKind.Locked
-                ? new ReminderBubble(DailyReminderText.LockedTitle, DailyReminderText.LockedText)
+                ? new ReminderBubble(DailyReminderText.LockedTitle, DailyReminderText.LockedText, IsLocked: true)
                 : news.Due > 0 ? new ReminderBubble(DailyReminderText.CountOf(news.Due, news.Late), DailyReminderText.OpenToday) : null;
         }
         finally
