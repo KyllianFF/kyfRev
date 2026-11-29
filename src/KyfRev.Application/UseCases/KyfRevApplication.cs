@@ -41,6 +41,7 @@ public sealed class KyfRevApplication : IDisposable
         Backups = new BackupUseCases(_host, backups, time);
         Exports = new ExportUseCases(_host, time);
         Search = new SearchUseCases(_host);
+        Confusables = new ConfusableUseCases(_host, time);
     }
 
     /// <summary>Le coffre ouvert, que les modules partagent avec les cas d'usage du cœur.</summary>
@@ -93,6 +94,9 @@ public sealed class KyfRevApplication : IDisposable
 
     /// <summary>Recherche globale.</summary>
     public SearchUseCases Search { get; }
+
+    /// <summary>Notions à ne pas confondre (rangée 33E).</summary>
+    public ConfusableUseCases Confusables { get; }
 
     /// <summary>Ferme le coffre ouvert.</summary>
     public void Dispose() => _host.Dispose();

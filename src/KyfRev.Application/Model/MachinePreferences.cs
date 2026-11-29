@@ -192,6 +192,15 @@ public sealed record MachinePreferences
     /// <summary>« Aujourd'hui » dit aussi combien d'éléments résistent, s'il y en a. Oui par défaut.</summary>
     public bool ResistOnToday { get; init; } = true;
 
+    /// <summary>Après « J'avais oublié », l'élément revient en fin de séance (rangée 32C). Oui par défaut.</summary>
+    public bool RelearnInSession { get; init; } = true;
+
+    /// <summary>Retours en fin de séance par élément, au plus.</summary>
+    public int RelearnReturns { get; init; } = RelearnRules.DefaultReturns;
+
+    /// <summary>Éléments revus en fin de séance, au plus.</summary>
+    public int RelearnMaximum { get; init; } = RelearnRules.DefaultMaximum;
+
     /// <summary>Les éléments à ne plus signaler : leurs identifiants séparés par des virgules ; vide au départ.</summary>
     public string ResistDismissed { get; init; } = string.Empty;
 

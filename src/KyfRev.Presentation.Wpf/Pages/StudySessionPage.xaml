@@ -20,9 +20,39 @@
         </DataTrigger>
       </Style.Triggers>
     </Style>
+
+    <!-- Une pastille de la barre : ce qui attend la fin de la séance (32C), ou le groupe en cours (33E). -->
+    <Style x:Key="SessionChip" TargetType="Border">
+      <Setter Property="Background" Value="{DynamicResource Kyf.Brush.NavigationActiveBackground}" />
+      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="Padding" Value="10,3" />
+      <Setter Property="Margin" Value="12,0,0,0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="TextElement.Foreground" Value="{DynamicResource Kyf.Brush.NavigationActiveText}" />
+    </Style>
+
+    <!-- « 2 à revoir en fin de séance », ou « 2 à revoir à la fin » à l'étroit. -->
+    <Style x:Key="ToRelearnText" TargetType="TextBlock">
+      <Setter Property="Text" Value="{Binding ToRelearnLabel}" />
+      <Setter Property="FontSize" Value="{DynamicResource Kyf.FontSize.Caption}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding ActualWidth, ElementName=Self, Converter={StaticResource AtLeast}, ConverterParameter=560}" Value="False">
+          <Setter Property="Text" Value="{Binding ToRelearnShort}" />
+        </DataTrigger>
+      </Style.Triggers>
+    </Style>
+
+    <!-- L'étape « Qu'est-ce qui les distingue ? » d'un groupe de notions (33E). -->
+    <DataTemplate DataType="{x:Type pages:ConfusableComparisonViewModel}">
+      <pages:ConfusableComparisonPage />
+    </DataTemplate>
   </UserControl.Resources>
   <UserControl.InputBindings>
     <KeyBinding Key="Right" Modifiers="Control" Command="{Binding NextCommand}" />
+    <!-- Le raccourci de Valider, quand la fiche n'a rien à valider : « Je l'ai retrouvé » au second passage, « Continuer » sinon. -->
+    <KeyBinding shell:ShortcutMap.Id="valider" Key="Enter" Modifiers="Control" Command="{Binding PrimaryCommand}" />
   </UserControl.InputBindings>
 
   <Grid>
@@ -42,31 +72,57 @@
           <Border x:Name="ProgressFill" Background="{DynamicResource Kyf.Brush.Primary}" kyf:Transitions.Fill="{Binding Progress}" />
         </Grid>
         <DockPanel Margin="16,8">
-          <WrapPanel Style="{StaticResource SessionActions}">
+          <!-- Au moins la hauteur de « Suivant » : la barre ne change pas de hauteur en fin de séance, où il n'est plus là. -->
+          <WrapPanel Style="{StaticResource SessionActions}" MinHeight="44">
             <Button x:Name="FullScreenButton" Command="{Binding ToggleFullScreenCommand}" Style="{DynamicResource Kyf.Button.Icon}" Margin="0,0,8,0"
                     Content="{x:Static kyf:Icons.FocusMode}" ToolTip="{shell:Shortcut plein-ecran}" AutomationProperties.Name="{x:Static pages:SessionText.FullScreen}"
                     AutomationProperties.AcceleratorKey="{shell:Shortcut plein-ecran}" />
             <Button x:Name="EndButton" Content="{x:Static pages:SessionText.Finish}" Command="{Binding EndCommand}" Margin="0,0,8,0" />
-            <!-- Rien n'a été fait : « Passer » ; une fois l'élément traité : « Suivant », en bouton principal. -->
+            <!-- Rien n'a été fait : « Passer » ; une fois l'élément traité : « Suivant », en bouton principal. En fin de séance, ni
+                 l'un ni l'autre : on retrouve, ou on revoit (32C). -->
             <!-- La hauteur de « Suivant », bouton principal : la barre ne change pas de hauteur quand l'un remplace l'autre. -->
-            <Button x:Name="SkipButton" MinHeight="44" kyf:Transitions.SwappedIn="{Binding IsWaiting}" Command="{Binding NextCommand}" ToolTip="Ctrl+→" AutomationProperties.Name="{x:Static pages:SessionText.Skip}"
-                    AutomationProperties.AcceleratorKey="Ctrl+→">
-              <StackPanel Orientation="Horizontal">
-                <TextBlock Text="{x:Static pages:SessionText.Skip}" VerticalAlignment="Center" />
-                <kyf:Icon Text="&#xE72A;" Margin="8,0,0,0" />
-              </StackPanel>
-            </Button>
-            <Button x:Name="NextButton" kyf:Transitions.SwappedIn="{Binding HasActed}" Command="{Binding NextCommand}" Style="{DynamicResource Kyf.Button.Primary}" ToolTip="Ctrl+→"
-                    AutomationProperties.Name="{x:Static pages:SessionText.Next}" AutomationProperties.AcceleratorKey="Ctrl+→">
-              <StackPanel Orientation="Horizontal">
-                <TextBlock Text="{x:Static pages:SessionText.Next}" VerticalAlignment="Center" />
-                <kyf:Icon Text="&#xE72A;" Margin="8,0,0,0" />
-              </StackPanel>
-            </Button>
+            <Grid x:Name="SkipSlot" Visibility="{Binding ShowsSkip, Converter={StaticResource Visible}}">
+              <Button x:Name="SkipButton" MinHeight="44" kyf:Transitions.SwappedIn="{Binding IsWaiting}" Command="{Binding NextCommand}" ToolTip="Ctrl+→" AutomationProperties.Name="{x:Static pages:SessionText.Skip}"
+                      AutomationProperties.AcceleratorKey="Ctrl+→">
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="{x:Static pages:SessionText.Skip}" VerticalAlignment="Center" />
+                  <kyf:Icon Text="&#xE72A;" Margin="8,0,0,0" />
+                </StackPanel>
+              </Button>
+              <Button x:Name="NextButton" kyf:Transitions.SwappedIn="{Binding HasActed}" Command="{Binding NextCommand}" Style="{DynamicResource Kyf.Button.Primary}" ToolTip="Ctrl+→"
+                      AutomationProperties.Name="{x:Static pages:SessionText.Next}" AutomationProperties.AcceleratorKey="Ctrl+→">
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="{x:Static pages:SessionText.Next}" VerticalAlignment="Center" />
+                  <kyf:Icon Text="&#xE72A;" Margin="8,0,0,0" />
+                </StackPanel>
+              </Button>
+            </Grid>
           </WrapPanel>
-          <StackPanel VerticalAlignment="Center" AutomationProperties.Name="{Binding ProgressName}">
-            <TextBlock x:Name="ProgressLabel" kyf:Transitions.RollingText="{Binding ProgressLabel}" Style="{DynamicResource Kyf.Text.BodyStrong}" />
-          </StackPanel>
+          <WrapPanel VerticalAlignment="Center">
+            <StackPanel VerticalAlignment="Center" AutomationProperties.Name="{Binding ProgressName}">
+              <TextBlock x:Name="ProgressLabel" kyf:Transitions.RollingText="{Binding ProgressLabel}" Style="{DynamicResource Kyf.Text.BodyStrong}" />
+            </StackPanel>
+            <!-- En fin de séance : ce qui a été fait avant. -->
+            <TextBlock x:Name="DoneLabel" Text="{Binding DoneLabel}" Style="{DynamicResource Kyf.Text.Secondary}" VerticalAlignment="Center" Margin="12,0,0,0"
+                       Visibility="{Binding IsRelearning, Converter={StaticResource Visible}}" />
+            <!-- Des oublis attendent la fin de la séance (32C). -->
+            <Border x:Name="ToRelearnChip" Style="{StaticResource SessionChip}" Visibility="{Binding HasToRelearn, Converter={StaticResource Visible}}"
+                    AutomationProperties.Name="{Binding ToRelearnLabel}" AutomationProperties.LiveSetting="Polite" ToolTip="{Binding ToRelearnLabel}">
+              <StackPanel Orientation="Horizontal">
+                <kyf:Icon Text="{x:Static kyf:Icons.Sync}" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Center" />
+                <TextBlock x:Name="ToRelearnText" Style="{StaticResource ToRelearnText}" />
+              </StackPanel>
+            </Border>
+            <!-- L'élément vient avec son groupe de notions à ne pas confondre (33E). -->
+            <Border x:Name="GroupChip" Style="{StaticResource SessionChip}" Visibility="{Binding HasGroup, Converter={StaticResource Visible}}"
+                    AutomationProperties.Name="{Binding GroupName}" ToolTip="{Binding GroupLabel}">
+              <StackPanel Orientation="Horizontal">
+                <kyf:Icon Text="{x:Static kyf:Icons.SmartArt}" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Center" />
+                <TextBlock x:Name="GroupText" Text="{Binding GroupLabel}" FontSize="{DynamicResource Kyf.FontSize.Caption}" FontWeight="SemiBold" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" MaxWidth="360" />
+              </StackPanel>
+            </Border>
+          </WrapPanel>
         </DockPanel>
       </StackPanel>
     </Border>
@@ -80,7 +136,11 @@
       <kyf:Icon Text="{x:Static kyf:Icons.Success}" FontSize="40" Foreground="{DynamicResource Kyf.Brush.Success}" HorizontalAlignment="Center" />
       <TextBlock x:Name="SummaryTitle" Text="{x:Static pages:SessionText.SummaryTitle}" Style="{DynamicResource Kyf.Text.Title}" HorizontalAlignment="Center"
                  Margin="0,12,0,0" AutomationProperties.HeadingLevel="Level1" />
-      <TextBlock x:Name="Summary" Text="{Binding Summary}" Style="{DynamicResource Kyf.Text.Secondary}" HorizontalAlignment="Center" Margin="0,4,0,16" />
+      <TextBlock x:Name="Summary" Text="{Binding Summary}" Style="{DynamicResource Kyf.Text.Secondary}" HorizontalAlignment="Center" Margin="0,4,0,0" TextWrapping="Wrap" TextAlignment="Center" />
+      <!-- Les oublis revus en fin de séance (32C). -->
+      <TextBlock x:Name="RelearnSummary" Text="{Binding RelearnSummary}" Style="{DynamicResource Kyf.Text.Secondary}" HorizontalAlignment="Center" Margin="0,4,0,0"
+                 TextWrapping="Wrap" TextAlignment="Center" Visibility="{Binding HasRelearnSummary, Converter={StaticResource Visible}}" />
+      <Border Height="16" />
       <!-- Les libellés à gauche, les chiffres alignés à droite, en chasse fixe. -->
       <kyf:Card MinWidth="280">
         <Grid>

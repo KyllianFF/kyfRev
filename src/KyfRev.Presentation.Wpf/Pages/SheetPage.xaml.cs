@@ -1160,4 +1160,6 @@ internal sealed class OpenedSheetMenu(SheetPageViewModel page) : ISheetMenuHost
     public void Trash(SheetTarget sheet) => page.SheetActions?.Trash(sheet);
 
     public IReadOnlyList<MenuContribution> Extensions(SheetTarget sheet) => page.SheetActions?.Extensions(sheet) ?? [];
+
+    public ConfusablesDialogViewModel? Confusables => page.SheetActions?.Confusables;
 }

@@ -107,6 +107,41 @@
                       Command="{Binding RestoreDismissedCommand}" Visibility="{Binding HasDismissed, Converter={StaticResource Visible}}" />
             </StackPanel>
           </kyf:Card>
+          <!-- Réapprendre dans la séance (rangée 32C) : retenu sur cet ordinateur dès qu'il change, hors de « Enregistrer ». -->
+          <kyf:Card x:Name="RelearnCard" Padding="16" Margin="0,0,0,8" DataContext="{Binding Relearn}"
+                    Visibility="{Binding DataContext.HasResistance, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource Visible}}">
+            <StackPanel>
+              <TextBlock Text="{x:Static pages:RelearnText.SettingTitle}" Style="{DynamicResource Kyf.Text.Subtitle}" AutomationProperties.HeadingLevel="Level2" Margin="0,0,0,4" />
+              <TextBlock Text="{x:Static pages:RelearnText.OnThisComputer}" Style="{StaticResource Hint}" Margin="0,0,0,12" />
+              <CheckBox x:Name="RelearnBox" Style="{DynamicResource Kyf.Switch}" IsChecked="{Binding Enabled}"
+                        AutomationProperties.Name="{x:Static pages:RelearnText.Enabled}" AutomationProperties.HelpText="{x:Static pages:RelearnText.EnabledHelp}">
+                <StackPanel>
+                  <TextBlock Text="{x:Static pages:RelearnText.Enabled}" Style="{DynamicResource Kyf.Text.BodyStrong}" TextWrapping="Wrap" />
+                  <TextBlock Text="{x:Static pages:RelearnText.EnabledHelp}" Style="{StaticResource Hint}" Margin="0,2,0,0" />
+                </StackPanel>
+              </CheckBox>
+              <Border Height="1" Background="{DynamicResource Kyf.Brush.Divider}" Margin="0,12" />
+              <kyf:AdaptiveRow IsEnabled="{Binding Enabled}">
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock Text="{x:Static pages:RelearnText.Returns}" Style="{DynamicResource Kyf.Text.BodyStrong}" TextWrapping="Wrap" />
+                  <TextBlock Text="{x:Static pages:RelearnText.ReturnsHelp}" Style="{StaticResource Hint}" Margin="0,2,0,0" />
+                </StackPanel>
+                <TextBox x:Name="RelearnReturnsBox" kyf:AdaptiveRow.Part="Trailing" Text="{Binding Returns, UpdateSourceTrigger=PropertyChanged}" Width="56" VerticalAlignment="Center"
+                         HorizontalContentAlignment="Center" AutomationProperties.Name="{x:Static pages:RelearnText.Returns}" AutomationProperties.HelpText="{x:Static pages:RelearnText.ReturnsHelp}" />
+              </kyf:AdaptiveRow>
+              <Border Height="1" Background="{DynamicResource Kyf.Brush.Divider}" Margin="0,12" />
+              <kyf:AdaptiveRow IsEnabled="{Binding Enabled}">
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock Text="{x:Static pages:RelearnText.Maximum}" Style="{DynamicResource Kyf.Text.BodyStrong}" TextWrapping="Wrap" />
+                  <TextBlock Text="{x:Static pages:RelearnText.MaximumHelp}" Style="{StaticResource Hint}" Margin="0,2,0,0" />
+                </StackPanel>
+                <TextBox x:Name="RelearnMaximumBox" kyf:AdaptiveRow.Part="Trailing" Text="{Binding Maximum, UpdateSourceTrigger=PropertyChanged}" Width="56" VerticalAlignment="Center"
+                         HorizontalContentAlignment="Center" AutomationProperties.Name="{x:Static pages:RelearnText.Maximum}" AutomationProperties.HelpText="{x:Static pages:RelearnText.MaximumHelp}" />
+              </kyf:AdaptiveRow>
+              <TextBlock x:Name="RelearnError" Text="{Binding Error}" Foreground="{DynamicResource Kyf.Brush.Critical}" TextWrapping="Wrap" Margin="0,4,0,0"
+                         Visibility="{Binding HasError, Converter={StaticResource Visible}}" AutomationProperties.LiveSetting="Assertive" />
+            </StackPanel>
+          </kyf:Card>
         </UniformGrid>
       </ScrollViewer>
     </Grid>

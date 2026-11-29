@@ -53,7 +53,133 @@ public sealed partial class StudySessionViewModel : ObservableObject, ILeaving
         _since = time.GetUtcNow();
         Summary = string.Empty;
         Duration = string.Empty;
-        ShowCurrent();
+        RelearnSummary = string.Empty;
+        // Une séance reprise à sa fin : ses oublis à revoir, ou le bilan.
+        if (_session.Position < Total)
+        {
+            ShowCurrent();
+        }
+        else if (!_session.ToRelearn.IsDefaultOrEmpty)
+        {
+            ShowRelearn();
+        }
+        else
+        {
+            Finish();
+        }
+    }
+
+    /// <summary>
+    /// Réapprendre dans la séance (rangée 32C) : après « J'avais oublié », l'élément revient en fin de séance ; rien ne revient
+    /// tant que la séance ne le reçoit pas. Le second passage ne touche pas au calendrier.
+    /// </summary>
+    public RelearnRules Relearn { get; init; } = RelearnRules.Off;
+
+    /// <summary>La fin de la séance : les oublis reviennent, un à un.</summary>
+    public bool IsRelearning => !IsFinished && _session.Position >= Total;
+
+    /// <summary>Des oublis attendent la fin de la séance : la barre le dit.</summary>
+    public bool HasToRelearn => !IsRelearning && !IsFinished && !_session.ToRelearn.IsDefaultOrEmpty;
+
+    /// <summary>« 2 à revoir en fin de séance ».</summary>
+    public string ToRelearnLabel => RelearnText.ToRelearnOf(_session.ToRelearn.Length);
+
+    /// <summary>« 2 à revoir à la fin », à l'étroit.</summary>
+    public string ToRelearnShort => RelearnText.ToRelearnShortOf(_session.ToRelearn.Length);
+
+    /// <summary>« 9 éléments faits », sous la barre, en fin de séance.</summary>
+    public string DoneLabel => RelearnText.DoneOf(_session.Done);
+
+    /// <summary>« Passer » ou « Suivant » se montrent : pas en fin de séance, où l'on retrouve ou revoit.</summary>
+    public bool ShowsSkip => !IsRelearning;
+
+    /// <summary>« Routage dynamique · 2 sur 3 » : l'élément vient avec son groupe de notions à ne pas confondre (rangée 33E).</summary>
+    public string? GroupLabel => GroupPosition() is { } at ? ConfusablesText.PositionOf(at.Group, at.Position, at.Total) : null;
+
+    /// <summary>« Groupe Routage dynamique, notion 2 sur 3 », pour le lecteur d'écran.</summary>
+    public string? GroupName => GroupPosition() is { } at ? ConfusablesText.PositionNameOf(at.Group, at.Position, at.Total) : null;
+
+    /// <summary>L'élément vient avec son groupe.</summary>
+    public bool HasGroup => GroupLabel is not null;
+
+    /// <summary>« 2 oublis revus en fin de séance, retrouvés au second passage. », au bilan ; vide sans oubli revu.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasRelearnSummary))]
+    public partial string RelearnSummary { get; private set; }
+
+    /// <summary>Le bilan dit ce que sont devenus les oublis revus.</summary>
+    public bool HasRelearnSummary => RelearnSummary.Length > 0;
+
+    /// <summary>
+    /// Ce que fait le raccourci de Valider quand la fiche n'a rien à valider : « Je l'ai retrouvé » au second passage,
+    /// « Continuer » pour une notion venue sans compter ou la comparaison d'un groupe ; rien sinon.
+    /// </summary>
+    public System.Windows.Input.ICommand? PrimaryCommand =>
+        IsRelearning ? FoundCommand
+        : IsRunning && CurrentItem is { } item && (item.Companion || item.Comparison) ? NextCommand
+        : null;
+
+    /// <summary>L'élément en cours ; rien en fin de séance ou une fois terminée.</summary>
+    private SessionItem? CurrentItem => _session.Position < Total ? _session.Items[_session.Position] : null;
+
+    /// <summary>L'oubli revu en ce moment ; rien hors de la fin de séance.</summary>
+    private RelearnItem? CurrentRelearn => IsRelearning && !_session.ToRelearn.IsDefaultOrEmpty ? _session.ToRelearn[0] : null;
+
+    /// <summary>« Je l'ai retrouvé » : l'oubli ne revient plus ; le calendrier ne change pas.</summary>
+    [RelayCommand(CanExecute = nameof(IsRelearning))]
+    private void Found() => AfterRelearn(found: true, again: false);
+
+    /// <summary>« Encore à revoir » : l'oubli revient une fois de plus, s'il le peut encore ; le calendrier ne change pas.</summary>
+    [RelayCommand(CanExecute = nameof(IsRelearning))]
+    private void Again() => AfterRelearn(found: false, again: true);
+
+    /// <summary>Le second passage est fait : l'oubli suivant, ou le bilan.</summary>
+    private void AfterRelearn(bool found, bool again)
+    {
+        if (CurrentRelearn is not { } entry)
+        {
+            return;
+        }
+        var rest = _session.ToRelearn.RemoveAt(0);
+        if (again && entry.Returns < Relearn.Returns)
+        {
+            rest = rest.Add(entry with { Returns = entry.Returns + 1 });
+        }
+        _session = _session with
+        {
+            ToRelearn = rest,
+            RelearnDone = _session.RelearnDone + 1,
+            Found = _session.Found + (found ? 1 : 0),
+        };
+        if (rest.IsEmpty)
+        {
+            Finish();
+        }
+        else
+        {
+            ShowRelearn();
+        }
+    }
+
+    /// <summary>Le groupe de l'élément en cours, et sa place parmi les éléments du groupe qui se suivent.</summary>
+    private (string Group, int Position, int Total)? GroupPosition()
+    {
+        if (CurrentItem is not { Group: { } group })
+        {
+            return null;
+        }
+        var first = _session.Position;
+        while (first > 0 && _session.Items[first - 1] is { Comparison: false } previous && previous.Group == group)
+        {
+            first--;
+        }
+        var last = _session.Position;
+        while (last + 1 < Total && _session.Items[last + 1] is { Comparison: false } next && next.Group == group)
+        {
+            last++;
+        }
+        var total = last - first + 1;
+        return CurrentItem.Comparison ? (group, total - 1, total - 1) : (group, _session.Position - first + 1, total);
     }
 
     /// <summary>La séance telle qu'elle est gardée.</summary>
@@ -136,11 +262,15 @@ public sealed partial class StudySessionViewModel : ObservableObject, ILeaving
     /// <summary>La séance est en cours.</summary>
     public bool IsRunning => !IsFinished;
 
-    /// <summary>« Séance : 3 / 12 ».</summary>
-    public string ProgressLabel => SessionText.ProgressOf(Math.Min(_session.Position + 1, Total), Total);
+    /// <summary>« Séance : 3 / 12 » ; en fin de séance, « Pour finir : à revoir · 1 / 2 ».</summary>
+    public string ProgressLabel => IsRelearning
+        ? RelearnText.FinalProgressOf(_session.RelearnDone + 1, _session.RelearnDone + _session.ToRelearn.Length)
+        : SessionText.ProgressOf(Math.Min(_session.Position + 1, Total), Total);
 
     /// <summary>« Progression de la séance : élément 3 sur 12 ».</summary>
-    public string ProgressName => SessionText.ProgressNameOf(Math.Min(_session.Position + 1, Total), Total);
+    public string ProgressName => IsRelearning
+        ? RelearnText.FinalProgressNameOf(_session.RelearnDone + 1, _session.RelearnDone + _session.ToRelearn.Length)
+        : SessionText.ProgressNameOf(Math.Min(_session.Position + 1, Total), Total);
 
     /// <summary>Part de la séance déjà parcourue (de 0 à 1).</summary>
     public double Progress => Total == 0 ? 1 : (double)Math.Min(_session.Position, Total) / Total;
@@ -194,20 +324,32 @@ public sealed partial class StudySessionViewModel : ObservableObject, ILeaving
         return true;
     }
 
-    /// <summary>Élément suivant (ou passer celui-ci) ; après le dernier, le bilan.</summary>
+    /// <summary>
+    /// Élément suivant (ou passer celui-ci) ; après le dernier, les oublis à revoir, puis le bilan. En fin de séance, l'oubli
+    /// en cours est laissé, sans revenir.
+    /// </summary>
     [RelayCommand(CanExecute = nameof(IsRunning))]
     private void Next()
     {
         StopAdvance();
+        if (IsRelearning)
+        {
+            AfterRelearn(found: false, again: false);
+            return;
+        }
         Record();
         _session = _session with { Position = _session.Position + 1 };
-        if (_session.Position >= Total)
+        if (_session.Position < Total)
         {
-            Finish();
+            ShowCurrent();
+        }
+        else if (!_session.ToRelearn.IsDefaultOrEmpty)
+        {
+            ShowRelearn();
         }
         else
         {
-            ShowCurrent();
+            Finish();
         }
     }
 
@@ -216,7 +358,7 @@ public sealed partial class StudySessionViewModel : ObservableObject, ILeaving
     private void End()
     {
         StopAdvance();
-        if (HasActed)
+        if (HasActed && !IsRelearning)
         {
             Record();
             _session = _session with { Position = _session.Position + 1 };
@@ -236,9 +378,13 @@ public sealed partial class StudySessionViewModel : ObservableObject, ILeaving
     [RelayCommand]
     private void ToggleFullScreen() => _toggleFullScreen();
 
-    /// <summary>Ce qu'il est advenu de l'élément en cours.</summary>
+    /// <summary>Ce qu'il est advenu de l'élément en cours ; une notion venue sans compter, ou une comparaison, ne compte pas.</summary>
     private void Record()
     {
+        if (CurrentItem is { Companion: true } or { Comparison: true })
+        {
+            return;
+        }
         _session = (_bar?.LastAction ?? ReviewAction.None) switch
         {
             ReviewAction.Validated or ReviewAction.Restarted or ReviewAction.Archived => _session with { Done = _session.Done + 1 },
@@ -247,11 +393,24 @@ public sealed partial class StudySessionViewModel : ObservableObject, ILeaving
         };
     }
 
-    private void ShowCurrent()
+    private void ShowCurrent() => Show(_session.Items[_session.Position]);
+
+    /// <summary>L'oubli qui revient en fin de séance, de nouveau masqué.</summary>
+    private void ShowRelearn() => Show(_session.ToRelearn[0].Item);
+
+    private void Show(SessionItem item)
     {
         Watch(null);
         HasActed = false;
-        var page = _page(_session.Items[_session.Position], _session.ActiveRecall);
+        var page = _page(item, _session.ActiveRecall);
+        if (IsRelearning && page is SheetPageViewModel sheet)
+        {
+            sheet.Holes.IsSecondPass = true;
+        }
+        if (page is ConfusableComparisonViewModel comparison)
+        {
+            comparison.Continue = NextCommand;
+        }
         if (page is IReviewPage reviewPage)
         {
             reviewPage.PropertyChanged += (_, e) =>
@@ -268,10 +427,28 @@ public sealed partial class StudySessionViewModel : ObservableObject, ILeaving
             // Après Current : une barre arrivée entre l'abonnement et ici serait sinon ignorée par l'abonnement.
             Watch(shown.Review);
         }
+        NotifyProgress();
+        Keep();
+    }
+
+    /// <summary>Ce que dit la barre de séance a changé.</summary>
+    private void NotifyProgress()
+    {
         OnPropertyChanged(nameof(ProgressLabel));
         OnPropertyChanged(nameof(ProgressName));
         OnPropertyChanged(nameof(Progress));
-        Keep();
+        OnPropertyChanged(nameof(IsRelearning));
+        OnPropertyChanged(nameof(ShowsSkip));
+        OnPropertyChanged(nameof(HasToRelearn));
+        OnPropertyChanged(nameof(ToRelearnLabel));
+        OnPropertyChanged(nameof(ToRelearnShort));
+        OnPropertyChanged(nameof(DoneLabel));
+        OnPropertyChanged(nameof(GroupLabel));
+        OnPropertyChanged(nameof(GroupName));
+        OnPropertyChanged(nameof(HasGroup));
+        OnPropertyChanged(nameof(PrimaryCommand));
+        FoundCommand.NotifyCanExecuteChanged();
+        AgainCommand.NotifyCanExecuteChanged();
     }
 
     /// <summary>Suit la barre de révision de l'élément en cours.</summary>
@@ -283,9 +460,43 @@ public sealed partial class StudySessionViewModel : ObservableObject, ILeaving
         if (bar is not null)
         {
             // Après la validation, le bouton de « Valider » mène à la suite, au même endroit.
-            bar.NextName = _session.Position + 1 < Total ? SessionText.NextSheet : SessionText.ToSummary;
+            // Ce que la bande montre d'abord, puis où mène la suite : la barre est prête quand elle est d'une séance.
+            bar.Pass = PassOf(CurrentItem);
+            bar.RelearnLater = !IsRelearning && CurrentItem is { } item && _session.ToRelearn.Any(entry => entry.Item == item.Plain);
+            bar.NextName = _session.Position + 1 < Total || !_session.ToRelearn.IsDefaultOrEmpty ? SessionText.NextSheet : SessionText.ToSummary;
             bar.GoNext = NextCommand;
         }
+    }
+
+    /// <summary>Ce que la bande montre à la place de la révision : le second passage, ou une notion venue sans compter.</summary>
+    private SessionPass? PassOf(SessionItem? item)
+    {
+        if (CurrentRelearn is { } entry)
+        {
+            return new SessionPass(RelearnText.SecondPassTitle, RelearnText.SecondPassDetail, RelearnText.Found, FoundCommand,
+                RelearnText.Again, AgainCommand, entry.Returns < Relearn.Returns ? RelearnText.AgainHelp : RelearnText.AgainLastHelp);
+        }
+        return item is { Companion: true, Group: { } group }
+            ? new SessionPass(ConfusablesText.CompanionTitleOf(group), ConfusablesText.CompanionDetail, ConfusablesText.Continue, NextCommand) { Leads = true }
+            : null;
+    }
+
+    /// <summary>
+    /// « J'avais oublié » sur un élément de la séance : il revient en fin de séance, une fois les autres faits, si le réglage le
+    /// veut et que le plafond de la séance n'est pas atteint (les plus anciens oublis d'abord). Le calendrier n'en sait rien.
+    /// </summary>
+    private void Remember(ReviewBarViewModel bar)
+    {
+        if (!Relearn.Enabled || IsRelearning || CurrentItem is not { Companion: false, Comparison: false } item
+            || _session.Relearned >= Relearn.Maximum || _session.ToRelearn.Any(entry => entry.Item == item.Plain))
+        {
+            return;
+        }
+        _session = _session with { ToRelearn = _session.ToRelearn.Add(new RelearnItem(item.Plain, 1)), Relearned = _session.Relearned + 1 };
+        bar.RelearnLater = true;
+        bar.NextName = SessionText.NextSheet;
+        NotifyProgress();
+        Keep();
     }
 
     private void OnBarChanged(object? sender, PropertyChangedEventArgs e)
@@ -293,6 +504,10 @@ public sealed partial class StudySessionViewModel : ObservableObject, ILeaving
         if (e.PropertyName == nameof(ReviewBarViewModel.LastAction))
         {
             HasActed = _bar is { LastAction: not ReviewAction.None };
+            if (_bar is { LastAction: ReviewAction.Validated, WasForgotten: true } forgot)
+            {
+                Remember(forgot);
+            }
             // Validée (ou oubliée) : la suite vient seule ; une autre action laisse choisir.
             if (_bar is { LastAction: ReviewAction.Validated })
             {
@@ -322,6 +537,7 @@ public sealed partial class StudySessionViewModel : ObservableObject, ILeaving
         _store.Forget();
         var reviewed = _session.Done + _session.Postponed + _session.Skipped;
         Summary = Dates.Plural(reviewed, SessionText.ReviewedOneOf, SessionText.ReviewedManyOf);
+        RelearnSummary = _session.RelearnDone > 0 ? RelearnText.SummaryOf(_session.Relearned, _session.Found) : string.Empty;
         var elapsed = _session.Elapsed;
         Duration = elapsed.TotalMinutes >= 1
             ? SessionText.MinutesSecondsOf((int)elapsed.TotalMinutes, elapsed.Seconds)
@@ -331,7 +547,7 @@ public sealed partial class StudySessionViewModel : ObservableObject, ILeaving
         OnPropertyChanged(nameof(DoneCount));
         OnPropertyChanged(nameof(PostponedCount));
         OnPropertyChanged(nameof(RemainingCount));
-        OnPropertyChanged(nameof(Progress));
+        NotifyProgress();
         NextCommand.NotifyCanExecuteChanged();
         EndCommand.NotifyCanExecuteChanged();
     }
