@@ -170,7 +170,7 @@ public sealed partial class VisualEditorTests
             menu.Select(item => (string)item.Header).ToArray());
         menu[0].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         UiThread.Until(() => ribbon.ExercisePanel.IsVisible);
-        UiThread.Until(() => ribbon.ExerciseTypes.Children.OfType<RadioButton>().First().IsKeyboardFocused);
+        UiThread.Until(() => ribbon.ExerciseTypes.Children.OfType<RadioButton>().First().IsFocused);
         var statement = CardText(scene, ".exercice-enonce");
         menu[1].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         UiThread.Until(() => CardText(scene, ".exercice-enonce") != statement);
@@ -233,7 +233,7 @@ public sealed partial class VisualEditorTests
         var view = scene.SheetPage.EditorView;
         ribbon.CompactExerciseSettleButton.Command.Execute(null);
         UiThread.Until(() => scene.Editor.ShowsExerciseDrawer && view.ExerciseDrawer.IsVisible);
-        UiThread.Until(() => view.DrawerExerciseTypes.Children.OfType<RadioButton>().First().IsKeyboardFocused);
+        UiThread.Until(() => view.DrawerExerciseTypes.Children.OfType<RadioButton>().First().IsFocused);
         Assert.IsFalse(ribbon.IsPanelOpen, "pas de volet : c'est le tiroir");
         Pump(TimeSpan.FromMilliseconds(400));
         Snap(scene, name + "-tiroir");
