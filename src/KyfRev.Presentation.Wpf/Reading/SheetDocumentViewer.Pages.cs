@@ -591,7 +591,7 @@ internal sealed partial class SheetDocumentViewer
         {
             PlaceHeader();
             var padding = Layout is { IsPaged: true } page
-                ? new Thickness(Side(page), TopPadding(page), Side(page), page.MarginPixels)
+                ? new Thickness(Side(page), TopPadding(page), Side(page) + MissingBar, page.MarginPixels)
                 : Beside(PaperShown is null ? EndlessPadding : EndlessPaperPadding, EndlessSide);
             if (document.PagePadding != padding)
             {
@@ -602,8 +602,40 @@ internal sealed partial class SheetDocumentViewer
         }
     }
 
-    private static Thickness Beside(Thickness padding, double side) =>
-        new(padding.Left + side, padding.Top, padding.Right + side, padding.Bottom);
+    /// <summary>
+    /// Les marges d'une feuille sans fin dans une vue plus large qu'elle ; la place d'une barre de défilement absente reste
+    /// vide à droite, comme sur une feuille.
+    /// </summary>
+    private Thickness Beside(Thickness padding, double side) =>
+        new(padding.Left + side, padding.Top, padding.Right + side + (side > 0 ? MissingBar : 0), padding.Bottom);
+
+    /// <summary>
+    /// La place de la barre de défilement quand elle n'est pas montrée : un texte plus court que la vue, ou l'impression, qui
+    /// la cache. Les marges se comptent toujours comme si elle l'était (<see cref="Side"/>), la feuille se dessine là ; sans
+    /// cette place laissée vide à droite, le texte était plus large que sa feuille d'autant, et une image à la largeur du
+    /// texte en sortait.
+    /// </summary>
+    private double MissingBar =>
+        _scroller is { ComputedVerticalScrollBarVisibility: not Visibility.Visible } ? SystemParameters.VerticalScrollBarWidth : 0;
+
+    /// <summary>
+    /// La barre de défilement a paru ou s'en est allée : seule la marge de droite suit. Le reste des marges ne bouge pas, et
+    /// la largeur du texte non plus : sa hauteur ne change pas, et la barre ne peut pas revenir et repartir sans fin.
+    /// </summary>
+    private void FitRightSide()
+    {
+        if (Document is not { } document)
+        {
+            return;
+        }
+        var right = Layout is { IsPaged: true } page ? Side(page) + MissingBar
+            : Beside(PaperShown is null ? EndlessPadding : EndlessPaperPadding, EndlessSide).Right;
+        var padding = document.PagePadding;
+        if (Math.Abs(padding.Right - right) > 0.5)
+        {
+            document.PagePadding = new Thickness(padding.Left, padding.Top, right, padding.Bottom);
+        }
+    }
 
     /// <summary>La marge de côté : celle de la feuille, plus la moitié de ce que la vue a de plus large qu'elle.</summary>
     private double Side(PageLayout page) =>
@@ -739,7 +771,8 @@ internal sealed partial class SheetDocumentViewer
         {
             added += unit.Added;
             var natural = unit.Height;
-            if (unit.Element is BlockUIContainer { Child: FrameworkElement figure } && _shrunk.ContainsKey(figure))
+            if ((unit.Element is BlockUIContainer { Child: FrameworkElement figure } && _shrunk.ContainsKey(figure))
+                || (unit.Element is Paragraph alone && LonePicture(alone) is { } picture && _shrunk.ContainsKey(picture)))
             {
                 // Une figure déjà rétrécie reste comptée plus haute qu'une page : le calcul la rétrécit de nouveau.
                 natural = Math.Max(natural, usable + 1);
@@ -776,9 +809,10 @@ internal sealed partial class SheetDocumentViewer
             // La dernière feuille est entière : sa marge du bas vient après la place restée libre.
             var bottom = page.MarginPixels + (HasPendingWork ? 0 : result.Remaining);
             var side = Side(page);
-            if (Math.Abs(document.PagePadding.Bottom - bottom) > 0.5 || Math.Abs(document.PagePadding.Left - side) > 0.5)
+            var right = side + MissingBar;
+            if (Math.Abs(document.PagePadding.Bottom - bottom) > 0.5 || Math.Abs(document.PagePadding.Left - side) > 0.5 || Math.Abs(document.PagePadding.Right - right) > 0.5)
             {
-                document.PagePadding = new Thickness(side, TopPadding(page), side, bottom);
+                document.PagePadding = new Thickness(side, TopPadding(page), right, bottom);
             }
         }
         SetPageCount(page is null ? 0 : result.Pages);
@@ -856,7 +890,37 @@ internal sealed partial class SheetDocumentViewer
             figure.MaxHeight = height;
             changed = true;
         }
+        else if (placement.ShrinkTo is { } room && unit.Element is Paragraph alone && LonePicture(alone) is { ActualHeight: > 0 } picture && !_shrunk.ContainsKey(picture))
+        {
+            // Sa ligne est un peu plus haute que l'image : l'image perd ce que la ligne a de trop, et un point de plus, pour
+            // que la ligne tienne à coup sûr. Elle garde ses proportions.
+            _shrunk[picture] = picture.MaxHeight;
+            picture.MaxHeight = Math.Max(1, picture.ActualHeight - (unit.Height - room) - 1);
+            changed = true;
+        }
         return changed;
+    }
+
+    /// <summary>
+    /// L'image d'un paragraphe qui n'a qu'elle (des espaces autour ne comptent pas), lue ou non ; rien s'il a autre chose.
+    /// </summary>
+    private static System.Windows.Controls.Image? LonePicture(Paragraph paragraph)
+    {
+        var pictures = new List<System.Windows.Controls.Image>(1);
+        foreach (var inline in paragraph.Inlines)
+        {
+            switch (inline)
+            {
+                case InlineUIContainer { Child: var child } when PictureOf(child is ImageHost { Child: var inner } ? inner : child) is { } picture:
+                    pictures.Add(picture);
+                    break;
+                case Run run when string.IsNullOrWhiteSpace(run.Text):
+                    break;
+                default:
+                    return null;
+            }
+        }
+        return pictures.Count == 1 ? pictures[0] : null;
     }
 
     /// <summary>
@@ -1020,6 +1084,15 @@ internal sealed partial class SheetDocumentViewer
                     {
                         var spacer = _blockSpacers.GetValueOrDefault(container);
                         Add(units, new Unit(container, figureTop, Math.Max(figure.ActualHeight, 0), PageBoxKind.Figure, spacer, spacer, continues));
+                    }
+                    break;
+                case Paragraph alone when LonePicture(alone) is not null:
+                    // Une image seule dans son paragraphe se pose comme un schéma : jamais à cheval sur deux pages, et
+                    // ramenée à la hauteur d'une page si elle est plus haute, comme à l'écriture.
+                    if (Measure(alone.ContentStart, alone.ContentEnd, offset) is (var aloneTop, var aloneHeight))
+                    {
+                        var spacer = _blockSpacers.GetValueOrDefault(alone);
+                        Add(units, new Unit(alone, aloneTop, aloneHeight, PageBoxKind.Figure, spacer, spacer, continues));
                     }
                     break;
                 case Paragraph part when _splits.ContainsKey(part):

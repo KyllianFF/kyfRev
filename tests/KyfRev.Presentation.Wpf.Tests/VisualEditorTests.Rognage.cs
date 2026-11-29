@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using KyfRev.Application.Model;
 using KyfRev.DesignSystem.Tokens;
 using KyfRev.Presentation.Wpf.Editing;
 
@@ -183,6 +184,70 @@ public sealed partial class VisualEditorTests
         scene.Editor.CancelCropCommand.Execute(null);
         UiThread.Until(() => !scene.Editor.IsCropping);
         Assert.IsTrue(ribbon.CompactTools.IsVisible);
+    }
+
+    /// <summary>Le haut, la gauche, la largeur et la hauteur d'un élément de la page, en pixels de la page.</summary>
+    private static double[] Box(Scene scene, string selector) =>
+        JsonSerializer.Deserialize<double[]>(JsonSerializer.Deserialize<string>(scene.Script($"JSON.stringify((() => {{ const r = document.querySelector({JsonSerializer.Serialize(selector)}).getBoundingClientRect(); return [r.top, r.left, r.width, r.height]; }})())"))!)!;
+
+    [EngineTest]
+    [DataRow(1.1, ThemeKind.Light)]
+    [DataRow(1, ThemeKind.Dark)]
+    public void On_ruled_a4_the_whole_image_of_the_crop_lies_over_the_image(double zoom, ThemeKind theme)
+    {
+        var setup = new Pages.PageSetupViewModel(Application.Model.PageLayout.Default with { Format = Application.Model.PageFormat.A4 });
+        using var scene = new Scene("Une photo.\n", 1280, theme, pageSetup: setup);
+        var visual = scene.Visual!;
+        visual.SetPaper(PaperStyles.Name(PaperStyle.Lines));
+        visual.SetZoom(zoom);
+        UiThread.Until(() => scene.Script("document.documentElement.classList.contains('sur-lignes') && document.querySelector('#fiche').classList.contains('en-pages')") == "true");
+        scene.SelectAll();
+        var inserted = scene.Editor.InsertImageAsync("photo.png", ImagesOnSheetTests.Picture(900, 1200));
+        UiThread.Until(() => inserted.IsCompleted);
+        UiThread.Until(() => scene.Script("(() => { const image = document.querySelector('.ProseMirror .image img'); return image !== null && image.complete && image.naturalWidth > 0; })()") == "true");
+        Pump(TimeSpan.FromMilliseconds(900));
+        scene.Script("document.querySelector('.ProseMirror .image img').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }))");
+        UiThread.Until(() => scene.Visual!.LastMenuItems is { Count: > 0 });
+        ((ContextMenu)scene.Visual!.LastMenuItems![0].Parent).IsOpen = false;
+        UiThread.Until(() => scene.Editor.IsOnImage);
+        Pump(TimeSpan.FromMilliseconds(300));
+        var image = Box(scene, ".ProseMirror .image img");
+        UiThread.Until(() => scene.Editor.Tools?.Image is { ShownHeight: > 0 });
+        Assert.AreEqual(image[3], scene.Editor.Tools!.Image!.ShownHeight, 1, "l'onglet Image dit la hauteur de l'image, sans le bas de sa ligne");
+        scene.Editor.CropImageCommand.Execute(null);
+        UiThread.Until(() => scene.Editor.IsCropping);
+        Pump(TimeSpan.FromMilliseconds(300));
+        var whole = Box(scene, ".rognage-fond > img");
+        var still = Box(scene, ".ProseMirror .image img");
+        Snap(scene, $"rognage-a4-lignes-{zoom.ToString(System.Globalization.CultureInfo.InvariantCulture)}-{(theme == ThemeKind.Dark ? "sombre" : "clair")}");
+        var said = string.Join(" ; ", new[] { image, still, whole }.Select(box => string.Join(", ", box.Select(value => value.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)))));
+        for (var index = 0; index < 4; index++)
+        {
+            Assert.AreEqual(still[index], whole[index], 1, $"l'image entière du rognage est posée sur l'image (avant, pendant, rognage : {said})");
+            Assert.AreEqual(image[index], still[index], 1, $"l'image n'a pas bougé en commençant le rognage ({said})");
+        }
+        scene.Editor.CancelCropCommand.Execute(null);
+        UiThread.Until(() => !scene.Editor.IsCropping);
+
+        // Déjà rognée (le haut écarté) : le cadre du rognage est la boîte de l'image, et l'image entière commence au-dessus
+        // d'elle, de ce que le cadre écarte : c'est voulu, ce qui est écarté se voit sous le voile.
+        scene.Editor.ChangeImageCommand.Execute("crop=0,10,100,80");
+        UiThread.Until(() => scene.OnDisk.Contains("kyfrev-cadre:0,10,100,80", StringComparison.Ordinal));
+        Pump(TimeSpan.FromMilliseconds(600));
+        var framed = Box(scene, ".ProseMirror .image");
+        scene.Editor.CropImageCommand.Execute(null);
+        UiThread.Until(() => scene.Editor.IsCropping);
+        Pump(TimeSpan.FromMilliseconds(300));
+        var frame = Box(scene, ".rognage-cadre");
+        whole = Box(scene, ".rognage-fond > img");
+        for (var index = 0; index < 4; index++)
+        {
+            Assert.AreEqual(framed[index], frame[index], 1, "le cadre du rognage est l'image telle qu'elle est rognée");
+        }
+        Assert.AreEqual(framed[0] - (0.1 * whole[3]), whole[0], 1, "l'image entière dépasse au-dessus de ce que le cadre écarte");
+        Assert.AreEqual(framed[3] / 0.8, whole[3], 1);
+        scene.Editor.CancelCropCommand.Execute(null);
+        UiThread.Until(() => !scene.Editor.IsCropping);
     }
 
     /// <summary>Une fiche de plusieurs pages : des titres, et des paragraphes assez longs pour se couper.</summary>

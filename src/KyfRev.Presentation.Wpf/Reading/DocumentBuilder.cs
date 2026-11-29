@@ -441,10 +441,39 @@ internal sealed class DocumentBuilder
             AddChild(child, _document!.Blocks, 0, ref _openRootParagraph);
             added += Weight(child);
         }
+        FreePictureLines();
         if (added > 0)
         {
             Grew?.Invoke();
         }
+    }
+
+    /// <summary>Les images posées depuis la dernière fois, dont la ligne reste à libérer du pas du papier.</summary>
+    private readonly List<InlineUIContainer> _newPictures = [];
+
+    /// <summary>
+    /// Sur un papier réglé, une ligne a la hauteur d'un pas, quoi qu'elle porte : une image plus haute en débordait, par-dessus
+    /// le texte d'avant et jusqu'au-dessus de la feuille. La ligne d'une image prend donc la hauteur de ce qu'elle porte,
+    /// comme à l'écriture ; le texte qui suit reprend sur la première ligne entière sous elle (la mise en pages l'y cale).
+    /// </summary>
+    private void FreePictureLines()
+    {
+        if (_comfort.IsRuled)
+        {
+            foreach (var container in _newPictures)
+            {
+                var holder = container.Parent;
+                while (holder is TextElement and not Paragraph)
+                {
+                    holder = ((TextElement)holder).Parent;
+                }
+                if (holder is Paragraph paragraph)
+                {
+                    paragraph.LineStackingStrategy = LineStackingStrategy.MaxHeight;
+                }
+            }
+        }
+        _newPictures.Clear();
     }
 
     private void ScheduleNextTurn()
@@ -1288,6 +1317,7 @@ internal sealed class DocumentBuilder
             shown = new ImageHost { Child = shown, Percent = look.Width, Align = look.Align };
         }
         var container = new InlineUIContainer(shown) { BaselineAlignment = BaselineAlignment.Center };
+        _newPictures.Add(container);
         _images.Add(svg is not null ? LoadSvgAsync(container, image, svg) : LoadImageAsync(container, image, target, look));
         return container;
     }
@@ -1341,7 +1371,8 @@ internal sealed class DocumentBuilder
         if (bitmap is not null)
         {
             // Comme en écriture : un pixel de l'image vaut un pixel de la fiche, quelle que soit la résolution inscrite dans
-            // le fichier, et l'image ne dépasse pas la largeur du texte. Sa hauteur n'est pas plafonnée.
+            // le fichier, et l'image ne dépasse pas la largeur du texte. Sa hauteur ne l'est que sur une feuille : seule sur sa
+            // ligne et plus haute qu'une page, la mise en pages l'y ramène.
             image.StretchDirection = StretchDirection.Both;
             // Une largeur choisie peut aussi l'agrandir : elle n'est alors plus bornée à ses pixels.
             image.MaxWidth = look.Width is null ? bitmap.PixelWidth : double.PositiveInfinity;

@@ -1063,6 +1063,11 @@ internal sealed partial class SheetDocumentViewer : FlowDocumentScrollViewer
         {
             FollowWholeHeight();
         }
+        if (e.ViewportWidthChange != 0)
+        {
+            // La barre de défilement paraît ou s'en va : le texte garde la largeur de sa feuille.
+            FitRightSide();
+        }
         if (e.ExtentHeightChange != 0 || e.ViewportHeightChange != 0 || e.ViewportWidthChange != 0)
         {
             SchedulePages();
