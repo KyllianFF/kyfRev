@@ -53,6 +53,14 @@
           <StackPanel>
             <TextBlock x:Name="Type" Text="{Binding TypeLabel}" Style="{DynamicResource Kyf.Text.Caption}" AutomationProperties.HeadingLevel="Level1" />
             <TextBlock x:Name="Source" Text="{Binding Source}" Style="{DynamicResource Kyf.Text.Secondary}" TextWrapping="Wrap" Margin="0,4,0,12" />
+            <!-- « Sûr mais oublié » la dernière fois (rangée 32D) : une ligne, une seule fois, sur un ton neutre. -->
+            <Border x:Name="SureButForgotten" Background="{DynamicResource Kyf.Brush.WarningBackground}" BorderBrush="{DynamicResource Kyf.Brush.Hairline}" BorderThickness="1"
+                    CornerRadius="{DynamicResource Kyf.Radius.Control}" Padding="12,8" Margin="0,0,0,12" Visibility="{Binding HasSureButForgotten, Converter={StaticResource Visible}}">
+              <DockPanel>
+                <Ellipse DockPanel.Dock="Left" Width="7" Height="7" Fill="{DynamicResource Kyf.Brush.Warning}" VerticalAlignment="Top" Margin="0,7,10,0" />
+                <TextBlock x:Name="SureButForgottenText" Text="{Binding SureButForgottenNotice}" Style="{DynamicResource Kyf.Text.Body}" TextWrapping="Wrap" />
+              </DockPanel>
+            </Border>
 
             <!-- Définition : le terme ; l'explication une fois demandée. -->
             <StackPanel x:Name="Definition" Visibility="{Binding IsDefinition, Converter={StaticResource Visible}}">
@@ -73,7 +81,7 @@
                     <KeyBinding Key="Enter" Command="{Binding CheckCommand}" />
                   </TextBox.InputBindings>
                 </TextBox>
-                <Button x:Name="ShowDefinition" Command="{Binding RevealCommand}" Style="{DynamicResource Kyf.Button.Primary}"
+                <Button x:Name="ShowDefinition" Command="{Binding RevealCommand}" Style="{DynamicResource Kyf.Button.Primary}" Visibility="{Binding ShowsShowButton, Converter={StaticResource Visible}}"
                         HorizontalAlignment="Left" Margin="0,8,0,0" AutomationProperties.Name="{x:Static pages:ReviewText.ShowDefinition}">
                   <StackPanel Orientation="Horizontal">
                     <kyf:Icon Text="{x:Static kyf:Icons.Show}" Margin="0,0,8,0" />
@@ -106,7 +114,7 @@
                     <KeyBinding Key="Enter" Command="{Binding CheckCommand}" />
                   </TextBox.InputBindings>
                 </TextBox>
-                <Button x:Name="ShowPassage" Command="{Binding RevealCommand}" Style="{DynamicResource Kyf.Button.Primary}"
+                <Button x:Name="ShowPassage" Command="{Binding RevealCommand}" Style="{DynamicResource Kyf.Button.Primary}" Visibility="{Binding ShowsShowButton, Converter={StaticResource Visible}}"
                         HorizontalAlignment="Left" Margin="0,8,0,0" AutomationProperties.Name="{x:Static pages:ReviewText.ShowPassage}">
                   <StackPanel Orientation="Horizontal">
                     <kyf:Icon Text="{x:Static kyf:Icons.Show}" Margin="0,0,8,0" />
@@ -115,6 +123,33 @@
                 </Button>
               </StackPanel>
             </StackPanel>
+
+            <!-- Sûr ou hésitant, avant de voir (rangée 32D) : le choix affiche la réponse, sans un clic de plus. -->
+            <Border x:Name="ConfidencePanel" Background="{DynamicResource Kyf.Brush.SurfaceAlt}" BorderBrush="{DynamicResource Kyf.Brush.Hairline}" BorderThickness="1" CornerRadius="{DynamicResource Kyf.Radius.Control}" Padding="12,10" Margin="0,12,0,0"
+                    Visibility="{Binding ShowsConfidence, Converter={StaticResource Visible}}" AutomationProperties.Name="{x:Static pages:ConfidenceText.Question}">
+              <StackPanel>
+                <WrapPanel>
+                  <TextBlock Text="{x:Static pages:ConfidenceText.Question}" Style="{DynamicResource Kyf.Text.Body}" VerticalAlignment="Center" Margin="0,0,12,8" />
+                  <WrapPanel>
+                    <Button x:Name="SureButton" Command="{Binding SureCommand}" MinHeight="36" Padding="14,0" Margin="0,0,8,8" ToolTip="{x:Static pages:ConfidenceText.Help}"
+                            AutomationProperties.Name="{x:Static pages:ConfidenceText.SureName}" AutomationProperties.AcceleratorKey="1" AutomationProperties.HelpText="{x:Static pages:ConfidenceText.Help}">
+                      <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="{x:Static pages:ConfidenceText.Sure}" VerticalAlignment="Center" />
+                        <TextBlock Text="{x:Static pages:ConfidenceText.SureKey}" Style="{DynamicResource Kyf.Text.Caption}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                      </StackPanel>
+                    </Button>
+                    <Button x:Name="HesitantButton" Command="{Binding HesitantCommand}" MinHeight="36" Padding="14,0" Margin="0,0,0,8" ToolTip="{x:Static pages:ConfidenceText.Help}"
+                            AutomationProperties.Name="{x:Static pages:ConfidenceText.HesitantName}" AutomationProperties.AcceleratorKey="2" AutomationProperties.HelpText="{x:Static pages:ConfidenceText.Help}">
+                      <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="{x:Static pages:ConfidenceText.Hesitant}" VerticalAlignment="Center" />
+                        <TextBlock Text="{x:Static pages:ConfidenceText.HesitantKey}" Style="{DynamicResource Kyf.Text.Caption}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                      </StackPanel>
+                    </Button>
+                  </WrapPanel>
+                </WrapPanel>
+                <TextBlock Text="{x:Static pages:ConfidenceText.EnterShows}" Style="{DynamicResource Kyf.Text.Caption}" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
 
             <!-- La comparaison de la réponse tapée, une fois l'explication ou le passage affiché. -->
             <ContentControl x:Name="AnswerResult" Margin="0,12,0,0" Focusable="False" IsTabStop="False"

@@ -722,6 +722,7 @@ internal sealed partial class SheetDocumentViewer : FlowDocumentScrollViewer
             holes.PropertyChanged += viewer.OnHolesActivated;
         }
         viewer.ComputeHoles();
+        viewer.ShowExercises();
     }
 
     /// <summary>Les trous n'existent pas en lecture : ils se calculent quand la révision commence.</summary>
@@ -730,6 +731,7 @@ internal sealed partial class SheetDocumentViewer : FlowDocumentScrollViewer
         if (e.PropertyName == nameof(TextHoles.IsActive))
         {
             ComputeHoles();
+            ShowExercises();
         }
     }
 
@@ -944,6 +946,7 @@ internal sealed partial class SheetDocumentViewer : FlowDocumentScrollViewer
             FitTables();
             ComputeHoles();
             ShowDevices();
+            ShowExercises();
         }
         else
         {

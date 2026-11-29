@@ -27,6 +27,9 @@ public sealed record RecallMark(DateOnly Day, string? Step, bool Forgotten)
 {
     /// <summary>Un rappel de consolidation, et non une étape.</summary>
     public bool IsReminder => Step is null;
+
+    /// <summary>Sûr ou hésitant, dit avant de voir (rangée 32D) ; rien quand il ne l'a pas été.</summary>
+    public KyfRev.Domain.Reviews.ReviewConfidence? Confidence { get; init; }
 }
 
 /// <summary>Un élément révisé et ce qu'en dit son historique, depuis sa création.</summary>

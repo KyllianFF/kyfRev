@@ -53,6 +53,24 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 - Verrouillage : un coffre chiffré que ce qui s'écrit empêche de verrouiller (un conflit, un disque plein) ne reste plus
   ouvert en silence, même de lui-même : un avis le dit, et il se verrouille une fois le texte enregistré.
 - Coffre chiffré : une réécriture dont l'index ne s'écrit pas garde le texte écrit (l'empreinte suit avec l'index suivant).
+- Sûr ou hésitant, avant de voir (32D). Paramètres › Révisions, « Dire si je suis sûr avant de voir » (coupé au départ, sur
+  cet ordinateur) : avant chaque passage, définition ou partie masquée, « Sûr » (1) ou « Hésitant » (2) affiche la réponse,
+  sans un clic de plus ; Entrée l'affiche sans rien dire. Dans une fiche à trous, la bulle d'un trou demande « Sûr »,
+  « Hésitant » ou « L'écrire », et 1 et 2 affichent le trou suivant. La révision garde ce qui a été dit (hésitant dès qu'un
+  trou l'a été) ; le calendrier n'en dépend pas, même après un « sûr mais oublié ». À la révision suivante, une ligne dit
+  « La dernière fois (J7, le 21 nov.), vous étiez sûr, et vous l'aviez oublié. », une seule fois (réglage « Signaler « sûr
+  mais oublié » à la révision suivante », oui au départ). Dans Statistiques, à côté de « Ce qui reste à chaque étape » et sur
+  la même période, « Sûr ou hésitant, avant de voir » : la part retrouvée et le nombre de révisions, avec le même seuil de
+  20, une phrase (« Quand vous êtes sûr, vous retrouvez 9 fois sur 10. ») et les éléments « sûr, mais oublié » sous
+  « Voir ». La révision ne garde « confiance » que si elle a été dite : un suivi sans elle reste identique à l'octet.
+- Des exercices qui changent à chaque fois (33D). Un bloc ` ```exercice type=sous-reseau ` (ou `vlsm`, `binaire`,
+  `hexadecimal`), avec des réglages simples (`masques: /24 à /30`, `adresses: privées`, `reseau: /24`, `besoins: 3`,
+  `bits: 8`, `chiffres: 2`, `questions: 3`), tire un nouvel énoncé à chaque révision, le même toute la journée (la
+  graine est le jour et le bloc). En lecture et dans l'aperçu d'Écrire, il montre un exemple d'énoncé et « Essayer » ; en
+  révision, un champ par réponse, « Corriger » (Entrée), juste ou « attendu : 62 » écrit en toutes lettres, puis la
+  correction pas à pas, qui dit d'où vient l'erreur (« Votre 64 compte aussi le réseau et la diffusion. »), et « Un autre
+  énoncé », qui ne compte pas. La bande résume « 3 sur 4 justes à l'exercice » ; Valider et « J'avais oublié » décident
+  seuls. Tout se calcule sur l'ordinateur, rien ne s'écrit dans la fiche, et l'éditeur visuel garde le bloc tel quel.
 
 ## [1.1.0-beta.6] - 2026-11-29
 

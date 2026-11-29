@@ -209,6 +209,44 @@
       </DataTemplate.Triggers>
     </DataTemplate>
 
+    <!-- Sûr ou hésitant (32D) : la part retrouvée et la part oubliée, ou « trop peu » sous 20 révisions. -->
+    <DataTemplate x:Key="CalibrationLineTemplate" DataType="{x:Type pages:CalibrationLine}">
+      <Border BorderBrush="{DynamicResource Kyf.Brush.Divider}" BorderThickness="0,1,0,0" Padding="8,9">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="3*" />
+            <ColumnDefinition Width="2*" />
+            <ColumnDefinition Width="2*" />
+            <ColumnDefinition Width="2*" />
+          </Grid.ColumnDefinitions>
+          <pages:DataCell Kind="RowHeader" Row="{Binding Row}" Column="0" AutomationProperties.Name="{Binding Label}">
+            <TextBlock x:Name="LabelText" Text="{Binding Label}" Style="{DynamicResource Kyf.Text.BodyStrong}" VerticalAlignment="Center" />
+          </pages:DataCell>
+          <pages:DataCell x:Name="FoundCell" Grid.Column="1" Row="{Binding Row}" Column="1" AutomationProperties.Name="{Binding Found}">
+            <TextBlock Text="{Binding Found}" Style="{StaticResource FigureText}" />
+          </pages:DataCell>
+          <pages:DataCell x:Name="ForgottenCell" Grid.Column="2" Row="{Binding Row}" Column="2" AutomationProperties.Name="{Binding Forgotten}">
+            <TextBlock Text="{Binding Forgotten}" Style="{StaticResource FigureText}" />
+          </pages:DataCell>
+          <pages:DataCell x:Name="TooFewCell" Grid.Column="1" Grid.ColumnSpan="2" Row="{Binding Row}" Column="1" Visibility="Collapsed" AutomationProperties.Name="{x:Static pages:MeasuresText.TooFew}">
+            <TextBlock Text="{x:Static pages:MeasuresText.TooFewShort}" Style="{DynamicResource Kyf.Text.Caption}" TextAlignment="Right" TextWrapping="Wrap" VerticalAlignment="Center" />
+          </pages:DataCell>
+          <pages:DataCell Grid.Column="3" Row="{Binding Row}" Column="3" AutomationProperties.Name="{Binding Reviews}">
+            <TextBlock Text="{Binding Reviews}" Style="{StaticResource FigureText}" />
+          </pages:DataCell>
+        </Grid>
+      </Border>
+      <DataTemplate.Triggers>
+        <DataTrigger Binding="{Binding IsTooFew}" Value="True">
+          <Setter TargetName="FoundCell" Property="Visibility" Value="Collapsed" />
+          <Setter TargetName="ForgottenCell" Property="Visibility" Value="Collapsed" />
+          <Setter TargetName="TooFewCell" Property="Visibility" Value="Visible" />
+          <Setter TargetName="LabelText" Property="Foreground" Value="{DynamicResource Kyf.Brush.TextSecondary}" />
+          <Setter TargetName="LabelText" Property="FontWeight" Value="Normal" />
+        </DataTrigger>
+      </DataTemplate.Triggers>
+    </DataTemplate>
+
     <!-- Une case du tableau de tous les dossiers : la part d'oublis, et sur combien. -->
     <DataTemplate x:Key="RetentionCellTemplate" DataType="{x:Type pages:RetentionCell}">
       <pages:DataCell Row="{Binding Row}" Column="{Binding Column}" AutomationProperties.Name="{Binding Spoken}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0,0,0">
@@ -364,6 +402,7 @@
           <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
           </Grid.RowDefinitions>
           <kyf:Card x:Name="RetentionCard" DataContext="{Binding Retention}" Padding="16,12" Margin="0,0,0,8" VerticalAlignment="Top">
             <StackPanel>
@@ -509,6 +548,64 @@
                 </pages:DataTable>
               </ScrollViewer>
               <TextBlock Text="{x:Static pages:MeasuresText.AllNote}" Style="{DynamicResource Kyf.Text.Caption}" TextWrapping="Wrap" Margin="0,8,0,0" />
+            </StackPanel>
+          </kyf:Card>
+
+          <!-- Sûr ou hésitant, avant de voir (rangée 32D) : seulement si la question a été posée sur la période. -->
+          <kyf:Card x:Name="CalibrationCard" Grid.Row="2" DataContext="{Binding Calibration}" Padding="16,12" Margin="0,0,0,8" VerticalAlignment="Top"
+                    Visibility="{Binding HasAny, Converter={StaticResource Visible}}">
+            <StackPanel>
+              <TextBlock Text="{x:Static pages:ConfidenceText.Title}" Style="{DynamicResource Kyf.Text.Body}" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2" />
+              <TextBlock x:Name="CalibrationIntro" Text="{Binding Intro}" Style="{DynamicResource Kyf.Text.Secondary}" TextWrapping="Wrap" Margin="0,2,0,10" />
+              <pages:DataTable x:Name="CalibrationTable" AutomationProperties.Name="{Binding TableName}">
+                <StackPanel>
+                  <Grid Margin="8,0,8,6">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="3*" />
+                      <ColumnDefinition Width="2*" />
+                      <ColumnDefinition Width="2*" />
+                      <ColumnDefinition Width="2*" />
+                    </Grid.ColumnDefinitions>
+                    <pages:DataCell Kind="ColumnHeader" Column="0" AutomationProperties.Name="{x:Static pages:ConfidenceText.ConfidenceColumn}">
+                      <TextBlock Text="{x:Static pages:ConfidenceText.ConfidenceColumn}" Style="{StaticResource HeaderText}" />
+                    </pages:DataCell>
+                    <pages:DataCell Grid.Column="1" Kind="ColumnHeader" Column="1" AutomationProperties.Name="{x:Static pages:ConfidenceText.FoundColumn}">
+                      <TextBlock Text="{x:Static pages:ConfidenceText.FoundColumn}" Style="{StaticResource HeaderText}" TextAlignment="Right" />
+                    </pages:DataCell>
+                    <pages:DataCell Grid.Column="2" Kind="ColumnHeader" Column="2" AutomationProperties.Name="{x:Static pages:ConfidenceText.ForgottenColumn}">
+                      <TextBlock Text="{x:Static pages:ConfidenceText.ForgottenColumn}" Style="{StaticResource HeaderText}" TextAlignment="Right" />
+                    </pages:DataCell>
+                    <pages:DataCell Grid.Column="3" Kind="ColumnHeader" Column="3" AutomationProperties.Name="{x:Static pages:ConfidenceText.ReviewsColumn}">
+                      <TextBlock Text="{x:Static pages:ConfidenceText.ReviewsColumn}" Style="{StaticResource HeaderText}" TextAlignment="Right" />
+                    </pages:DataCell>
+                  </Grid>
+                  <pages:DataRows x:Name="CalibrationLines" ItemsSource="{Binding Lines}" ItemTemplate="{StaticResource CalibrationLineTemplate}" />
+                </StackPanel>
+              </pages:DataTable>
+              <Border x:Name="CalibrationHeadline" Background="{DynamicResource Kyf.Brush.SurfaceAlt}" BorderBrush="{DynamicResource Kyf.Brush.Hairline}" BorderThickness="1" CornerRadius="{DynamicResource Kyf.Radius.Control}" Padding="12,8" Margin="0,10,0,0">
+                <DockPanel>
+                  <Ellipse DockPanel.Dock="Left" Width="7" Height="7" Fill="{DynamicResource Kyf.Brush.Primary}" VerticalAlignment="Top" Margin="0,7,10,0" />
+                  <TextBlock x:Name="CalibrationHeadlineText" Text="{Binding Headline}" Style="{DynamicResource Kyf.Text.Body}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                </DockPanel>
+              </Border>
+              <DockPanel Margin="0,10,0,0" Visibility="{Binding HasSurprised, Converter={StaticResource Visible}}">
+                <Button x:Name="SurprisedButton" DockPanel.Dock="Right" Style="{DynamicResource Kyf.Button.Subtle}" Foreground="{DynamicResource Kyf.Brush.Primary}" FontWeight="SemiBold"
+                        Padding="4,0" MinHeight="32" Content="{Binding SeeLabel}" Command="{Binding ToggleSurprisedCommand}" ToolTip="{x:Static pages:ConfidenceText.SeeHelp}"
+                        AutomationProperties.HelpText="{x:Static pages:ConfidenceText.SeeHelp}" />
+                <TextBlock x:Name="SurprisedText" Style="{DynamicResource Kyf.Text.Body}" TextWrapping="Wrap" VerticalAlignment="Center"><Run Text="{x:Static pages:ConfidenceText.SureButForgottenLabel}" /><Run Text="{Binding SurprisedText, Mode=OneWay}" FontWeight="SemiBold" /></TextBlock>
+              </DockPanel>
+              <ItemsControl x:Name="SurprisedList" ItemsSource="{Binding Surprised}" Focusable="False" Margin="0,6,0,0" Visibility="{Binding IsShowingSurprised, Converter={StaticResource Visible}}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate DataType="{x:Type pages:SurprisedLine}">
+                    <Border BorderBrush="{DynamicResource Kyf.Brush.Divider}" BorderThickness="0,1,0,0" Padding="8,6" AutomationProperties.Name="{Binding Spoken}">
+                      <DockPanel>
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding When}" Style="{DynamicResource Kyf.Text.Caption}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                        <TextBlock Text="{Binding Title}" Style="{DynamicResource Kyf.Text.Body}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                      </DockPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
             </StackPanel>
           </kyf:Card>
         </Grid>

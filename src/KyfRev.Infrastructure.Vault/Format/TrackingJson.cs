@@ -129,7 +129,10 @@ internal static class TrackingJson
                 Fields.Day(obj, "prevuLe"),
                 (int)Fields.Integer(obj, "retardJours", int.MinValue, int.MaxValue),
                 Fields.OptionalString(obj, "origine") is { } origin ? ReadOrigin(origin) : null,
-                Fields.OptionalString(obj, "souvenir") is { } recall && ReadForgotten(recall)),
+                Fields.OptionalString(obj, "souvenir") is { } recall && ReadForgotten(recall))
+            {
+                Confidence = Fields.OptionalString(obj, "confiance") is { } confidence ? ReadConfidence(confidence) : null,
+            },
             "report" => new PostponementEvent(
                 at,
                 (int)Fields.Integer(obj, "cycle", 0, U32),
@@ -151,7 +154,7 @@ internal static class TrackingJson
         var at = InstantText.Format(trackingEvent.At);
         return trackingEvent switch
         {
-            ReviewEvent e => WithRecall(WithOrigin(
+            ReviewEvent e => WithConfidence(WithRecall(WithOrigin(
                 new JsonObject
                 {
                     ["evt"] = "revision",
@@ -162,7 +165,7 @@ internal static class TrackingJson
                     ["prevuLe"] = Fields.DayText(e.PlannedOn),
                     ["retardJours"] = e.DaysLate,
                 },
-                e.Origin), e.Forgotten),
+                e.Origin), e.Forgotten), e.Confidence),
             PostponementEvent e => new JsonObject
             {
                 ["evt"] = "report",
@@ -210,6 +213,26 @@ internal static class TrackingJson
         }
         return review;
     }
+
+    /// <summary>
+    /// « confiance » (rangée 32D) n'est écrite que si l'utilisateur l'a dite avant de voir : une révision sans elle s'écrit
+    /// comme avant, octet pour octet.
+    /// </summary>
+    private static JsonObject WithConfidence(JsonObject review, ReviewConfidence? confidence)
+    {
+        if (confidence is { } value)
+        {
+            review["confiance"] = value == ReviewConfidence.Sure ? "sur" : "hesitant";
+        }
+        return review;
+    }
+
+    private static ReviewConfidence ReadConfidence(string text) => text switch
+    {
+        "sur" => ReviewConfidence.Sure,
+        "hesitant" => ReviewConfidence.Hesitant,
+        _ => throw new VaultFormatException($"confiance « {text} » inconnue"),
+    };
 
     private static bool ReadForgotten(string text) => text switch
     {

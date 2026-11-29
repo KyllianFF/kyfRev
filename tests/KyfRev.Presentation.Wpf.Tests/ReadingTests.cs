@@ -1337,6 +1337,9 @@ internal sealed class ReadingVault : IDisposable
 
     public KyfRevApplication App => _vaults.App;
 
+    /// <summary>L'horloge du coffre : avancée, un autre jour commence.</summary>
+    public FakeTime Time => _time;
+
     /// <summary>Le dossier du coffre.</summary>
     public string Root => _vaults.PathOf("Coffre");
 

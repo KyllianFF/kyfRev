@@ -74,10 +74,18 @@ internal sealed partial class SheetDocumentViewer
         {
             rank++;
         }
-        var spoken = AnswerText.AskSpoken(rank, holes.All.Count);
-        var yes = AskButton(AnswerText.AskYes, "Kyf.Button.Primary", spoken, () => Know(hole));
-        var no = AskButton(AnswerText.AskNo, "Kyf.Button", spoken, () => DontKnow(hole));
-        var bubble = BuildAsk(spoken, yes, no);
+        // Avant de voir (rangée 32D) : « Sûr » et « Hésitant » affichent le trou en le disant ; « L'écrire » ouvre le champ.
+        var confident = holes.AsksConfidence;
+        var spoken = confident ? ConfidenceText.BubbleSpoken(rank, holes.All.Count) : AnswerText.AskSpoken(rank, holes.All.Count);
+        var yes = confident
+            ? AskButton(ConfidenceText.Sure, "Kyf.Button.Primary", spoken, () => Say(hole, Domain.Reviews.ReviewConfidence.Sure), ConfidenceText.SureName)
+            : AskButton(AnswerText.AskYes, "Kyf.Button.Primary", spoken, () => Know(hole));
+        var no = confident
+            ? AskButton(ConfidenceText.Hesitant, "Kyf.Button", spoken, () => Say(hole, Domain.Reviews.ReviewConfidence.Hesitant), ConfidenceText.HesitantName)
+            : AskButton(AnswerText.AskNo, "Kyf.Button", spoken, () => DontKnow(hole));
+        var bubble = confident
+            ? BuildAsk(spoken, ConfidenceText.Question, ConfidenceText.BubbleKeys, yes, no, AskButton(ConfidenceText.Write, "Kyf.Button.Subtle", spoken, () => Know(hole)))
+            : BuildAsk(spoken, AnswerText.AskQuestion, AnswerText.AskKeys, yes, no);
         bubble.PreviewKeyDown += (_, e) =>
         {
             if (Keyboard.Modifiers != ModifierKeys.None)
@@ -90,9 +98,17 @@ internal sealed partial class SheetDocumentViewer
                     e.Handled = true;
                     Know(hole);
                     break;
-                case Key.N:
+                case Key.N when !confident:
                     e.Handled = true;
                     DontKnow(hole);
+                    break;
+                case Key.D1 or Key.NumPad1 when confident:
+                    e.Handled = true;
+                    Say(hole, Domain.Reviews.ReviewConfidence.Sure);
+                    break;
+                case Key.D2 or Key.NumPad2 when confident:
+                    e.Handled = true;
+                    Say(hole, Domain.Reviews.ReviewConfidence.Hesitant);
                     break;
                 case Key.Escape:
                     e.Handled = true;
@@ -158,6 +174,14 @@ internal sealed partial class SheetDocumentViewer
         ArgumentNullException.ThrowIfNull(hole);
         CloseAsk(refocus: true);
         Holes?.Reveal(hole.Key);
+    }
+
+    /// <summary>« Sûr » ou « Hésitant » (rangée 32D) : la bulle se ferme, le trou s'affiche, et c'est dit pour la révision.</summary>
+    internal void Say(TextHole hole, Domain.Reviews.ReviewConfidence confidence)
+    {
+        ArgumentNullException.ThrowIfNull(hole);
+        CloseAsk(refocus: true);
+        Holes?.Say(hole.Key, confidence);
     }
 
     /// <summary>Ferme la bulle ; le clavier revient au texte si on le demande.</summary>
@@ -241,15 +265,18 @@ internal sealed partial class SheetDocumentViewer
         return new Rect(origin.X, origin.Y, width, start.Height);
     }
 
-    /// <summary>La bulle : la question, les deux réponses et leurs touches, sur une carte flottante aux couleurs du thème.</summary>
-    private static Border BuildAsk(string spoken, Button yes, Button no)
+    /// <summary>La bulle : la question, ses réponses et leurs touches, sur une carte flottante aux couleurs du thème.</summary>
+    private static Border BuildAsk(string spoken, string asked, string keysText, params Button[] buttons)
     {
-        var question = new TextBlock { Text = AnswerText.AskQuestion, TextWrapping = TextWrapping.Wrap };
+        var question = new TextBlock { Text = asked, TextWrapping = TextWrapping.Wrap };
         question.SetResourceReference(StyleProperty, "Kyf.Text.BodyStrong");
-        yes.Margin = new Thickness(0, 0, 8, 8);
-        no.Margin = new Thickness(0, 0, 0, 8);
-        var answers = new WrapPanel { Margin = new Thickness(0, 10, 0, 0), Children = { yes, no } };
-        var keys = new TextBlock { Text = AnswerText.AskKeys, TextWrapping = TextWrapping.Wrap };
+        var answers = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
+        for (var index = 0; index < buttons.Length; index++)
+        {
+            buttons[index].Margin = new Thickness(0, 0, index < buttons.Length - 1 ? 8 : 0, 8);
+            answers.Children.Add(buttons[index]);
+        }
+        var keys = new TextBlock { Text = keysText, TextWrapping = TextWrapping.Wrap };
         keys.SetResourceReference(StyleProperty, "Kyf.Text.Caption");
         var card = new Border { BorderThickness = new Thickness(1), Padding = new Thickness(14, 12, 14, 8), Child = new StackPanel { Children = { question, answers, keys } } };
         card.SetResourceReference(Border.BackgroundProperty, "Kyf.Brush.Surface");
@@ -276,11 +303,15 @@ internal sealed partial class SheetDocumentViewer
         return host;
     }
 
-    private static Button AskButton(string text, string style, string spoken, Action action)
+    private static Button AskButton(string text, string style, string spoken, Action action, string? name = null)
     {
         var button = new Button { Content = text, MinHeight = 40 };
         button.SetResourceReference(StyleProperty, style);
         AutomationProperties.SetHelpText(button, spoken);
+        if (name is not null)
+        {
+            AutomationProperties.SetName(button, name);
+        }
         button.Click += (_, _) => action();
         return button;
     }

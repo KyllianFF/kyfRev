@@ -110,6 +110,25 @@ main. Paramètres › Coffre et chiffrement permet d'en ouvrir ou d'en créer un
   est réduit) la pose ou la retire, et Ctrl+Z la défait. Une petite flèche, à gauche du premier numéro, montre la liste
   marquée. Le même bouton sert dans la vue Markdown, et la liste du dehors est celle qui compte : une liste rangée dans
   un point d'une autre, ou dans une liste à puces, ne se marque pas seule.
+- **Sûr ou hésitant, avant de voir** : Paramètres › Révisions, « Dire si je suis sûr avant de voir » (coupé au départ, sur
+  cet ordinateur). Avant de voir un passage, une définition ou une partie masquée, dites-le : **Sûr** (touche 1) ou
+  **Hésitant** (touche 2) affiche aussitôt la réponse ; Entrée l'affiche sans rien dire. Dans une fiche à trous, la bulle d'un
+  trou propose Sûr, Hésitant ou « L'écrire » (O), et 1 et 2 affichent le trou suivant. Le calendrier n'en dépend pas :
+  Valider et « J'avais oublié » décident, comme avant. Si vous étiez sûr et l'aviez oublié, la révision suivante le dit
+  une fois, au-dessus de l'élément (« La dernière fois (J7, le 21 nov.), vous étiez sûr, et vous l'aviez oublié. ») ; un
+  second réglage coupe ce signal. Dans Statistiques, « Sûr ou hésitant, avant de voir » compare la part retrouvée quand
+  vous êtes sûr et quand vous hésitez, sur la période choisie pour les étapes (rien n'est chiffré sous 20 révisions), et
+  « Voir » liste les éléments oubliés alors que vous étiez sûr.
+- **Des exercices qui changent à chaque fois** : écrivez dans une fiche un bloc de code
+  ` ```exercice type=sous-reseau `, avec, une par ligne, ses réglages (`masques: /24 à /30`, `adresses: privées` ou
+  `toutes`). Les types : `sous-reseau` (une adresse et un masque ; réseau, diffusion, première adresse, nombre d'hôtes),
+  `vlsm` (découper un réseau pour plusieurs besoins, du plus grand au plus petit, chacun à la suite ; `reseau: /24`,
+  `besoins: 3`), `binaire` (`bits: 8`) et `hexadecimal` (`chiffres: 2`), dans les deux sens (`questions: 3`). En
+  lecture, le bloc montre son type, un exemple d'énoncé et « Essayer ». En révision, l'énoncé du jour (le même toute la
+  journée, un autre le lendemain) : tapez chaque réponse, puis « Corriger » (Entrée). Chaque champ dit « juste » ou
+  « attendu : … », et la correction se déroule étape par étape, en disant d'où vient l'erreur. « Un autre énoncé »
+  s'entraîne encore, sans compter. La bande résume « 3 sur 4 justes à l'exercice » : à vous de choisir entre Valider et
+  « J'avais oublié ». Le bloc suit le calendrier de sa fiche ; rien ne s'écrit dans le fichier.
 - **« J'avais oublié »**, à côté de « Valider » : la révision compte, mais l'étape recule d'un cran au lieu d'avancer (après un
   oubli à J7, la fiche revient à J3 trois jours plus tard). « Recommencer à J0 » reste pour repartir de zéro.
 - **Réapprendre dans la séance** : en séance, ce que vous avez oublié revient une fois les autres faits. La barre de séance

@@ -119,7 +119,8 @@ public sealed partial class PassagePageViewModel : ObservableObject, IReviewPage
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsLoaded), nameof(IsDefinition), nameof(IsRecall), nameof(IsPlain), nameof(TypeLabel), nameof(Source), nameof(Term),
         nameof(Explanation), nameof(Quote), nameof(Comment), nameof(HasComment), nameof(ShowsCommentBelow), nameof(Cloze), nameof(HiddenPassage), nameof(AnchorWarning),
-        nameof(HasAnchorWarning), nameof(ClozeMiddle), nameof(ClozeSpoken), nameof(CanType))]
+        nameof(HasAnchorWarning), nameof(ClozeMiddle), nameof(ClozeSpoken), nameof(CanType), nameof(ShowsConfidence), nameof(ShowsShowButton), nameof(SureButForgottenNotice),
+        nameof(HasSureButForgotten))]
     public partial AnnotationView? Annotation { get; private set; }
 
     /// <summary>La barre de révision du passage.</summary>
@@ -128,8 +129,51 @@ public sealed partial class PassagePageViewModel : ObservableObject, IReviewPage
 
     /// <summary>L'explication, ou le passage en rappel actif, a été demandé.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsHidden), nameof(ClozeMiddle), nameof(ClozeSpoken))]
+    [NotifyPropertyChangedFor(nameof(IsHidden), nameof(ClozeMiddle), nameof(ClozeSpoken), nameof(ShowsConfidence), nameof(ShowsShowButton))]
     public partial bool IsRevealed { get; private set; }
+
+    /// <summary>Avant de voir, la carte demande si l'on est sûr ou hésitant (rangée 32D) : le réglage de cet ordinateur.</summary>
+    public bool AsksConfidence { get; init; }
+
+    /// <summary>Un « sûr mais oublié » de la dernière révision se signale au-dessus de la carte, une fois.</summary>
+    public bool SignalsSureButForgotten { get; init; } = true;
+
+    /// <summary>« Sûr » et « Hésitant » se montrent à la place du bouton qui affiche : quelque chose reste caché.</summary>
+    public bool ShowsConfidence => AsksConfidence && CanType && IsHidden;
+
+    /// <summary>Le bouton « Afficher » se montre : la question ne le remplace pas.</summary>
+    public bool ShowsShowButton => !ShowsConfidence;
+
+    /// <summary>Ce qui a été dit avant de voir ; rien tant que rien ne l'a été.</summary>
+    [ObservableProperty]
+    public partial Domain.Reviews.ReviewConfidence? Confidence { get; private set; }
+
+    /// <summary>« La dernière fois (J7, le 21 nov.), vous étiez sûr, et vous l'aviez oublié. » ; rien sinon.</summary>
+    public string? SureButForgottenNotice => SignalsSureButForgotten && Annotation?.Review.LastSureButForgotten is { } last
+        ? ConfidenceText.SureButForgottenOf(last.Step, last.Day)
+        : null;
+
+    /// <summary>Un « sûr mais oublié » se signale.</summary>
+    public bool HasSureButForgotten => SureButForgottenNotice is not null;
+
+    /// <summary>« Sûr » (1) : dit, et la réponse s'affiche aussitôt, la réponse tapée comparée s'il y en a une.</summary>
+    [RelayCommand]
+    private void Sure() => Say(Domain.Reviews.ReviewConfidence.Sure);
+
+    /// <summary>« Hésitant » (2) : dit, et la réponse s'affiche aussitôt.</summary>
+    [RelayCommand]
+    private void Hesitant() => Say(Domain.Reviews.ReviewConfidence.Hesitant);
+
+    private void Say(Domain.Reviews.ReviewConfidence confidence)
+    {
+        if (!ShowsConfidence)
+        {
+            return;
+        }
+        Confidence = confidence;
+        Review?.Confidence = confidence;
+        Check();
+    }
 
     /// <summary>Le passage est lu.</summary>
     public bool IsLoaded => Annotation is not null;
@@ -806,8 +850,26 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
 
     /// <summary>La fiche est en révision.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsReadOn), nameof(IsReviseOn), nameof(MarksDevices))]
+    [NotifyPropertyChangedFor(nameof(IsReadOn), nameof(IsReviseOn), nameof(MarksDevices), nameof(SureButForgottenNotice), nameof(HasSureButForgotten))]
     public partial bool IsRevising { get; private set; }
+
+    /// <summary>Avant de voir un trou, on dit si l'on est sûr ou hésitant (rangée 32D) : le réglage de cet ordinateur.</summary>
+    public bool AsksConfidence
+    {
+        get => Holes.AsksConfidence;
+        init => Holes.AsksConfidence = value;
+    }
+
+    /// <summary>Un « sûr mais oublié » de la dernière révision se signale au-dessus du texte, en révision, une fois.</summary>
+    public bool SignalsSureButForgotten { get; init; } = true;
+
+    /// <summary>« La dernière fois (J7, le 21 nov.), vous étiez sûr, et vous l'aviez oublié. » ; rien hors révision, ou sinon.</summary>
+    public string? SureButForgottenNotice => IsRevising && SignalsSureButForgotten && Review?.State.LastSureButForgotten is { } last
+        ? ConfidenceText.SureButForgottenOf(last.Step, last.Day)
+        : null;
+
+    /// <summary>Un « sûr mais oublié » se signale.</summary>
+    public bool HasSureButForgotten => SureButForgottenNotice is not null;
 
     /// <summary>Les équipements des schémas se marquent dans le texte (rangée 34D) : jamais en révision, pour ne rien souffler.</summary>
     public bool MarksDevices => !IsRevising;
@@ -872,9 +934,28 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
             entry.IsMasked = Holes.Masks(entry.Annotation.Id);
         }
         Review?.Answers = Holes.AnswersSummary;
+        Review?.Confidence = Holes.Confidence;
     }
 
-    partial void OnReviewChanged(ReviewBarViewModel? value) => value?.Answers = Holes.AnswersSummary;
+    partial void OnReviewChanged(ReviewBarViewModel? value)
+    {
+        value?.Answers = Holes.AnswersSummary;
+        value?.Confidence = Holes.Confidence;
+    }
+
+    partial void OnReviewChanged(ReviewBarViewModel? oldValue, ReviewBarViewModel? newValue)
+    {
+        oldValue?.Changed -= OnReviewDone;
+        newValue?.Changed += OnReviewDone;
+        OnReviewDone(this, EventArgs.Empty);
+    }
+
+    /// <summary>La révision faite, le « sûr mais oublié » d'avant n'est plus le dernier : il ne se signale plus.</summary>
+    private void OnReviewDone(object? sender, EventArgs e)
+    {
+        OnPropertyChanged(nameof(SureButForgottenNotice));
+        OnPropertyChanged(nameof(HasSureButForgotten));
+    }
 
     /// <summary>
     /// La table des abréviations du coffre, lue si la fiche a des blocs de commandes (rangée 33B) : elle sert à comparer les

@@ -19,6 +19,11 @@ public enum ReviewStatus
 /// <param name="DaysLate">Retard de cette validation en jours (négatif : en avance).</param>
 public sealed record CycleStep(string Label, DateOnly? DoneOn, int DaysLate);
 
+/// <summary>La dernière révision d'un élément, faite en se disant sûr, était un oubli (rangée 32D).</summary>
+/// <param name="Step">L'étape révisée ce jour-là (« J7 »).</param>
+/// <param name="Day">Le jour de cette révision.</param>
+public sealed record SureButForgotten(string Step, DateOnly Day);
+
 /// <summary>Où en est une fiche ou un passage dans son calendrier, un jour donné.</summary>
 /// <param name="Status">En révision ou archivé.</param>
 /// <param name="Steps">Les étapes du cycle, J0 compris, faites ou à faire.</param>
@@ -58,6 +63,12 @@ public sealed record ReviewState(
     /// <summary>L'élément est une simple note, tenue hors des révisions.</summary>
     public bool IsNote { get; init; }
 
+    /// <summary>
+    /// Sa dernière révision, faite en se disant sûr, était un oubli (rangée 32D) : sa révision suivante le signale, une fois ;
+    /// rien sinon. Une fois révisé de nouveau, ce n'est plus sa dernière révision, et rien ne se signale plus.
+    /// </summary>
+    public SureButForgotten? LastSureButForgotten { get; init; }
+
     /// <summary>État de révision de <paramref name="tracking"/> au <paramref name="day"/> donné.</summary>
     public static ReviewState Of(Tracking tracking, DateOnly day)
     {
@@ -79,6 +90,9 @@ public sealed record ReviewState(
                 StartedToday = cycle.StartedOn == day,
                 SuspendedOn = cycle.SuspendedOn,
                 IsNote = cycle.IsNote,
+                LastSureButForgotten = tracking.History.OfType<ReviewEvent>().LastOrDefault() is { Forgotten: true, Confidence: ReviewConfidence.Sure } last && last.Day < day
+                    ? new SureButForgotten(last.StepLabel, last.Day)
+                    : null,
             };
         }
         if (tracking.Archive is { } archive)
