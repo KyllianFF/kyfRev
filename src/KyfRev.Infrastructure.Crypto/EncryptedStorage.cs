@@ -237,6 +237,31 @@ public sealed class EncryptedStorage : VaultStorage, IDisposable
         }
     }
 
+    /// <summary>
+    /// Les fichiers derrière des chemins changés sur le disque : l'index, s'il a changé, est repris dans celui de ce poste
+    /// (<see cref="EncryptedVault.Refresh"/>), puis chaque objet donne son chemin ; l'en-tête, le verrou et la présence ne
+    /// sont pas des fichiers du coffre.
+    /// </summary>
+    public override IReadOnlyList<string> VaultPathsOf(IReadOnlyList<string> changed)
+    {
+        ArgumentNullException.ThrowIfNull(changed);
+        if (changed.Contains(IDiskWatcher.Everything))
+        {
+            _vault.Refresh();
+            return [IDiskWatcher.Everything];
+        }
+        if (changed.Contains(EncryptedVault.IndexFile, StringComparer.OrdinalIgnoreCase))
+        {
+            _vault.Refresh();
+        }
+        var prefix = EncryptedVault.Objects + "/";
+        var objects = changed
+            .Where(path => path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && path.EndsWith(EncryptedVault.ObjectExtension, StringComparison.OrdinalIgnoreCase))
+            .Select(path => path[prefix.Length..^EncryptedVault.ObjectExtension.Length])
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return _vault.PathsOfObjects(objects);
+    }
+
     /// <summary>Les fichiers dont l'objet n'est pas la dernière version que l'index connaît (<see cref="EncryptedVault.OlderObjects"/>).</summary>
     public override IReadOnlyList<string> OlderVersions() => _vault.OlderObjects();
 

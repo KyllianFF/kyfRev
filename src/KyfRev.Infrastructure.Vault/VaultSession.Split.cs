@@ -60,7 +60,7 @@ public sealed partial class VaultSession
 
     private (SheetContent Content, ImmutableArray<SheetPart> Parts, HashSet<int> Anchored) ReadParts(string id)
     {
-        RefreshTracking(id);
+        _ = RefreshTracking(id);
         var content = ReadSheet(id);
         var body = content.Text[KyfRev.Infrastructure.Vault.Sheets.FrontMatter.Split(content.Text).BodyStart..];
         var parts = SheetParts.Split(body);

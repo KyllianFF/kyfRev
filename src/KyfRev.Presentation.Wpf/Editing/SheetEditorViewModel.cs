@@ -1160,6 +1160,51 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         await RefreshPreviewAsync().ConfigureAwait(true);
     }
 
+    /// <summary>
+    /// La synchronisation a changé la fiche sur le disque (un autre poste). Sans changement ici depuis le dernier
+    /// enregistrement, le texte du disque la remplace ; avec, c'est le conflit habituel : comparer, garder ma version, ou
+    /// recharger celle du disque. Rien si le disque dit ce que cet éditeur vient d'écrire, ou si un conflit attend déjà.
+    /// </summary>
+    /// <param name="body">Le texte du disque.</param>
+    /// <param name="fingerprint">Son empreinte.</param>
+    /// <returns>Vrai si le texte du disque a été repris, faux s'il fait un conflit, rien s'il n'y avait rien à faire.</returns>
+    public async Task<bool?> DiskChangedAsync(string body, string fingerprint)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        ArgumentNullException.ThrowIfNull(fingerprint);
+        // Un enregistrement en cours finit d'abord : ce qu'il écrit est ce que ce poste a fait, pas un changement d'ailleurs.
+        if (_running is { } running)
+        {
+            await running.ConfigureAwait(true);
+        }
+        if (fingerprint == _fingerprint || HasConflict || _released || _surface is not { } surface)
+        {
+            return null;
+        }
+        var synced = await surface.SyncAsync().ConfigureAwait(true);
+        if (fingerprint == _fingerprint || HasConflict)
+        {
+            return null;
+        }
+        if (!synced || Full(surface.Text) != _saved)
+        {
+            _saveTimer.Stop();
+            _conflict = new SaveConflict(fingerprint, body);
+            State = SaveState.Conflict;
+            return false;
+        }
+        _saveTimer.Stop();
+        _fingerprint = fingerprint;
+        _saved = Normalize(body);
+        _page = SheetPageLine.Read(_saved);
+        surface.ReplaceAll(SheetPageLine.Without(_saved));
+        State = SaveState.Saved;
+        HasChanged = true;
+        Problem = null;
+        await RefreshPreviewAsync().ConfigureAwait(true);
+        return true;
+    }
+
     /// <summary>Après un échec, réessaie d'enregistrer.</summary>
     [RelayCommand]
     private async Task RetryAsync()

@@ -7,6 +7,29 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 
 ## [Non publié]
 
+### Ajouté
+- Formules : ce que le dessin natif (WpfMath) ne connaît pas (`\boxed`, `\xrightarrow`…) est composé par KaTeX,
+  celui de l'éditeur, dans la page cachée qui dessine déjà les schémas, puis montré en image à la taille et dans la couleur
+  du texte. Il se redessine au changement de thème, l'impression l'attend et le dessine en thème clair, le partage et
+  l'aperçu de « Insérer une formule » s'en servent aussi. Une formule fausse reste en source TeX, avec son avis. C'est le
+  repli prévu au §2.6 du plan : la parité avec la 0.8.0 n'a plus de fonction partielle.
+- Coffre synchronisé : ce qu'un autre poste écrit se relit aussitôt. Le dossier du coffre ouvert est regardé ; une fiche
+  ouverte en lecture se met à jour, une fiche en écriture sans changement ici reprend le texte du disque (un avis le dit),
+  et avec des changements ici, c'est le conflit habituel. Le suivi relu ne perd aucune révision faite ici : une copie plus
+  ancienne ramenée par la synchronisation laisse celui de ce poste, qui y est réécrit.
+- Santé du coffre, dans un coffre chiffré : « Fichiers revenus à une version plus ancienne ». L'index retient l'empreinte
+  de la dernière version de chaque objet ; une copie d'avant remise à sa place est nommée au lieu de passer en silence, et
+  « Garder cette version » la garde à la demande. Un index sans empreinte (écrit par une version d'avant) se lit comme
+  avant.
+
+### Corrigé
+- Mise à jour : une annonce signée plus ancienne que la dernière vue sur ce poste (une copie d'avant, rejouée pour cacher
+  une mise à jour) est refusée, et la recherche dit pourquoi ; kyfRev continue comme avant. La dernière annonce prise est
+  retenue dans `annonce-vue.json`, parmi les données du poste.
+- Verrouillage : un coffre chiffré que ce qui s'écrit empêche de verrouiller (un conflit, un disque plein) ne reste plus
+  ouvert en silence, même de lui-même : un avis le dit, et il se verrouille une fois le texte enregistré.
+- Coffre chiffré : une réécriture dont l'index ne s'écrit pas garde le texte écrit (l'empreinte suit avec l'index suivant).
+
 ## [1.1.0-beta.6] - 2026-11-29
 
 ### Ajouté

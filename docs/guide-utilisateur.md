@@ -200,6 +200,9 @@ main. Paramètres › Coffre et chiffrement permet d'en ouvrir ou d'en créer un
 Dans une fiche, « Écrire » ouvre le texte mis en forme ; le code Markdown s'affiche à côté si vous le demandez. L'enregistrement est
 automatique, et l'historique garde les versions précédentes. Le ruban insère images, tableaux, formules, dessins et schémas.
 - Dans une formule, `\ce{…}` écrit de la chimie : `$\ce{2H2 + O2 -> 2H2O}$`, `$\ce{SO4^2-}$`.
+- En lecture, une formule est dessinée à la taille et dans la couleur du texte. Ce que le dessin de kyfRev ne connaît pas
+  (`\boxed`, `\xrightarrow`…) est dessiné comme dans l'éditeur, par KaTeX, à l'écran comme à l'impression. Une formule fausse
+  reste écrite telle quelle, en code ; une bulle dit qu'elle est montrée sous sa forme de texte.
 - Les tailles sont en points, comme dans un traitement de texte : 12 pour le texte, 20, 16 et 14 pour les titres 1 à 3 ;
   le titre 4 a la taille du texte, en italique. « Taille du texte des fiches », dans les Paramètres, grandit le tout.
 - Une flèche dans la marge, à côté d'un titre, replie ou déplie tout ce qui est sous lui, sous-titres compris
@@ -297,11 +300,15 @@ Ce qui sort est en clair, même depuis un coffre chiffré, sauf le coffre comple
   sur cet ordinateur (Paramètres › Sauvegardes et exports › « Changer… »). Elles sont gardées 14 jours, 8 semaines et
   24 mois, une durée qui se règle au même endroit : la raccourcir montre d'abord ce qui partirait, et rien ne part sans
   votre accord.
-- **Santé du coffre** signale les fichiers déplacés, les liens cassés et les annotations à vérifier.
+- **Santé du coffre** signale les fichiers déplacés, les liens cassés et les annotations à vérifier. Dans un coffre chiffré,
+  elle nomme aussi les fichiers revenus à une version plus ancienne que la dernière écrite par kyfRev (une copie d'avant remise
+  à leur place, ou une écriture d'un autre poste pas encore arrivée) ; « Garder cette version » en fait la dernière, sans
+  rien changer au fichier.
 - **Chiffrer** : Paramètres › Coffre et chiffrement › « Chiffrer ce coffre… » crée une copie chiffrée dans un nouveau dossier. **Notez la clé de
   récupération** : sans elle et sans le mot de passe, le coffre est perdu. Le coffre en clair reste en place tant que vous ne le
-  retirez pas. Ctrl+Maj+L verrouille à tout moment. Ce que le chiffrement protège, et ce qu'il ne protège pas, est écrit dans
-  [le modèle de menace](chiffrement.md#le-modèle-de-menace).
+  retirez pas. Ctrl+Maj+L verrouille à tout moment. Si ce que vous écrivez n'a pas pu être enregistré (un conflit, un disque
+  plein), le coffre ne se verrouille pas, même de lui-même : un avis le dit, et il se verrouille une fois le texte enregistré.
+  Ce que le chiffrement protège, et ce qu'il ne protège pas, est écrit dans [le modèle de menace](chiffrement.md#le-modèle-de-menace).
 - **Windows Hello** : si Windows Hello est configuré sur l'ordinateur, la case « Ouvrir avec Windows Hello sur cet
   ordinateur » de l'écran de déverrouillage retient la clé du coffre, scellée par Windows Hello. Le coffre ne s'ouvre
   jamais seul : au démarrage comme après un verrouillage, « Ouvrir avec Windows Hello » demande votre code PIN, votre
@@ -543,7 +550,11 @@ Ctrl+Alt+N, qui fait la même chose depuis une autre application tant que kyfRev
 **Coffre dans un dossier synchronisé** (Proton Drive, Dropbox, OneDrive, Syncthing, Nextcloud) : chaque poste note sa
 présence dans le coffre. Si le coffre est déjà ouvert sur un autre poste, kyfRev le dit à l'ouverture et propose « Ouvrir »,
 « Lecture seule » ou « Annuler », sans rien écrire avant votre réponse ; en lecture seule, rien ne s'écrit, et une bande
-propose « Passer en écriture ». Pendant que vous travaillez, un avis paraît si un autre poste l'ouvre à son tour. Écrire
+propose « Passer en écriture ». Pendant que vous travaillez, un avis paraît si un autre poste l'ouvre à son tour. Ce que la
+synchronisation apporte d'un autre poste se relit aussitôt : une fiche ouverte en lecture se met à jour (sauf pendant une
+révision ou la saisie d'un passage), une fiche en écriture où vous n'avez rien changé reprend le texte de l'autre poste, et un
+avis le dit ; si vous l'aviez changée, le conflit habituel s'affiche (comparer, garder ma version, recharger). Une révision
+faite ici n'est jamais perdue à la relecture du suivi, même si la synchronisation ramène une copie plus ancienne. Écrire
 des deux côtés à la fois reste à éviter : si deux postes modifient la même fiche sans se voir, l'outil de synchronisation
 garde deux fichiers. « Santé du coffre » les liste sous « Copies de conflit » : comparez-les dans l'Explorateur,
 reportez ce qui manque, puis supprimez la copie.

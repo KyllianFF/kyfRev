@@ -1257,6 +1257,57 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
         }
     }
 
+    /// <summary>
+    /// La synchronisation a changé cette fiche sur le disque (un autre poste), son texte ou son suivi. En lecture, elle se
+    /// relit, sauf pendant une saisie de passage ou une révision, que rien n'interrompt ; en écriture, son texte passe à
+    /// l'éditeur, qui le reprend sans changement ici, ou montre le conflit habituel.
+    /// </summary>
+    /// <returns>Ce qui en a été fait.</returns>
+    public async Task<SyncedSheet> OnDiskChangedAsync(DiskChanges changes)
+    {
+        ArgumentNullException.ThrowIfNull(changes);
+        if (!changes.Concerns(SheetId) || IsLoading)
+        {
+            return SyncedSheet.Untouched;
+        }
+        if (Editor is { } editor)
+        {
+            if (!changes.ChangesText(SheetId))
+            {
+                return SyncedSheet.Untouched;
+            }
+            var opened = await Task.Run(() => _sheets.Open(SheetId)).ConfigureAwait(true);
+            if (!opened.Succeeded || !ReferenceEquals(Editor, editor))
+            {
+                return SyncedSheet.Untouched;
+            }
+            return await editor.DiskChangedAsync(opened.Value.Body, opened.Value.Fingerprint).ConfigureAwait(true) switch
+            {
+                true => SyncedSheet.Reloaded,
+                false => SyncedSheet.InConflict,
+                null => SyncedSheet.Untouched,
+            };
+        }
+        if (IsEditing || IsRevising)
+        {
+            return SyncedSheet.Untouched;
+        }
+        if (!changes.Everything && !changes.Tracking.Contains(SheetId, StringComparer.Ordinal))
+        {
+            // Le texte seul : ce que la vue a déjà lu (une action faite ici, relue depuis) ne se relit pas deux fois.
+            var opened = await Task.Run(() => _sheets.Open(SheetId)).ConfigureAwait(true);
+            if (!opened.Succeeded || opened.Value.Fingerprint == _readFingerprint)
+            {
+                return SyncedSheet.Untouched;
+            }
+        }
+        await LoadAsync().ConfigureAwait(true);
+        return SyncedSheet.Reloaded;
+    }
+
+    /// <summary>L'empreinte du texte lu en dernier ; rien avant la première lecture.</summary>
+    private string? _readFingerprint;
+
     /// <summary>Lit la fiche.</summary>
     [RelayCommand]
     private async Task LoadAsync()
@@ -1274,6 +1325,7 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
                 Error = outcome.Error;
                 return;
             }
+            _readFingerprint = outcome.Value.Fingerprint;
             Reading = reading;
             await ReadAbbreviationsAsync().ConfigureAwait(true);
             FollowPage(reading!);

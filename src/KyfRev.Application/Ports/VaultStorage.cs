@@ -156,6 +156,14 @@ public abstract class VaultStorage
     public virtual IReadOnlyList<string> OlderVersions() => [];
 
     /// <summary>
+    /// Les fichiers du coffre derrière des chemins changés sur le disque (relatifs au dossier du coffre, séparés par
+    /// <c>/</c>) : les mêmes pour le disque ; pour un coffre chiffré, l'index du disque repris s'il a changé (fusionné avec
+    /// celui de ce poste), et chaque objet changé remplacé par le chemin qu'il porte. <see cref="IDiskWatcher.Everything"/>
+    /// reste tel quel.
+    /// </summary>
+    public virtual IReadOnlyList<string> VaultPathsOf(IReadOnlyList<string> changed) => changed;
+
+    /// <summary>
     /// Garde comme dernière version du fichier <paramref name="path"/> (chemin complet) celle qui est sur le disque, à la
     /// demande : rien pour le disque.
     /// </summary>

@@ -264,7 +264,7 @@ public sealed class EncryptedVault : IDisposable
     public void Flush()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        var (mergedFiles, mergedFolders) = MergedWithDisk();
+        var (mergedFiles, mergedFolders, _) = MergedWithDisk();
         var files = new JsonObject();
         foreach (var entry in mergedFiles.Values.OrderBy(entry => entry.Path, StringComparer.Ordinal))
         {
@@ -312,9 +312,9 @@ public sealed class EncryptedVault : IDisposable
     /// deux. Un index du disque qui ne se lit pas (absent, en cours de synchronisation, abîmé) n'est pas fusionné : celui
     /// de ce coffre l'emporte, comme avant.
     /// </summary>
-    private (Dictionary<string, Entry> Files, SortedSet<string> Folders) MergedWithDisk()
+    private (Dictionary<string, Entry> Files, SortedSet<string> Folders, DiskIndex? Theirs) MergedWithDisk()
     {
-        var mine = (new Dictionary<string, Entry>(_files, _files.Comparer), new SortedSet<string>(_folders, _folders.Comparer));
+        var mine = (new Dictionary<string, Entry>(_files, _files.Comparer), new SortedSet<string>(_folders, _folders.Comparer), (DiskIndex?)null);
         if (_basePrint is null || Disk.TryReadAllBytes(Path.Combine(Root, IndexFile)) is not { } sealedIndex
             || CryptographicOperations.FixedTimeEquals(SHA256.HashData(sealedIndex), _basePrint))
         {
@@ -365,7 +365,41 @@ public sealed class EncryptedVault : IDisposable
                 folders.Add(path[..slash]);
             }
         }
-        return (files, folders);
+        return (files, folders, new DiskIndex(theirs, otherFolders, SHA256.HashData(sealedIndex)));
+    }
+
+    /// <summary>L'index lu sur le disque, tel quel : ses fichiers, ses dossiers et son empreinte.</summary>
+    private sealed record DiskIndex(Dictionary<string, Entry> Files, SortedSet<string> Folders, byte[] Print);
+
+    /// <summary>
+    /// Reprend l'index du disque s'il a changé depuis que ce coffre l'a lu ou écrit (la synchronisation l'apporte d'un autre
+    /// poste), sans rien écrire : il est fusionné avec celui de ce coffre comme avant une écriture, chaque chemin changé ici
+    /// gardant ce que ce poste en a fait, et devient le point de départ de la fusion suivante. Un index du disque qui ne se
+    /// lit pas laisse tout comme avant.
+    /// </summary>
+    /// <returns>L'index du disque avait changé, et il est repris.</returns>
+    public bool Refresh()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var (files, folders, theirs) = MergedWithDisk();
+        if (theirs is null)
+        {
+            return false;
+        }
+        _files = files;
+        _folders = folders;
+        _baseFiles = theirs.Files;
+        _baseFolders = theirs.Folders;
+        _basePrint = theirs.Print;
+        return true;
+    }
+
+    /// <summary>Les chemins que portent ces objets dans l'index, triés ; un objet qu'il ne nomme pas n'en a pas.</summary>
+    public IReadOnlyList<string> PathsOfObjects(IReadOnlySet<string> objectIds)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(objectIds);
+        return [.. _files.Values.Where(entry => objectIds.Contains(entry.Object)).Select(entry => entry.Path).Order(StringComparer.Ordinal)];
     }
 
     /// <summary>

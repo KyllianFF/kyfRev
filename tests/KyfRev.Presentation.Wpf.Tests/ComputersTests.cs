@@ -136,6 +136,108 @@ public sealed class ComputersTests
         Assert.IsFalse(computers.HasArrival, "sans coffre, aucun poste n'est regardé");
     }
 
+    [STATestMethod]
+    public void The_open_vault_is_watched_and_what_another_computer_writes_reaches_the_view()
+    {
+        using var ui = new UiThread();
+        var time = new FakeTime(Nine);
+        using var vaults = new TestVaults(AppMode.Development, time);
+        var root = vaults.CreateVault("Coffre");
+        var watcher = new FakeWatcher();
+        using var computers = new ComputersViewModel(vaults.App.Vaults, time, watcher);
+        var told = new List<DiskChanges>();
+        computers.DiskChanged = told.Add;
+
+        var state = vaults.App.Vaults.Open(root);
+        var id = vaults.App.Sheets.Create(null, "Mitose", "# Mitose\n").Value;
+        computers.Show(state);
+        Assert.AreEqual(root, watcher.Folder, "le dossier du coffre ouvert est regardé");
+
+        // Ce que ce poste vient d'écrire ne change rien ; la fiche réécrite par un autre poste se dit, sur le fil de l'interface.
+        watcher.Changed!([$".suivi/fiches/{id}.json"]);
+        TestShell.Flush();
+        Assert.IsEmpty(told);
+        var path = vaults.App.Sheets.Open(id).Value.Path;
+        watcher.Changed!([path]);
+        UiThread.Until(() => told.Count == 1);
+        CollectionAssert.AreEqual(new[] { id }, told[0].Sheets.ToArray());
+
+        // Sans coffre, plus rien n'est regardé ; un dossier que le système ne sait pas regarder n'empêche rien.
+        vaults.App.Vaults.Close();
+        computers.Show(vaults.App.Vaults.State());
+        Assert.IsTrue(watcher.Released);
+        watcher.Refuses = true;
+        computers.Show(vaults.App.Vaults.Open(root));
+        Assert.IsTrue(watcher.Refused);
+        computers.Dispose();
+    }
+
+    [STATestMethod]
+    [DataRow(false, 470)]
+    [DataRow(true, 470)]
+    [DataRow(false, 1400)]
+    [DataRow(true, 2560)]
+    public void The_notices_of_a_reread_sheet_and_of_a_lock_kept_open_fit_in_the_window(bool dark, int width)
+    {
+        using var ui = new UiThread();
+        var test = new TestShell(dark);
+        var window = new ShellWindow(test.Shell) { ShowActivated = false, Left = -10000, Top = -10000, Width = width, Height = 600, WindowStartupLocation = WindowStartupLocation.Manual };
+        window.Resources.MergedDictionaries.Add(test.Design.Dictionary);
+        window.Show();
+        try
+        {
+            foreach (var (notice, name) in new[] { (ComputersText.SheetRereadOf("Mitose et méiose"), "relue"), (ShellText.LockKeptOpen, "verrouillage") })
+            {
+                test.Shell.Notice = notice;
+                TestShell.Flush();
+                Assert.IsTrue(window.NoticeMessage.IsVisible, name);
+                AssertFits(window, window.NoticeMessage);
+                // La pastille se pose par-dessus la page : elle tient dans la largeur, et reste jusqu'à ce qu'on la ferme.
+                var pill = (FrameworkElement)window.NoticeMessage.Template.FindName(Notification.ToastPillPart, window.NoticeMessage);
+                UiThread.Until(() => pill.IsVisible && pill.ActualWidth > 0);
+                Assert.IsLessThanOrEqualTo(((FrameworkElement)window.Content).ActualWidth, pill.ActualWidth, name);
+                pill.Capture($"avis-{name}-{width}-{(dark ? "sombre" : "clair")}");
+                Assert.AreEqual(notice, test.Shell.Notice);
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    /// <summary>Ce qui regarde le dossier, pour l'essai : il garde le rappel, et dit quand il est libéré.</summary>
+    private sealed class FakeWatcher : KyfRev.Application.Ports.IDiskWatcher
+    {
+        public string? Folder { get; private set; }
+
+        public Action<IReadOnlyList<string>>? Changed { get; private set; }
+
+        public bool Released { get; private set; }
+
+        public bool Refuses { get; set; }
+
+        public bool Refused { get; private set; }
+
+        public IDisposable Watch(string folder, Action<IReadOnlyList<string>> changed)
+        {
+            if (Refuses)
+            {
+                Refused = true;
+                throw new System.IO.IOException("un partage réseau");
+            }
+            Folder = folder;
+            Changed = changed;
+            Released = false;
+            return new Release(() => Released = true);
+        }
+
+        private sealed class Release(Action release) : IDisposable
+        {
+            public void Dispose() => release();
+        }
+    }
+
     private static Button Button(Dialog dialog, string part) => (Button)dialog.Template.FindName(part, dialog);
 
     private static void Press(ButtonBase button) =>

@@ -8,6 +8,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using ICSharpCode.AvalonEdit.Rendering;
+using KyfRev.Application.Model;
 using KyfRev.DesignSystem.Tokens;
 using KyfRev.Presentation.Wpf.Editing;
 using KyfRev.Presentation.Wpf.Pages;
@@ -176,6 +177,12 @@ public sealed class WritingTests
         Assert.IsFalse(scene.Editor.HasConflict, "pas de conflit avec son propre texte");
         Assert.IsFalse(first.HasConflict);
         StringAssert.Contains(scene.OnDisk, "Après.", StringComparison.Ordinal);
+    }
+
+    private static T Run<T>(Task<T> task)
+    {
+        UiThread.Until(() => task.IsCompleted, TimeSpan.FromSeconds(20));
+        return task.Result;
     }
 
     private static void Click(ButtonBase button)
@@ -599,6 +606,72 @@ public sealed class WritingTests
         scene.Page.BackCommand.Execute(null);
         UiThread.Until(() => !scene.Page.BackCommand.IsRunning);
         Assert.AreEqual(0, scene.Vault.Backs);
+    }
+
+    [STATestMethod]
+    public void A_sheet_changed_by_another_computer_reloads_while_nothing_was_typed_here()
+    {
+        using var scene = new Scene();
+        var id = scene.Vault.SheetId;
+        Assert.AreEqual(SyncedSheet.Untouched, Run(scene.Page.OnDiskChangedAsync(new DiskChanges([id], []))), "le disque dit ce que l'éditeur a lu");
+        Assert.AreEqual(SyncedSheet.Untouched, Run(scene.Page.OnDiskChangedAsync(new DiskChanges(["f_autre"], ["f_autre"]))), "une autre fiche");
+        Assert.AreEqual(SyncedSheet.Untouched, Run(scene.Page.OnDiskChangedAsync(new DiskChanges([], [id]))), "son suivi seul ne change rien à l'écriture");
+
+        // L'autre poste réécrit la fiche ; la synchronisation l'apporte.
+        Assert.IsTrue(scene.Vault.App.Editing.Save(id, "# Mitose\n\nÉcrit sur l'autre poste.\n", scene.Vault.App.Sheets.Open(id).Value.Fingerprint, 99).Succeeded);
+
+        Assert.AreEqual(SyncedSheet.Reloaded, Run(scene.Page.OnDiskChangedAsync(new DiskChanges([id], []))));
+        Assert.AreEqual("# Mitose\n\nÉcrit sur l'autre poste.\n", ((IEditorSurface)scene.Source).Text, "le texte du disque remplace celui de l'éditeur");
+        Assert.AreEqual(SaveState.Saved, scene.Editor.State);
+        Assert.AreEqual(Visibility.Collapsed, scene.SheetPage.ConflictPanel.Visibility);
+
+        // Une frappe ensuite s'enregistre sur la nouvelle version, sans conflit.
+        scene.Select(0, 0);
+        scene.Type("Ici. ");
+        scene.WaitSaved();
+        Assert.AreEqual("Ici. # Mitose\n\nÉcrit sur l'autre poste.\n", scene.OnDisk);
+    }
+
+    [STATestMethod]
+    public void A_sheet_changed_by_another_computer_while_typing_here_shows_the_usual_conflict()
+    {
+        using var scene = new Scene();
+        var id = scene.Vault.SheetId;
+        scene.Editor.SaveDelay = TimeSpan.FromMinutes(5);
+        scene.Select(0, 0);
+        scene.Type("Ma frappe. ");
+        Assert.IsTrue(scene.Vault.App.Editing.Save(id, "Sur l'autre poste.", scene.Vault.App.Sheets.Open(id).Value.Fingerprint, 99).Succeeded);
+
+        Assert.AreEqual(SyncedSheet.InConflict, Run(scene.Page.OnDiskChangedAsync(new DiskChanges([id], []))));
+
+        Assert.AreEqual(SaveState.Conflict, scene.Editor.State);
+        TestShell.Flush();
+        Assert.AreEqual(Visibility.Visible, scene.SheetPage.ConflictPanel.Visibility, "comparer, garder ma version, recharger");
+        Assert.AreEqual("Sur l'autre poste.", scene.OnDisk, "rien n'est écrit sans trancher");
+        Assert.AreEqual(SyncedSheet.Untouched, Run(scene.Page.OnDiskChangedAsync(new DiskChanges([id], []))), "un conflit attend déjà");
+
+        // Garder ma version : celle de l'autre poste va dans l'historique.
+        Click(scene.SheetPage.KeepMineButton);
+        scene.WaitSaved();
+        Assert.AreEqual("Ma frappe. " + Body, scene.OnDisk);
+    }
+
+    [STATestMethod]
+    public void A_sheet_read_here_rereads_what_another_computer_wrote()
+    {
+        using var scene = new Scene();
+        var id = scene.Vault.SheetId;
+        scene.Page.StopWritingCommand.Execute(null);
+        UiThread.Until(() => !scene.Page.IsWriting && scene.Page.Reading is not null && !scene.Page.IsLoading);
+        Assert.AreEqual(SyncedSheet.Untouched, Run(scene.Page.OnDiskChangedAsync(new DiskChanges([id], []))), "ce que la vue a déjà lu ne se relit pas");
+        Assert.IsTrue(scene.Vault.App.Editing.Save(id, "# Mitose\n\nRelu depuis l'autre poste.\n", scene.Vault.App.Sheets.Open(id).Value.Fingerprint, 99).Succeeded);
+
+        Assert.AreEqual(SyncedSheet.Reloaded, Run(scene.Page.OnDiskChangedAsync(new DiskChanges([id], []))));
+        StringAssert.Contains(scene.Page.Reading!.Map.Text, "Relu depuis l'autre poste.", StringComparison.Ordinal);
+
+        // Son suivi changé ailleurs, ou tout à la fois : elle se relit aussi.
+        Assert.AreEqual(SyncedSheet.Reloaded, Run(scene.Page.OnDiskChangedAsync(new DiskChanges([], [], Everything: true))));
+        Assert.AreEqual(SyncedSheet.Reloaded, Run(scene.Page.OnDiskChangedAsync(new DiskChanges([], [id]))));
     }
 
     [STATestMethod]

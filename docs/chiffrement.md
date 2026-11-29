@@ -117,6 +117,12 @@ chaque autre chemin prend ce que dit l'index du disque ; de même pour les dossi
 dossiers. Un même chemin changé des deux côtés garde la dernière écriture ; l'objet de l'autre reste sans nom. Un index du
 disque qui ne se lit pas (abîmé, en cours de synchronisation) est écrasé, comme avant.
 
+Le dossier du coffre ouvert est regardé. Quand la synchronisation apporte un index changé, le coffre le reprend aussitôt de
+la même façon, sans rien écrire : fusionné avec le sien, il devient le point de départ de la fusion suivante. Chaque objet
+changé est alors ramené au chemin que l'index lui donne, pour que la vue qui montre ce fichier le relise (voir le guide,
+« Coffre dans un dossier synchronisé »). Les noms des objets ne disent rien de plus qu'avant : seul l'index, déchiffré en
+mémoire, les relie aux chemins.
+
 ## Les versions des objets
 
 Chaque entrée de l'index retient, sous `empreinte`, les 16 premiers octets du SHA-256 de l'objet chiffré tel que kyfRev l'a

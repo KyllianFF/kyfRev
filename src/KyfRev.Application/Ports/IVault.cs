@@ -44,6 +44,13 @@ public interface IVault :
     /// ouvert, dans un dossier synchronisé.
     /// </summary>
     IReadOnlyList<OtherComputer> Heartbeat(DateTimeOffset now);
+
+    /// <summary>
+    /// Relit ce que la synchronisation vient de changer sur le disque (<paramref name="paths"/>, relatifs au dossier du
+    /// coffre, ou <see cref="IDiskWatcher.Everything"/>) : le suivi changé ailleurs est repris sans perdre une révision faite
+    /// ici, et les fiches dont le texte a changé sont nommées pour que la vue qui les montre les relise.
+    /// </summary>
+    DiskChanges Reread(IReadOnlyList<string> paths);
 }
 
 /// <summary>Fiches : création, lecture, titre, étiquettes, rangement, adoption, import et partage.</summary>

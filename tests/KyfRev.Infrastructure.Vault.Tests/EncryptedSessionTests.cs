@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using KyfRev.Application.Ports;
 using KyfRev.Domain.Calendar;
 using KyfRev.Infrastructure.Crypto;
 using KyfRev.Infrastructure.Vault.Paths;
@@ -188,6 +189,36 @@ public sealed class EncryptedSessionTests
 
         Assert.IsEmpty(vault.HealthDetails().OlderVersions);
         vault.KeepCurrentVersion(VaultPath.Create("fiches/Mitose.md"));
+    }
+
+    [TestMethod]
+    public void What_the_synchronisation_brings_to_an_encrypted_vault_is_found_by_its_objects()
+    {
+        using var folder = TemporaryVault.Empty(StorageKind.Encrypted);
+        using var here = folder.Initialize(Now);
+        var id = here.CreateSheet(null, "Mitose", "La prophase.\n", Now);
+        var tracking = $"{VaultLayout.SheetTracking}/{id}.json";
+        var trackingObject = Path.GetRelativePath(folder.Root, ObjectFileOf(folder, tracking)).Replace('\\', '/');
+
+        // L'autre poste valide le J1 et crée une fiche : son index et ses objets arrivent par la synchronisation.
+        using (var there = TemporaryVault.OpenEncrypted(folder.Root))
+        {
+            var file = Format.TrackedSheetFile.Read(there.ReadAllBytes(folder.PathOf(tracking)));
+            var nextDay = new Moment(new DateOnly(2026, 11, 8), new DateTimeOffset(2026, 11, 8, 8, 0, 0, TimeSpan.Zero));
+            var reviewed = file.Tracking.ValidateReview(nextDay, null, here.Settings.Reminders).Tracking!;
+            there.Replace(folder.PathOf(tracking), (file with { Tracking = reviewed }).Write());
+            there.Replace(folder.PathOf("fiches/Venue d'ailleurs.md"), "# Ailleurs\n"u8);
+        }
+
+        var changes = here.Reread([EncryptedVault.IndexFile, trackingObject, EncryptedVault.HeaderFile, ".suivi/verrou"]);
+
+        CollectionAssert.AreEqual(new[] { id }, changes.Tracking.ToArray(), "l'objet changé mène à son chemin");
+        Assert.AreEqual(2, here.Sheet(id).Sheet.Tracking.History.Length);
+        Assert.IsTrue(folder.Storage.FileExists(folder.PathOf("fiches/Venue d'ailleurs.md")), "l'index de l'autre poste est repris");
+        here.CreateSheet(null, "Révolution", "1789.\n", Now);
+        using var after = TemporaryVault.OpenEncrypted(folder.Root);
+        Assert.IsTrue(after.FileExists(folder.PathOf("fiches/Venue d'ailleurs.md")), "et rien de lui ne se perd à l'écriture suivante");
+        Assert.IsTrue(here.Reread([IDiskWatcher.Everything]).Everything);
     }
 
     private static string ObjectFileOf(TemporaryVault folder, string relative) =>

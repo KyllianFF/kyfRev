@@ -1,6 +1,8 @@
+using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using KyfRev.Application.Model;
+using KyfRev.Application.Ports;
 using KyfRev.Application.UseCases;
 using KyfRev.DesignSystem.Controls;
 
@@ -54,7 +56,8 @@ public sealed class OccupiedVaultViewModel
 /// <summary>
 /// Un coffre ouvert sur plusieurs postes : la question avant de l'ouvrir quand un autre poste l'a ouvert, la bande « Lecture
 /// seule » et son « Passer en écriture », et, chaque minute, la présence de ce poste redite et l'avis quand un autre poste
-/// vient de l'ouvrir.
+/// vient de l'ouvrir. Avec un <see cref="IDiskWatcher"/>, le dossier du coffre ouvert est regardé : ce que la
+/// synchronisation y apporte est relu (<see cref="VaultUseCases.Reread"/>), et <see cref="DiskChanged"/> le dit à la vue.
 /// </summary>
 public sealed partial class ComputersViewModel : ObservableObject, IDisposable
 {
@@ -63,19 +66,25 @@ public sealed partial class ComputersViewModel : ObservableObject, IDisposable
 
     private readonly VaultUseCases _vaults;
     private readonly TimeProvider _time;
+    private readonly IDiskWatcher? _watcher;
     private readonly SynchronizationContext? _ui;
     private readonly HashSet<string> _known = new(StringComparer.OrdinalIgnoreCase);
     private ITimer? _timer;
+    private IDisposable? _watch;
 
-    /// <summary>La présence des postes pour les coffres de <paramref name="vaults"/>.</summary>
-    public ComputersViewModel(VaultUseCases vaults, TimeProvider time)
+    /// <summary>La présence des postes pour les coffres de <paramref name="vaults"/>, et ce qui regarde leur dossier ; rien : il n'est pas regardé.</summary>
+    public ComputersViewModel(VaultUseCases vaults, TimeProvider time, IDiskWatcher? watcher = null)
     {
         ArgumentNullException.ThrowIfNull(vaults);
         ArgumentNullException.ThrowIfNull(time);
         _vaults = vaults;
         _time = time;
+        _watcher = watcher;
         _ui = SynchronizationContext.Current;
     }
+
+    /// <summary>La synchronisation vient de changer le coffre ouvert, et c'est relu : la vue qui montre une fiche concernée la relit.</summary>
+    public Action<DiskChanges>? DiskChanged { get; set; }
 
     /// <summary>La question en cours ; rien s'il n'y en a pas.</summary>
     [ObservableProperty]
@@ -151,6 +160,41 @@ public sealed partial class ComputersViewModel : ObservableObject, IDisposable
         Arrival = null;
         _timer?.Dispose();
         _timer = state.Vault is null ? null : _time.CreateTimer(_ => Listen(), null, Beat, Beat);
+        _watch?.Dispose();
+        _watch = null;
+        if (state.Vault is { } root && _watcher is { } watcher)
+        {
+            try
+            {
+                _watch = watcher.Watch(root, Reread);
+            }
+            catch (Exception exception) when (exception is IOException or ArgumentException or UnauthorizedAccessException or PlatformNotSupportedException)
+            {
+                // Un dossier que le système ne sait pas regarder (un partage réseau) : la relecture avant écriture reste.
+                _watch = null;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Relit ce qui a changé sur le disque, hors du fil de l'interface, puis le dit à la vue sur ce fil. Ce que ce poste vient
+    /// d'écrire lui-même ne change rien : le coffre le connaît déjà.
+    /// </summary>
+    internal void Reread(IReadOnlyList<string> paths)
+    {
+        var changes = _vaults.Reread(paths);
+        if (changes.IsEmpty)
+        {
+            return;
+        }
+        if (_ui is null)
+        {
+            DiskChanged?.Invoke(changes);
+        }
+        else
+        {
+            _ui.Post(_ => DiskChanged?.Invoke(changes), null);
+        }
     }
 
     /// <summary>Un nom de poste ne se coupe pas à ses tirets (« PC-BUREAU ») : ils deviennent insécables.</summary>
@@ -203,5 +247,7 @@ public sealed partial class ComputersViewModel : ObservableObject, IDisposable
     {
         _timer?.Dispose();
         _timer = null;
+        _watch?.Dispose();
+        _watch = null;
     }
 }

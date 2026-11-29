@@ -353,7 +353,9 @@ internal static class Composition
             shell.Updates = provider.GetRequiredService<UpdateFlow>();
             // Un coffre ouvert sur plusieurs postes : la question avant de l'ouvrir, la lecture seule, l'avis d'un autre poste.
             var vaults = provider.GetRequiredService<VaultUseCases>();
-            var computers = new ComputersViewModel(vaults, clock);
+            // Son dossier est regardé : ce qu'un autre poste y écrit, par la synchronisation, se relit dans la fiche montrée.
+            var computers = new ComputersViewModel(vaults, clock, provider.GetRequiredService<IDiskWatcher>());
+            computers.DiskChanged = changes => _ = RereadShownSheetAsync(shell, changes);
             computers.Reopened = state =>
             {
                 if (state.Locked is not null)
@@ -483,6 +485,7 @@ internal static class Composition
         services.AddTransient<ShellWindow>();
         // Le coffre chiffré se verrouille, à la demande ou de lui-même : rien de lui ne reste dans les vues.
         services.AddSingleton<IUserPresence, UserPresence>();
+        services.AddSingleton<IDiskWatcher>(_ => new DiskWatcher());
         services.AddSingleton<LockDelay>();
         services.AddSingleton(provider => new VaultLocking(
             provider.GetRequiredService<ShellViewModel>(),
@@ -595,6 +598,21 @@ internal static class Composition
     /// lui ne se montre sous le nouveau, pas même le temps d'une lecture ; un brouillon ne s'écrit jamais dans le nouveau, et
     /// une clé de récupération préparée pour l'ancien ne s'y montre pas.
     /// </summary>
+    /// <summary>
+    /// La synchronisation a changé le coffre ouvert : la fiche montrée se relit si elle est concernée, et un avis discret le
+    /// dit quand son texte a changé sous les yeux de l'utilisateur ; un conflit se montre dans l'écriture, comme d'habitude.
+    /// </summary>
+    internal static async Task RereadShownSheetAsync(ShellViewModel shell, DiskChanges changes)
+    {
+        if (shell.Current.Page is SheetPageViewModel page
+            && await page.OnDiskChangedAsync(changes).ConfigureAwait(true) == SyncedSheet.Reloaded
+            && changes.ChangesText(page.SheetId)
+            && ReferenceEquals(shell.Current.Page, page))
+        {
+            shell.Notice = ComputersText.SheetRereadOf(page.Reading?.Title ?? string.Empty);
+        }
+    }
+
     internal static void VaultChanged(IServiceProvider provider)
     {
         foreach (var view in ForgettingViews(provider))
