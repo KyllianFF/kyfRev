@@ -633,7 +633,7 @@
               </Button>
             </DockPanel>
           </StackPanel>
-          <TextBlock x:Name="HeroCount" DockPanel.Dock="Left" kyf:Transitions.RollingText="{Binding ReviewCount}" FontFamily="{DynamicResource Kyf.Font.Code}" FontWeight="SemiBold"
+          <TextBlock x:Name="HeroCount" DockPanel.Dock="Left" kyf:Transitions.RollingText="{Binding ReviewCount}" FontFamily="{DynamicResource Kyf.Font.Code}" FontWeight="SemiBold" Foreground="{DynamicResource Kyf.Brush.Text}"
                      FontSize="{DynamicResource Kyf.FontSize.Display}" VerticalAlignment="Center" Margin="0,0,16,0"
                      Visibility="{Binding HasReviews, Converter={StaticResource Visible}}" />
           <StackPanel VerticalAlignment="Center">
