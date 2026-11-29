@@ -28,7 +28,8 @@ public interface IVault :
     ITemplateStore,
     IQuoteStore,
     ISchemaStore,
-    IExtensionDataStore
+    IExtensionDataStore,
+    IRootNoteStore
 {
     /// <summary>Dossier du coffre.</summary>
     string Root { get; }
@@ -378,6 +379,30 @@ public interface ITemplateStore
 
     /// <summary>Enregistre le corps d'une fiche comme modèle du coffre ; rend le nom retenu.</summary>
     string SaveAsTemplate(string id, string name);
+}
+
+/// <summary>Une note posée à la racine du coffre, hors des fiches : son nom et son texte.</summary>
+/// <param name="Name">Le nom du fichier.</param>
+/// <param name="Text">Son texte.</param>
+public sealed record RootNote(string Name, string Text);
+
+/// <summary>
+/// Les notes posées à la racine du coffre, hors des fiches : <c>Aujourd'hui.md</c> (rangée 35D) et ses copies de conflit. Ce ne
+/// sont pas des fiches : ni suivi, ni révision.
+/// </summary>
+public interface IRootNoteStore
+{
+    /// <summary>Le coffre est chiffré : une note écrite à sa racine le serait en clair, à côté de lui.</summary>
+    bool IsEncrypted { get; }
+
+    /// <summary>
+    /// Les fichiers Markdown de la racine dont le nom commence par <paramref name="prefix"/>, sans égard à la casse, par nom ;
+    /// ceux qui ne se lisent pas sont passés.
+    /// </summary>
+    IReadOnlyList<RootNote> RootNotes(string prefix);
+
+    /// <summary>Écrit, ou remplace, le fichier <paramref name="name"/> à la racine, en UTF-8, d'un coup.</summary>
+    void WriteRootNote(string name, string text);
 }
 
 /// <summary>Données des extensions dans le coffre : le coffre ne connaît pas leur contenu.</summary>

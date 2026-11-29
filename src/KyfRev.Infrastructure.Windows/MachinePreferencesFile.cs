@@ -301,6 +301,9 @@ public sealed class MachinePreferencesFile : IMachinePreferencesStore
             ResistOnToday = Flag(root, "resistentSurAujourdhui", defaults.ResistOnToday),
             ResistDismissed = Text(root, "resistentEcartes"),
             RelearnInSession = Flag(root, "revoirEnFinDeSeance", defaults.RelearnInSession),
+            TodayFile = Flag(root, "aujourdhuiEnFichier", defaults.TodayFile),
+            TodayFileReadsChecks = Flag(root, "aujourdhuiLireCases", defaults.TodayFileReadsChecks),
+            TodayFileAnswered = DateOnly.TryParseExact(Text(root, "aujourdhuiRelu"), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var answered) ? answered : defaults.TodayFileAnswered,
             RelearnReturns = (int)Math.Clamp(Number(root, "retoursParElement", defaults.RelearnReturns), RelearnRules.MinimumReturns, RelearnRules.MaximumReturns),
             RelearnMaximum = (int)Math.Clamp(Number(root, "revusEnFinAuPlus", defaults.RelearnMaximum), RelearnRules.MinimumMaximum, RelearnRules.MaximumMaximum),
             CheckUpdatesAtStartup = Flag(root, "majAuDemarrage", defaults.CheckUpdatesAtStartup),
@@ -364,6 +367,18 @@ public sealed class MachinePreferencesFile : IMachinePreferencesStore
         if (preferences.RelearnMaximum != defaults.RelearnMaximum)
         {
             writer.WriteNumber("revusEnFinAuPlus", preferences.RelearnMaximum);
+        }
+        if (preferences.TodayFile)
+        {
+            writer.WriteBoolean("aujourdhuiEnFichier", true);
+        }
+        if (!preferences.TodayFileReadsChecks)
+        {
+            writer.WriteBoolean("aujourdhuiLireCases", false);
+        }
+        if (preferences.TodayFileAnswered is { } answered)
+        {
+            writer.WriteString("aujourdhuiRelu", answered.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
         }
     }
 

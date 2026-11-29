@@ -534,6 +534,10 @@ internal static class Composition
                 ? count.Value
                 : null;
         dashboard.OpenResisting = () => Open(CorePages.Statistics);
+        // Aujourd'hui sur le téléphone (rangée 35D) : le réglage, refusé à un coffre chiffré, et la question des cases cochées.
+        var vaults = provider.GetRequiredService<VaultUseCases>();
+        provider.GetRequiredService<SettingsPageViewModel>().TodayFile = new TodayFileSettingsViewModel(machine, () => vaults.State().Encrypted, () => vaults.State().Vault);
+        dashboard.TodayFile = new TodayFilePromptViewModel(provider.GetRequiredService<KyfRevApplication>().TodayFile, machine);
     }
 
     /// <summary>Le dossier des sauvegardes de chaque coffre : celui choisi sur ce poste, s'il y en a un.</summary>

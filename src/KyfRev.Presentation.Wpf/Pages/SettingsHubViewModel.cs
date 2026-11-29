@@ -272,6 +272,8 @@ public sealed partial class SettingsHubViewModel : ObservableObject, INavigation
                     RelearnText.Enabled,
                     RelearnText.Returns,
                     RelearnText.Maximum,
+                    new(TodayFileText.SettingTitle, TodayFileText.Words, IsNew: true),
+                    new(TodayFileText.ReadChecks, TodayFileText.Words, IsNew: true),
                 ],
             },
             new SettingsTab(ModulesSettingsText.Tab, modules, vault, Icons.Puzzle, string.Empty, MoreSettingsText.ModulesAbout)

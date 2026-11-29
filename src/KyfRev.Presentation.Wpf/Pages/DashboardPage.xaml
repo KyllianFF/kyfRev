@@ -695,6 +695,30 @@
         <TextBlock x:Name="PriorityText" Grid.Column="1" Text="{Binding PriorityWarning}" Style="{DynamicResource Kyf.Text.Body}" Foreground="{DynamicResource Kyf.Brush.Warning}"
                    TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="PriorityWarning" />
       </Grid>
+      <!-- Les révisions cochées ailleurs dans Aujourd'hui.md (rangée 35D) : rien ne s'enregistre sans réponse. -->
+      <Border x:Name="TodayFilePrompt" DataContext="{Binding TodayFile}" Visibility="{Binding IsShown, Converter={StaticResource Visible}, FallbackValue=Collapsed}"
+              Background="{DynamicResource Kyf.Brush.SurfaceAlt}" BorderBrush="{DynamicResource Kyf.Brush.Divider}" BorderThickness="1"
+              CornerRadius="{DynamicResource Kyf.Radius.Card}" Padding="16,14" Margin="0,12,0,0" AutomationProperties.Name="{Binding Question}">
+        <StackPanel>
+          <TextBlock x:Name="TodayFileQuestion" Text="{Binding Question}" Style="{DynamicResource Kyf.Text.BodyStrong}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2" />
+          <ItemsControl x:Name="TodayFileRows" ItemsSource="{Binding Rows}" Focusable="False" Margin="0,8,0,0">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate DataType="{x:Type pages:TodayCheckRow}">
+                <CheckBox IsChecked="{Binding IsChosen}" Margin="0,2" AutomationProperties.Name="{Binding Text}">
+                  <TextBlock Text="{Binding Text}" TextWrapping="Wrap" />
+                </CheckBox>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <TextBlock Text="{Binding Help}" Style="{DynamicResource Kyf.Text.Secondary}" TextWrapping="Wrap" Margin="0,8,0,0" />
+          <WrapPanel HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button x:Name="TodayFileLater" Content="{x:Static pages:TodayFileText.Later}" Command="{Binding LaterCommand}" Margin="0,0,8,0" />
+            <Button x:Name="TodayFileRecord" Content="{Binding RecordLabel}" Command="{Binding RecordCommand}" Style="{DynamicResource Kyf.Button.Primary}" />
+          </WrapPanel>
+        </StackPanel>
+      </Border>
+      <kyf:Notification x:Name="TodayFileMessage" Severity="Success" Message="{Binding TodayFile.Message}" IsOpen="{Binding TodayFile.HasMessage, Mode=OneWay, FallbackValue=False}"
+                        IsClosable="False" Margin="0,12,0,0" />
       <kyf:Notification x:Name="ExamMessage" Severity="Success" Message="{Binding Exams.Message}" IsOpen="{Binding Exams.HasMessage, Mode=OneWay, FallbackValue=False}"
                         IsClosable="False" Margin="0,12,0,0" />
       <kyf:Notification x:Name="ExamError" Severity="Critical" Message="{Binding Exams.Error}" IsOpen="{Binding Exams.HasError, Mode=OneWay, FallbackValue=False}"

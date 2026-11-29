@@ -109,6 +109,7 @@ internal sealed partial class App : System.Windows.Application
         if (!gallery)
         {
             FollowDailyReminder(window, shell, machine, _tray);
+            FollowTodayFile(window, machine);
         }
         if (inTray)
         {
@@ -285,6 +286,39 @@ internal sealed partial class App : System.Windows.Application
         timer.Start();
         window.Closed += (_, _) => timer.Stop();
         _ = CheckAsync();
+    }
+
+    /// <summary>
+    /// <c>Aujourd'hui.md</c> (rangée 35D) : réécrit à l'ouverture du coffre puis chaque matin à 7 h, relu à chaque minute tant que
+    /// kyfRev tourne ; tout de suite quand le réglage change.
+    /// </summary>
+    private void FollowTodayFile(ShellWindow window, MachineSettings machine)
+    {
+        var services = _services!;
+        var vaults = services.GetRequiredService<VaultUseCases>();
+        var today = services.GetRequiredService<KyfRevApplication>().TodayFile;
+        var follower = new TodayFileFollower(machine, Time, () => vaults.State().Vault, () =>
+        {
+            var current = machine.Current;
+            return today.Write(current.TodayFileAnswered, current.TodayFileReadsChecks) is { Succeeded: true } written ? written.Value : null;
+        });
+        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
+        timer.Tick += (_, _) => _ = follower.CheckAsync();
+        timer.Start();
+        window.Closed += (_, _) => timer.Stop();
+        // Le réglage qui s'allume écrit tout de suite ; les autres préférences ne touchent pas au fichier.
+        var wasOn = machine.Current.TodayFile;
+        machine.Changed += (_, _) =>
+        {
+            var on = machine.Current.TodayFile;
+            if (on && !wasOn)
+            {
+                follower.Forget();
+                _ = follower.CheckAsync();
+            }
+            wasOn = on;
+        };
+        _ = follower.CheckAsync();
     }
 
     /// <summary>Ce que kyfRev sait de la journée : le nombre si le coffre est ouvert ; verrouillé, seulement qu'il l'est.</summary>
