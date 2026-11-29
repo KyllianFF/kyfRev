@@ -124,7 +124,7 @@ internal sealed class DocumentBuilder
         _reading = reading;
         _pieces = reading.Map.Pieces.ToDictionary(piece => piece.Node);
         TextLength = reading.Map.Text.Length;
-        Layer = new TextLayer(findBrush ?? (_ => null));
+        Layer = new TextLayer(findBrush ?? (_ => null)) { Engine = () => Pictures };
         _follow = follow;
         _opensLinks = opensLinks;
         _showsHeader = showsHeader;

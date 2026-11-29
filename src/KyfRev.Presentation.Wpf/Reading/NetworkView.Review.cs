@@ -18,9 +18,9 @@ namespace KyfRev.Presentation.Wpf.Reading;
 /// Masquer dans un schéma (rangée 34A). En révision, un schéma dont le bloc porte une ligne <c>reviser-cache:</c> cache ce
 /// qu'elle dit : la page des dessins pose une barre de largeur fixe sur chaque champ, et dit où il est. Sur chaque barre, un
 /// bouton transparent : un clic ou Entrée le dévoile, R ouvre un champ pour taper la réponse, Ctrl+Entrée dévoile tout ; Tab
-/// passe de l'un à l'autre dans l'ordre du plan. « Liste » montre les champs sous le plan, que le lecteur d'écran dit un à un
-/// (« Adresse de SW-Étage2, masquée »). Ce qui est dévoilé et les réponses tapées sont ceux des trous de la fiche : la vue ne
-/// fait que les montrer, et demande à la fiche de dévoiler ou de comparer.
+/// passe de l'un à l'autre dans l'ordre du plan. « Liste » montre les champs sous le plan (en tiroir à l'étroit), que le lecteur
+/// d'écran dit un à un (« Adresse de SW-Étage2, masquée »). Ce qui est dévoilé et les réponses tapées sont ceux des trous de la
+/// fiche : la vue ne fait que les montrer, et demande à la fiche de dévoiler ou de comparer.
 /// </remarks>
 internal sealed partial class NetworkView
 {
@@ -95,7 +95,7 @@ internal sealed partial class NetworkView
     internal IReadOnlyList<Button> Rows => [.. _rows.Children.OfType<Button>()];
 
     /// <summary>La liste des champs est ouverte.</summary>
-    internal bool ShowsList => _list.Visibility == Visibility.Visible;
+    internal bool ShowsList => _list.Visibility == Visibility.Visible || ShowsDrawer;
 
     /// <summary>Ce que dit l'en-tête : d'où vient le schéma et ce qui est caché.</summary>
     internal string Summary => AutomationProperties.GetName(_summary);
@@ -241,7 +241,11 @@ internal sealed partial class NetworkView
         _forgot.SetResourceReference(StyleProperty, "Kyf.Text.Caption");
         var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { _summary, _forgot } };
         AdaptiveRow.SetPart(texts, AdaptiveRowPart.Main);
-        _listButton.Click += (_, _) => ShowList(_listButton.IsChecked == true);
+        _listButton.Click += (_, _) =>
+        {
+            ShowList(_listButton.IsChecked == true);
+            FocusDrawer();
+        };
         _revealAllButton.Click += (_, _) => RevealEvery?.Invoke();
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Children = { _listButton, _revealAllButton } };
         AdaptiveRow.SetPart(buttons, AdaptiveRowPart.Trailing);
@@ -253,17 +257,18 @@ internal sealed partial class NetworkView
         title.SetResourceReference(StyleProperty, "Kyf.Text.BodyStrong");
         _listCount.SetResourceReference(StyleProperty, "Kyf.Text.Caption");
         _listCount.VerticalAlignment = VerticalAlignment.Center;
-        var top = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12, 10, 12, 6), Children = { title, _listCount } };
-        var keys = new TextBlock { Text = NetworkText.FieldsKeys, TextWrapping = TextWrapping.Wrap };
-        keys.SetResourceReference(StyleProperty, "Kyf.Text.Caption");
+        // Dans le tiroir, « Tout dévoiler » est au bout du titre : le haut du plan, où il est d'habitude, peut être hors de vue.
+        DockPanel.SetDock(_drawerRevealAll, Dock.Right);
+        _drawerRevealAll.VerticalAlignment = VerticalAlignment.Center;
+        var top = new DockPanel { Margin = new Thickness(12, 10, 12, 6), Children = { _drawerRevealAll, title, _listCount } };
+        title.VerticalAlignment = VerticalAlignment.Center;
         var type = new Button { Content = NetworkText.TypeAnswer, Margin = new Thickness(0, 0, 6, 0) };
         type.Click += (_, _) => _ = _current is { } id && OpenAnswer(id, string.Empty);
         var reveal = new Button { Content = NetworkText.Reveal };
         reveal.Click += (_, _) => RevealCurrent();
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Children = { type, reveal } };
-        var foot = new StackPanel { Margin = new Thickness(12, 8, 12, 10), Children = { actions, keys } };
-        keys.Margin = new Thickness(0, 8, 0, 0);
-        _list.Child = new StackPanel { Children = { top, _rows, foot } };
+        var foot = new StackPanel { Margin = new Thickness(12, 8, 12, 10), Children = { actions, _keys } };
+        BuildListBody(top, foot);
         _list.SetResourceReference(Border.BackgroundProperty, "Kyf.Brush.Surface");
         _list.SetResourceReference(Border.BorderBrushProperty, DividerBrush);
         AutomationProperties.SetName(_list, NetworkText.FieldsTitle);
@@ -287,7 +292,7 @@ internal sealed partial class NetworkView
     private void ShowList(bool shown)
     {
         _listButton.IsChecked = shown;
-        _list.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+        PlaceList();
     }
 
     private void RevealCurrent()
@@ -322,7 +327,7 @@ internal sealed partial class NetworkView
             BuildReview();
         }
         _header.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
-        _list.Visibility = shown && _listButton.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        PlaceList();
         var revealed = _fields.Count(field => field.Revealed);
         var count = NetworkText.FieldsCount(_fields.Count, revealed);
         var where = NetworkText.Where(_title ?? NetworkText.UntitledSchema, _schemaPages.FirstOrDefault(page => page.Id == _shownPage)?.Name);
@@ -332,6 +337,7 @@ internal sealed partial class NetworkView
         AutomationProperties.SetName(_summary, $"{where}, {count}");
         _listCount.Text = string.Create(CultureInfo.CurrentCulture, $"{_fields.Count} · {revealed} {(revealed > 1 ? "dévoilés" : "dévoilé")}");
         _revealAllButton.IsEnabled = _fields.Any(field => !field.Revealed);
+        _drawerRevealAll.IsEnabled = _revealAllButton.IsEnabled;
         _forgot.Visibility = _answers.Values.Any(answer => answer is { Check: not null, IsFound: false }) ? Visibility.Visible : Visibility.Collapsed;
         PlaceSpots();
         ShowRows();
