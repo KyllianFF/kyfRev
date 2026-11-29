@@ -354,6 +354,9 @@ public sealed class VaultAdapter(VaultSession inner, IDisposable? owned = null) 
     public string RecreateTracking(string path, Moment now) => inner.RecreateTracking(VaultPath.Create(path), now);
 
     /// <inheritdoc/>
+    public void KeepCurrentVersion(string path) => inner.KeepCurrentVersion(VaultPath.Create(path));
+
+    /// <inheritdoc/>
     public IReadOnlyList<string> KeepOriginal(string id, string original, Moment now) => inner.KeepOriginal(id, VaultPath.Create(original), now);
 
     /// <inheritdoc/>

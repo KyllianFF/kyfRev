@@ -313,6 +313,8 @@ public sealed class UseCaseTests
         Assert.AreEqual(health.Problems, app.Maintenance.Health().Value.Problems);
         Assert.AreEqual("f_01JQZ8S7ZK4V3H2N8M6X5W9PQR", app.Maintenance.RecreateTracking("fiches/Orpheline.md").Value);
         Assert.HasCount(1, app.Maintenance.KeepOriginal(id, "fiches/Mitose.md").Value);
+        Assert.IsEmpty(health.OlderVersions, "un coffre en clair ne garde pas de versions de ses objets");
+        Assert.AreEqual("fiches/Mitose.md", app.Maintenance.KeepCurrentVersion("fiches/Mitose.md").Value);
 
         var backups = app.Backups.List().Value;
         Assert.AreEqual(folder.Backups, backups.Folder);

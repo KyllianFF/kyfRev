@@ -13,6 +13,9 @@ public sealed class EncryptedVaultTests
 
     private static readonly string[] ExpectedFiles = [".suivi/coffre.json", "fiches/Histoire/" + Title + ".md"];
     private static readonly string[] ExpectedFolders = [".suivi", "fiches", "fiches/Histoire", "fiches/Vide"];
+    private static readonly string[] OnlyA = ["fiches/a.md"];
+    private static readonly string[] OnlyTitle = ["fiches/" + Title + ".md"];
+    private static readonly string[] Moved = ["fiches/Déplacée.md"];
 
     /// <summary>Un en-tête et sa clé, créés une fois : la dérivation d'un vrai réglage prend une fraction de seconde.</summary>
     private static readonly Lazy<(VaultHeader Header, byte[] Key)> Shared = new(() =>
@@ -212,6 +215,119 @@ public sealed class EncryptedVaultTests
         using var cut = new TemporaryFolder();
         var disk = new KyfRev.Tests.Support.FailingDisk { FailAt = 3 };
         Assert.ThrowsExactly<IOException>(() => EncryptedVault.Create(cut.Root, header, key, disk), "l'index ne s'écrit pas");
+    }
+
+    [TestMethod]
+    public void An_object_put_back_to_an_older_version_is_reported_until_kept()
+    {
+        using var folder = new TemporaryFolder();
+        var (header, key) = Shared.Value;
+        const string sheet = "fiches/" + Title + ".md";
+        using var vault = EncryptedVault.Create(folder.Root, header, key, DiskStorage.Instance);
+        vault.Save(sheet, "première version"u8);
+        vault.Save("fiches/Autre.md", "autre"u8);
+        var objectFile = vault.ObjectFileOf(sheet);
+        var first = File.ReadAllBytes(objectFile);
+        var indexBefore = File.ReadAllBytes(Path.Combine(folder.Root, EncryptedVault.IndexFile));
+
+        vault.Save(sheet, "deuxième version"u8);
+        Assert.IsFalse(indexBefore.AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(folder.Root, EncryptedVault.IndexFile))), "l'index retient la nouvelle version");
+        Assert.IsEmpty(vault.OlderObjects(), "chaque objet est sa dernière version");
+
+        // Une copie d'avant, du même coffre et du même fichier, remise à sa place : elle s'ouvre, mais ne passe plus en silence.
+        File.WriteAllBytes(objectFile, first);
+        Assert.AreEqual("première version", Encoding.UTF8.GetString(vault.Read(sheet)));
+        CollectionAssert.AreEqual(OnlyTitle, vault.OlderObjects().ToArray());
+        using (var other = EncryptedVault.Open(folder.Root, key, DiskStorage.Instance))
+        {
+            CollectionAssert.AreEqual(OnlyTitle, other.OlderObjects().ToArray(), "relu par une autre session, l'index le dit aussi");
+        }
+
+        // Déplacé, il reste reconnu ; gardé à la demande, il ne l'est plus, sans que rien ne change dans le fichier.
+        vault.MoveFile(sheet, "fiches/Déplacée.md");
+        CollectionAssert.AreEqual(Moved, vault.OlderObjects().ToArray());
+        vault.KeepCurrentVersion("fiches/Déplacée.md");
+        Assert.IsEmpty(vault.OlderObjects());
+        CollectionAssert.AreEqual(first, File.ReadAllBytes(objectFile));
+        Assert.ThrowsExactly<VaultCryptoException>(() => vault.KeepCurrentVersion("fiches/Absente.md"));
+        File.WriteAllBytes(objectFile, File.ReadAllBytes(vault.ObjectFileOf("fiches/Autre.md")));
+        Assert.ThrowsExactly<VaultCryptoException>(() => vault.KeepCurrentVersion("fiches/Déplacée.md"), "l'objet d'un autre fichier ne devient pas sa version");
+        File.Delete(objectFile);
+        Assert.IsEmpty(vault.OlderObjects(), "un objet qui manque n'est pas une version plus ancienne : il est signalé à sa lecture");
+        Assert.ThrowsExactly<VaultCryptoException>(() => vault.KeepCurrentVersion("fiches/Déplacée.md"));
+    }
+
+    [TestMethod]
+    public void A_file_written_before_the_fingerprints_is_not_reported_and_an_unreadable_index_falls_back_on_memory()
+    {
+        using var folder = new TemporaryFolder();
+        var (header, key) = Shared.Value;
+        const string sheet = "fiches/a.md";
+        using var vault = EncryptedVault.Create(folder.Root, header, key, DiskStorage.Instance);
+        vault.Save(sheet, "un"u8);
+        var objectFile = vault.ObjectFileOf(sheet);
+        var objectId = Path.GetFileNameWithoutExtension(objectFile);
+        var first = File.ReadAllBytes(objectFile);
+        vault.Save(sheet, "deux"u8);
+
+        // L'index d'une version d'avant : l'objet seul, sans empreinte (ou une empreinte qui n'en est pas une).
+        var index = Path.Combine(folder.Root, EncryptedVault.IndexFile);
+        var written = File.ReadAllBytes(index);
+        File.WriteAllBytes(index, SealedFile.Seal(key, VaultId, EncryptedVault.IndexId, Encoding.UTF8.GetBytes(
+            $$$"""{"format":1,"fichiers":{"{{{sheet}}}":{"objet":"{{{objectId}}}","empreinte":42}},"dossiers":["fiches"]}""")));
+        File.WriteAllBytes(objectFile, first);
+        Assert.IsEmpty(vault.OlderObjects(), "sans empreinte connue, rien n'est comparé");
+
+        // Un index qui ne s'ouvre pas (en cours de synchronisation) : la mémoire dit ce que ce poste sait.
+        File.WriteAllBytes(index, [1, 2, 3]);
+        CollectionAssert.AreEqual(OnlyA, vault.OlderObjects().ToArray());
+        File.Delete(index);
+        CollectionAssert.AreEqual(OnlyA, vault.OlderObjects().ToArray());
+        File.WriteAllBytes(index, written);
+        Assert.AreEqual(32, EncryptedVault.PrintOf(first).Length);
+    }
+
+    [TestMethod]
+    public void A_rewritten_file_whose_index_cannot_be_written_stays_written_and_the_next_write_catches_up()
+    {
+        using var folder = new TemporaryFolder();
+        var (header, key) = Shared.Value;
+        var disk = new KyfRev.Tests.Support.FailingDisk();
+        using var vault = EncryptedVault.Create(folder.Root, header, key, disk);
+        vault.Save("fiches/a.md", "un"u8);
+
+        // L'objet s'écrit, l'index non (un disque plein) : le texte n'est pas perdu pour autant.
+        disk.FailAt = disk.Writes + 2;
+        vault.Save("fiches/a.md", "deux"u8);
+        Assert.AreEqual("deux", Encoding.UTF8.GetString(vault.Read("fiches/a.md")));
+        Assert.IsNotNull(vault.IndexBehind);
+        CollectionAssert.AreEqual(OnlyA, vault.OlderObjects().ToArray(), "en attendant, l'index du disque ne connaît pas cette version");
+
+        disk.FailAt = null;
+        vault.Save("fiches/b.md", "autre"u8);
+        Assert.IsNull(vault.IndexBehind);
+        Assert.IsEmpty(vault.OlderObjects());
+        using var reopened = EncryptedVault.Open(folder.Root, key, DiskStorage.Instance);
+        Assert.IsEmpty(reopened.OlderObjects());
+    }
+
+    [TestMethod]
+    public void A_version_written_on_another_computer_is_taken_from_its_index()
+    {
+        using var folder = new TemporaryFolder();
+        var (header, key) = Shared.Value;
+        using var here = EncryptedVault.Create(folder.Root, header, key, DiskStorage.Instance);
+        here.Save("fiches/a.md", "un"u8);
+        using var there = EncryptedVault.Open(folder.Root, key, DiskStorage.Instance);
+
+        // L'autre poste réécrit la fiche ; celui-ci écrit autre chose ensuite : la fusion garde la version de l'autre.
+        there.Save("fiches/a.md", "deux, ailleurs"u8);
+        here.Save("fiches/b.md", "ici"u8);
+
+        Assert.IsEmpty(here.OlderObjects());
+        using var reopened = EncryptedVault.Open(folder.Root, key, DiskStorage.Instance);
+        Assert.IsEmpty(reopened.OlderObjects());
+        Assert.AreEqual("deux, ailleurs", Encoding.UTF8.GetString(reopened.Read("fiches/a.md")));
     }
 
     [TestMethod]

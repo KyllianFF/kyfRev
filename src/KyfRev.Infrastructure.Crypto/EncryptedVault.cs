@@ -185,9 +185,9 @@ public sealed class EncryptedVault : IDisposable
         }
         var files = new Dictionary<string, Entry>(StringComparer.OrdinalIgnoreCase);
         var named = OpenIndex(sealedIndex, out var folders);
-        foreach (var (path, objectId) in named)
+        foreach (var entry in named)
         {
-            if (!files.TryAdd(path, new Entry(path, objectId)))
+            if (!files.TryAdd(entry.Path, entry))
             {
                 throw new VaultCryptoException("L'index du coffre chiffré nomme deux fois le même fichier.");
             }
@@ -241,12 +241,11 @@ public sealed class EncryptedVault : IDisposable
         var key = Normalized(path);
         if (_files.TryGetValue(key, out var entry))
         {
-            WriteObject(entry.Object, content);
+            _files[entry.Path] = entry with { Print = WriteObject(entry.Object, content) };
             return;
         }
         var objectId = NewObjectId();
-        WriteObject(objectId, content);
-        Add(Canonical(key), objectId);
+        Add(Canonical(key), objectId, WriteObject(objectId, content));
     }
 
     /// <summary>Retient un dossier, vide ou non : il reviendra au déchiffrement. L'index ne change sur le disque qu'à <see cref="Flush"/>.</summary>
@@ -269,7 +268,13 @@ public sealed class EncryptedVault : IDisposable
         var files = new JsonObject();
         foreach (var entry in mergedFiles.Values.OrderBy(entry => entry.Path, StringComparer.Ordinal))
         {
-            files[entry.Path] = new JsonObject { ["objet"] = entry.Object };
+            var written = new JsonObject { ["objet"] = entry.Object };
+            if (entry.Print is { } print)
+            {
+                // La dernière version écrite de l'objet : une plus ancienne, remise à sa place, se reconnaît.
+                written["empreinte"] = print;
+            }
+            files[entry.Path] = written;
         }
         var index = new JsonObject
         {
@@ -290,6 +295,7 @@ public sealed class EncryptedVault : IDisposable
         }
         _files = mergedFiles;
         _folders = mergedFolders;
+        IndexBehind = null;
         KeepAsBase(sealedIndex);
     }
 
@@ -314,7 +320,7 @@ public sealed class EncryptedVault : IDisposable
         {
             return mine;
         }
-        IReadOnlyList<(string Path, string Object)> named;
+        IReadOnlyList<Entry> named;
         IReadOnlyList<string> theirFolders;
         try
         {
@@ -325,9 +331,9 @@ public sealed class EncryptedVault : IDisposable
             return mine;
         }
         var theirs = new Dictionary<string, Entry>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (path, objectId) in named)
+        foreach (var entry in named)
         {
-            theirs.TryAdd(path, new Entry(path, objectId));
+            theirs.TryAdd(entry.Path, entry);
         }
         var files = new Dictionary<string, Entry>(StringComparer.OrdinalIgnoreCase);
         foreach (var path in _baseFiles.Keys.Concat(_files.Keys).Concat(theirs.Keys).Distinct(StringComparer.OrdinalIgnoreCase))
@@ -362,15 +368,20 @@ public sealed class EncryptedVault : IDisposable
         return (files, folders);
     }
 
-    /// <summary>Le même fichier dans les deux index : présent ou absent des deux, avec le même objet et la même casse.</summary>
+    /// <summary>
+    /// Le même fichier dans les deux index : présent ou absent des deux, avec le même objet, la même casse et la même
+    /// version (réécrit ici, il a changé ici).
+    /// </summary>
     private static bool SameEntry(Entry? first, Entry? second) =>
         first is null
             ? second is null
-            : second is not null && string.Equals(first.Object, second.Object, StringComparison.OrdinalIgnoreCase) && first.Path == second.Path;
+            : second is not null && string.Equals(first.Object, second.Object, StringComparison.OrdinalIgnoreCase) && first.Path == second.Path
+                && first.Print == second.Print;
 
     /// <summary>
-    /// Écrit un fichier et, s'il est nouveau, l'index aussitôt. Un fichier existant garde son objet, remplacé d'un coup : il
-    /// est l'ancien ou le nouveau, jamais un mélange. Si l'index ne s'écrit pas, le nouveau fichier n'existe pas.
+    /// Écrit un fichier, puis l'index aussitôt. Un fichier existant garde son objet, remplacé d'un coup : il est l'ancien ou
+    /// le nouveau, jamais un mélange ; l'index retient l'empreinte de sa nouvelle version. Si l'index ne s'écrit pas, le
+    /// nouveau fichier n'existe pas ; un fichier existant, lui, est écrit, et son empreinte le sera avec l'index suivant.
     /// </summary>
     public void Save(string path, ReadOnlySpan<byte> content)
     {
@@ -378,14 +389,24 @@ public sealed class EncryptedVault : IDisposable
         var key = Normalized(path);
         if (_files.TryGetValue(key, out var entry))
         {
-            WriteObject(entry.Object, content);
+            _files[entry.Path] = entry with { Print = WriteObject(entry.Object, content) };
+            try
+            {
+                Flush();
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                // Le texte est écrit : il ne se perd pas pour un index resté en retard. Jusqu'au prochain, la santé du
+                // coffre dira que cet objet n'est pas la version que l'index connaît.
+                IndexBehind = exception.Message;
+            }
             return;
         }
         var objectId = NewObjectId();
-        WriteObject(objectId, content);
+        var print = WriteObject(objectId, content);
         try
         {
-            Commit(() => Add(Canonical(key), objectId));
+            Commit(() => Add(Canonical(key), objectId, print));
         }
         catch
         {
@@ -419,7 +440,7 @@ public sealed class EncryptedVault : IDisposable
         Commit(() =>
         {
             _files.Remove(entry.Path);
-            Add(Canonical(target), entry.Object);
+            Add(Canonical(target), entry.Object, entry.Print);
         });
     }
 
@@ -441,7 +462,7 @@ public sealed class EncryptedVault : IDisposable
             _folders.ExceptWith(folders);
             foreach (var entry in files)
             {
-                Add(to + entry.Path[from.Length..], entry.Object);
+                Add(to + entry.Path[from.Length..], entry.Object, entry.Print);
             }
             foreach (var folder in folders)
             {
@@ -529,6 +550,7 @@ public sealed class EncryptedVault : IDisposable
             CryptographicOperations.ZeroMemory(_key);
             _files = new Dictionary<string, Entry>(StringComparer.OrdinalIgnoreCase);
             _folders = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+            _prints.Clear();
             _disposed = true;
         }
     }
@@ -537,7 +559,7 @@ public sealed class EncryptedVault : IDisposable
     /// Les fichiers que nomme un index chiffré lu ailleurs (dans une sauvegarde), avec leur objet ; et ses dossiers.
     /// </summary>
     /// <exception cref="VaultCryptoException">L'index est altéré, d'un autre coffre, ou illisible.</exception>
-    internal IReadOnlyList<(string Path, string Object)> OpenIndex(byte[] sealedIndex, out IReadOnlyList<string> folders)
+    internal IReadOnlyList<Entry> OpenIndex(byte[] sealedIndex, out IReadOnlyList<string> folders)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         var plain = SealedFile.Open(_key, VaultId, IndexId, sealedIndex);
@@ -548,7 +570,7 @@ public sealed class EncryptedVault : IDisposable
             {
                 throw new VaultCryptoException("L'index du coffre chiffré est d'un format inconnu.");
             }
-            var files = new List<(string, string)>();
+            var files = new List<Entry>();
             foreach (var (path, value) in index["fichiers"] as JsonObject ?? [])
             {
                 var objectId = (string?)value?["objet"] ?? throw new VaultCryptoException("L'index du coffre chiffré est illisible.");
@@ -556,7 +578,9 @@ public sealed class EncryptedVault : IDisposable
                 {
                     throw new VaultCryptoException("L'index du coffre chiffré désigne un objet invalide.");
                 }
-                files.Add((Normalized(path), objectId));
+                // Une empreinte que ce format ne connaît pas (écrite autrement, ou par une autre version) ne compte pas.
+                var print = value?["empreinte"] is JsonValue written && written.TryGetValue<string>(out var text) && IsPrint(text) ? text : null;
+                files.Add(new Entry(Normalized(path), objectId, print));
             }
             folders = [.. (index["dossiers"] as JsonArray ?? []).Select(folder => Normalized((string?)folder ?? string.Empty))];
             return files;
@@ -632,9 +656,9 @@ public sealed class EncryptedVault : IDisposable
         }
     }
 
-    private void Add(string path, string objectId)
+    private void Add(string path, string objectId, string? print)
     {
-        _files[path] = new Entry(path, objectId);
+        _files[path] = new Entry(path, objectId, print);
         AddParents(path);
     }
 
@@ -658,8 +682,148 @@ public sealed class EncryptedVault : IDisposable
         }
     }
 
-    private void WriteObject(string objectId, ReadOnlySpan<byte> content) =>
-        Disk.Replace(ObjectPath(objectId), SealedFile.Seal(_key, VaultId, objectId, content));
+    /// <summary>Écrit un objet ; rend l'empreinte de cette version, que l'index retient.</summary>
+    private string WriteObject(string objectId, ReadOnlySpan<byte> content)
+    {
+        var sealedBytes = SealedFile.Seal(_key, VaultId, objectId, content);
+        Disk.Replace(ObjectPath(objectId), sealedBytes);
+        var print = PrintOf(sealedBytes);
+        _prints[objectId] = (sealedBytes.LongLength, Disk.LastWriteTimeUtc(ObjectPath(objectId)), print);
+        return print;
+    }
+
+    /// <summary>
+    /// L'empreinte d'une version d'un objet : les 16 premiers octets du SHA-256 de l'objet chiffré, en hexadécimal. Le
+    /// chiffrement authentifié garantit déjà qu'un objet est bien de ce coffre et de ce fichier ; l'empreinte ne sert qu'à
+    /// reconnaître laquelle de ses versions est sur le disque.
+    /// </summary>
+    internal static string PrintOf(ReadOnlySpan<byte> sealedBytes) => Convert.ToHexStringLower(SHA256.HashData(sealedBytes)[..PrintBytes]);
+
+    private const int PrintBytes = 16;
+
+    private static bool IsPrint(string text) => text.Length == 2 * PrintBytes && text.All(char.IsAsciiHexDigitLower);
+
+    /// <summary>L'empreinte de chaque objet déjà calculée, avec la taille et la date de son fichier : un objet inchangé ne se relit pas.</summary>
+    private readonly Dictionary<string, (long Length, DateTime Written, string Print)> _prints = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Ce qui a empêché d'écrire l'index après la réécriture d'un fichier : le fichier est écrit, son empreinte le sera avec
+    /// l'index suivant ; rien quand l'index est à jour.
+    /// </summary>
+    internal string? IndexBehind { get; private set; }
+
+    /// <summary>
+    /// Les fichiers dont l'objet sur le disque n'est pas la dernière version que l'index connaît : une version plus ancienne
+    /// remise à sa place (une sauvegarde, l'historique d'un dossier synchronisé, quelqu'un qui écrit dans le dossier), ou une
+    /// écriture d'un autre poste que la synchronisation n'a pas fini d'apporter. L'index est celui du disque (celui de la
+    /// mémoire s'il ne se lit pas). Un fichier sans empreinte (écrit avant elles, ou par une version plus ancienne de
+    /// kyfRev) ou dont l'objet manque n'est pas compté ici.
+    /// </summary>
+    /// <returns>Leurs chemins dans le coffre, triés.</returns>
+    public IReadOnlyList<string> OlderObjects()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        IReadOnlyCollection<Entry> entries = _files.Values;
+        if (Disk.TryReadAllBytes(Path.Combine(Root, IndexFile)) is { } sealedIndex)
+        {
+            try
+            {
+                entries = OpenIndex(sealedIndex, out _);
+            }
+            catch (VaultCryptoException)
+            {
+                // Un index en cours de synchronisation : celui de la mémoire dit ce que ce poste sait.
+                entries = _files.Values;
+            }
+        }
+        var facts = ObjectFacts();
+        var older = new List<string>();
+        foreach (var entry in entries.Where(entry => entry.Print is not null))
+        {
+            if (facts.TryGetValue(entry.Object, out var fact) && CurrentPrint(entry.Object, fact) is { } print && print != entry.Print && Opens(entry.Object))
+            {
+                older.Add(entry.Path);
+            }
+        }
+        older.Sort(StringComparer.Ordinal);
+        return older;
+    }
+
+    /// <summary>
+    /// Garde comme dernière version d'un fichier celle qui est sur le disque, à la demande, depuis la santé du coffre : son
+    /// empreinte entre dans l'index, écrit aussitôt. Rien ne change dans le fichier.
+    /// </summary>
+    /// <exception cref="VaultCryptoException">Le fichier n'est pas dans l'index, ou son objet manque ou ne s'ouvre pas.</exception>
+    public void KeepCurrentVersion(string path)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var entry = EntryOf(path);
+        byte[] sealedBytes;
+        try
+        {
+            sealedBytes = Disk.ReadAllBytes(ObjectPath(entry.Object));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw new VaultCryptoException($"L'objet de « {path} » est introuvable ou illisible.", exception);
+        }
+        // Seul un objet de ce fichier, de ce coffre, peut devenir sa version.
+        CryptographicOperations.ZeroMemory(SealedFile.Open(_key, VaultId, entry.Object, sealedBytes));
+        var print = PrintOf(sealedBytes);
+        Commit(() => _files[entry.Path] = entry with { Print = print });
+    }
+
+    /// <summary>
+    /// L'objet sur le disque s'ouvre sous son identifiant : c'est une version de ce fichier, plus ancienne ou d'ailleurs. Un
+    /// objet altéré ou d'un autre fichier n'en est pas une : sa lecture dit qu'il ne s'ouvre pas.
+    /// </summary>
+    private bool Opens(string objectId)
+    {
+        if (Disk.TryReadAllBytes(ObjectPath(objectId)) is not { } sealedBytes)
+        {
+            return false;
+        }
+        try
+        {
+            CryptographicOperations.ZeroMemory(SealedFile.Open(_key, VaultId, objectId, sealedBytes));
+            return true;
+        }
+        catch (VaultCryptoException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>La taille et la date de chaque objet, en un parcours de leur dossier.</summary>
+    private Dictionary<string, (long Length, DateTime Written)> ObjectFacts()
+    {
+        var facts = new Dictionary<string, (long, DateTime)>(StringComparer.OrdinalIgnoreCase);
+        var folder = Path.Combine(Root, Objects);
+        if (Disk.DirectoryExists(folder))
+        {
+            foreach (var entry in Disk.Entries(folder).Where(entry => !entry.IsDirectory && entry.Name.EndsWith(ObjectExtension, StringComparison.OrdinalIgnoreCase)))
+            {
+                facts[entry.Name[..^ObjectExtension.Length]] = (entry.Length, entry.LastWriteTimeUtc);
+            }
+        }
+        return facts;
+    }
+
+    /// <summary>L'empreinte de l'objet sur le disque, relue seulement s'il a changé de taille ou de date ; rien s'il ne se lit pas.</summary>
+    private string? CurrentPrint(string objectId, (long Length, DateTime Written) fact)
+    {
+        if (_prints.TryGetValue(objectId, out var known) && known.Length == fact.Length && known.Written == fact.Written)
+        {
+            return known.Print;
+        }
+        if (Disk.TryReadAllBytes(ObjectPath(objectId)) is not { } sealedBytes)
+        {
+            return null;
+        }
+        var print = PrintOf(sealedBytes);
+        _prints[objectId] = (sealedBytes.LongLength, fact.Written, print);
+        return print;
+    }
 
     /// <summary>
     /// Le seul point du coffre chiffré qui efface : un objet que l'index ne nomme plus. S'il reste, aucune entrée ne le
@@ -692,6 +856,6 @@ public sealed class EncryptedVault : IDisposable
         });
     }
 
-    /// <summary>Un fichier de l'index : son chemin, tel qu'écrit, et son objet.</summary>
-    private sealed record Entry(string Path, string Object);
+    /// <summary>Un fichier de l'index : son chemin, tel qu'écrit, son objet, et l'empreinte de sa dernière version écrite (rien si elle n'est pas connue).</summary>
+    internal sealed record Entry(string Path, string Object, string? Print = null);
 }

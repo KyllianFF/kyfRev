@@ -11,7 +11,8 @@ namespace KyfRev.Presentation.Wpf.Shell;
 /// <item>les recherches s'arrêtent à la fiche en cours (<see cref="IStopsSearch"/>) : elles tiennent le coffre, et le fil de
 /// l'interface attendrait la fin de leur passage ;</item>
 /// <item>ce qui s'écrit s'enregistre, sur la page affichée et sur les vues qui gardent un brouillon (<see cref="ILeaving"/>),
-/// et la séance en cours se garde ; si ce qui s'écrit n'a pas pu l'être, le coffre reste ouvert, et les recherches repartent ;</item>
+/// et la séance en cours se garde ; si ce qui s'écrit n'a pas pu l'être, le coffre reste ouvert, un avis le dit (on le
+/// croirait verrouillé), et les recherches repartent ;</item>
 /// <item>l'écran de déverrouillage remplace les vues, qui se ferment (le texte mis en forme et les schémas avec elles) ;</item>
 /// <item>le coffre se ferme, une fois finie la lecture en cours, et la clé de son stockage est effacée ;</item>
 /// <item>chaque vue oublie ce qu'elle avait lu du coffre, après les lectures qui finissaient.</item>
@@ -64,7 +65,13 @@ public sealed class VaultLocking(
         {
             if (!await FinishAsync().ConfigureAwait(true))
             {
+                // Jamais en silence : on croirait le coffre verrouillé (la session de Windows verrouillée, le poste en veille).
+                shell.Notice = ShellText.LockKeptOpen;
                 return KeepOpen();
+            }
+            if (shell.Notice == ShellText.LockKeptOpen)
+            {
+                shell.Notice = null;
             }
             // Le temps d'enregistrer, une autre recherche a pu partir.
             StopSearches();

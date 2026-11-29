@@ -23,6 +23,9 @@ public static class ShellText
     /// <summary>Explication des vues à venir.</summary>
     public static string ComingSoon => Text(nameof(ComingSoon));
 
+    /// <summary>L'avis d'un verrouillage empêché : ce qui s'écrit n'a pas pu être enregistré, et le coffre reste ouvert.</summary>
+    public static string LockKeptOpen => Text(nameof(LockKeptOpen));
+
     /// <summary>« Définitions ».</summary>
     public static string Definitions => Text(nameof(Definitions));
 

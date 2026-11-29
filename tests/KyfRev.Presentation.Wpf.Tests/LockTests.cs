@@ -178,6 +178,35 @@ public sealed class LockTests
     }
 
     [STATestMethod]
+    public void An_auto_lock_kept_from_locking_by_an_unsaved_text_says_so_and_locks_once_it_is_saved()
+    {
+        using var ui = new UiThread();
+        using var scene = new Scene();
+        scene.OpenEncrypted(remember: false);
+        var held = new HeldPage();
+        scene.Shell.Navigate(new NavigationItem("vue", "Vue", "", int.MaxValue, held));
+        var presence = new FakePresence { Idle = TimeSpan.FromMinutes(20) };
+        using var auto = new AutoLock(presence, () => TimeSpan.FromMinutes(15), scene.Locking.LockAsync);
+
+        // Le minuteur trouve le poste inactif ; ce qui s'écrit ne s'enregistre pas (un conflit, un disque plein).
+        var first = auto.CheckAsync();
+        held.Finish(false);
+        UiThread.Until(() => first.IsCompleted);
+
+        Assert.IsFalse(first.Result);
+        Assert.AreEqual(scene.Vaults.Planned, scene.Vaults.App.Vaults.State().Vault, "rien ne se perd : le coffre reste ouvert");
+        Assert.AreEqual(ShellText.LockKeptOpen, scene.Shell.Notice, "et un avis le dit : on le croirait verrouillé");
+
+        // Réglé, le regard suivant verrouille, et l'avis s'en va.
+        var saved = new HeldPage();
+        scene.Shell.Navigate(new NavigationItem("vue2", "Vue", "", int.MaxValue, saved));
+        saved.Finish(true);
+        Assert.IsTrue(Run(auto.CheckAsync()));
+        Assert.IsNull(scene.Vaults.App.Vaults.State().Vault);
+        Assert.IsNull(scene.Shell.Notice);
+    }
+
+    [STATestMethod]
     public void The_searches_stop_before_the_lock_waits_for_the_vault()
     {
         using var ui = new UiThread();

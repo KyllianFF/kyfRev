@@ -33,6 +33,10 @@ Avec « Rechercher une mise à jour au démarrage », coupé au départ, kyfRev 
 « Mettre à jour » ou « Retarder à la prochaine ouverture » ; rien ne se télécharge sans votre accord. La version portable,
 elle, ne se met pas à jour seule : kyfRev ouvre la page de la nouvelle version.
 
+kyfRev retient sur cet ordinateur la dernière annonce qu'il a prise (`annonce-vue.json`, parmi ses données). Une annonce signée
+plus ancienne, qui pourrait être une copie d'avant servie pour cacher une mise à jour, est refusée : la recherche le dit, avec
+les deux versions, et kyfRev continue comme avant. Réessayez plus tard.
+
 ### Désinstaller
 
 Windows › Paramètres › Applications retire kyfRev. Vos fiches et vos sauvegardes ne sont jamais supprimées : le coffre reste

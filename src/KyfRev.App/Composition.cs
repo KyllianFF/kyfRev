@@ -280,7 +280,12 @@ internal static class Composition
             provider.GetRequiredService<ActiveModules>().Load,
             provider.GetRequiredService<ExtensionSettingsViewModel>()));
         services.AddSingleton<GeneralSettingsViewModel>();
-        services.AddSingleton(provider => new UpdateChecker(provider.GetRequiredService<IOnlineReader>(), ExtensionCatalogue.KnownKeys, Version));
+        // La dernière annonce prise est retenue sur ce poste : une annonce signée plus ancienne, rejouée, est refusée.
+        services.AddSingleton(provider => new UpdateChecker(
+            provider.GetRequiredService<IOnlineReader>(),
+            ExtensionCatalogue.KnownKeys,
+            Version,
+            Path.Combine(provider.GetRequiredService<VaultLocations>().LocalData, UpdateChecker.SeenFileName)));
         services.AddSingleton(_ => new FileDownloader(Version));
         // Seule une copie installée se met à jour d'ici : la portable et celle du développement ouvrent la page de la version.
         services.AddSingleton(provider => new UpdateFlow(

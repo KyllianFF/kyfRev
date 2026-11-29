@@ -78,13 +78,13 @@ longueur. Un fichier recopié sous un autre identifiant, ou dans un autre coffre
 Un coffre chiffré ne garde aucun nom en clair : ni les titres, ni les dossiers, ni le texte. Ce qui se voit : le nombre
 d'objets, la taille de chacun (celle de son fichier, plus 32 octets) et sa date de dernière écriture. Se voient aussi la
 taille et la date de `index.kyf` : sa taille grandit avec le nombre de fichiers et la longueur de leurs chemins, le
-nombre de dossiers et la longueur de leurs chemins ; sa date est celle du dernier changement de l'arborescence (un fichier créé, déplacé, renommé ou
-effacé, un dossier créé), qu'une simple réécriture ne change pas.
+nombre de dossiers et la longueur de leurs chemins ; sa date est celle de la dernière écriture dans le coffre : depuis que l'index
+retient l'empreinte de chaque version (voir plus bas), une réécriture l'écrit aussi. Les dates des objets le disaient déjà.
 
 | Chemin | Contenu |
 |---|---|
 | `kyfrev-chiffre.json` | L'en-tête ci-dessus, en clair, sans rien de secret. |
-| `index.kyf` | L'index, chiffré comme un fichier sous l'identifiant `index` : chaque chemin du coffre et son objet, puis les dossiers (vides compris). |
+| `index.kyf` | L'index, chiffré comme un fichier sous l'identifiant `index` : chaque chemin du coffre, son objet et l'empreinte de sa dernière version écrite (`empreinte`), puis les dossiers (vides compris). |
 | `objets/<identifiant>.kyf` | Un fichier du coffre, chiffré sous son identifiant : 26 caractères de base32 de Crockford, tirés au hasard. |
 | `.suivi/verrou`, `.suivi/verrou-info.json` | Le verrou de l'application, en clair comme pour un coffre en clair : le poste, le processus et l'heure d'ouverture, rien du contenu. |
 | `.suivi/postes/<poste>.json` | La présence de chaque poste qui a le coffre ouvert, en clair comme le verrou : le nom du poste, l'heure d'ouverture et celle de la dernière minute où il l'a redit. Rien du contenu. |
@@ -96,7 +96,9 @@ déchiffré revient tel qu'il était.
 Chaque écriture passe par un fichier temporaire voisin, qui contient l'objet déjà chiffré, puis un remplacement : rien ne
 s'écrit en clair, même un instant. Chaque opération est l'ancienne ou la nouvelle, jamais un mélange :
 
-- **un fichier réécrit** garde son objet, remplacé d'un coup, avec un nonce neuf ;
+- **un fichier réécrit** garde son objet, remplacé d'un coup, avec un nonce neuf, puis l'index, qui retient l'empreinte de
+  cette version. Si l'index ne s'écrit pas (un disque plein), le fichier reste écrit : son texte ne se perd pas pour un index
+  en retard, et l'empreinte suit avec l'index suivant ;
 - **un nouveau fichier** écrit son objet, puis l'index ; tant que l'index n'est pas écrit, le fichier n'existe pas ;
 - **un déplacement, un renommage, un nouveau dossier** ne réécrivent que l'index ;
 - **un effacement** réécrit l'index, puis efface les objets. Un objet qui ne s'efface pas (un autre programme le tient
@@ -114,6 +116,22 @@ avec le sien : chaque chemin que ce poste a changé (ajouté, déplacé, renomm�
 chaque autre chemin prend ce que dit l'index du disque ; de même pour les dossiers, et un fichier garde toujours ses
 dossiers. Un même chemin changé des deux côtés garde la dernière écriture ; l'objet de l'autre reste sans nom. Un index du
 disque qui ne se lit pas (abîmé, en cours de synchronisation) est écrasé, comme avant.
+
+## Les versions des objets
+
+Chaque entrée de l'index retient, sous `empreinte`, les 16 premiers octets du SHA-256 de l'objet chiffré tel que kyfRev l'a
+écrit en dernier (en hexadécimal). Le chiffrement authentifié garantit déjà qu'un objet est de ce coffre et de ce fichier ;
+l'empreinte ne sert qu'à reconnaître laquelle de ses versions est sur le disque. Un index sans empreinte (écrit avant elles,
+ou par une version plus ancienne de kyfRev) se lit comme avant, et ces fichiers ne sont pas comparés.
+
+La santé du coffre (et le compte des problèmes d'« Aujourd'hui ») lit l'index du disque, celui de la mémoire s'il ne s'ouvre
+pas, et compare l'empreinte de chaque objet à la sienne. Un objet qui s'ouvre sous son identifiant mais n'est pas la version
+retenue est nommé dans « Fichiers revenus à une version plus ancienne » : une copie d'avant remise à sa place (une
+sauvegarde, l'historique du dossier synchronisé, quelqu'un qui écrit dans le dossier), ou une écriture d'un autre poste que
+la synchronisation n'a pas fini d'apporter, ou faite par un kyfRev plus ancien. Rien n'est fait à sa place : « Garder cette
+version » fait de celle qui est sur le disque la dernière (son empreinte entre dans l'index), sans rien changer au fichier ;
+pour retrouver un texte perdu, ses versions et les sauvegardes restent là. Un objet qui ne s'ouvre pas (altéré, ou d'un autre
+fichier) n'est pas une version : sa lecture le dit. Un objet déjà lu ne se relit que si sa taille ou sa date ont changé.
 
 ## La session sur un coffre chiffré
 
@@ -281,7 +299,9 @@ kyfrev-coffre cle-de-recuperation <coffre chiffré>
      champ qu'on n'a pas encore quitté ; une définition en cours de modification dans la vue « Définitions », même si elle
      n'est pas affichée (incomplète, refusée ou changée ailleurs depuis, elle est abandonnée : un brouillon que personne
      ne voit ne garde pas le coffre ouvert). Une séance en cours se garde pour être reprise. Si ce qui s'écrit n'a pas pu l'être (un conflit,
-     un refus, un disque plein), le coffre reste ouvert, et le verrouillage de lui-même réessaie. Ce qui n'est qu'un
+     un refus, un disque plein), le coffre reste ouvert, et un avis le dit, jamais en silence : on le croirait verrouillé (la
+     session de Windows verrouillée, le poste en veille). Le verrouillage de lui-même réessaie ; une fois ce qui s'écrit
+     enregistré, il verrouille, et l'avis s'en va. Ce qui n'est qu'un
      formulaire est abandonné : le titre d'une nouvelle fiche ou d'un nouveau schéma, un renommage ou un déplacement, les
      réglages non enregistrés, la réponse tapée pour une sélection guidée, les recherches ;
   2. l'écran de déverrouillage remplace les vues, qui se ferment : le texte mis en forme et les schémas, avec leur moteur
@@ -431,9 +451,11 @@ noms des dossiers et des fiches.
   L'hibernation et le fichier d'échange de Windows peuvent en écrire une partie : seul **BitLocker** couvre ce cas.
 - **Un mot de passe faible.** Argon2id en ralentit l'essai, il ne le rend pas impossible.
 - **Celui qui peut écrire dans le dossier.** Un objet modifié, ou recopié sous un autre identifiant, est refusé, pas réparé.
-  Mais un objet est lié à son coffre et à son identifiant, pas à une version : un objet, ou un index, plus ancien du même
-  coffre remis à sa place s'ouvre sans erreur. Et rien n'empêche d'effacer le dossier : le chiffrement ne remplace pas les
-  sauvegardes.
+  Un objet est lié à son coffre et à son identifiant, pas à une version : un objet plus ancien du même fichier, remis à sa
+  place, s'ouvre encore. Mais il ne passe plus en silence : l'index retient l'empreinte de la dernière version écrite, et la
+  santé du coffre nomme le fichier (voir « Les versions des objets »). Un index plus ancien remis à sa place avec ses objets,
+  lui, passe encore : rien hors du dossier ne retient la dernière version de l'index. Et rien n'empêche d'effacer le dossier :
+  le chiffrement ne remplace pas les sauvegardes.
 - **Ce que l'utilisateur sort lui-même du coffre** : un export, un copier-coller (le presse-papiers et son historique), le
   coffre déchiffré. Le suivi, les annotations et les citations exportés sont en clair, et l'application le dit ; un schéma
   exporté aussi, comme son plan d'adressage et son image copiée : la fenêtre d'export et les annonces le disent. « Coffre complet (.zip) » est une sauvegarde, il garde le chiffrement du coffre.
@@ -457,6 +479,7 @@ noms des dossiers et des fiches.
 | `seance.json` | Le chemin du coffre et des identifiants, pendant une séance | Aucun texte de fiche. |
 | `preferences.json` | L'apparence | Aucun texte de fiche. |
 | `config-locale.json` | Le chemin du dernier coffre ouvert | Aucun texte de fiche. |
+| `annonce-vue.json` | La dernière annonce de version prise (version et jour) | Aucun texte de fiche. Une annonce signée plus ancienne est refusée. |
 | `catalogue`, dans les données locales | Les extensions téléchargées qui attendent leur installation | Aucun texte de fiche. |
 
 La recherche n'y ajoute rien : elle relit le coffre de bout en bout, par son stockage, sans index ni cache, et les mots
@@ -496,7 +519,15 @@ d'échange reste du ressort de BitLocker.
   de l'utilisateur tout de suite ; la session verrouillée ou le poste en veille, et rien d'autre, comptent comme un
   départ. Chaque vue, chargée sur un vrai coffre, n'en garde rien une fois oubliée, et se remplit de nouveau à sa
   prochaine ouverture ; une lecture partie avant l'oubli n'y remet rien. Le coffre chiffré libéré n'a plus d'index en clair.
+  Un verrouillage, de lui-même, que ce qui s'écrit empêche, le dit par un avis, puis verrouille au regard suivant une fois
+  le texte enregistré, et l'avis s'en va.
 
+- **Les versions des objets** : une copie d'avant d'un objet, remise à sa place, s'ouvre mais est nommée, y compris d'une
+  autre session et après un déplacement, jusqu'à ce qu'on la garde, sans que le fichier change ; un objet d'un autre fichier,
+  absent ou qui ne s'ouvre pas, n'est pas une version et ne se garde pas. Un index sans empreinte ne compare rien ; un index
+  du disque illisible laisse comparer celui de la mémoire. La version écrite par un autre poste est prise de son index à la
+  fusion. Une réécriture dont l'index ne s'écrit pas garde le texte, et l'index suivant rattrape l'empreinte. La santé du
+  coffre nomme le fichier, le compte parmi les problèmes, et ne garde rien en lecture seule.
 - **Les vecteurs publiés** : AES-256-GCM (McGrew et Viega, cas 13 et 14) et PBKDF2-HMAC-SHA256 (RFC 7914, §11).
 - **Argon2id** : recalculé par une seconde implémentation, indépendante de libsodium, qui doit rendre les mêmes octets.
 - **Un fichier chiffré** : chaque octet modifié, un à un, est refusé, comme un fichier tronqué, un autre identifiant, un

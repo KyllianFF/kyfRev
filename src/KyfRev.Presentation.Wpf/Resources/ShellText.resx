@@ -240,4 +240,7 @@
   <data name="SearchQuoted" xml:space="preserve">
     <value>« {0} »</value>
   </data>
+  <data name="LockKeptOpen" xml:space="preserve">
+    <value>Le coffre chiffré n'a pas été verrouillé : ce qui s'écrit n'a pas pu être enregistré, et il reste ouvert. Réglez ce que dit la page, puis verrouillez-le (Ctrl+Maj+L) ; de lui-même, il réessaie.</value>
+  </data>
 </root>
