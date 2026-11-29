@@ -203,6 +203,9 @@ function traiter(message: VersEditeur): void {
     case "list":
       editeur.liste(message.list);
       break;
+    case "inOrder":
+      editeur.basculerOrdre();
+      break;
     case "case":
       editeur.changerCasse(message.style === null ? null : (CASSES[message.style] as Casse));
       break;

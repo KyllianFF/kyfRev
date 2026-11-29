@@ -471,6 +471,9 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
     public void ToggleQuote() => Post(new QuoteRequest());
 
     /// <inheritdoc/>
+    public void ToggleInOrder() => Post(new InOrderRequest());
+
+    /// <inheritdoc/>
     public void InsertDiagram(string info, string code, int? position) => Post(new InsertDiagramRequest(info, code, position));
 
     /// <inheritdoc/>
@@ -635,7 +638,7 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
                 SaveAsked?.Invoke(this, EventArgs.Empty);
                 break;
             case ToolsEvent tools:
-                ToolsChanged?.Invoke(this, new EditorTools(tools.Bold, tools.Italic, tools.Underline, tools.Strike, tools.Superscript, tools.Subscript, tools.Heading, tools.List, tools.CanUndo, tools.CanRedo, tools.Color, tools.Size, tools.Align, tools.TableLook, tools.Code, tools.Quote, tools.ImageLook, tools.Network));
+                ToolsChanged?.Invoke(this, new EditorTools(tools.Bold, tools.Italic, tools.Underline, tools.Strike, tools.Superscript, tools.Subscript, tools.Heading, tools.List, tools.CanUndo, tools.CanRedo, tools.Color, tools.Size, tools.Align, tools.TableLook, tools.Code, tools.Quote, tools.ImageLook, tools.Network, tools.InOrder));
                 break;
             case AskDiagramEvent diagram:
                 _ = AnswerDiagramAsync(diagram);

@@ -101,7 +101,11 @@ main. Paramètres › Coffre et chiffrement permet d'en ouvrir ou d'en créer un
 - **Listes dans l'ordre** : la ligne `<!-- kyfrev liste ordre -->` juste au-dessus d'une liste numérotée la fait réviser
   élément par élément (couches OSI, messages DHCP, étapes d'une méthode). Ceux d'avant restent en vue, en pâle ; celui
   juste avant ressort ; le titre dit « 4 sur 7 », puis à la fin le compte du premier coup et ce qui est à revoir. Seul ce
-  qui précède le tiret (« Discover — le client cherche un serveur ») est demandé.
+  qui précède le tiret (« Discover — le client cherche un serveur ») est demandé. Inutile d'écrire la ligne : en Écrire,
+  le curseur dans la liste, « À réviser dans l'ordre » (onglet Accueil, groupe Paragraphe ; sous « Plus » quand le ruban
+  est réduit) la pose ou la retire, et Ctrl+Z la défait. Une petite flèche, à gauche du premier numéro, montre la liste
+  marquée. Le même bouton sert dans la vue Markdown, et la liste du dehors est celle qui compte : une liste rangée dans
+  un point d'une autre, ou dans une liste à puces, ne se marque pas seule.
 - **« J'avais oublié »**, à côté de « Valider » : la révision compte, mais l'étape recule d'un cran au lieu d'avancer (après un
   oubli à J7, la fiche revient à J3 trois jours plus tard). « Recommencer à J0 » reste pour repartir de zéro.
 - **Réapprendre dans la séance** : en séance, ce que vous avez oublié revient une fois les autres faits. La barre de séance

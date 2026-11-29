@@ -290,6 +290,11 @@
                     <kyf:Icon Text="{x:Static kyf:Icons.ListLines}" Margin="2,0,0,0" />
                   </StackPanel>
                 </Button>
+                <!-- Rangée 33C : la liste numérotée du curseur se révise élément par élément ; grisé hors d'une telle liste. -->
+                <CheckBox x:Name="InOrderBox" Style="{DynamicResource Kyf.Button.Tool}" Command="{Binding ToggleInOrderCommand}" IsChecked="{Binding IsInOrder, Mode=OneWay}"
+                          ToolTip="{x:Static editing:EditingText.InOrderHelp}" AutomationProperties.Name="{x:Static editing:EditingText.InOrder}" AutomationProperties.HelpText="{x:Static editing:EditingText.InOrderHelp}">
+                  <editing:RibbonGlyph Icon="{x:Static editing:RibbonIcons.InOrder}" />
+                </CheckBox>
                 <Button x:Name="TasksButton" Style="{DynamicResource Kyf.Button.Tool}" Tag="{Binding IsTasks}" Command="{Binding ToggleListCommand}" CommandParameter="{x:Static editing:ListKind.Tasks}" ToolTip="{x:Static editing:EditingText.Tasks}" AutomationProperties.Name="{x:Static editing:EditingText.Tasks}">
                   <kyf:Icon Text="{x:Static kyf:Icons.TaskList}" />
                 </Button>

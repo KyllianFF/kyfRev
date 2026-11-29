@@ -76,7 +76,11 @@ public sealed record EditorEnvironment(ISpelling Spelling, string WebDataFolder,
 /// <param name="Quote">Une citation.</param>
 /// <param name="Image">L'image choisie, dans le texte mis en forme ; rien si la sélection n'en est pas une.</param>
 /// <param name="Network">Le schéma réseau choisi, ou celui où est le curseur, dans le texte mis en forme ; rien ailleurs.</param>
-public sealed record EditorTools(bool Bold, bool Italic, bool Underline, bool Strike, bool Superscript, bool Subscript, int Heading, ListKind? List, bool CanUndo, bool CanRedo, string? Color = null, string? Size = null, TextAlign Align = TextAlign.Left, TableState? Table = null, bool Code = false, bool Quote = false, ImageState? Image = null, NetworkState? Network = null);
+/// <param name="InOrder">
+/// La liste numérotée du curseur se révise élément par élément, dans l'ordre (rangée 33C) ; rien hors d'une liste
+/// numérotée qui peut l'être.
+/// </param>
+public sealed record EditorTools(bool Bold, bool Italic, bool Underline, bool Strike, bool Superscript, bool Subscript, int Heading, ListKind? List, bool CanUndo, bool CanRedo, string? Color = null, string? Size = null, TextAlign Align = TextAlign.Left, TableState? Table = null, bool Code = false, bool Quote = false, ImageState? Image = null, NetworkState? Network = null, bool? InOrder = null);
 
 /// <summary>L'image choisie dans le texte mis en forme : ses réglages, écrits dans son titre Markdown.</summary>
 /// <param name="Position">Où elle se trouve.</param>
@@ -263,6 +267,9 @@ internal interface IEditorSurface
 
     /// <summary>Met en citation, ou en sort.</summary>
     void ToggleQuote();
+
+    /// <summary>Pose ou retire « à réviser dans l'ordre » sur la liste numérotée du curseur (rangée 33C).</summary>
+    void ToggleInOrder();
 
     /// <summary>Insère un dessin, ou remplace celui de cette position.</summary>
     void InsertDiagram(string info, string code, int? position);
@@ -507,6 +514,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsBullets))]
     [NotifyPropertyChangedFor(nameof(IsNumbers))]
     [NotifyPropertyChangedFor(nameof(IsTasks))]
+    [NotifyPropertyChangedFor(nameof(IsInOrder))]
     [NotifyPropertyChangedFor(nameof(IsInTable))]
     [NotifyPropertyChangedFor(nameof(IsOnImage), nameof(CanChangeImage), nameof(ShowsImageCaption), nameof(ImageAlt), nameof(ImageWidthCm), nameof(ImageHeightCm))]
     [NotifyPropertyChangedFor(nameof(IsCropping), nameof(IsNotCropping), nameof(CanSetImage), nameof(CropRatioLabel), nameof(CropRatioShort), nameof(IsOnNetwork), nameof(NetworkId), nameof(HidesAddresses), nameof(HidesVlans), nameof(HidesInterfaces), nameof(HidesNames))]
@@ -613,6 +621,9 @@ public sealed partial class SheetEditorViewModel : ObservableObject
 
     /// <summary>Le curseur est dans une tâche.</summary>
     public bool IsTasks => Tools?.List == ListKind.Tasks;
+
+    /// <summary>La liste numérotée du curseur se révise dans l'ordre (rangée 33C).</summary>
+    public bool IsInOrder => Tools?.InOrder == true;
 
     /// <summary>Le style de la ligne du curseur.</summary>
     public string StyleLabel => Tools is { Heading: > 0 } tools ? EditingText.Heading(tools.Heading) : EditingText.NormalText;
@@ -1215,6 +1226,20 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         _surface?.Focus();
     }
 
+    /// <summary>
+    /// « À réviser dans l'ordre » (rangée 33C) : la liste numérotée du curseur se révise élément par élément, ou plus ;
+    /// la ligne <c>&lt;!-- kyfrev liste ordre --&gt;</c> se pose ou se retire au-dessus d'elle.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanToggleInOrder))]
+    private void ToggleInOrder()
+    {
+        _surface?.ToggleInOrder();
+        _surface?.Focus();
+    }
+
+    /// <summary>Le curseur est dans une liste numérotée qui peut se réviser dans l'ordre.</summary>
+    private bool CanToggleInOrder() => Tools?.InOrder is not null;
+
     /// <summary>Pose une couleur sur la sélection, écrite <c>#rrggbb</c> ; rien : celle du thème.</summary>
     [RelayCommand]
     private void SetColor(string? color)
@@ -1572,6 +1597,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         Tools = tools;
         UndoCommand.NotifyCanExecuteChanged();
         RedoCommand.NotifyCanExecuteChanged();
+        ToggleInOrderCommand.NotifyCanExecuteChanged();
     }
 
     private void OnSaveAsked(object? sender, EventArgs e) => _ = SaveAsync();

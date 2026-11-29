@@ -1944,6 +1944,40 @@ public sealed class WritingTests
         scene.Ribbon.TablePopup.IsOpen = false;
     }
 
+    /// <summary>
+    /// Rangée 33C dans le code Markdown : « À réviser dans l'ordre » écrit ou retire la ligne au-dessus de la liste
+    /// numérotée du curseur, comme une frappe ; hors d'une telle liste, il ne peut rien.
+    /// </summary>
+    [STATestMethod]
+    public void In_the_markdown_the_ribbon_writes_the_in_order_line_above_the_list()
+    {
+        const string layers = "## Couches\n1. Physique\n2. Liaison\n\nAprès.\n";
+        using var scene = new Scene(layers, 1280);
+        var ribbon = scene.Ribbon;
+        scene.Select(layers.IndexOf("Après", StringComparison.Ordinal), 0);
+        Assert.IsNull(scene.Editor.Tools?.InOrder);
+        Assert.IsFalse(ribbon.InOrderBox.IsEnabled, "hors d'une liste numérotée");
+
+        scene.Select(layers.IndexOf("Liaison", StringComparison.Ordinal), 0);
+        Assert.IsFalse(scene.Editor.Tools?.InOrder);
+        Assert.IsTrue(ribbon.InOrderBox.IsEnabled);
+        ribbon.InOrderBox.Command.Execute(null);
+        Assert.AreEqual("## Couches\n<!-- kyfrev liste ordre -->\n1. Physique\n2. Liaison\n\nAprès.\n", Written(scene));
+        Assert.IsTrue(scene.Editor.Tools?.InOrder);
+        Assert.IsTrue(ribbon.InOrderBox.IsChecked);
+        Assert.AreEqual("Liaison", Written(scene).Substring(scene.Source.CaretOffset, "Liaison".Length), "le curseur reste dans son texte");
+        scene.WaitSaved();
+        scene.SheetPage.Capture("liste-ordre-markdown-1280-clair");
+
+        scene.Editor.UndoCommand.Execute(null);
+        TestShell.Flush();
+        Assert.AreEqual(layers, Written(scene));
+        ribbon.InOrderBox.Command.Execute(null);
+        ribbon.InOrderBox.Command.Execute(null);
+        Assert.AreEqual(layers, Written(scene), "deux fois, la ligne s'en va");
+        scene.WaitSaved();
+    }
+
     [STATestMethod]
     public void The_ribbon_is_extended_until_its_corner_button_reduces_it_to_one_row()
     {
@@ -1984,7 +2018,7 @@ public sealed class WritingTests
         {
             Assert.IsTrue(kept.IsVisible, kept.Name);
         }
-        foreach (var ranged in new ButtonBase[] { ribbon.GrowButton, ribbon.ShrinkButton, ribbon.CaseButton, ribbon.StrikeButton, ribbon.SuperscriptButton, ribbon.SubscriptButton, ribbon.InlineCodeButton, ribbon.AlignRightButton, ribbon.AlignJustifyButton })
+        foreach (var ranged in new ButtonBase[] { ribbon.GrowButton, ribbon.ShrinkButton, ribbon.CaseButton, ribbon.StrikeButton, ribbon.SuperscriptButton, ribbon.SubscriptButton, ribbon.InlineCodeButton, ribbon.AlignRightButton, ribbon.AlignJustifyButton, ribbon.InOrderBox })
         {
             Assert.IsFalse(ranged.IsVisible, ranged.Name);
         }
@@ -1999,7 +2033,7 @@ public sealed class WritingTests
         Assert.IsTrue(ribbon.MoreMenu.IsOpen);
         Assert.AreSame(ribbon.MoreButton, ribbon.MoreMenu.PlacementTarget);
         Assert.AreEqual(
-            string.Join('|', EditingText.Strike, EditingText.Superscript, EditingText.Subscript, EditingText.InlineCode, EditingText.FontGrow, EditingText.FontShrink, EditingText.CaseMenuTitle, EditingText.AlignRight, EditingText.AlignJustify),
+            string.Join('|', EditingText.Strike, EditingText.Superscript, EditingText.Subscript, EditingText.InlineCode, EditingText.FontGrow, EditingText.FontShrink, EditingText.CaseMenuTitle, EditingText.AlignRight, EditingText.AlignJustify, EditingText.InOrder),
             string.Join('|', ribbon.MoreMenu.Items.OfType<MenuItem>().Select(item => (string)item.Header)));
         var strike = ribbon.MoreMenu.Items.OfType<MenuItem>().First();
         Assert.IsTrue(strike.IsCheckable && !strike.IsChecked && strike.IsEnabled);

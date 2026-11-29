@@ -176,8 +176,13 @@ const noeuds: Record<NomNoeud, NodeSpec> = {
     toDOM: (noeud) => ["ul", serree(noeud), 0],
   },
 
+  /**
+   * `ordre` : la liste se révise élément par élément, dans l'ordre (rangée 33C) ; elle s'écrit avec la ligne
+   * « <!-- kyfrev liste ordre --> » juste au-dessus d'elle (ordre.ts). Une marque discrète, dans la marge des numéros,
+   * le montre sans rien déplacer.
+   */
   ordered_list: {
-    attrs: { order: { default: 1 }, delim: { default: "." }, tight: { default: true } },
+    attrs: { order: { default: 1 }, delim: { default: "." }, tight: { default: true }, ordre: { default: false } },
     content: "list_item+",
     group: "block",
     parseDOM: [
@@ -185,12 +190,17 @@ const noeuds: Record<NomNoeud, NodeSpec> = {
         tag: "ol",
         getAttrs: (dom) => ({
           order: dom.hasAttribute("start") ? Number(dom.getAttribute("start")) || 1 : 1,
+          ordre: dom.hasAttribute("data-ordre"),
         }),
       },
     ],
     toDOM: (noeud): DOMOutputSpec => [
       "ol",
-      { ...serree(noeud), ...(noeud.attrs.order === 1 ? {} : { start: String(noeud.attrs.order) }) },
+      {
+        ...serree(noeud),
+        ...(noeud.attrs.order === 1 ? {} : { start: String(noeud.attrs.order) }),
+        ...(noeud.attrs.ordre ? { "data-ordre": "", "aria-description": "À réviser dans l'ordre" } : {}),
+      },
       0,
     ],
   },
