@@ -759,21 +759,37 @@ internal static class RuledPaperPixels
 
     /// <summary>
     /// Les rangées où le papier a un trait fort, lues dans une bande de colonnes où il n'y a pas de texte : celles dont la
-    /// couleur s'écarte le plus du papier (les lignes d'écriture ; pas les interlignes légers).
+    /// couleur s'écarte le plus du papier (les lignes d'écriture ; pas les interlignes légers). Rien n'est lu à partir de
+    /// <paramref name="below"/> : une barre de défilement, sombre et épaisse, passerait pour la ligne la plus forte.
     /// </summary>
-    public static List<int> RuledRows(this BitmapSource image, double left, double right, Color paper)
+    public static List<int> RuledRows(this BitmapSource image, double left, double right, Color paper, double below = double.MaxValue)
     {
         var stride = image.PixelWidth * 4;
         var pixels = new byte[stride * image.PixelHeight];
         image.CopyPixels(pixels, stride, 0);
         var (from, to) = (Math.Max(0, (int)left), Math.Min(image.PixelWidth - 1, (int)right));
-        var apart = new int[image.PixelHeight];
-        for (var row = 0; row < image.PixelHeight; row++)
+        var height = (int)Math.Clamp(below, 1, image.PixelHeight);
+        int Apart(int row, int column)
         {
-            for (var column = from; column <= to; column++)
+            var at = (row * stride) + (column * 4);
+            return Math.Abs(pixels[at] - paper.B) + Math.Abs(pixels[at + 1] - paper.G) + Math.Abs(pixels[at + 2] - paper.R);
+        }
+        // Une colonne que longe un trait vertical (un carreau, la ligne de marge, le fond hors de la feuille) s'écarte du
+        // papier à chaque rangée : elle cacherait les lignes. On ne lit que les colonnes où le papier est nu la plupart du
+        // temps ; s'il n'y en a aucune, toutes.
+        var columns = Enumerable.Range(from, Math.Max(0, to - from + 1))
+            .Where(column => Enumerable.Range(0, height).Select(row => Apart(row, column)).Order().ElementAt(height / 2) <= 8)
+            .ToList();
+        if (columns.Count == 0)
+        {
+            columns = [.. Enumerable.Range(from, Math.Max(0, to - from + 1))];
+        }
+        var apart = new int[height];
+        for (var row = 0; row < height; row++)
+        {
+            foreach (var column in columns)
             {
-                var at = (row * stride) + (column * 4);
-                apart[row] = Math.Max(apart[row], Math.Abs(pixels[at] - paper.B) + Math.Abs(pixels[at + 1] - paper.G) + Math.Abs(pixels[at + 2] - paper.R));
+                apart[row] = Math.Max(apart[row], Apart(row, column));
             }
         }
         // Un trait qui tombe entre deux rangées s'y partage, deux fois plus pâle : sa force est celle des deux rangées
