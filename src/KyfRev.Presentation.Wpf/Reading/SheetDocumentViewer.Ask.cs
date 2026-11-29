@@ -81,7 +81,8 @@ internal sealed partial class SheetDocumentViewer
         var bubble = BuildAsk(spoken, ConfidenceText.Question, ConfidenceText.BubbleKeys, yes, no, AskButton(ConfidenceText.Write, "Kyf.Button.Subtle", spoken, () => Know(hole)));
         bubble.PreviewKeyDown += (_, e) =>
         {
-            if (Keyboard.Modifiers != ModifierKeys.None)
+            // Maj est permis : sur un clavier français, 1 et 2 se tapent avec Maj. Ctrl ou Alt font un raccourci.
+            if ((Keyboard.Modifiers & ~ModifierKeys.Shift) != ModifierKeys.None)
             {
                 return;
             }
@@ -103,6 +104,16 @@ internal sealed partial class SheetDocumentViewer
                     e.Handled = true;
                     CloseAsk(refocus: true);
                     break;
+            }
+        };
+        // Le caractère tapé répond aussi, quel que soit le clavier : « 1 » et « 2 » viennent de Maj sur un clavier français, du
+        // pavé numérique, ou d'un clavier virtuel qui envoie le caractère plutôt que la touche.
+        bubble.PreviewTextInput += (_, e) =>
+        {
+            if (AnswerOf(e.Text) is { } said)
+            {
+                e.Handled = true;
+                Say(hole, said);
             }
         };
         var popup = new Popup { Child = bubble, AllowsTransparency = true, StaysOpen = false, PlacementTarget = this, Placement = PlacementMode.Bottom };
@@ -130,13 +141,88 @@ internal sealed partial class SheetDocumentViewer
         }
         Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
         {
-            if (ReferenceEquals(_ask, popup) && popup.IsOpen)
+            // La bulle est une fenêtre flottante : selon la façon dont on l'ouvre, Windows ne lui donne pas le clavier. Il revient
+            // alors au texte, où 1, 2, O et Échap lui répondent (OnConfidenceKey) ; sans cela, il restait sur le dernier bouton
+            // cliqué (« Réviser »), et les touches ne répondaient à rien.
+            if (ReferenceEquals(_ask, popup) && popup.IsOpen && !yes.Focus() && !IsKeyboardFocusWithin)
             {
-                yes.Focus();
+                Focus();
             }
         });
         return true;
     }
+
+    /// <summary>Une touche vient de répondre : le caractère qu'elle produit ne s'écrit pas.</summary>
+    private bool _answeredByKey;
+
+    /// <summary>
+    /// En révision, dans le texte : la touche 1 ou 2 (au-dessus des lettres, avec ou sans Maj, ou au pavé numérique) dit
+    /// « sûr » ou « hésitant » ; bulle ouverte, O ouvre le champ de son trou et Échap la ferme. Le clavier reste sur le texte
+    /// quand la bulle paraît (c'est une fenêtre flottante) : c'est ici que ses touches arrivent. Sur un clavier français, la
+    /// touche 2 sans Maj donne « é » : c'est la touche qui compte, pas le caractère.
+    /// </summary>
+    /// <returns>Vrai si la touche a répondu.</returns>
+    internal bool OnConfidenceKey(KeyEventArgs e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        if (e.OriginalSource is TextBoxBase || Holes is not { IsActive: true } || (Keyboard.Modifiers & ~ModifierKeys.Shift) != ModifierKeys.None)
+        {
+            return false;
+        }
+        Domain.Reviews.ReviewConfidence? said = e.Key switch
+        {
+            Key.D1 or Key.NumPad1 => Domain.Reviews.ReviewConfidence.Sure,
+            Key.D2 or Key.NumPad2 => Domain.Reviews.ReviewConfidence.Hesitant,
+            _ => null,
+        };
+        if (said is { } answer)
+        {
+            Answer(answer);
+            _answeredByKey = true;
+            // Une touche sans caractère (le pavé verrouillé) ne laisse pas la marque au caractère suivant.
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () => _answeredByKey = false);
+            return true;
+        }
+        if (AskedHole is not { } asked)
+        {
+            return false;
+        }
+        switch (e.Key)
+        {
+            case Key.O:
+                Know(asked);
+                _answeredByKey = true;
+                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () => _answeredByKey = false);
+                return true;
+            case Key.Escape:
+                CloseAsk(refocus: true);
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>Sûr ou hésitant : pour le trou de la bulle s'il y en a une, sinon pour le trou suivant, qu'on montre.</summary>
+    private void Answer(Domain.Reviews.ReviewConfidence said)
+    {
+        if (AskedHole is { } asked)
+        {
+            Say(asked, said);
+            return;
+        }
+        if (Holes?.RevealNext(said) is { } shown)
+        {
+            ShowHole(_built?.Layer.ElementAt(shown.Start));
+        }
+    }
+
+    /// <summary>« 1 » sûr, « 2 » hésitant ; rien pour un autre caractère.</summary>
+    internal static Domain.Reviews.ReviewConfidence? AnswerOf(string text) => text switch
+    {
+        "1" => Domain.Reviews.ReviewConfidence.Sure,
+        "2" => Domain.Reviews.ReviewConfidence.Hesitant,
+        _ => null,
+    };
 
     /// <summary>« L'écrire » : la bulle se ferme, le champ s'ouvre dans ce trou, le clavier dedans.</summary>
     internal void Know(TextHole hole)

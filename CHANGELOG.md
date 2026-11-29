@@ -39,6 +39,10 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   Archives et de la Charge, le bouton « Filtres » et le contour des champs changent de couleur en fondu.
 
 ### Corrigé
+- Réviser : 1 et 2 répondent à la bulle « Sûr, Hésitant, L'écrire » même quand elle n'a pas le clavier (une fenêtre
+  flottante ne le reçoit pas toujours) : c'est le texte qui répond pour elle, comme O et Échap. Sur un clavier français, la
+  touche 2 compte avec ou sans Maj (elle donne « é » sans Maj, et ce caractère ne s'écrit plus en plus) ; le caractère « 1 » ou
+  « 2 » d'un clavier virtuel répond aussi, dans une fiche comme sur la carte d'un passage ou d'une définition.
 - Paramètres : après « Révisions », la section ouverte ensuite restait couverte par la page des révisions, peinte à
   l'écran alors qu'elle n'y était plus. Sa confirmation « Réglages enregistrés » changeait de forme au milieu du départ de
   la page (pastille ou bande), ce que WPF ne redessine pas ; ce changement attend désormais la fin du départ.

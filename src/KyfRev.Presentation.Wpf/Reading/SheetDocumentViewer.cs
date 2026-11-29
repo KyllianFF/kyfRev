@@ -386,6 +386,10 @@ internal sealed partial class SheetDocumentViewer : FlowDocumentScrollViewer
             _hover.Hide();
             e.Handled = true;
         }
+        if (!e.Handled && OnConfidenceKey(e))
+        {
+            e.Handled = true;
+        }
         base.OnPreviewKeyDown(e);
     }
 

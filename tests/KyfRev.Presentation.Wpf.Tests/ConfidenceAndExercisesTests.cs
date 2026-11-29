@@ -119,6 +119,29 @@ public sealed class ConfidenceAndExercisesTests
     }
 
     [STATestMethod]
+    public void A_passage_card_answers_the_typed_character_too()
+    {
+        // Un clavier virtuel, ou Maj sur un clavier français, donne le caractère « 1 » : il dit « sûr » comme la touche.
+        using var ui = new UiThread();
+        using var vault = new ReadingVault("Une autre largeur ici.", passage: true);
+        var passage = vault.Annotate("largeur");
+        vault.Time.Now = October2;
+        var (window, view, page) = ShowPassage(vault, passage, ThemeKind.Light, 1280);
+        try
+        {
+            view.RaiseEvent(new TextCompositionEventArgs(Keyboard.PrimaryDevice, new TextComposition(InputManager.Current, view, "3")) { RoutedEvent = TextCompositionManager.TextInputEvent });
+            Assert.IsTrue(page.IsHidden, "un autre caractère ne dit rien");
+            view.RaiseEvent(new TextCompositionEventArgs(Keyboard.PrimaryDevice, new TextComposition(InputManager.Current, view, "1")) { RoutedEvent = TextCompositionManager.TextInputEvent });
+            Assert.AreEqual(ReviewConfidence.Sure, page.Confidence);
+            Assert.IsTrue(page.IsRevealed);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [STATestMethod]
     [DataRow(ThemeKind.Light, 1280d)]
     [DataRow(ThemeKind.Dark, 470d)]
     [DataRow(ThemeKind.HighContrast, 760d)]

@@ -62,7 +62,10 @@ public sealed class AnswerClickTests
             Assert.AreEqual($"{ConfidenceText.Sure}|{ConfidenceText.Hesitant}|{ConfidenceText.Write}", string.Join('|', buttons.Select(button => button.Content)));
             Assert.AreEqual(ConfidenceText.BubbleSpoken(3, 3), AutomationProperties.GetHelpText(buttons[0]));
             TestShell.Flush();
-            Assert.AreSame(buttons[0], FocusManager.GetFocusedElement(FocusManager.GetFocusScope(buttons[0])), "le clavier est sur « Sûr »");
+            // Le clavier va sur « Sûr » ; quand Windows ne le donne pas à la bulle (fenêtre flottante), il revient au texte, qui
+            // répond pour elle (1, 2, O, Échap).
+            var focused = FocusManager.GetFocusedElement(FocusManager.GetFocusScope(buttons[0]));
+            Assert.IsTrue(ReferenceEquals(buttons[0], focused) || ReferenceEquals(viewer, focused), "le clavier est sur « Sûr », ou sur le texte");
 
             buttons[2].RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
             Assert.IsNull(viewer.AskBubble, "la bulle se ferme");
@@ -146,6 +149,59 @@ public sealed class AnswerClickTests
             window.Close();
         }
     }
+
+    [STATestMethod]
+    public void The_keys_1_and_2_answer_from_the_text_when_the_bubble_has_not_the_keyboard()
+    {
+        // Essayé dans l'application : la bulle est une fenêtre flottante, et le clavier restait sur le dernier bouton cliqué
+        // ou sur le texte ; 1 et 2 n'y répondaient pas. Sur un clavier français, la touche 2 sans Maj donne « é ».
+        var (window, viewer, holes) = Host(Cell);
+        try
+        {
+            Assert.IsTrue(viewer.AskHoleAt(Run(viewer, "l'ADN")));
+            Press(viewer, Key.D2);
+            Assert.IsNull(viewer.AskBubble, "la touche du texte répond à la bulle");
+            Assert.AreEqual(KyfRev.Domain.Reviews.ReviewConfidence.Hesitant, holes.SaidOf("gras:2"));
+            Type(viewer, "é");
+            Assert.IsNull(viewer.AnswerField, "le caractère de la touche (« é ») ne s'écrit pas en plus");
+            TestShell.Flush();
+
+            // Sans bulle : 1 au pavé dit « sûr » pour le trou suivant.
+            Press(viewer, Key.NumPad1);
+            Assert.AreEqual(KyfRev.Domain.Reviews.ReviewConfidence.Sure, holes.SaidOf("gras:0"));
+            TestShell.Flush();
+
+            // Un clavier virtuel envoie le caractère sans la touche : il répond aussi.
+            Assert.IsTrue(viewer.AskHoleAt(Run(viewer, "noyau")));
+            Type(viewer, "1");
+            Assert.IsNull(viewer.AskBubble);
+            Assert.AreEqual(KyfRev.Domain.Reviews.ReviewConfidence.Sure, holes.SaidOf("gras:1"));
+
+            // Bulle ouverte : Échap la ferme, O ouvre le champ de son trou sans y écrire « o ».
+            holes.HideAllCommand.Execute(null);
+            TestShell.Flush();
+            Assert.IsTrue(viewer.AskHoleAt(Run(viewer, "noyau")));
+            Press(viewer, Key.Escape);
+            Assert.IsNull(viewer.AskBubble);
+            Assert.IsTrue(viewer.AskHoleAt(Run(viewer, "noyau")));
+            Press(viewer, Key.O);
+            Type(viewer, "o");
+            Assert.AreEqual("gras:1", viewer.AnsweredHole!.Key);
+            Assert.AreEqual(string.Empty, viewer.AnswerField!.Text);
+
+            // Une autre touche ne répond pas.
+            viewer.CloseField(refocus: false);
+            Assert.IsFalse(viewer.OnConfidenceKey(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(viewer)!, 0, Key.D3) { RoutedEvent = Keyboard.PreviewKeyDownEvent }));
+            Assert.IsNull(SheetDocumentViewer.AnswerOf("3"));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    private static void Type(UIElement target, string text) =>
+        target.RaiseEvent(new TextCompositionEventArgs(Keyboard.PrimaryDevice, new TextComposition(InputManager.Current, target, text)) { RoutedEvent = TextCompositionManager.PreviewTextInputEvent });
 
     [STATestMethod]
     public void A_masked_zone_asks_too_and_write_opens_the_field_of_that_zone()
