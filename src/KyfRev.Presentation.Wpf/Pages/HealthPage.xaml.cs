@@ -28,8 +28,16 @@ internal sealed partial class HealthPage : UserControl
             return [];
         }
         var copy = ActionMenus.Quick(DesignText.Copy, Icons.Copy, () => page.CopyRow(row));
-        return row is { Action: { } action, ActionLabel: { } label }
-            ? [ActionMenus.Quick(label, row.IsSubtle ? Icons.Document : Icons.Sync, () => action.Execute(null), action.CanExecute(null)), copy]
-            : [copy];
+        var items = new List<Control>();
+        if (row is { Action: { } action, ActionLabel: { } label })
+        {
+            items.Add(ActionMenus.Quick(label, row.IsSubtle ? Icons.Document : Icons.Sync, () => action.Execute(null), action.CanExecute(null)));
+        }
+        if (row is { SecondAction: { } second, SecondLabel: { } secondLabel })
+        {
+            items.Add(ActionMenus.Quick(secondLabel, Icons.Sync, () => second.Execute(null), second.CanExecute(null)));
+        }
+        items.Add(copy);
+        return items;
     }
 }

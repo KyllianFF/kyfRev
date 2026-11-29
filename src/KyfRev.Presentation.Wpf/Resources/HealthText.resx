@@ -61,7 +61,7 @@
     <value>Copies de conflit ({0})</value>
   </data>
   <data name="ConflictsHelp" xml:space="preserve">
-    <value>Votre outil de synchronisation (Dropbox, OneDrive, Syncthing, Nextcloud…) a gardé deux versions d'un même fichier, modifié sur deux postes sans qu'ils se voient. kyfRev ne lit que le fichier d'origine : ce que contient la copie reste de côté. Comparez-les dans l'Explorateur, reportez ce qui manque, puis supprimez la copie. Dans le dossier « .suivi », une copie garde des révisions faites sur l'autre poste.</value>
+    <value>Votre outil de synchronisation (Dropbox, OneDrive, Syncthing, Nextcloud…) a gardé deux versions d'un même fichier, modifié sur deux postes sans qu'ils se voient. Une fiche se compare et se fusionne ; d'un schéma ou d'une citation, gardez l'original ou la copie : l'autre va dans la corbeille, d'où elle se remet. Une autre copie reste à comparer dans l'Explorateur.</value>
   </data>
   <data name="DuplicatesTitle" xml:space="preserve">
     <value>Fichiers en double ({0})</value>

@@ -155,6 +155,19 @@ public static partial class VaultInspector
     private static void MatchSheets(Context context, List<SheetFile> files, Dictionary<string, TrackedSheetFile> trackings)
     {
         var byId = files.Where(f => f.Id is not null).GroupBy(f => f.Id!, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
+        // Une copie de conflit à côté de la fiche qu'elle copie n'en fait pas un doublon : elle attend d'être fusionnée.
+        foreach (var copies in byId.Values)
+        {
+            var conflicts = copies.Where(copy => ConflictCopies.IsConflictName(copy.Path.Name)).ToList();
+            if (conflicts.Count > 0 && copies.Count - conflicts.Count == 1)
+            {
+                foreach (var conflict in conflicts)
+                {
+                    context.Add(FindingSeverity.Warning, "copie-de-conflit", conflict.Path.Value, "Copie de conflit d'un outil de synchronisation : à comparer et fusionner depuis Santé du coffre.");
+                }
+                copies.RemoveAll(conflicts.Contains);
+            }
+        }
         int active = 0, archived = 0, present = 0;
         foreach (var (id, tracking) in trackings.OrderBy(pair => pair.Key, StringComparer.Ordinal))
         {

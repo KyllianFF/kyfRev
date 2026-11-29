@@ -177,6 +177,8 @@ public sealed partial class VaultSession : IDisposable
             vault.Health.LinksToCheckList.AddRange(toCheck);
             if (!readOnly)
             {
+                // Un suivi en conflit, laissé par un outil de synchronisation, se fusionne seul quand rien ne s'y perd (rangée 37A).
+                vault.MergeTrackingCopies(now);
                 _ = ComputerPresence.Announce(absolute, storage.Raw, ComputerPresence.ThisComputer, now.Instant, now.Instant, open: true);
             }
             return vault;
@@ -288,6 +290,11 @@ public sealed partial class VaultSession : IDisposable
                 continue;
             }
             var stem = name[..name.LastIndexOf('.')];
+            if (Analysis.ConflictCopies.IsConflictName(name) || Analysis.ConflictCopies.IsTrackingCopy(name))
+            {
+                // Une copie de conflit d'un suivi : elle se fusionne seule, ou Santé du coffre la signale parmi les copies.
+                continue;
+            }
             var shown = $"{VaultLayout.SheetTracking}/{stem}.json";
             try
             {
@@ -306,6 +313,18 @@ public sealed partial class VaultSession : IDisposable
             catch (Exception exception) when (exception is VaultFormatException || IsIo(exception))
             {
                 report.UnreadableList.Add(new UnreadableFile(shown, exception.Message));
+            }
+        }
+
+        // Une copie de conflit d'un outil de synchronisation, à côté de la fiche qu'elle copie, n'en fait pas un doublon :
+        // elle est mise de côté pour être fusionnée (rangée 37A). Sans la fiche, ou avec plusieurs, rien ne change.
+        foreach (var (id, copies) in found)
+        {
+            var conflicts = copies.Where(copy => Analysis.ConflictCopies.IsConflictName(copy.Path.Name)).ToList();
+            if (conflicts.Count > 0 && copies.Count - conflicts.Count == 1)
+            {
+                report.SheetConflictsList.AddRange(conflicts.Select(copy => new UntrackedId(id, copy.Path)));
+                copies.RemoveAll(conflicts.Contains);
             }
         }
 
