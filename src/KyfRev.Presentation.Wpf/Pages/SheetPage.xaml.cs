@@ -371,6 +371,12 @@ internal sealed partial class SheetPage : UserControl
     /// <summary>Le texte mis en forme a sa propre fenêtre : tout ce qui le recouvre le lui dit.</summary>
     private void OnPageChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
+        // « Ouverture de la fiche… » fini : le texte paraît en fondu au lieu de remplacer la ligne d'un coup (rangée 19). Pas
+        // pendant que la page arrive : elle est alors seule à bouger.
+        if (e.PropertyName == nameof(SheetPageViewModel.IsLoading) && sender is SheetPageViewModel { IsLoading: false, IsWriting: false } && SheetText.IsLoaded && !Transitions.GetIsArriving(this))
+        {
+            Transitions.EnterOnceShown(SheetText);
+        }
         if (e.PropertyName is nameof(SheetPageViewModel.ShowsOutline) or nameof(SheetPageViewModel.ShowsPassages) or nameof(SheetPageViewModel.ShowsBacklinks)
             && sender is SheetPageViewModel beside)
         {
@@ -859,6 +865,8 @@ internal sealed partial class SheetPage : UserControl
             }
         };
         DeviceCardPopup = new Popup { Child = card, StaysOpen = false, Placement = PlacementMode.MousePoint, PlacementTarget = SheetText, AllowsTransparency = true };
+        // Comme un menu : elle grandit depuis son coin, en fondu (famille « Menus, fenêtres et avis »).
+        Transitions.SetGrowsOnOpen(DeviceCardPopup, true);
         DeviceCardPopup.IsOpen = true;
         Dispatcher.BeginInvoke(DispatcherPriority.Input, () => FindButton(content)?.Focus());
     }
@@ -928,6 +936,8 @@ internal sealed partial class SheetPage : UserControl
             }
         };
         WordCard = new Popup { Child = card, StaysOpen = false, Placement = PlacementMode.MousePoint, PlacementTarget = SheetText, AllowsTransparency = true };
+        // Comme un menu : elle grandit depuis son coin, en fondu (famille « Menus, fenêtres et avis »).
+        Transitions.SetGrowsOnOpen(WordCard, true);
         WordCard.IsOpen = true;
         Dispatcher.BeginInvoke(DispatcherPriority.Input, () => see.Focus());
     }

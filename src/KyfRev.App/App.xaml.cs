@@ -24,6 +24,7 @@ internal sealed partial class App : System.Windows.Application
     private bool _sessionEnding;
     private TrayIcon? _tray;
     private SingleInstance? _instance;
+    private WindowsToasts? _toasts;
 
     /// <summary>L'horloge de l'application ; les scénarios d'acceptation y mettent une date simulée.</summary>
     internal TimeProvider Time { get; init; } = TimeProvider.System;
@@ -265,7 +266,7 @@ internal sealed partial class App : System.Windows.Application
 
     /// <summary>
     /// Le rappel du jour (rangée 32E) : relu à chaque minute tant que kyfRev tourne, et dès le lancement ; à l'heure choisie,
-    /// une fois par jour au plus, la bulle de l'icône dit combien de révisions attendent, et un clic sur elle ouvre « Aujourd'hui ».
+    /// une fois par jour au plus, une notification de Windows (« Commencer », « Voir Aujourd'hui ») ou, à défaut, la bulle de l'icône dit combien de révisions attendent.
     /// </summary>
     private void FollowDailyReminder(ShellWindow window, ShellViewModel shell, MachineSettings machine, TrayIcon tray)
     {
@@ -273,9 +274,22 @@ internal sealed partial class App : System.Windows.Application
         var vaults = services.GetRequiredService<VaultUseCases>();
         var reminders = services.GetRequiredService<ReminderUseCases>();
         var reminder = new DailyReminder(machine, Time, () => DayOf(vaults, reminders));
+        // Installé, kyfRev a son raccourci au menu Démarrer, et donc son identité chez Windows : une vraie notification, avec
+        // ses boutons. La version portable n'écrit rien hors de son dossier, n'a pas de raccourci, et garde la bulle.
+        if (vaults.State().Mode == KyfRev.Application.Model.AppMode.Installed)
+        {
+            var log = services.GetRequiredService<ILoggerFactory>().CreateLogger("kyfRev");
+            _toasts = ToastsFor(log);
+        }
+        var toasts = _toasts;
         async Task CheckAsync()
         {
-            if (await reminder.CheckAsync().ConfigureAwait(true) is { } bubble)
+            if (await reminder.CheckAsync().ConfigureAwait(true) is not { } bubble)
+            {
+                return;
+            }
+            void Answer(string arguments) => window.Dispatcher.BeginInvoke(() => _ = AnswerAsync(window, shell, ReminderToast.AnswerOf(arguments)));
+            if (toasts is null || !toasts.IsAvailable || !toasts.Show(ReminderToast.Xml(bubble), Answer))
             {
                 tray.Tell(bubble.Title, bubble.Text, () => OpenToday(window, shell));
             }
@@ -285,6 +299,32 @@ internal sealed partial class App : System.Windows.Application
         timer.Start();
         window.Closed += (_, _) => timer.Stop();
         _ = CheckAsync();
+    }
+
+    /// <summary>Les notifications de Windows de kyfRev installé ; ce qui les empêche va au journal.</summary>
+    private static WindowsToasts ToastsFor(ILogger log) => new() { Trouble = reason => DiagnosticLog.ToastTrouble(log, reason) };
+
+    /// <summary>
+    /// Un clic sur la notification du rappel : « Commencer » ouvre la séance des révisions du jour, « Voir Aujourd'hui » et le
+    /// texte ouvrent Aujourd'hui, « Ouvrir kyfRev » (coffre verrouillé) ramène la fenêtre, qui demande de le déverrouiller.
+    /// </summary>
+    internal static async Task AnswerAsync(Window window, ShellViewModel shell, ReminderAnswer answer)
+    {
+        if (answer == ReminderAnswer.Open)
+        {
+            Bring(window);
+            return;
+        }
+        OpenToday(window, shell);
+        if (answer == ReminderAnswer.Start && shell.Current.Page is KyfRev.Presentation.Wpf.Pages.DashboardPageViewModel today)
+        {
+            // La liste du jour, lue à neuf : la séance part sur ce qui est dû maintenant, comme d'un clic sur « Commencer ».
+            await today.RefreshCommand.ExecuteAsync(null).ConfigureAwait(true);
+            if (today.StartCommand.CanExecute(null))
+            {
+                today.StartCommand.Execute(null);
+            }
+        }
     }
 
     /// <summary>Ce que kyfRev sait de la journée : le nombre si le coffre est ouvert ; verrouillé, seulement qu'il l'est.</summary>
@@ -326,6 +366,7 @@ internal sealed partial class App : System.Windows.Application
     /// <inheritdoc/>
     protected override void OnExit(ExitEventArgs e)
     {
+        _toasts?.Dispose();
         _tray?.Dispose();
         var update = _sessionEnding ? null : _updates?.ExitLaunch;
         // Les services rendus, kyfRev ne tient plus le verrou qui arrête l'installateur.

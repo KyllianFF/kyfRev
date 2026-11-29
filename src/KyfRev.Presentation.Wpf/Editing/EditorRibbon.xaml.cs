@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using KyfRev.DesignSystem;
 using KyfRev.DesignSystem.Controls;
 
@@ -49,6 +50,8 @@ internal sealed partial class EditorRibbon : UserControl
                 FollowHome();
             }
         };
+        Loaded += (_, _) => FollowWindowKeys();
+        Unloaded += (_, _) => LeaveWindowKeys();
         TableTab.IsVisibleChanged += OnTableTabShown;
         ImageTab.IsVisibleChanged += OnImageTabShown;
         NetworkTab.IsVisibleChanged += OnNetworkTabShown;
@@ -508,6 +511,59 @@ internal sealed partial class EditorRibbon : UserControl
     {
         Select(shown);
         Arrange();
+    }
+
+    /// <summary>
+    /// Ctrl+Tab, Ctrl+Maj+Tab, comme dans la 0.x : l'onglet suivant, ou le précédent, parmi ceux qui existent ; après le
+    /// dernier vient le premier. Le focus reste où il est : on continue d'écrire.
+    /// </summary>
+    /// <returns>Vrai si un autre onglet est montré.</returns>
+    internal bool StepTab(bool backward)
+    {
+        (ToggleButton Tab, Panel Panel)[] tabs =
+        [
+            (HomeTab, HomePanel), (InsertTab, InsertPanel), (PageTab, PagePanel), (TableTab, TablePanel), (ImageTab, ImagePanel), (NetworkTab, NetworkPanel),
+        ];
+        var shown = tabs.Where(tab => tab.Tab.Visibility == Visibility.Visible).ToList();
+        var at = shown.FindIndex(tab => tab.Panel.Visibility == Visibility.Visible);
+        if (shown.Count < 2 || at < 0)
+        {
+            return false;
+        }
+        ShowTab(shown[(at + (backward ? -1 : 1) + shown.Count) % shown.Count].Panel);
+        return true;
+    }
+
+    /// <summary>Ctrl+Tab où que soit le focus dans la fenêtre, tant que le ruban est à l'écran et qu'aucun dialogue n'est ouvert.</summary>
+    private void OnWindowKey(object sender, KeyEventArgs e)
+    {
+        if (!e.Handled)
+        {
+            e.Handled = OnShortcut(e.Key, Keyboard.Modifiers, Keyboard.FocusedElement as DependencyObject);
+        }
+    }
+
+    /// <summary>Ces touches, le focus là : vrai si elles ont changé l'onglet (Ctrl+Tab, Ctrl+Maj+Tab).</summary>
+    internal bool OnShortcut(Key key, ModifierKeys modifiers, DependencyObject? focused) =>
+        key == Key.Tab && (modifiers & ~ModifierKeys.Shift) == ModifierKeys.Control && IsVisible && !InDialog(focused)
+        && StepTab(backward: modifiers.HasFlag(ModifierKeys.Shift));
+
+    /// <summary>Le focus est dans un dialogue : Ctrl+Tab ne change pas l'onglet du ruban caché derrière.</summary>
+    private static bool InDialog(DependencyObject? focused) => Shell.Ancestry.Of(focused).Any(node => node is Dialog);
+
+    private Window? _keysFrom;
+
+    private void FollowWindowKeys()
+    {
+        _keysFrom?.PreviewKeyDown -= OnWindowKey;
+        _keysFrom = Window.GetWindow(this);
+        _keysFrom?.PreviewKeyDown += OnWindowKey;
+    }
+
+    private void LeaveWindowKeys()
+    {
+        _keysFrom?.PreviewKeyDown -= OnWindowKey;
+        _keysFrom = null;
     }
 
     /// <summary>Le ruban suit sa largeur : complet s'il tient, sinon la barre courte et, sur demande, son volet.</summary>

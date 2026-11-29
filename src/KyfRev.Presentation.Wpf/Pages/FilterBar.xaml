@@ -35,7 +35,7 @@
       <ToggleButton x:Name="FiltersToggle" Grid.Column="1" Margin="8,0,0,0" Padding="0" Style="{DynamicResource Kyf.Button.Subtle}"
                     HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" IsChecked="{Binding AreOpen}"
                     Visibility="{Binding ShowsToggle, Converter={StaticResource Visible}}" AutomationProperties.Name="{Binding ToggleLabel}">
-        <Border CornerRadius="{DynamicResource Kyf.Radius.Control}" Padding="12,0">
+        <Border CornerRadius="{DynamicResource Kyf.Radius.Control}" Padding="12,0" kyf:Transitions.SmoothBrushes="True">
           <Border.Style>
             <Style TargetType="Border">
               <Style.Triggers>
@@ -56,7 +56,7 @@
       </ToggleButton>
     </Grid>
     <ItemsControl x:Name="Filters" ItemsSource="{Binding Filters}" Focusable="False" Margin="0,4,0,0"
-                  Visibility="{Binding ShowsFilters, Converter={StaticResource Visible}}">
+                  Visibility="Collapsed" kyf:Transitions.Shown="{Binding ShowsFilters}" kyf:Transitions.ShownFrom="Top">
       <ItemsControl.ItemsPanel>
         <ItemsPanelTemplate>
           <WrapPanel />

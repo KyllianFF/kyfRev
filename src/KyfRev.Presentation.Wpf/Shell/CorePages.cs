@@ -46,7 +46,7 @@ public static class CorePages
     {
         ArgumentNullException.ThrowIfNull(pages);
         NavigationItem Entry(string id, string label, string glyph, int order) =>
-            pages.TryGetValue(id, out var page) ? new(id, label, glyph, order, page) : Placeholder(id, label, glyph, order);
+            pages.TryGetValue(id, out var page) ? new(id, label, glyph, order, page, Badge: (page as HealthPageViewModel)?.Badge) : Placeholder(id, label, glyph, order);
         return
         [
             Entry(Today, ShellText.Today, Icons.Calendar, 10),

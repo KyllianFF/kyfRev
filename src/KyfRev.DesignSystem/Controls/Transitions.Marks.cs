@@ -133,13 +133,46 @@ public static partial class Transitions
             bar.RenderTransform = scale;
         }
         var was = e.OldValue is double before && !double.IsNaN(before) ? before : part;
+        // Une barre qui change encore pendant qu'elle glisse repart de là où elle est, dans la même course : pas une de plus
+        // (voir Advance).
+        var running = bar.GetValue(FillRunProperty) as Timeline;
+        var shown = scale.ScaleX;
         scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
         scale.ScaleX = part;
-        if (was != part && bar.IsLoaded && bar.IsVisible && Moves(bar, DesignKeys.NormalDuration, out var duration, MotionKinds.Feedback))
+        TimeSpan duration;
+        if (was == part || !bar.IsLoaded || !bar.IsVisible)
         {
-            scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(was, part, duration) { EasingFunction = Ease, FillBehavior = FillBehavior.Stop });
+            duration = TimeSpan.Zero;
         }
+        else if (running is { Duration.HasTimeSpan: true })
+        {
+            was = shown;
+            duration = running.Duration.TimeSpan;
+        }
+        else if (!Moves(bar, DesignKeys.NormalDuration, out duration, MotionKinds.Feedback))
+        {
+            duration = TimeSpan.Zero;
+        }
+        if (duration <= TimeSpan.Zero)
+        {
+            bar.ClearValue(FillRunProperty);
+            return;
+        }
+        var fill = new DoubleAnimation(was, part, duration) { EasingFunction = Ease, FillBehavior = FillBehavior.Stop };
+        bar.SetValue(FillRunProperty, fill);
+        fill.Completed += (_, _) =>
+        {
+            if (ReferenceEquals(bar.GetValue(FillRunProperty), fill))
+            {
+                bar.ClearValue(FillRunProperty);
+            }
+        };
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, fill);
     }
+
+    // La course en cours d'une barre posée par Fill ; rien quand elle est au repos.
+    private static readonly DependencyProperty FillRunProperty =
+        DependencyProperty.RegisterAttached("FillRun", typeof(Timeline), typeof(Transitions), new PropertyMetadata(null));
 
     /// <summary>
     /// Sur un élément qui en remplace un autre au même endroit (« Passer » qui devient « Suivant ») : vrai, il est montré, et

@@ -168,13 +168,15 @@ public sealed partial class ShellViewModel : ObservableObject, IForgetsVault, IS
     private static List<Shortcut> CurrentShortcuts() =>
     [
         new(ShortcutMap.Current.DisplayOf("recherche"), ShellText.ShortcutSearch),
-        new(ShortcutMap.Current.DisplayOf("aide"), ShellText.ShortcutHelp),
+        new(ShellText.ShortcutHelpKeysOf(ShortcutMap.Current.DisplayOf("aide")), ShellText.ShortcutHelp),
         new(ShortcutMap.Current.DisplayOf("concentration"), ShellText.ShortcutFocusMode),
         new(ShortcutMap.Current.DisplayOf("plein-ecran"), ShellText.ShortcutFullScreen),
         new(ShortcutMap.Current.DisplayOf("valider"), ShellText.ShortcutValidate),
         new("Entrée, Espace", ShellText.ShortcutReveal),
         new("H", ShellText.ShortcutHighlight),
         new(ShortcutMap.Current.DisplayOf("ecrire"), ShellText.ShortcutWrite),
+        new(ShortcutMap.Current.DisplayOf("plan"), ShellText.ShortcutOutline),
+        new("Ctrl+Tab, Ctrl+Maj+Tab", ShellText.ShortcutRibbonTab),
         new(ShortcutMap.Current.DisplayOf("imprimer"), ShellText.ShortcutPrint),
         new(ShortcutMap.Current.DisplayOf("partager"), ShellText.ShortcutShare),
         new(ShortcutMap.Current.DisplayOf("capture"), ShellText.ShortcutCapture),

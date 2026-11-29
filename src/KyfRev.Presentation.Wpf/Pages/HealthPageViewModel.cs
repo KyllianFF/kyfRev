@@ -222,6 +222,7 @@ public sealed partial class HealthPageViewModel : ObservableObject, INavigationA
     {
         _generation++;
         _shown = false;
+        Badge.Text = null;
         _backupList = [];
         Summary = string.Empty;
         IsHealthy = false;
@@ -234,6 +235,18 @@ public sealed partial class HealthPageViewModel : ObservableObject, INavigationA
         DiagnosticMessage = null;
     }
 
+    /// <summary>
+    /// La pastille de l'entrée « Santé du coffre » du menu, comme dans la 0.x : le nombre de problèmes qui attendent une
+    /// décision ; rien quand tout va bien, ou quand il n'est pas connu.
+    /// </summary>
+    public NavigationBadge Badge { get; } = new();
+
+    /// <summary>
+    /// Le nombre de problèmes vient d'être compté (par cette vue, ou par Aujourd'hui, qui le compte à chaque visite) : la
+    /// pastille du menu le montre.
+    /// </summary>
+    public void Count(int problems) => Badge.Text = problems > 0 ? problems.ToString(French) : null;
+
     /// <summary>Montre ce rapport ; <paramref name="backups"/> sont les sauvegardes d'où restaurer une fiche manquante, <paramref name="notices"/> les remarques des modules.</summary>
     public void Show(HealthDetails report, IReadOnlyList<BackupEntry> backups, IReadOnlyList<HealthNotice>? notices = null)
     {
@@ -242,6 +255,7 @@ public sealed partial class HealthPageViewModel : ObservableObject, INavigationA
         _shown = true;
         _backupList = backups;
         Error = null;
+        Count(report.Problems);
         IsHealthy = report.Problems == 0;
         Summary = report.Problems == 0 ? HealthText.AllGood : Dates.Plural(report.Problems, HealthText.PointOneOf, HealthText.PointManyOf);
         Sections = BuildSections(report, notices ?? []);

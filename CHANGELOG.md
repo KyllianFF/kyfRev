@@ -7,6 +7,32 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 
 ## [Non publié]
 
+### Ajouté
+- Rappel du jour (32E) : kyfRev installé, c'est une vraie notification de Windows, avec « Commencer » (la séance des
+  révisions du jour) et « Voir Aujourd'hui » ; un clic sur son texte ouvre Aujourd'hui. Coffre verrouillé, elle dit
+  seulement que des révisions attendent, avec « Ouvrir kyfRev ». Sans le raccourci du menu Démarrer, notifications de
+  kyfRev coupées dans Windows, ou en version portable, le rappel reste la bulle de l'icône.
+- Raccourcis de la 0.x : Ctrl+Maj+O ouvre ou ferme le plan de la fiche (et se change dans Paramètres › Raccourcis) ;
+  « ? » tapé hors d'un champ ouvre l'aide, comme F1 ; en écriture, Ctrl+Tab et Ctrl+Maj+Tab passent à l'onglet suivant
+  ou précédent du ruban, le curseur restant dans le texte.
+- L'entrée « Santé du coffre » du menu porte, comme dans la 0.x, le nombre de points qui attendent une décision.
+- Animations (rangées 19 et 20, chacune dans sa famille de Paramètres › Apparence) : l'élément suivant de la séance arrive
+  en fondu, le bilan de fin monte en fondu ; l'aperçu du Carnet et d'Aujourd'hui change en fondu ; une ligne retirée
+  d'Aujourd'hui ou des Archives s'efface et la liste se referme ; les sous-dossiers d'un dossier du Carnet, et les lignes
+  d'un groupe d'Aujourd'hui qui tient à l'écran, arrivent en cascade à l'ouverture et s'effacent à la fermeture ; la
+  recherche Ctrl+K paraît en fondu et garde sa hauteur pendant la frappe ; les barres du texte à trous, de l'écoute et de
+  la révision guidée glissent depuis le haut ; l'historique de l'aperçu, les filtres, les étiquettes et « Nouvelle
+  définition » se déplient ; la carte d'un mot défini, d'un lien et d'un équipement, et les fiches proposées après « [[ »,
+  grandissent comme les menus ; l'état « Enregistré » change en fondu ; le titre d'une section des Paramètres entre avec
+  son contenu ; les onglets Tableau et Image paraissent en fondu ; le menu montré au survol en mode concentration paraît en
+  fondu ; « Ouverture de la fiche… » s'efface sous le texte, qui paraît en fondu ; les pastilles du Carnet, le survol des
+  Archives et de la Charge, le bouton « Filtres » et le contour des champs changent de couleur en fondu.
+
+### Corrigé
+- La jauge du téléchargement d'une mise à jour n'est plus prise pour une animation en boucle (le journal le signalait) :
+  le téléchargement et la conversion d'un coffre disent où ils en sont au rythme de l'interface, et une jauge qui change
+  encore pendant qu'elle avance repart de là où elle est.
+
 ## [1.1.0-beta.6] - 2026-11-29
 
 ### Ajouté

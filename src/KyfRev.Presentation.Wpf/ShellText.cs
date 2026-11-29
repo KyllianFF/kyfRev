@@ -152,6 +152,15 @@ public static class ShellText
     /// <summary>Raccourci de l'aide.</summary>
     public static string ShortcutHelp => Text(nameof(ShortcutHelp));
 
+    /// <summary>Les touches de l'aide : la sienne, puis « ? », comme dans la 0.x : « F1, ? ».</summary>
+    public static string ShortcutHelpKeysOf(string key) => Format("ShortcutHelpKeys", key);
+
+    /// <summary>« Plan de la fiche : l'ouvrir ou le fermer ».</summary>
+    public static string ShortcutOutline => Text(nameof(ShortcutOutline));
+
+    /// <summary>« Onglet suivant du ruban, ou précédent avec Maj, en écriture ».</summary>
+    public static string ShortcutRibbonTab => Text(nameof(ShortcutRibbonTab));
+
     /// <summary>« Élément suivant de la séance, ou le passer ».</summary>
     public static string ShortcutNext => Text(nameof(ShortcutNext));
 

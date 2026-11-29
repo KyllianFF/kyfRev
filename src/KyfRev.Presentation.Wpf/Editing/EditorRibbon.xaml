@@ -151,12 +151,12 @@
           <ToggleButton x:Name="HomeTab" Style="{DynamicResource Kyf.Button.Tab}" Height="{DynamicResource Kyf.Target.Tab}" VerticalAlignment="Bottom" Content="{x:Static editing:EditingText.Home}" IsChecked="True" Click="OnHomeTab" />
           <ToggleButton x:Name="InsertTab" Style="{DynamicResource Kyf.Button.Tab}" Height="{DynamicResource Kyf.Target.Tab}" VerticalAlignment="Bottom" Content="{x:Static editing:EditingText.Insert}" Click="OnInsertTab" />
           <ToggleButton x:Name="PageTab" Style="{DynamicResource Kyf.Button.Tab}" Height="{DynamicResource Kyf.Target.Tab}" VerticalAlignment="Bottom" Content="{x:Static editing:EditingText.PageTab}" Click="OnPageTab" Visibility="Collapsed" />
-          <!-- L'onglet du tableau : il n'existe que le curseur dans un tableau, comme dans Word. -->
+          <!-- L'onglet du tableau : il n'existe que le curseur dans un tableau, comme dans Word ; il paraît en fondu. -->
           <ToggleButton x:Name="TableTab" Style="{DynamicResource Kyf.Button.Tab}" Height="{DynamicResource Kyf.Target.Tab}" VerticalAlignment="Bottom" Click="OnTableTab" AutomationProperties.Name="{x:Static editing:EditingText.TableTab}"
-                        Visibility="{Binding IsInTable, Converter={StaticResource Visible}, FallbackValue=Collapsed}" Content="{x:Static editing:EditingText.TableTab}" />
+                        Visibility="Collapsed" kyf:Transitions.SwappedIn="{Binding IsInTable, FallbackValue=False}" Content="{x:Static editing:EditingText.TableTab}" />
           <!-- L'onglet de l'image : il n'existe qu'une image choisie. -->
           <ToggleButton x:Name="ImageTab" Style="{DynamicResource Kyf.Button.Tab}" Height="{DynamicResource Kyf.Target.Tab}" VerticalAlignment="Bottom" Click="OnImageTab" AutomationProperties.Name="{x:Static editing:EditingText.ImageTab}"
-                        Visibility="{Binding IsOnImage, Converter={StaticResource Visible}, FallbackValue=Collapsed}" Content="{x:Static editing:EditingText.ImageTab}" />
+                        Visibility="Collapsed" kyf:Transitions.SwappedIn="{Binding IsOnImage, FallbackValue=False}" Content="{x:Static editing:EditingText.ImageTab}" />
           <!-- L'onglet du schéma (34A) : il n'existe qu'un schéma du coffre choisi, comme celui de l'image. -->
           <ToggleButton x:Name="NetworkTab" Style="{DynamicResource Kyf.Button.Tab}" Height="{DynamicResource Kyf.Target.Tab}" VerticalAlignment="Bottom" Click="OnNetworkTab" AutomationProperties.Name="{x:Static schemas:NetworkText.RibbonTab}"
                         Visibility="{Binding IsOnNetwork, Converter={StaticResource Visible}, FallbackValue=Collapsed}" Content="{x:Static schemas:NetworkText.RibbonTab}" />

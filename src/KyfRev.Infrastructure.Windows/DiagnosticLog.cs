@@ -164,6 +164,10 @@ public sealed partial class DiagnosticLog : ILoggerFactory
     [LoggerMessage(Level = LogLevel.Warning, Message = "Animation relancée en boucle, coupée : {Element}.")]
     public static partial void AnimationLoopCut(ILogger logger, string element);
 
+    /// <summary>Consigne pourquoi la notification de Windows n'a pas pu partir : la bulle de l'icône l'a remplacée.</summary>
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Notification de Windows : {Reason}.")]
+    public static partial void ToastTrouble(ILogger logger, string reason);
+
     /// <summary>Consigne l'erreur d'une tâche de fond dont personne n'a observé l'issue.</summary>
     [LoggerMessage(Level = LogLevel.Error, Message = "Erreur d'une tâche de fond non observée.")]
     public static partial void UnobservedTask(ILogger logger, Exception exception);

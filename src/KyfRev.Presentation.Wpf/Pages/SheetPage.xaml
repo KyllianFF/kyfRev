@@ -194,6 +194,7 @@
   <UserControl.InputBindings>
     <KeyBinding shell:ShortcutMap.Id="valider" Key="Enter" Modifiers="Control" Command="{Binding ValidateShortcut}" />
     <KeyBinding shell:ShortcutMap.Id="ecrire" Key="E" Modifiers="Control" Command="{Binding ToggleWritingCommand}" />
+    <KeyBinding shell:ShortcutMap.Id="plan" Key="O" Modifiers="Control+Shift" Command="{Binding ToggleOutlineCommand}" />
     <!-- Ctrl+P ouvre « Imprimer » ; Ctrl+Maj+P, « Partager », où la fiche sort en PDF ou en page web. Ces touches se changent dans les paramètres. -->
     <KeyBinding shell:ShortcutMap.Id="imprimer" Key="P" Modifiers="Control" Command="{Binding RequestPrintCommand}" />
     <KeyBinding shell:ShortcutMap.Id="partager" Key="P" Modifiers="Control+Shift" Command="{Binding RequestShareCommand}" />
@@ -244,7 +245,8 @@
                 </Style.Triggers>
               </Style>
             </Label.Style>
-            <kyf:Icon x:Name="SaveStateIcon" FontSize="16">
+            <!-- L'état change en fondu (120 ms, famille « Retour au toucher »). -->
+            <kyf:Icon x:Name="SaveStateIcon" FontSize="16" kyf:Transitions.SwapKey="{Binding Editor.State}" kyf:Transitions.SwapKind="Feedback">
               <kyf:Icon.Style>
                 <Style TargetType="kyf:Icon">
                   <Setter Property="Text" Value="{x:Static kyf:Icons.Success}" />
@@ -285,6 +287,7 @@
               </Style>
             </StackPanel.Style>
             <ToggleButton x:Name="OutlineToggle" Content="{x:Static pages:ReadingText.Outline}" IsChecked="{Binding IsOutlineOn}" Margin="0,0,8,0"
+                          ToolTip="{shell:Shortcut plan, Format={x:Static pages:ReadingText.OutlineTip}}"
                           Visibility="{Binding HasOutline, Converter={StaticResource Visible}}" />
             <ToggleButton x:Name="PassagesToggle" Content="{Binding PassagesLabel}" IsChecked="{Binding IsPassagesOn}" Margin="0,0,8,0"
                           Visibility="{Binding HasPassages, Converter={StaticResource Visible}}" />
@@ -422,7 +425,7 @@
       <!-- Les barres de la lecture s'empilent : on peut écouter en changeant la place d'un passage. -->
       <StackPanel Grid.Row="1" Visibility="{Binding IsReading, Converter={StaticResource Visible}}">
         <!-- Texte à trous : où l'on en est, et de quoi tout afficher ou tout remasquer. -->
-        <DockPanel x:Name="HolesBar" Margin="16,0,16,8" DataContext="{Binding Holes}" Visibility="{Binding HasHoles, Converter={StaticResource Visible}}">
+        <DockPanel x:Name="HolesBar" Margin="16,0,16,8" DataContext="{Binding Holes}" Visibility="Collapsed" kyf:Transitions.Shown="{Binding HasHoles, FallbackValue=False}" kyf:Transitions.ShownFrom="Top">
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
             <Button x:Name="RevealAllButton" Style="{DynamicResource Kyf.Button.Subtle}" Content="{x:Static pages:ReadingText.RevealAllHoles}" Command="{Binding RevealAllCommand}" IsEnabled="{Binding CanRevealAll}" />
             <Button x:Name="HideAllButton" Style="{DynamicResource Kyf.Button.Subtle}" Content="{x:Static pages:ReadingText.HideAllHoles}" Command="{Binding HideAllCommand}" IsEnabled="{Binding CanHideAll}" Margin="4,0,0,0" />
@@ -460,7 +463,7 @@
         <!-- Une extension demande un texte : sa consigne, puis de quoi le prendre dans la fiche, l'écrire, passer ou terminer. -->
         <Border x:Name="GuidedBar" DataContext="{Binding Guided}" Margin="16,0,16,8" Padding="12" CornerRadius="{DynamicResource Kyf.Radius.Control}" BorderThickness="1"
                 BorderBrush="{DynamicResource Kyf.Brush.Primary}" Background="{DynamicResource Kyf.Brush.Surface}"
-                Visibility="{Binding IsActive, Converter={StaticResource Visible}, FallbackValue=Collapsed}" AutomationProperties.Name="{Binding Prompt}">
+                Visibility="Collapsed" kyf:Transitions.Shown="{Binding IsActive, FallbackValue=False}" kyf:Transitions.ShownFrom="Top" AutomationProperties.Name="{Binding Prompt}">
           <StackPanel>
             <!-- La consigne garde sa place : quand les boutons la lui prendraient, ils passent dessous. -->
             <kyf:AdaptiveRow MainMinWidth="240" Spacing="8" StackedSpacing="8">
@@ -487,7 +490,7 @@
         </Border>
 
         <!-- Écouter la fiche : la lecture et ses réglages. Sur une fenêtre étroite, ils passent à la ligne. -->
-        <WrapPanel x:Name="ListenBar" Margin="16,0,16,8" DataContext="{Binding ReadAloud}" Visibility="{Binding IsOpen, Converter={StaticResource Visible}, FallbackValue=Collapsed}"
+        <WrapPanel x:Name="ListenBar" Margin="16,0,16,8" DataContext="{Binding ReadAloud}" Visibility="Collapsed" kyf:Transitions.Shown="{Binding IsOpen, FallbackValue=False}" kyf:Transitions.ShownFrom="Top"
                    AutomationProperties.Name="{x:Static pages:ReadingText.ListenRegion}">
           <Button x:Name="ListenPlay" Command="{Binding PlayPauseCommand}" Style="{DynamicResource Kyf.Button.Primary}" Margin="0,0,8,4" AutomationProperties.Name="{Binding PlayLabel}">
             <StackPanel Orientation="Horizontal">
@@ -571,8 +574,8 @@
               <RowDefinition Height="*" />
             </Grid.RowDefinitions>
             <StackPanel x:Name="SheetHead" MaxWidth="{Binding ZoomedTextWidth}">
-              <TextBlock x:Name="Loading" Text="{x:Static pages:ReviewText.OpeningSheet}" Style="{DynamicResource Kyf.Text.Secondary}"
-                         Visibility="{Binding IsLoading, Converter={StaticResource Visible}}" />
+              <!-- La ligne s'efface sous le texte qui paraît (rangée 19). -->
+              <TextBlock x:Name="Loading" Text="{x:Static pages:ReviewText.OpeningSheet}" Style="{DynamicResource Kyf.Text.Secondary}" kyf:Transitions.StandsIn="{Binding IsLoading}" />
               <kyf:Notification x:Name="ErrorMessage" Severity="Critical" Message="{Binding Error}" IsOpen="{Binding HasError, Mode=OneWay}"
                                 IsClosable="False" Margin="0,0,0,12" />
               <kyf:Notification x:Name="ProblemMessage" Severity="Warning" Placement="Toast" Message="{Binding Problem}" IsOpen="{Binding HasProblem, Mode=OneWay}"

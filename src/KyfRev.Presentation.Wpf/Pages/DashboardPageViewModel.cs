@@ -1189,7 +1189,15 @@ public sealed partial class DashboardPageViewModel : ObservableObject, INavigati
         var count = _freshHealth ?? (waiting ? Math.Max(dashboard.HealthProblems, _lastHealth ?? 0) : dashboard.HealthProblems);
         HealthWarning = count > 0 ? Dates.Plural(count, DashboardText.HealthWarningOneOf, DashboardText.HealthWarningManyOf) : null;
         IsHealthStale = waiting && count > 0;
+        // La pastille du menu ne montre que le compte complet : pas celui qui attend encore le disque.
+        if (!waiting)
+        {
+            HealthCounted?.Invoke(count);
+        }
     }
+
+    /// <summary>Le nombre de problèmes de santé est connu, à chaque visite : la pastille de « Santé du coffre » le reprend.</summary>
+    public Action<int>? HealthCounted { get; set; }
 
     /// <summary>L'en-tête d'un groupe non vide (ou vide, s'il se montre <paramref name="always"/>), et ses lignes s'il est déplié.</summary>
     private static void Add(List<object> rows, DashboardGroup group, IEnumerable<object> items, bool always = false)

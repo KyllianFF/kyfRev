@@ -37,6 +37,7 @@ public sealed class ShortcutMap
         new("plein-ecran", ShellText.ShortcutFullScreen, Key.F11, ModifierKeys.None),
         new("valider", ShellText.ShortcutValidate, Key.Enter, ModifierKeys.Control),
         new("ecrire", ShellText.ShortcutWrite, Key.E, ModifierKeys.Control),
+        new("plan", ShellText.ShortcutOutline, Key.O, ModifierKeys.Control | ModifierKeys.Shift),
         new("imprimer", ShellText.ShortcutPrint, Key.P, ModifierKeys.Control),
         new("partager", ShellText.ShortcutShare, Key.P, ModifierKeys.Control | ModifierKeys.Shift),
         new("capture", ShellText.ShortcutCapture, Key.N, ModifierKeys.Control | ModifierKeys.Shift),

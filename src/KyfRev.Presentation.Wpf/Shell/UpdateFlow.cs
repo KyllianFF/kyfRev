@@ -335,7 +335,8 @@ public sealed partial class UpdateFlow : ObservableObject
         {
             Open(Step.Download);
         }
-        var progress = new Progress<long>(received =>
+        // Le téléchargement dit où il en est à chaque morceau reçu : l'interface le montre à son rythme.
+        var progress = new PacedProgress<long>(received =>
         {
             if (Stage == UpdateStage.Downloading)
             {

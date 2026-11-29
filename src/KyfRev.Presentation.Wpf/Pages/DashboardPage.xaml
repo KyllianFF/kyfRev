@@ -751,7 +751,7 @@
         <!-- Sans cadre : la seule carte de la vue est la liste à réviser ; un filet sépare l'aperçu de ce qui l'entoure. -->
         <Border x:Name="PreviewCard" BorderBrush="{DynamicResource Kyf.Brush.Divider}" BorderThickness="1,0,0,0" Padding="32,4,0,0"
                 AutomationProperties.Name="{x:Static pages:DashboardText.Preview}">
-          <ContentControl Content="{Binding Preview}" Focusable="False" IsTabStop="False" />
+          <ContentControl x:Name="PreviewHost" Content="{Binding Preview}" Focusable="False" IsTabStop="False" kyf:Transitions.SwapKey="{Binding Preview.Title}" kyf:Transitions.SwapKind="Lists" />
         </Border>
       </ContentControl>
 
@@ -812,7 +812,7 @@
           </StackPanel>
 
           <!-- La liste : une seule liste virtualisée, pour qu'un grand coffre s'affiche vite. -->
-          <pages:OpenableList x:Name="Items" Grid.Row="1" ItemsSource="{Binding Rows}" OpenCommand="{Binding OpenCommand}" SelectedItem="{Binding SelectedRow, Mode=OneWay}"
+          <pages:OpenableList x:Name="Items" Grid.Row="1" ItemsSource="{Binding Rows}" kyf:Transitions.NewcomerKey="Key" kyf:Transitions.Folds="True" OpenCommand="{Binding OpenCommand}" SelectedItem="{Binding SelectedRow, Mode=OneWay}"
                    AutomationProperties.Name="{x:Static pages:DashboardText.Items}"
                    ScrollViewer.CanContentScroll="True" VirtualizingPanel.IsVirtualizing="True"
                    VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel"
