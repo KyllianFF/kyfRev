@@ -138,7 +138,7 @@
           </StackPanel>
         </Grid>
 
-        <CheckBox x:Name="NumbersBox" IsChecked="{Binding ShowsNumbers}" Margin="0,14,0,0" Content="{x:Static pages:PrintText.Numbers}"
+        <CheckBox x:Name="NumbersBox" IsChecked="{Binding ShowsNumbers}" Margin="0,14,0,0" Content="{Binding NumbersLabel}"
                   Visibility="{Binding IsSheet, Converter={StaticResource Visible}}" />
 
         <TextBlock x:Name="SummaryText" Text="{Binding Summary}" Style="{DynamicResource Kyf.Text.Secondary}" TextWrapping="Wrap" Margin="0,14,0,0" />
@@ -167,6 +167,8 @@
               <Canvas x:Name="PageCanvas" ClipToBounds="True" Width="794" Height="1123" />
               <!-- La feuille d'une image seule, ou la feuille en noir et blanc : ce qui sortira, posé sur la feuille. -->
               <Image x:Name="PageImage" Stretch="Fill" Visibility="Collapsed" IsHitTestVisible="False" />
+              <!-- L'en-tête et le pied propres au travail (le dossier technique d'un schéma), dessinés comme ils s'imprimeront. -->
+              <Image x:Name="RunningImage" Stretch="Fill" Visibility="Collapsed" IsHitTestVisible="False" />
               <TextBlock x:Name="PageNumber" HorizontalAlignment="Center" VerticalAlignment="Bottom" IsHitTestVisible="False" />
             </Grid>
           </Border>

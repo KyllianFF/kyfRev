@@ -68,6 +68,12 @@ public static class SchemaText
     /// <summary>« Dossier technique enregistré dans {0}… » (35A).</summary>
     public static string DossierSaved(string path) => Format(nameof(DossierSaved), path);
 
+    /// <summary>« Partie » : la colonne des parties, au sommaire du dossier imprimé (35A).</summary>
+    public static string DossierPart => Text(nameof(DossierPart));
+
+    /// <summary>« Page » : la colonne des numéros de page, au sommaire du dossier imprimé (35A).</summary>
+    public static string DossierPage => Text(nameof(DossierPage));
+
     private static string Text(string name) => Resources.GetString(name, CultureInfo.InvariantCulture)!;
 
     private static string Format(string name, params object[] arguments) => string.Format(CultureInfo.InvariantCulture, Text(name), arguments);

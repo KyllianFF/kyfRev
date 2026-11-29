@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Windows;
 using System.Windows.Documents;
 using System.Windows.Media;
@@ -572,6 +573,39 @@ internal sealed partial class SheetDocumentViewer
             }
         }
         return rects;
+    }
+
+    /// <summary>
+    /// La feuille où commence chaque titre de ce niveau (2 : « ## »), dans l'ordre du texte : son texte, et le numéro de la
+    /// feuille, à partir de 1. Un titre pas encore mesuré n'y est pas ; sans feuilles, aucun.
+    /// </summary>
+    internal IReadOnlyList<(string Title, int Page)> HeadingPages(int level)
+    {
+        var rects = PageRects();
+        if (_built is not { } built || rects.Count == 0 || _scroller is not { } scroller)
+        {
+            return [];
+        }
+        var scope = scroller.Content as UIElement ?? scroller;
+        var shift = scope.IsDescendantOf(this) ? scope.TranslatePoint(default, this).Y : 0;
+        var tag = string.Create(CultureInfo.InvariantCulture, $"h{level}");
+        var found = new List<(string Title, int Page)>();
+        foreach (var (heading, paragraph) in built.Headings)
+        {
+            var place = paragraph.ContentStart.GetCharacterRect(LogicalDirection.Forward);
+            if (heading.Tag != tag || place.IsEmpty || !double.IsFinite(place.Top))
+            {
+                continue;
+            }
+            var top = place.Top + shift;
+            var page = 1;
+            for (var index = 0; index < rects.Count && rects[index].Sheet.Top <= top + 0.5; index++)
+            {
+                page = index + 1;
+            }
+            found.Add((heading.TextContent().Trim(), page));
+        }
+        return found;
     }
 
     /// <summary>Ajoute tout de suite ce qui reste du texte, sans attendre que la lecture y arrive.</summary>
