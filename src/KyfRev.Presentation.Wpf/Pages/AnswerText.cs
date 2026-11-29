@@ -20,6 +20,21 @@ public static class AnswerText
     /// <summary>Le bouton qui fait compter un écart comme retrouvé.</summary>
     public const string Accept = "Je l'avais quand même";
 
+    /// <summary>La question de la bulle posée sur un trou cliqué.</summary>
+    public const string AskQuestion = "Vous le savez ?";
+
+    /// <summary>Le bouton de la bulle qui ouvre le champ dans le trou.</summary>
+    public const string AskYes = "Oui, je l'écris";
+
+    /// <summary>Le bouton de la bulle qui affiche le trou.</summary>
+    public const string AskNo = "Non, montrer";
+
+    /// <summary>Les raccourcis de la bulle.</summary>
+    public const string AskKeys = "O / N";
+
+    /// <summary>« Trou 3 sur 9 : vous le savez ? » : ce que dit le lecteur d'écran à l'ouverture de la bulle.</summary>
+    public static string AskSpoken(int hole, int count) => string.Create(French, $"Trou {hole} sur {count} : vous le savez ?");
+
     /// <summary>Le mode des listes à réviser dans l'ordre.</summary>
     public const string InOrderCaption = "Liste dans l'ordre : retrouvez chaque élément, celui d'avant en vue.";
 

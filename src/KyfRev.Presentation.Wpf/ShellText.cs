@@ -158,7 +158,7 @@ public static class ShellText
     /// <summary>Raccourci de la recherche.</summary>
     public static string ShortcutSearch => Text(nameof(ShortcutSearch));
 
-    /// <summary>« Afficher le trou ou la partie suivante, en révision ».</summary>
+    /// <summary>« « Vous le savez ? » sur le trou ou la partie suivante, en révision ».</summary>
     public static string ShortcutReveal => Text(nameof(ShortcutReveal));
 
     /// <summary>« Surligner le texte sélectionné, en lecture ».</summary>

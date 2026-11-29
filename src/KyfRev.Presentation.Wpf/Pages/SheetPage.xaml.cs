@@ -393,7 +393,7 @@ internal sealed partial class SheetPage : UserControl
         }
         if (e.PropertyName is nameof(SheetPageViewModel.Reading) or nameof(SheetPageViewModel.IsRevising) && sender is SheetPageViewModel { IsReading: true, Holes.IsActive: true })
         {
-            // Entrée et Espace affichent le trou suivant : ils doivent aller au texte, et non au bouton « Réviser ».
+            // Entrée et Espace posent la bulle sur le trou suivant : ils doivent aller au texte, et non au bouton « Réviser ».
             Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () => SheetText.Focus());
         }
         if (e.PropertyName is nameof(SheetPageViewModel.IsWriting) or nameof(SheetPageViewModel.IsReading) or nameof(SheetPageViewModel.IsRevising))
@@ -752,7 +752,8 @@ internal sealed partial class SheetPage : UserControl
         {
             return;
         }
-        if (e.Key is Key.Enter or Key.Space && Keyboard.Modifiers == ModifierKeys.None && SheetText.RevealNextHole())
+        // Entrée ou Espace : la bulle « Vous le savez ? » se pose sur le trou qui a la main.
+        if (e.Key is Key.Enter or Key.Space && Keyboard.Modifiers == ModifierKeys.None && SheetText.AskNextHole())
         {
             e.Handled = true;
             return;
@@ -785,7 +786,8 @@ internal sealed partial class SheetPage : UserControl
 
     private void TextClicked(object? target)
     {
-        if (SheetText.RevealHoleAt(target))
+        // Un trou encore masqué : la bulle demande si on le sait, pour l'écrire là ou l'afficher.
+        if (SheetText.AskHoleAt(target))
         {
             return;
         }

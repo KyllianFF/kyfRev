@@ -74,7 +74,11 @@ main. Paramètres › Coffre et chiffrement permet d'en ouvrir ou d'en créer un
 - En révision, le texte surligné et les mots en gras peuvent être masqués, pour vous forcer à les retrouver. Validez une fois la
   fiche relue, ou reportez-la.
 - Une fiche sans gras ni passage ne montre d'abord que ses titres : rappelez-vous chaque partie, puis affichez-la (Entrée,
-  Espace ou un clic). « Tout afficher » sert à relire seulement.
+  Espace ou un clic, puis « Non, montrer »). « Tout afficher » sert à relire seulement.
+- **Un clic sur un trou** encore masqué (ou Entrée, Espace pour le trou suivant) pose une petite bulle : « Vous le
+  savez ? ». **Oui, je l'écris** (ou O) ouvre le champ dans ce trou-là, le curseur dedans ; **Non, montrer** (ou N)
+  l'affiche. Échap ou un clic ailleurs referme la bulle sans rien afficher. Les trous se prennent ainsi dans l'ordre que
+  vous voulez : texte, case cachée d'un tableau, passage, définition, zone d'une image.
 - **Tapez votre réponse avant de la voir** : en révision, il suffit de taper ; le trou suivant devient un champ. Entrée
   compare et affiche (Entrée seule affiche, comme avant ; Échap referme le champ). Sous le trou, kyfRev dit **identique**,
   **presque** (une lettre en trop, en moins ou changée dans un mot d'au moins cinq lettres, jamais dans un nombre) ou
@@ -83,7 +87,9 @@ main. Paramètres › Coffre et chiffrement permet d'en ouvrir ou d'en créer un
   « Je l'avais quand même » fait compter un écart comme retrouvé, pour cette fois : rien ne s'écrit dans la fiche. La
   bande résume (« 1 identique, 1 presque, 1 différent ») ; Valider et « J'avais oublié » restent seuls à décider. Le même
   champ existe pour une définition et pour un passage (sur leur carte), une case cachée d'un tableau et une zone d'image
-  (sous l'image, avec son numéro ; là, kyfRev montre votre réponse à côté de la zone sans la comparer).
+  (sous l'image, avec son numéro ; là, kyfRev montre votre réponse à côté de la zone sans la comparer). Dans une case de
+  tableau, la comparaison tient sur une ligne, au bout du texte de la case : le signe et le mot tapé, barré s'il diffère ;
+  la phrase entière est dans l'infobulle, et « Je l'avais quand même » est le petit bouton coché (ou le clic droit).
 - **Commandes abrégées** : un bloc de code marqué ` ```commandes ` (ou ` ```ios `) se révise ligne par ligne ; l'invite
   (`R1#`, `R1(config-if)#`) reste en vue, la commande se tape. kyfRev la compare avec la **table des abréviations** du
   coffre : « sh run » vaut « show running-config », « int g0/1 » vaut « interface GigabitEthernet0/1 » ; les numéros et
@@ -514,7 +520,7 @@ Ctrl+Alt+N, qui fait la même chose depuis une autre application tant que kyfRev
 | Ctrl+P | Imprimer la fiche : aperçu feuille par feuille, recto verso, copies |
 | Ctrl+Maj+P | Partager la fiche : PDF, page web à imprimer |
 | Ctrl+Maj+N | Noter une idée dans la boîte de réception |
-| Entrée, Espace | En révision, afficher le trou ou la partie suivante |
+| Entrée, Espace | En révision, « Vous le savez ? » sur le trou ou la partie suivante (O : l'écrire, N : l'afficher) |
 | Ctrl+Maj+F | Mode concentration : masquer ou rendre le menu |
 | Ctrl+Maj+L | Verrouiller un coffre chiffré |
 | F1 | Aide |

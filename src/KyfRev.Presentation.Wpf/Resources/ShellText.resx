@@ -130,7 +130,7 @@
     <value>Rechercher dans le coffre, une commande ou une vue</value>
   </data>
   <data name="ShortcutReveal" xml:space="preserve">
-    <value>Afficher le trou ou la partie suivante, en révision</value>
+    <value>« Vous le savez ? » sur le trou ou la partie suivante, en révision</value>
   </data>
   <data name="ShortcutHighlight" xml:space="preserve">
     <value>Surligner le texte sélectionné, en lecture</value>
