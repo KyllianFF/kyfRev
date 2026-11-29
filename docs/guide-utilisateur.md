@@ -229,6 +229,15 @@ poste (rien du coffre n'y est) ; un import se défait par « Annuler », juste a
 - **Partager** une fiche : page web, PDF, Markdown, archive avec images, texte, presse-papiers.
 - **Importer** un dossier de notes, Obsidian par exemple, depuis la vue Fiches. Les liens `[[…]]`, les encadrés `> [!note]` et le
   surlignage `==…==` sont convertis ; les commentaires `%%…%%` ne sont pas repris, et le bilan le dit.
+- **Ouvrir un fichier Markdown d'ailleurs** : un fichier `.md` hors du coffre (un cours téléchargé, par exemple) s'ouvre
+  dans kyfRev d'un double clic, par « Ouvrir avec », ou glissé sur son icône. Un bandeau dit qu'il n'est pas dans votre
+  coffre, avec son chemin et « Montrer dans l'Explorateur ». Il se lit, et « Écrire » le modifie à sa place, enregistré comme
+  une fiche (rien n'est écrasé s'il a changé ailleurs entre-temps). Réviser, surligner et définir attendent qu'il soit dans
+  le coffre ; ses images ne se lisent que dans son dossier. « Ajouter au coffre… » le copie (par défaut) ou le déplace dans
+  le dossier choisi, avec ses images, en fiche de révision ou en simple note, puis l'ouvre comme les autres ; un coffre
+  chiffré n'en reçoit qu'une copie. Pour que kyfRev soit proposé pour les fichiers `.md` : Paramètres › Démarrage et barre
+  d'état, « Ouvrir les fichiers .md avec kyfRev ». Windows garde le dernier mot : c'est lui qui demande quelle application
+  les ouvre d'un double clic. La désinstallation retire ce réglage.
 - **Exporter** le suivi, les annotations, les citations ou le coffre complet depuis Paramètres › Sauvegardes et exports.
 - **Réviser ailleurs** : au même endroit, « Passages et définitions pour Anki » donne un fichier à importer dans Anki ou
   AnkiDroid, et « Échéances pour un agenda » un fichier `.ics`. Ce sont des copies à sens unique : ce que vous faites

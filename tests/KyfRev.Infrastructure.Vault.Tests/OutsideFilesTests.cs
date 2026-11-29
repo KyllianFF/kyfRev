@@ -216,6 +216,18 @@ public sealed class OutsideFilesTests
     }
 
     [TestMethod]
+    public void Without_a_header_title_the_first_heading_names_the_file()
+    {
+        Assert.AreEqual("OSPF en zone unique", OutsideFiles.FirstHeading("\n\n# OSPF en zone unique ##\n\nTexte."));
+        Assert.AreEqual("OSPF", OutsideFiles.FirstHeading("   # OSPF\r\n"));
+        Assert.IsNull(OutsideFiles.FirstHeading("Texte d'abord.\n# Titre"));
+        Assert.IsNull(OutsideFiles.FirstHeading("## Sous-titre"));
+        Assert.IsNull(OutsideFiles.FirstHeading("    # du code"));
+        Assert.IsNull(OutsideFiles.FirstHeading("# ##"));
+        Assert.IsNull(OutsideFiles.FirstHeading("\n\n"));
+    }
+
+    [TestMethod]
     public void A_header_without_a_field_keeps_the_rest()
     {
         Assert.AreEqual("---\ntitre: a\n---\nx", FrontMatter.WithoutField("---\nid: f_1\ntitre: a\n---\nx", "id"));

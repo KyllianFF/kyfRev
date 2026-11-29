@@ -8,6 +8,14 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 ## [Non publié]
 
 ### Ajouté
+- Ouvrir un fichier Markdown d'ailleurs (35C). Un fichier `.md` donné à kyfRev (double clic, « Ouvrir avec », glissé sur son
+  icône, même quand kyfRev tourne déjà) s'ouvre en lecture, sous un bandeau « Ce fichier n'est pas dans votre coffre. » avec
+  son chemin. « Écrire » l'écrit à sa place, avec les protections du coffre (écriture atomique, conflit s'il a changé
+  ailleurs) ; « Réviser », les passages et les définitions attendent qu'il soit au coffre. Ses images et ses liens ne sortent
+  pas de son dossier, et seules des images en sortent. « Ajouter au coffre… » le copie (ou le déplace, sauf dans un coffre
+  chiffré) dans le dossier choisi, avec ses images, en fiche ou en note, puis l'ouvre. Paramètres › Démarrage et barre
+  d'état, « Ouvrir les fichiers .md avec kyfRev » (coupé au départ) ajoute kyfRev à « Ouvrir avec », pour vous seul ; la
+  désinstallation le retire.
 - Schémas réseau : un dossier technique en un clic (35A). Dans le Détail d'un schéma, « Exporter… », « Dossier
   technique… » : page de garde et sommaire, pages du schéma, plan d'adressage, VLAN, inventaire, ports par switch,
   configurations jointes datées, et, si on les coche, les fiches liées en annexe et le diagnostic ; l'ordre se glisse (ou

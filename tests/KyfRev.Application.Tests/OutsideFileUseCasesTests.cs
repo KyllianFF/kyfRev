@@ -22,7 +22,7 @@ public sealed class OutsideFileUseCasesTests
         var files = new OutsideFileUseCases(new OutsideFiles());
 
         var opened = files.Open(path).Value;
-        Assert.AreEqual("cours", opened.Title);
+        Assert.AreEqual("Cours", opened.Title, "son premier titre");
         Assert.IsInstanceOfType<SheetSaved>(files.Save(path, "# Cours\n\nSuite.\n", opened.Fingerprint).Value);
         Assert.AreEqual("# Cours\n\nSuite.\n", File.ReadAllText(path));
         Assert.IsInstanceOfType<SaveConflict>(files.Save(path, "x", opened.Fingerprint).Value, "l'empreinte lue n'est plus la bonne");

@@ -25,26 +25,37 @@
 
     <!-- Le bandeau : ce fichier n'est pas dans le coffre, son chemin, et de quoi l'y mettre. En fenêtre étroite, « Montrer dans
          l'Explorateur » passe sous « ⋯ » ; le chemin reste sous le titre. -->
-    <Border x:Name="Banner" Margin="16,16,16,8" Padding="12,8" Background="{DynamicResource Kyf.Brush.SurfaceAlt}"
+    <Border x:Name="Banner" Margin="16,16,16,8" Padding="12,8" MaxWidth="{x:Static pages:SheetPageViewModel.ComfortableTextWidth}" Background="{DynamicResource Kyf.Brush.SurfaceAlt}"
             BorderBrush="{DynamicResource Kyf.Brush.Divider}" BorderThickness="1" CornerRadius="{DynamicResource Kyf.Radius.Card}"
             AutomationProperties.Name="{x:Static pages:OutsideText.NotInVault}">
-      <DockPanel>
-        <StackPanel x:Name="BannerActions" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-          <Button x:Name="AddButton" Style="{DynamicResource Kyf.Button.Primary}" Content="{x:Static pages:OutsideText.AddToVault}" Command="{Binding RequestAddCommand}" />
-          <Button x:Name="RevealButton" Content="{x:Static pages:OutsideText.ShowInExplorer}" Command="{Binding ShowInExplorerCommand}" Margin="8,0,0,0">
-            <Button.Style>
-              <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <!-- Le chemin passe sous les boutons : il garde toute la largeur du bandeau, et se lit en entier même à 470 px. -->
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <StackPanel x:Name="BannerActions" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+          <Button x:Name="AddButton" Style="{DynamicResource Kyf.Button.Primary}" MinHeight="34" Padding="12,0" Content="{x:Static pages:OutsideText.AddToVault}" Command="{Binding RequestAddCommand}" />
+          <!-- En fenêtre étroite, « Montrer dans l'Explorateur » et « Fermer ce fichier » passent sous « ⋯ ». -->
+          <Border Margin="8,0,0,0">
+            <Border.Style>
+              <Style TargetType="Border">
                 <Style.Triggers>
                   <DataTrigger Binding="{Binding IsCompact}" Value="True">
                     <Setter Property="Visibility" Value="Collapsed" />
                   </DataTrigger>
                 </Style.Triggers>
               </Style>
-            </Button.Style>
-          </Button>
-          <Button x:Name="CloseButton" Content="{x:Static pages:OutsideText.Close}" Command="{Binding CloseFileCommand}" Margin="8,0,0,0">
-            <Button.Style>
-              <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            </Border.Style>
+            <Button x:Name="RevealButton" MinHeight="34" Padding="12,0" Content="{x:Static pages:OutsideText.ShowInExplorer}" Command="{Binding ShowInExplorerCommand}" />
+          </Border>
+          <Border Margin="8,0,0,0">
+            <Border.Style>
+              <Style TargetType="Border">
                 <Setter Property="Visibility" Value="Collapsed" />
                 <Style.Triggers>
                   <MultiDataTrigger>
@@ -56,9 +67,10 @@
                   </MultiDataTrigger>
                 </Style.Triggers>
               </Style>
-            </Button.Style>
-          </Button>
-          <Button x:Name="MoreButton" Style="{DynamicResource Kyf.Button.Tool}" MinHeight="36" Padding="10,0" Margin="8,0,0,0" Click="OnMore"
+            </Border.Style>
+            <Button x:Name="CloseButton" MinHeight="34" Padding="12,0" Content="{x:Static pages:OutsideText.Close}" Command="{Binding CloseFileCommand}" />
+          </Border>
+          <Button x:Name="MoreButton" Style="{DynamicResource Kyf.Button.Tool}" MinHeight="34" Padding="10,0" Margin="8,0,0,0" Click="OnMore"
                   ToolTip="{x:Static pages:OutsideText.More}" AutomationProperties.Name="{x:Static pages:OutsideText.More}"
                   Visibility="{Binding IsCompact, Converter={StaticResource Visible}}">
             <kyf:Icon Text="{x:Static kyf:Icons.More}" />
@@ -71,16 +83,15 @@
             </Button.ContextMenu>
           </Button>
         </StackPanel>
-        <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
-          <TextBlock x:Name="BannerTitle" Text="{x:Static pages:OutsideText.NotInVault}" Style="{DynamicResource Kyf.Text.BodyStrong}" TextWrapping="Wrap" />
-          <TextBlock x:Name="ShownPath" Text="{Binding ShownPath}" FontFamily="{DynamicResource Kyf.Font.Code}" Style="{DynamicResource Kyf.Text.Caption}"
-                     TextTrimming="CharacterEllipsis" ToolTip="{Binding Path}" AutomationProperties.Name="{Binding Path}" />
-        </StackPanel>
-      </DockPanel>
+        <TextBlock x:Name="BannerTitle" Text="{x:Static pages:OutsideText.NotInVault}" Style="{DynamicResource Kyf.Text.BodyStrong}" FontSize="{DynamicResource Kyf.FontSize.Body}"
+                   TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,0" />
+        <TextBlock x:Name="ShownPath" Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding ShownPath}" Style="{DynamicResource Kyf.Text.Caption}" FontFamily="{DynamicResource Kyf.Font.Code}"
+                   Margin="0,2,0,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding Path}" AutomationProperties.Name="{Binding Path}" />
+      </Grid>
     </Border>
 
     <!-- Les modes : Lire, Réviser (seulement une fois dans le coffre), Écrire ; l'aide dit ce qui attend le coffre. -->
-    <WrapPanel x:Name="ModeRow" Grid.Row="1" Margin="16,0,16,8">
+    <WrapPanel x:Name="ModeRow" Grid.Row="1" Margin="16,0,16,8" MaxWidth="{x:Static pages:SheetPageViewModel.ComfortableTextWidth}">
       <Border x:Name="ModeSwitch" BorderBrush="{DynamicResource Kyf.Brush.ControlBorder}" BorderThickness="1" CornerRadius="{DynamicResource Kyf.Radius.Control}" Padding="2" Margin="0,0,12,0">
         <kyf:SlidingSelectionPanel Orientation="Horizontal">
           <ToggleButton x:Name="ReadToggle" IsChecked="{Binding IsReadOn}" Style="{DynamicResource Kyf.Button.Tool}" MinHeight="36" Padding="12,0"

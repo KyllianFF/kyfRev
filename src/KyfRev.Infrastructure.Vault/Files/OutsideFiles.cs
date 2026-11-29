@@ -32,10 +32,12 @@ public sealed class OutsideFiles : IOutsideFiles
         var text = Decode(bytes, full);
         var start = BodyStart(text);
         var header = FrontMatter.Read(text);
+        var body = text[start..];
+        // Son titre : celui de l'en-tête, sinon son premier titre s'il commence par lui (il ne se répète pas à la lecture), sinon
+        // le nom du fichier.
         var title = header.Header?.Title is { Length: > 0 } written && written.Trim().Length > 0
             ? written.Trim()
-            : Path.GetFileNameWithoutExtension(full);
-        var body = text[start..];
+            : FirstHeading(body) ?? Path.GetFileNameWithoutExtension(full);
         var firstLine = 1 + text.AsSpan(0, start).Count('\n');
         var modified = Io(full, () => new DateTimeOffset(File.GetLastWriteTimeUtc(full), TimeSpan.Zero));
         return new OutsideFile(full, title, body, firstLine, Fingerprint.Of(bytes), modified, ImagesOf(body, Path.GetDirectoryName(full)!));
@@ -71,6 +73,27 @@ public sealed class OutsideFiles : IOutsideFiles
         var file = ImageWithin(Path.GetDirectoryName(full)!, relative)
             ?? throw VaultException.InvalidPath(relative, "seules les images du dossier de ce fichier s'affichent");
         return Read(file, VaultSession.MaxResourceBytes);
+    }
+
+    /// <summary>Le texte du titre de niveau 1 par lequel commence <paramref name="body"/> ; rien s'il commence autrement.</summary>
+    internal static string? FirstHeading(string body)
+    {
+        foreach (var raw in body.Split('\n'))
+        {
+            var line = raw.TrimEnd('\r');
+            if (line.Trim().Length == 0)
+            {
+                continue;
+            }
+            var trimmed = line.TrimStart(' ');
+            if (line.Length - trimmed.Length > 3 || !trimmed.StartsWith("# ", StringComparison.Ordinal))
+            {
+                return null;
+            }
+            var heading = trimmed[2..].Trim().TrimEnd('#').Trim();
+            return heading.Length > 0 ? heading : null;
+        }
+        return null;
     }
 
     /// <summary>Une image, d'après son nom.</summary>
