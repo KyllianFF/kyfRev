@@ -79,7 +79,7 @@
                  Visibility="{Binding ShowsExample, Converter={StaticResource Visible}}" />
 
       <!-- L'énoncé. -->
-      <Border x:Name="StatementBox" Background="{DynamicResource Kyf.Brush.SurfaceAlt}" CornerRadius="{DynamicResource Kyf.Radius.Control}" Padding="14,10" Margin="0,6,0,0"
+      <Border x:Name="StatementBox" Background="{DynamicResource Kyf.Brush.SurfaceAlt}" BorderBrush="{DynamicResource Kyf.Brush.Hairline}" BorderThickness="1" CornerRadius="{DynamicResource Kyf.Radius.Control}" Padding="14,10" Margin="0,6,0,0"
               Visibility="{Binding IsKnown, Converter={StaticResource Visible}}">
         <TextBlock x:Name="StatementText" reading:ExerciseView.Parts="{Binding Statement}" Style="{DynamicResource Kyf.Text.Body}" TextWrapping="Wrap"
                    AutomationProperties.Name="{Binding StatementText}" AutomationProperties.LiveSetting="Polite" />

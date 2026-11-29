@@ -151,6 +151,16 @@ describe("réécriture", () => {
     expect(reecrire("***")).toBe("***\n");
   });
 
+  it("un bloc exercice reste un bloc de code ordinaire, sa ligne d'ouverture entière (33D)", () => {
+    const bloc = "```exercice type=sous-reseau\nmasques: /24 à /30\nadresses: privées\n```";
+    expect(reecrire(bloc)).toBe(`${bloc}\n`);
+    const origine = depuisMarkdown(`## S'entraîner\n\n${bloc}\n`);
+    expect(versMarkdown(origine.doc, origine)).toBe(`## S'entraîner\n\n${bloc}\n`);
+    expect(origine.doc.lastChild?.type.name).toBe("code_block");
+    expect(origine.doc.lastChild?.attrs.language).toBe("exercice type=sous-reseau");
+    stable(bloc);
+  });
+
   it("tableaux : alignements et barres verticales", () => {
     expect(reecrire("| a | b \\| c | d |\n|:-:|--:|:--|\n| `x\\|y` | 2 |")).toBe(
       "| a | b \\| c | d |\n| :---: | ---: | :--- |\n| `x\\|y` | 2 |  |\n",

@@ -77,6 +77,7 @@ public sealed class SheetRendererTests
     [TestMethod]
     [DataRow("mermaid")]
     [DataRow("reseau")]
+    [DataRow("exercice")]
     public void A_diagram_stays_in_the_tree_but_not_in_the_text(string language)
     {
         var root = SheetRenderer.Render($"Avant\n\n```{language}\nsource\n```\n\nAprès", "Titre");

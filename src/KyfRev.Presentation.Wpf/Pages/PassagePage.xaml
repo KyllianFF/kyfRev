@@ -125,7 +125,7 @@
             </StackPanel>
 
             <!-- Sûr ou hésitant, avant de voir (rangée 32D) : le choix affiche la réponse, sans un clic de plus. -->
-            <Border x:Name="ConfidencePanel" Background="{DynamicResource Kyf.Brush.SurfaceAlt}" CornerRadius="{DynamicResource Kyf.Radius.Control}" Padding="12,10" Margin="0,12,0,0"
+            <Border x:Name="ConfidencePanel" Background="{DynamicResource Kyf.Brush.SurfaceAlt}" BorderBrush="{DynamicResource Kyf.Brush.Hairline}" BorderThickness="1" CornerRadius="{DynamicResource Kyf.Radius.Control}" Padding="12,10" Margin="0,12,0,0"
                     Visibility="{Binding ShowsConfidence, Converter={StaticResource Visible}}" AutomationProperties.Name="{x:Static pages:ConfidenceText.Question}">
               <StackPanel>
                 <WrapPanel>

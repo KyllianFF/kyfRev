@@ -280,6 +280,8 @@ public sealed class ExerciseTests
     [DataRow(false, 200, false, "deux cents", "« deux cents » n'est pas un nombre décimal.")]
     [DataRow(true, 172, true, "CA", "Votre réponse est à l'envers : le chiffre qui vaut le plus s'écrit à gauche.")]
     [DataRow(true, 172, true, "AB", "Votre réponse vaut 171 en décimal.")]
+    [DataRow(true, 172, true, "0xCA", "Votre réponse est à l'envers : le chiffre qui vaut le plus s'écrit à gauche.")]
+    [DataRow(true, 172, true, "B", "Votre réponse vaut 11 en décimal.")]
     [DataRow(true, 172, true, "G2", "« G2 » ne s'écrit pas en hexadécimal : des chiffres de 0 à 9 et des lettres de A à F.")]
     [DataRow(true, 37, false, "25", "Vous avez lu 0x25 comme un nombre décimal : chaque chiffre compte 16 fois plus que celui de sa droite.")]
     public void A_wrong_conversion_says_where_it_comes_from(bool hexadecimal, int value, bool toBase, string typed, string note)

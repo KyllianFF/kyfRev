@@ -51,6 +51,9 @@ internal sealed partial class ExerciseView : UserControl
     /// <summary>Pose des morceaux dans <paramref name="element"/>.</summary>
     public static void SetParts(DependencyObject element, IEnumerable<ExercisePart>? value) => (element ?? throw new ArgumentNullException(nameof(element))).SetValue(PartsProperty, value);
 
+    /// <summary>Sur le papier (l'impression) : l'exemple reste, « Essayer » et sa note n'ont rien à faire.</summary>
+    internal void ShowOnPaper() => ExampleRow.Visibility = Visibility.Collapsed;
+
     /// <summary>Le premier champ, pour y mettre le clavier.</summary>
     internal TextBox? FirstBox => FieldList.ItemContainerGenerator.ContainerFromIndex(0) is ContentPresenter presenter
         && presenter.ContentTemplate?.FindName("Box", presenter) is TextBox box ? box : null;

@@ -44,6 +44,10 @@ internal sealed partial class SheetDocumentViewer
             }
             exercise.IsRevising = revising;
             view.DataContext = exercise;
+            if (ShowsWhole)
+            {
+                view.ShowOnPaper();
+            }
         }
     }
 }
