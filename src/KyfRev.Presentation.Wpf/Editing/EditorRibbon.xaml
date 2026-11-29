@@ -286,7 +286,7 @@
                 </Button>
                 <Button x:Name="NumbersButton" Style="{DynamicResource Kyf.Button.Tool}" Tag="{Binding IsNumbers}" Command="{Binding ToggleListCommand}" CommandParameter="{x:Static editing:ListKind.Numbers}" ToolTip="{x:Static editing:EditingText.Numbers}" AutomationProperties.Name="{x:Static editing:EditingText.Numbers}">
                   <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="1." FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource Kyf.Brush.Text}" />
+                    <TextBlock Text="1." FontSize="12" VerticalAlignment="Center" />
                     <kyf:Icon Text="{x:Static kyf:Icons.ListLines}" Margin="2,0,0,0" />
                   </StackPanel>
                 </Button>

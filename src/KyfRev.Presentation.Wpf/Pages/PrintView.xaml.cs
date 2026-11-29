@@ -44,6 +44,15 @@ internal sealed partial class PrintView : UserControl
     private static readonly CompositeFormat PageOfFormat = CompositeFormat.Parse(PrintText.PageOf);
     private static readonly IReadOnlyList<(string Title, int Page)> NoParts = [];
 
+    /// <summary>Un fond sans couleur, qui donne au dessin la taille de la feuille entière.</summary>
+    private static readonly Brush NoColor = Frozen(new SolidColorBrush(Colors.Transparent));
+
+    private static Brush Frozen(Brush brush)
+    {
+        brush.Freeze();
+        return brush;
+    }
+
     private readonly SheetDocumentViewer _viewer = new() { ShowsWhole = true, DrawsPaper = false, IsHitTestVisible = false, Focusable = false, IsTabStop = false };
     private readonly Grid _stage = new() { IsHitTestVisible = false };
     private PrintViewModel? _model;
@@ -336,7 +345,7 @@ internal sealed partial class PrintView : UserControl
         using (var context = group.Open())
         {
             // La feuille entière, sans couleur : posé sur l'aperçu, le dessin garde ses places sur la feuille.
-            context.DrawRectangle(Brushes.Transparent, null, new Rect(size));
+            context.DrawRectangle(NoColor, null, new Rect(size));
             context.DrawText(title, new Point(margin, head));
             context.DrawText(current, new Point(size.Width - margin - current.Width, head));
             var line = new Pen(rule, 0.75);
