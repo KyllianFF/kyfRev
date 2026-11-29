@@ -356,6 +356,34 @@ première page, et un petit sélecteur, juste au-dessus, à droite, en choisit u
 flèches) : elle reste choisie, et s'imprime, jusqu'à la fermeture de kyfRev. Un schéma à plusieurs pages s'écrit au
 format 3 : une version de kyfRev qui ne connaît pas les pages refuse de l'ouvrir plutôt que de le relire en une seule.
 
+Un schéma inséré dans une fiche peut cacher, en révision, ce qu'on veut retrouver : adresses et masques, VLAN des ports,
+noms d'interfaces, noms d'équipements. Le réglage se fait en écriture : le curseur dans le schéma (ou « Voir le code »),
+l'onglet « Schéma » du ruban apparaît, comme l'onglet « Image », avec ses quatre cases ; « Modifier… » ouvre l'éditeur.
+Il s'écrit dans le bloc, sous `schema:`, une ligne `reviser-cache: adresses, vlan` (en Markdown, on peut l'écrire à la
+main). Sans cette ligne, rien n'est caché. En révision, chaque champ caché est une barre de même largeur pour tous ceux de
+son genre, qui ne trahit pas la longueur de la réponse ; au-dessus du schéma, son nom et « 11 champs cachés · 2
+dévoilés ». Un clic ou Entrée sur une barre la dévoile ; R ouvre un champ pour taper la réponse (Entrée vérifie, Échap
+revient) : juste, le champ passe au vert ; faux, il s'entoure d'orange et ce qui a été tapé s'écrit barré à côté, la
+comparaison se pose sous le schéma comme pour un trou du texte, et « Réponse fausse : « J'avais oublié » est proposé »
+s'affiche, sans rien décider : Valider et « J'avais oublié » décident seuls du calendrier. Ctrl+Entrée ou « Tout
+dévoiler » dévoile tout le schéma. « Liste » ouvre la liste des champs sous le plan : Tab passe de l'un à l'autre, dans
+l'ordre du plan, et le lecteur d'écran dit « Adresse de SW-Étage2, masquée » ; « Taper la réponse » et « Dévoiler » y
+sont des boutons, pour le toucher. Les champs comptent dans « Texte à trous : 2 sur 14 affichés ». Une adresse se tape
+avec son masque (« 10.0.99.12/24 »). Au clic droit sur un schéma dans une fiche : « Modifier le schéma »,
+« S'entraîner au dépannage… » (les réglages du dépannage s'ouvrent ; les fermer revient à la fiche) et « Copier l'image ».
+
+Dans les fiches, en lecture, les noms d'équipements, les noms d'hôtes et les adresses des schémas du coffre se marquent
+d'un tiret vert, comme les mots définis d'un pointillé : noms exacts seulement, majuscules comprises (« le switch de
+l'étage 2 » n'est pas marqué), une adresse avec ou sans masque, à sa première apparition dans chaque partie, jamais dans
+un titre, du code ou un lien. Au survol, une carte dit son type, l'adresse que montre le schéma, ses VLAN (« VLAN 10, 20,
+30 · natif 99 · 26 ports ») et « Schéma › Page » ; un clic ouvre le schéma, l'équipement choisi, son volet ouvert en mode
+avancé. Au clavier, le clic droit (Maj+F10) donne « Montrer la carte » et « Ouvrir le schéma à cet équipement ». Un nom
+présent dans deux schémas montre les deux, chacun avec son bouton. En révision, les marques s'effacent. Chaque schéma
+règle ce qu'il marque : dans l'éditeur, « Plus », « Marquer dans les fiches… » : noms (et noms d'hôtes), adresses, et
+VLAN (écrits « VLAN 30 » ou « vlan 30 », jamais « 30 » seul), décoché au départ ; un schéma de TP qu'on recopie souvent
+peut ne rien marquer. Dans l'éditeur, l'onglet Général d'un équipement liste « Fiches qui en parlent », avec ce qui l'y
+nomme (« nom, adresse ») ; un clic ouvre la fiche au premier endroit où il est cité.
+
 Des pages passent d'un schéma à l'autre. Dans l'éditeur, « + » sous le plan propose « Nouvelle page » ou « Pages d'un autre
 schéma… » : choisissez le schéma, puis ses pages sur leurs vignettes, et « Les copier » (le schéma d'origine ne change pas)
 ou « Les déplacer » (elles le quittent). Elles arrivent après les vôtres, la première montrée, et Ctrl+Z les retire toutes

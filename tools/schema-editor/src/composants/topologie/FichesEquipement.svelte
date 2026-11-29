@@ -39,7 +39,7 @@
 
 {#if schemaId}
   <section class="fiches" aria-labelledby="titre-fiches-equipement">
-    <h4 id="titre-fiches-equipement" class="titre-section">Fiches qui en parlent{liste?.length ? ` · ${liste.length}` : ""}</h4>
+    <h4 id="titre-fiches-equipement" class="titre-fiches">Fiches qui en parlent{liste?.length ? ` · ${liste.length}` : ""}</h4>
     {#if liste && liste.length > 0}
       <ul>
         {#each liste as f (f.id)}
@@ -68,7 +68,7 @@
     margin: 14px 0 6px;
   }
 
-  .titre-section {
+  .titre-fiches {
     margin: 0;
     color: var(--texte-secondaire);
     font-size: 11px;
