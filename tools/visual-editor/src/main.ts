@@ -1,6 +1,7 @@
 // Le bus entre l'éditeur et l'application : messages typés (./messages.ts est généré
 // depuis le C#), aucun objet de l'hôte exposé à la page.
 
+import type { Ancre } from "./ancre";
 import type { ActionTableau, Dessin, EtatOutils, NomMarque } from "./editeur";
 import { EditeurVisuel } from "./editeur";
 import { hautDuTexte, paraitre } from "./entree";
@@ -21,6 +22,18 @@ const IMAGE_MAX = 50 * 1024 * 1024;
 
 /** Le texte part peu après la frappe : l'hôte n'a jamais qu'un instant de retard. */
 const DELAI_TEXTE = 250;
+
+/**
+ * Le temps pendant lequel l'éditeur, ouvert à la place de la lecture, y reste : une image ou un dessin qui prend sa taille
+ * au-dessus ne fait pas glisser le texte. La molette, une touche ou un clic le rendent tout de suite à l'utilisateur.
+ */
+const TENUE_ANCRE = 1500;
+
+/** Tous les combien la place est revue pendant ce temps. */
+const PAS_TENUE = 100;
+
+/** Les gestes qui rendent la fiche à l'utilisateur. */
+const GESTES = ["wheel", "keydown", "mousedown", "touchstart"] as const;
 
 const MARQUES: Record<string, NomMarque> = {
   bold: "strong",
@@ -152,6 +165,33 @@ const editeur: EditeurVisuel = new EditeurVisuel(parent, {
   onpages: (count, current) => envoyer({ kind: "pages", count, current }),
 });
 
+/** La tenue de l'ancre en cours ; la suivante, ou un autre texte, la remplace. */
+let tenue: AbortController | null = null;
+
+function lacherAncre(): void {
+  tenue?.abort();
+  tenue = null;
+}
+
+/** Garde le bloc de l'ancre à sa place un moment, sans ranger de nouveau les pages à chaque fois. */
+function tenirAncre(ancre: Ancre): void {
+  lacherAncre();
+  const ici = new AbortController();
+  tenue = ici;
+  for (const geste of GESTES) document.addEventListener(geste, lacherAncre, { once: true, capture: true, signal: ici.signal });
+  const fin = performance.now() + TENUE_ANCRE;
+  const tenir = () => {
+    if (ici.signal.aborted) return;
+    if (performance.now() >= fin) {
+      ici.abort();
+      return;
+    }
+    editeur.allerAlAncre(ancre, false);
+    setTimeout(tenir, PAS_TENUE);
+  };
+  setTimeout(tenir, PAS_TENUE);
+}
+
 function demanderLien(): void {
   const { texte, adresse } = editeur.lienCourant();
   envoyer({ kind: "askLink", label: texte, address: adresse });
@@ -160,6 +200,7 @@ function demanderLien(): void {
 function traiter(message: VersEditeur): void {
   switch (message.kind) {
     case "load":
+      lacherAncre();
       editeur.remplacer(message.text, message.folder, message.drawn);
       // Un texte arrive : la feuille paraît en fondu, au lieu de surgir.
       paraitre(parent);
@@ -274,7 +315,20 @@ function traiter(message: VersEditeur): void {
     case "focus":
       editeur.focus();
       break;
+    case "goToAnchor": {
+      // La lecture que l'éditeur remplace avait ce bloc à ce haut : il s'y met avant de se montrer, et le garde un instant.
+      const ancre: Ancre = { key: message.key, occurrence: message.occurrence, rank: message.rank, offset: message.offset };
+      envoyer({ kind: "anchored", top: editeur.allerAlAncre(ancre) });
+      tenirAncre(ancre);
+      break;
+    }
+    case "askAnchor": {
+      const ancre = editeur.ancre();
+      envoyer({ kind: "anchor", id: message.id, key: ancre?.key ?? null, occurrence: ancre?.occurrence ?? 0, rank: ancre?.rank ?? 0, offset: ancre?.offset ?? 0 });
+      break;
+    }
     case "goToHeading":
+      lacherAncre();
       editeur.allerAuTitre(message.title, message.occurrence);
       break;
     case "clipboard":
@@ -294,6 +348,7 @@ function traiter(message: VersEditeur): void {
       editeur.page(message.width, message.height, message.margin);
       break;
     case "goToPage":
+      lacherAncre();
       editeur.allerALaPage(message.page);
       break;
     case "crop":

@@ -1003,14 +1003,18 @@ public sealed class WritingTests
         KyfRev.DesignSystem.Controls.Transitions.Skip = false;
         try
         {
-            // D'Écrire à Lire : le texte mis en forme revient en fondu, sans bouger. Le ruban part d'un coup, avec l'éditeur
-            // qu'il montrait : les barres de la lecture prennent sa rangée au même instant.
+            // D'Écrire à Lire : l'image de l'éditeur reste, puis s'efface en fondu sur la lecture, qui ne paraît pas depuis rien.
+            // Le ruban part d'un coup, avec l'éditeur qu'il montrait : les barres de la lecture prennent sa rangée au même instant.
             scene.Page.ToggleWritingCommand.Execute(null);
             UiThread.Until(() => !scene.Page.IsWriting);
-            Assert.IsTrue(page.SheetText.HasAnimatedProperties, "le texte paraît en fondu, une fois l'écran prêt");
+            // En Markdown, tout s'est enregistré sans attendre : la suite se fait avant l'image suivante, que l'on attend ici.
+            TestShell.Flush();
+            Assert.IsTrue(page.IsCovered, "l'image de l'éditeur, le temps que la lecture se mette en place");
+            Assert.IsFalse(page.SheetText.HasAnimatedProperties, "la lecture ne paraît pas en fondu depuis rien");
             Assert.AreEqual(Visibility.Collapsed, page.RibbonRow.Visibility, "le ruban ne reste pas par-dessus les barres de la lecture");
             Assert.IsNull(page.RibbonRow.DataContext, "ni lié à un éditeur qui n'existe plus");
             Assert.IsInstanceOfType<System.Windows.Media.TranslateTransform>(page.Body.RenderTransform, "ce qui était sous lui remonte en glissant");
+            UiThread.Until(() => !page.IsCovered);
             TestShell.Flush();
             Assert.IsNotInstanceOfType<System.Windows.Media.TranslateTransform>(page.SheetText.RenderTransform, "le texte qu'on lit ne bouge pas");
 
@@ -1062,6 +1066,46 @@ public sealed class WritingTests
         {
             KyfRev.DesignSystem.Controls.Transitions.Skip = true;
         }
+    }
+
+    [STATestMethod]
+    public void From_writing_reading_and_revising_wait_for_the_save_and_the_last_one_wins()
+    {
+        using var scene = new Scene();
+        var modes = new List<(bool Writing, bool Revising)>();
+        scene.Page.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(SheetPageViewModel.IsWriting) or nameof(SheetPageViewModel.IsRevising))
+            {
+                modes.Add((scene.Page.IsWriting, scene.Page.IsRevising));
+            }
+        };
+
+        // « Réviser » depuis Écrire : la révision prend effet avec le départ de l'éditeur, la lecture paraît en révision.
+        scene.Page.IsReviseOn = true;
+        UiThread.Until(() => scene.Page.IsReading);
+        TestShell.Flush();
+        Assert.IsTrue(scene.Page.IsRevising);
+        Assert.AreEqual((true, true), modes[0], "la révision est choisie pendant que l'éditeur est encore là");
+        Assert.AreEqual((false, true), modes[1], "et la lecture paraît directement en révision");
+        Assert.IsTrue(scene.Page.IsReviseOn);
+
+        // « Réviser » puis « Lire » pendant l'enregistrement : la lecture paraît en Lire, sans passer par Réviser, et relue.
+        scene.Page.ToggleWritingCommand.Execute(null);
+        UiThread.Until(() => scene.Page.IsWriting && scene.Page.Editor?.Preview is not null);
+        TestShell.Flush();
+        Assert.IsTrue(scene.Page.IsRevising, "Ctrl+E garde la révision pour le retour");
+        scene.Type("\n\nUne suite.");
+        modes.Clear();
+        scene.Page.IsReviseOn = true;
+        scene.Page.IsReadOn = true;
+        UiThread.Until(() => scene.Page.IsReading && !scene.Page.IsLoading);
+        TestShell.Flush();
+        Assert.IsFalse(scene.Page.IsRevising);
+        Assert.IsTrue(scene.Page.IsReadOn);
+        CollectionAssert.DoesNotContain(modes, (false, true), "jamais en révision à l'écran");
+        Assert.Contains("Une suite.", scene.OnDisk);
+        Assert.IsFalse(scene.Page.ShowsOpening, "relue au retour, la fiche ne dit pas qu'elle s'ouvre");
     }
 
     [STATestMethod]

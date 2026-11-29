@@ -38,6 +38,8 @@ namespace KyfRev.Presentation.Wpf.Editing;
 [JsonDerivedType(typeof(RedoRequest), "redo")]
 [JsonDerivedType(typeof(FocusRequest), "focus")]
 [JsonDerivedType(typeof(GoToHeadingRequest), "goToHeading")]
+[JsonDerivedType(typeof(GoToAnchorRequest), "goToAnchor")]
+[JsonDerivedType(typeof(AskAnchorRequest), "askAnchor")]
 [JsonDerivedType(typeof(ClipboardRequest), "clipboard")]
 [JsonDerivedType(typeof(ListOpenRequest), "listOpen")]
 [JsonDerivedType(typeof(InsertDiagramRequest), "insertDiagram")]
@@ -155,6 +157,16 @@ internal sealed record FocusRequest : EditorRequest;
 /// <summary>Amène un titre en haut de la vue.</summary>
 internal sealed record GoToHeadingRequest(string Title, int Occurrence) : EditorRequest;
 
+/// <summary>
+/// Met d'un coup le bloc de texte de l'ancre (la clé de son texte, son rang parmi ceux de même clé, son rang parmi tous) à
+/// <paramref name="Offset"/> pixels de la page sous le haut de la vue : la lecture qu'on quitte l'avait là. La page répond
+/// <see cref="AnchoredEvent"/>.
+/// </summary>
+internal sealed record GoToAnchorRequest(string Key, int Occurrence, int Rank, double Offset) : EditorRequest;
+
+/// <summary>Demande l'ancre de la vue : le bloc de texte en haut, et son haut. La page répond <see cref="AnchorEvent"/>.</summary>
+internal sealed record AskAnchorRequest(int Id) : EditorRequest;
+
 /// <summary>Couper, copier, coller, coller sans mise en forme.</summary>
 internal sealed record ClipboardRequest(string Action) : EditorRequest;
 
@@ -222,6 +234,8 @@ internal sealed record ShowBlockCodeRequest(int Position) : EditorRequest;
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
 [JsonDerivedType(typeof(ReadyEvent), "ready")]
 [JsonDerivedType(typeof(TextLoadedEvent), "loaded")]
+[JsonDerivedType(typeof(AnchoredEvent), "anchored")]
+[JsonDerivedType(typeof(AnchorEvent), "anchor")]
 [JsonDerivedType(typeof(EditedEvent), "edited")]
 [JsonDerivedType(typeof(TextEvent), "text")]
 [JsonDerivedType(typeof(SaveEvent), "save")]
@@ -245,6 +259,13 @@ internal sealed record ReadyEvent : EditorEvent;
 /// <summary>Le texte demandé est dans la page : elle peut être montrée.</summary>
 /// <param name="Top">Le haut de sa première ligne, depuis le haut de la vue, en pixels de la page.</param>
 internal sealed record TextLoadedEvent(double Top = 0) : EditorEvent;
+
+/// <summary>Le bloc de l'ancre est à sa place, ou aussi près qu'il le peut : la page peut être montrée.</summary>
+/// <param name="Top">Le haut où il est arrivé, en pixels de la page ; rien s'il ne s'est pas retrouvé.</param>
+internal sealed record AnchoredEvent(double? Top = null) : EditorEvent;
+
+/// <summary>L'ancre de la vue, demandée par <see cref="AskAnchorRequest"/> ; sans clé, la fiche n'a pas de texte.</summary>
+internal sealed record AnchorEvent(int Id, string? Key, int Occurrence = 0, int Rank = 0, double Offset = 0) : EditorEvent;
 
 /// <summary>L'utilisateur a modifié le texte ; le Markdown suit.</summary>
 internal sealed record EditedEvent : EditorEvent;

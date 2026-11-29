@@ -238,6 +238,9 @@ main. Paramètres › Coffre et chiffrement permet d'en ouvrir ou d'en créer un
 Dans une fiche, « Écrire » ouvre le texte mis en forme ; le code Markdown s'affiche à côté si vous le demandez. L'enregistrement est
 automatique, et l'historique garde les versions précédentes. Le ruban insère images, tableaux, formules, dessins et schémas ;
 Ctrl+Tab et Ctrl+Maj+Tab passent d'un de ses onglets à l'autre sans quitter le texte.
+- Passer de Lire ou Réviser à Écrire, et revenir, garde l'endroit de la fiche : le paragraphe qui était en haut de l'écran
+  y reste. Entre Lire et Réviser, le texte ne bouge pas, même quand la barre du texte à trous paraît au-dessus. Le passage
+  se fait en fondu enchaîné ; animations réduites ou coupées (Paramètres › Apparence), il est net, au même endroit.
 - Dans une formule, `\ce{…}` écrit de la chimie : `$\ce{2H2 + O2 -> 2H2O}$`, `$\ce{SO4^2-}$`.
 - En lecture, une formule est dessinée à la taille et dans la couleur du texte. Ce que le dessin de kyfRev ne connaît pas
   (`\boxed`, `\xrightarrow`…) est dessiné comme dans l'éditeur, par KaTeX, à l'écran comme à l'impression. Une formule fausse

@@ -429,14 +429,24 @@ public sealed partial class VisualEditorTests
             });
             transform.AddValueChanged(page.SheetArea, (_, _) => alignment = page.SheetArea.RenderTransform as TranslateTransform ?? alignment);
             var hiddenWhenReady = false;
+            var coveredWhenReady = false;
+            var waitedForAnchor = false;
             var restedWhenShown = false;
-            page.EditorView.TextReady += (_, _) => hiddenWhenReady = scene.Visual is { HasShownText: false } waiting && waiting.View.Visibility == Visibility.Hidden;
+            page.EditorView.TextReady += (_, _) =>
+            {
+                hiddenWhenReady = scene.Visual is { HasShownText: false, IsParked: true };
+                coveredWhenReady = page.IsCovered;
+            };
+            page.EditorView.Anchored += (_, _) => waitedForAnchor = scene.Visual is { HasShownText: false, AwaitsAnchor: true };
             page.EditorView.TextShown += (_, _) => restedWhenShown = page.Body.RenderTransform == Transform.Identity && page.SheetArea.RenderTransform == Transform.Identity;
 
             scene.Page.ToggleWritingCommand.Execute(null);
             UiThread.Until(() => scene.Page.IsWriting && scene.Visual is not null);
             var visual = scene.Visual!;
             UiThread.Until(() => visual.HasShownText, TimeSpan.FromMinutes(2));
+            Assert.IsTrue(coveredWhenReady, "l'image de la lecture tient sa place, sans rien qui change dessous");
+            Assert.IsTrue(waitedForAnchor, "l'éditeur s'est mis à l'endroit de la lecture avant de se montrer");
+            Assert.IsFalse(page.IsCovered, "montré, l'éditeur est par-dessus : l'image n'a plus lieu d'être");
 
             // Le ruban a poussé la fiche : elle est partie de là où elle était, plus haut de la hauteur du ruban.
             Assert.IsNotEmpty(bodyMoves, "le corps de la fiche suit le ruban");
@@ -452,13 +462,15 @@ public sealed partial class VisualEditorTests
             Assert.AreEqual(Visibility.Visible, visual.View.Visibility);
             Assert.AreEqual(Visibility.Collapsed, page.SheetText.Visibility);
 
-            // De retour en lecture : le ruban parti, la fiche remonte en glissant.
+            // De retour en lecture : le ruban parti, la fiche remonte en glissant, sous l'image de l'éditeur qui s'efface.
             bodyMoves.Clear();
             scene.Page.ToggleWritingCommand.Execute(null);
             UiThread.Until(() => !scene.Page.IsWriting);
-            UiThread.Until(() => bodyMoves.Count > 0 && page.Body.RenderTransform == Transform.Identity);
+            Assert.IsTrue(page.IsCovered, "l'image de l'éditeur reste le temps que la lecture se mette en place");
+            UiThread.Until(() => bodyMoves.Count > 0 && page.Body.RenderTransform == Transform.Identity && !page.IsCovered);
             Assert.IsGreaterThan(20, bodyMoves[0], "elle part de plus bas, là où le ruban la tenait");
-            Assert.IsFalse(page.AlignReadingText(), "en lecture, rien à aligner");
+            Assert.IsFalse(page.SheetText.HasAnimatedProperties, "la lecture ne paraît pas en fondu depuis rien");
+            Assert.IsFalse(page.AlignOnEditor(0), "en lecture, rien à aligner");
         }
         finally
         {

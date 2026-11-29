@@ -39,6 +39,14 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   Archives et de la Charge, le bouton « Filtres » et le contour des champs changent de couleur en fondu.
 
 ### Corrigé
+- Lire, Réviser, Écrire : la fiche reste au même endroit d'un mode à l'autre. Le paragraphe en haut de l'écran se
+  retrouve en haut de l'écran, au même haut, dans l'éditeur comme au retour en lecture (même relue parce que le texte a
+  changé, et même en haut de la fiche, où le texte glisse jusqu'à sa place au lieu de sauter) ; l'éditeur ne s'ouvre plus
+  en haut de la fiche. Entre Lire et Réviser, le texte ne bouge plus quand la barre du texte à trous paraît ou s'en va :
+  la lecture défile d'autant, et le plan glisse avec la barre. Plus d'image vide ni de ruban posé sur Réviser : la fiche
+  telle qu'elle était reste à l'écran le temps que l'autre mode se mette en place (trous dessinés, éditeur ouvert, fiche
+  relue), puis s'efface en fondu enchaîné ; animations réduites ou coupées, le passage est net. « Lire » et « Réviser »
+  depuis Écrire attendent que tout soit enregistré, et la lecture paraît directement dans le mode choisi.
 - Écrire : Ctrl+Z, Ctrl+Y et Ctrl+Maj+Z défont et refont la fiche même quand le clavier est resté sur un bouton du ruban
   (un réglage d'exercice, une couleur) ; ils n'arrivaient pas à l'éditeur. Un champ du ruban garde les siens.
 - Réviser : 1 et 2 répondent à la bulle « Sûr, Hésitant, L'écrire » même quand elle n'a pas le clavier (une fenêtre

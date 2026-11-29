@@ -91,6 +91,8 @@ import { ecritCadre, type Proportions, PROPORTIONS, RognageEnCours } from "./rog
 import { motsEntiers } from "./mots-entiers";
 import { listeDansLOrdre } from "./ordre";
 import { allerALaPage, MiseEnPage, pages, refairePages } from "./pages";
+import type { Ancre } from "./ancre";
+import { allerAlAncre, ancreDeLaVue } from "./position";
 import { repli } from "./repli";
 import { schema } from "./schema";
 import { caseVoisine, changerApparence, triable, trierTableau } from "./tableaux";
@@ -1143,6 +1145,20 @@ export class EditeurVisuel {
   /** « Aller à la page » (rangée 36B) : la fiche glisse jusqu'à cette page et le curseur se pose au début de son texte. */
   allerALaPage(page: number): void {
     allerALaPage(this.vue, this.miseEnPage, page);
+  }
+
+  /** Le bloc de texte en haut de la vue, et son haut (ancre.ts) : de quoi rouvrir la lecture au même endroit. */
+  ancre(): Ancre | null {
+    return ancreDeLaVue(this.vue);
+  }
+
+  /**
+   * Met le bloc de l'ancre à son haut, la fiche rangée en pages d'abord : la lecture vient de la quitter là. Rend le haut
+   * où il est arrivé, ou rien s'il ne se retrouve pas.
+   */
+  allerAlAncre(ancre: Ancre, rangerDAbord = true): number | null {
+    if (rangerDAbord) this.miseEnPage.mesurerMaintenant();
+    return allerAlAncre(this.vue, ancre);
   }
 
   /** Le pas des lignes d'écriture du papier, en pixels : le texte s'y pose ; 0 : il ne suit aucune ligne. */

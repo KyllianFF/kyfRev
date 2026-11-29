@@ -32,6 +32,8 @@ export type VersEditeur =
   | { kind: "redo" }
   | { kind: "focus" }
   | { kind: "goToHeading"; title: string; occurrence: number }
+  | { kind: "goToAnchor"; key: string; occurrence: number; rank: number; offset: number }
+  | { kind: "askAnchor"; id: number }
   | { kind: "clipboard"; action: string }
   | { kind: "listOpen"; open: boolean }
   | { kind: "insertDiagram"; language: string; code: string; position: number | null }
@@ -50,6 +52,8 @@ export type VersEditeur =
 export type DepuisEditeur =
   | { kind: "ready" }
   | { kind: "loaded"; top: number }
+  | { kind: "anchored"; top: number | null }
+  | { kind: "anchor"; id: number; key: string | null; occurrence: number; rank: number; offset: number }
   | { kind: "edited" }
   | { kind: "text"; id: number | null; markdown: string }
   | { kind: "save" }

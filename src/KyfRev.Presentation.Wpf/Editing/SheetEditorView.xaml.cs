@@ -264,6 +264,30 @@ internal sealed partial class SheetEditorView : UserControl
         Visual?.Release();
     }
 
+    // La page mettra l'éditeur à la place de la lecture : celui qui arrive l'attendra aussi.
+    private bool _awaitsAnchor;
+
+    /// <summary>L'éditeur attendra, son texte chargé, d'être mis à la place de la lecture (<see cref="GoToAnchor"/>).</summary>
+    internal void AwaitAnchor()
+    {
+        _awaitsAnchor = true;
+        Visual?.AwaitAnchor();
+    }
+
+    /// <summary>Met le bloc de l'ancre à son haut, en pixels de la page ; sans ancre, l'éditeur se montre sans l'attendre.</summary>
+    internal void GoToAnchor(Reading.SheetAnchor? anchor)
+    {
+        _awaitsAnchor = false;
+        Visual?.GoToAnchor(anchor);
+    }
+
+    /// <summary>La page a mis le bloc de l'ancre à sa place : le haut où il est arrivé, en pixels de la page ; rien sans bloc.</summary>
+    internal event EventHandler<double?>? Anchored;
+
+    /// <summary>L'ancre du texte mis en forme, en pixels de sa page ; rien en Markdown, ou sans réponse.</summary>
+    internal Task<Reading.SheetAnchor?> AnchorAsync() =>
+        _page is { IsVisualShown: true } && Visual is { } visual ? visual.AnchorAsync() : Task.FromResult<Reading.SheetAnchor?>(null);
+
     /// <summary>En Markdown, rien n'est à attendre : le champ est là tout de suite.</summary>
     private void TellTextShownWithoutEngine(SheetEditorViewModel page)
     {
@@ -489,11 +513,20 @@ internal sealed partial class SheetEditorView : UserControl
         };
         visual.Restarted += (_, reason) => page.Environment.Report?.Invoke($"moteur web du texte mis en forme : {reason}, relancé");
         visual.SnapshotClicked += (_, _) => CoveredTextClicked?.Invoke();
-        visual.TextShown += (_, _) => TextShown?.Invoke(this, EventArgs.Empty);
+        visual.TextShown += (_, _) =>
+        {
+            _awaitsAnchor = false;
+            TextShown?.Invoke(this, EventArgs.Empty);
+        };
         visual.TextReady += (_, _) => TextReady?.Invoke(this, EventArgs.Empty);
+        visual.Anchored += (_, top) => Anchored?.Invoke(this, top);
         if (_holdsText)
         {
             visual.HoldBack();
+        }
+        if (_awaitsAnchor)
+        {
+            visual.AwaitAnchor();
         }
         VisualHost.Content = visual;
         UpdateZoom();

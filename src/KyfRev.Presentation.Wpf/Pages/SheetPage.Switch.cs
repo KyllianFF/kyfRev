@@ -1,0 +1,523 @@
+using System.Windows;
+using System.Windows.Documents;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using KyfRev.DesignSystem;
+using KyfRev.DesignSystem.Controls;
+using KyfRev.Presentation.Wpf.Reading;
+
+namespace KyfRev.Presentation.Wpf.Pages;
+
+/// <summary>
+/// La bascule entre Lire, Réviser et Écrire, sans que la fiche saute. La fiche reste au même endroit grâce à une ancre
+/// (<see cref="SheetAnchor"/>), relevée dans la vue qui part et retrouvée dans celle qui arrive. Pendant la bascule, l'image
+/// de la fiche telle qu'elle était (<c>ModeCover</c>) est posée par-dessus : ce qui se met en place dessous (une relecture,
+/// des trous qui se dessinent, l'éditeur qui s'ouvre) ne se voit pas, puis l'image s'efface en fondu. Animations réduites
+/// ou coupées : pas de fondu, mais toujours au même endroit.
+/// </summary>
+internal sealed partial class SheetPage
+{
+    /// <summary>Le plus long qu'une image de bascule attend ce qui se met en place dessous avant de s'effacer quand même.</summary>
+    internal static readonly TimeSpan CoverPatience = TimeSpan.FromMilliseconds(700);
+
+    /// <summary>
+    /// Combien de temps, après une bascule, la lecture garde le texte en place quand la page change encore de mise en page
+    /// (une barre qui finit de partir, la fiche relue) ; le moindre geste dans le texte la lui rend.
+    /// </summary>
+    internal static readonly TimeSpan PinPatience = TimeSpan.FromMilliseconds(1200);
+
+    /// <summary>Le plus long que la lecture garde le texte en place, même pendant une relecture qui dure.</summary>
+    private static readonly TimeSpan MostPinned = TimeSpan.FromSeconds(5);
+
+    /// <summary>Le plus de pixels qu'une image de bascule prend : au-delà, elle est un peu moins fine.</summary>
+    private const double MostCoverPixels = 16_000_000;
+
+    /// <summary>
+    /// Ce qui a été relevé avant une bascule : l'ancre (son haut compté depuis le haut de la zone du texte), où étaient la
+    /// zone du texte (sans les glissements en cours) et le corps de la page (tel qu'à l'écran).
+    /// </summary>
+    private sealed record Departure(SheetAnchor? Anchor, double RowTop, double BodyTop);
+
+    /// <summary>
+    /// Le texte tenu en place : le bloc de l'ancre doit rester à <see cref="PageTop"/> dans la page, et l'image de bascule à
+    /// <see cref="CoverTop"/>.
+    /// </summary>
+    private sealed class Pin(SheetAnchor anchor, double pageTop, double coverTop, SheetPageViewModel page, DateTime until)
+    {
+        public SheetAnchor Anchor { get; } = anchor;
+
+        public double PageTop { get; } = pageTop;
+
+        public double CoverTop { get; } = coverTop;
+
+        /// <summary>Où était la zone du texte à la dernière mise en page : les volets à côté d'elle glissent d'autant qu'elle bouge.</summary>
+        public double RowTop { get; set; } = coverTop;
+
+        public SheetPageViewModel Page { get; } = page;
+
+        public DateTime Started { get; } = DateTime.UtcNow;
+
+        public DateTime Until { get; } = until;
+
+        /// <summary>Le bloc retrouvé, et le document où il l'a été : une relecture en fait un autre.</summary>
+        public (FlowDocument Document, Paragraph Block)? Found { get; set; }
+
+        /// <summary>Ce que la lecture n'a pas pu rattraper en défilant (en haut de la fiche), et qui glisse.</summary>
+        public double Residual { get; set; }
+    }
+
+    /// <summary>La bascule qui commence : relevée, pas encore suivie.</summary>
+    private Departure? _departure;
+
+    /// <summary>L'ancre que l'éditeur qui s'ouvre doit retrouver ; rien s'il n'y en a pas.</summary>
+    private SheetAnchor? _writingAnchor;
+
+    /// <summary>Le texte tenu en place après une bascule ; rien hors de ce moment.</summary>
+    private Pin? _pin;
+
+    private bool _keeping;
+
+    /// <summary>Le numéro de l'image de bascule en cours : une bascule suivante remplace la précédente.</summary>
+    private int _coverRun;
+
+    private DispatcherTimer? _coverPatience;
+
+    /// <summary>L'image de bascule est posée sur la fiche (pour les essais).</summary>
+    internal bool IsCovered => ModeCover.Visibility == Visibility.Visible;
+
+    /// <summary>Le texte est tenu en place après une bascule (pour les essais).</summary>
+    internal bool IsPinned => _pin is not null;
+
+    /// <summary>Le haut de la zone du texte (la rangée de la lecture et de l'éditeur), dans la fiche.</summary>
+    private double TextRowTop => SheetArea.RowDefinitions[1].Offset;
+
+    /// <summary>Où est un élément dans la page, de haut en bas, tel qu'à l'écran.</summary>
+    private double TopInPage(UIElement element) => element.TranslatePoint(default, this).Y;
+
+    /// <summary>Le haut de la zone du texte dans la page, selon la mise en page seule : sans les glissements en cours.</summary>
+    private double RowTopInPage()
+    {
+        var top = TextRowTop;
+        for (DependencyObject? element = SheetArea; element is Visual visual && !ReferenceEquals(element, this); element = VisualTreeHelper.GetParent(element))
+        {
+            top += VisualTreeHelper.GetOffset(visual).Y;
+        }
+        return top;
+    }
+
+    /// <summary>De combien un élément est décalé de haut en bas, à cet instant, par un glissement.</summary>
+    private static double GlideOf(UIElement element) => element.RenderTransform is TranslateTransform move ? move.Y : 0;
+
+    /// <summary>De combien l'interface est agrandie entre la page et la fenêtre (la taille de l'interface choisie).</summary>
+    private double InterfaceScale() =>
+        PresentationSource.FromVisual(this)?.RootVisual is Visual root && IsDescendantOf(root)
+            ? Math.Max(TransformToAncestor(root).TransformBounds(new Rect(0, 0, 1, 1)).Height, 0.01)
+            : 1;
+
+    /// <summary>L'ancre de la lecture, son haut compté depuis le haut de la zone du texte ; rien sans texte à l'écran.</summary>
+    internal SheetAnchor? ReadingAnchor() =>
+        SheetText.IsVisible && SheetText.AnchorAt() is { } anchor
+            ? anchor.At(SheetText.TranslatePoint(new Point(0, anchor.Offset), SheetArea).Y - TextRowTop)
+            : null;
+
+    // --- L'image de bascule -------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// L'image de la zone du texte telle qu'elle est à l'écran, sur le fond de la page ; avec, si on la donne, l'image du
+    /// texte mis en forme à sa place (sa fenêtre à lui n'est pas dans celle de WPF). Rien si la zone n'a pas de taille.
+    /// </summary>
+    internal BitmapSource? PictureOfTextRow(BitmapSource? engine = null, Rect engineArea = default)
+    {
+        var row = new Rect(0, TextRowTop, SheetArea.ActualWidth, SheetArea.RowDefinitions[1].ActualHeight);
+        if (row.Width < 1 || row.Height < 1)
+        {
+            return null;
+        }
+        var scale = VisualTreeHelper.GetDpi(this).DpiScaleY * InterfaceScale();
+        scale = Math.Min(scale, Math.Sqrt(MostCoverPixels / (row.Width * row.Height)));
+        var drawing = new DrawingVisual();
+        using (var context = drawing.RenderOpen())
+        {
+            context.PushTransform(new ScaleTransform(scale, scale));
+            context.PushTransform(new TranslateTransform(-row.X, -row.Y));
+            context.DrawRectangle(Body.Background, null, row);
+            // Une image de la fiche couvre ce qu'elle dessine, pas sa place : posée sur ce qu'elle dessine, chaque chose est à la sienne.
+            var drawn = VisualTreeHelper.GetDescendantBounds(SheetArea);
+            if (!drawn.IsEmpty)
+            {
+                context.DrawRectangle(new VisualBrush(SheetArea), null, drawn);
+            }
+            if (engine is not null && engineArea.Width > 0 && engineArea.Height > 0)
+            {
+                context.DrawImage(engine, engineArea);
+            }
+        }
+        var picture = new RenderTargetBitmap(Math.Max(1, (int)Math.Ceiling(row.Width * scale)), Math.Max(1, (int)Math.Ceiling(row.Height * scale)), 96, 96, PixelFormats.Pbgra32);
+        picture.Render(drawing);
+        picture.Freeze();
+        return picture;
+    }
+
+    /// <summary>Pose l'image sur la zone du texte, exactement là où est ce qu'elle montre ; sans image, retire la précédente.</summary>
+    private void Cover(BitmapSource? picture)
+    {
+        _coverRun++;
+        HideCover();
+        if (picture is null)
+        {
+            return;
+        }
+        ModeCover.Source = picture;
+        ModeCover.Width = SheetArea.ActualWidth;
+        ModeCover.Height = SheetArea.RowDefinitions[1].ActualHeight;
+        ModeCover.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>Décale l'image : ce qu'elle montre reste où il était à l'écran, quand la zone du texte a bougé dessous.</summary>
+    private void ShiftCover(double y)
+    {
+        if (IsCovered)
+        {
+            ModeCover.RenderTransform = Math.Abs(y) < 0.01 ? Transform.Identity : new TranslateTransform(0, y);
+        }
+    }
+
+    /// <summary>Retire l'image d'un coup.</summary>
+    private void HideCover()
+    {
+        _coverPatience?.Stop();
+        ModeCover.BeginAnimation(OpacityProperty, null);
+        ModeCover.Visibility = Visibility.Collapsed;
+        ModeCover.Source = null;
+        ModeCover.RenderTransform = Transform.Identity;
+    }
+
+    /// <summary>
+    /// Efface l'image en fondu une fois ce qui est dessous en place : <paramref name="ready"/> vrai et l'application au
+    /// repos, ou au bout de <see cref="CoverPatience"/>. D'un coup si les animations des vues sont réduites ou coupées.
+    /// </summary>
+    private void UncoverWhenSettled(Func<bool> ready)
+    {
+        if (!IsCovered)
+        {
+            return;
+        }
+        var run = _coverRun;
+        _coverPatience?.Stop();
+        _coverPatience = new DispatcherTimer(DispatcherPriority.Normal, Dispatcher) { Interval = CoverPatience };
+        _coverPatience.Tick += (_, _) => Uncover(run);
+        _coverPatience.Start();
+        void Check()
+        {
+            if (run != _coverRun || !IsCovered)
+            {
+                return;
+            }
+            if (ready())
+            {
+                Uncover(run);
+                return;
+            }
+            Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, Check);
+        }
+        Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, Check);
+    }
+
+    /// <summary>L'image de cette bascule s'efface, en fondu enchaîné sur ce qui est dessous.</summary>
+    private void Uncover(int run)
+    {
+        _coverPatience?.Stop();
+        if (run != _coverRun || !IsCovered)
+        {
+            return;
+        }
+        var faded = ++_coverRun;
+        var duration = Transitions.DurationOf(ModeCover, DesignKeys.NormalDuration);
+        if (duration <= TimeSpan.Zero)
+        {
+            HideCover();
+            return;
+        }
+        var fade = new DoubleAnimation(1, 0, duration) { EasingFunction = CoverEase, FillBehavior = FillBehavior.HoldEnd };
+        fade.Completed += (_, _) =>
+        {
+            if (faded == _coverRun)
+            {
+                HideCover();
+            }
+        };
+        ModeCover.BeginAnimation(OpacityProperty, fade);
+    }
+
+    /// <summary>Un fondu enchaîné : il part et finit doucement, sans que l'une des deux images domine.</summary>
+    private static readonly IEasingFunction CoverEase = FrozenEase();
+
+    private static CubicEase FrozenEase()
+    {
+        var ease = new CubicEase { EasingMode = EasingMode.EaseInOut };
+        ease.Freeze();
+        return ease;
+    }
+
+    /// <summary>
+    /// Fait <paramref name="act"/> sur la nouvelle mise en page, avant qu'elle ne s'affiche : une fois tous les changements
+    /// du mode annoncés (ils le sont d'affilée), la mise en page faite tout de suite, avant l'image suivante.
+    /// </summary>
+    private void BeforeNextFrame(Action act) =>
+        Dispatcher.BeginInvoke(DispatcherPriority.DataBind, () =>
+        {
+            UpdateLayout();
+            act();
+        });
+
+    // --- Le texte tenu en place ---------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Tient le bloc de l'ancre à ce haut de la page, et l'image de bascule à ce haut de la zone du texte, jusqu'à
+    /// <see cref="PinPatience"/> après la bascule (plus longtemps si la fiche se relit), ou jusqu'au premier geste dans le texte.
+    /// </summary>
+    private void StartPin(SheetAnchor anchor, double pageTop, double coverTop, SheetPageViewModel page)
+    {
+        _pin = new Pin(anchor, pageTop, coverTop, page, DateTime.UtcNow + PinPatience);
+        LayoutUpdated -= OnLayoutForPin;
+        LayoutUpdated += OnLayoutForPin;
+        KeepPinned();
+    }
+
+    /// <summary>La main revient à l'utilisateur : la lecture ne tient plus rien.</summary>
+    private void ReleasePin()
+    {
+        _pin = null;
+        LayoutUpdated -= OnLayoutForPin;
+    }
+
+    private void OnLayoutForPin(object? sender, EventArgs e) => KeepPinned();
+
+    /// <summary>
+    /// La mise en page a changé (une barre partie, la fiche relue, ses trous dessinés) : la lecture défile pour que le bloc
+    /// reste où il était dans la page. Ce qu'elle ne peut pas rattraper (en haut de la fiche) glisse, de la place d'avant à
+    /// la nouvelle.
+    /// </summary>
+    private void KeepPinned()
+    {
+        if (_keeping || _pin is not { } pin)
+        {
+            return;
+        }
+        var now = DateTime.UtcNow;
+        if ((now > pin.Until && !pin.Page.IsLoading) || now - pin.Started > MostPinned || !ReferenceEquals(DataContext, pin.Page))
+        {
+            ReleasePin();
+            return;
+        }
+        if (!SheetText.IsVisible || SheetText.Document is not { } document)
+        {
+            return;
+        }
+        _keeping = true;
+        try
+        {
+            if (pin.Found is not { } found || !ReferenceEquals(found.Document, document))
+            {
+                pin.Found = SheetText.BlockOf(pin.Anchor) is { } block ? (document, block) : null;
+            }
+            if (pin.Found is not { Block: var paragraph })
+            {
+                return;
+            }
+            var local = SheetText.TopOf(paragraph);
+            if (double.IsNaN(local))
+            {
+                return;
+            }
+            var rowTop = RowTopInPage();
+            if (Math.Abs(rowTop - pin.RowTop) >= 0.5)
+            {
+                // Une barre au-dessus pousse le corps de la page : le texte reste, les volets à côté de lui glissent avec elle.
+                foreach (var pane in new FrameworkElement[] { OutlinePane, SidePanes }.Where(pane => pane.IsVisible))
+                {
+                    Transitions.FollowOnceShown(pane, pin.RowTop - rowTop + GlideOf(pane));
+                }
+                pin.RowTop = rowTop;
+            }
+            var wanted = pin.PageTop - rowTop;
+            var current = SheetText.TranslatePoint(new Point(0, local), SheetArea).Y - TextRowTop;
+            if (Math.Abs(current - (wanted + pin.Residual)) < 0.5)
+            {
+                return;
+            }
+            var target = SheetArea.TranslatePoint(new Point(0, TextRowTop + wanted), SheetText).Y;
+            var reached = SheetText.Bring(paragraph, target) is { } arrived ? SheetText.TranslatePoint(new Point(0, arrived), SheetArea).Y - TextRowTop : current;
+            var residual = reached - wanted;
+            if (Math.Abs(residual - pin.Residual) >= 0.5)
+            {
+                // Le texte repart de là où il est à l'écran (un glissement en cours compris), et rejoint sa nouvelle place.
+                Transitions.FollowOnceShown(SheetArea, pin.Residual - residual + GlideOf(SheetArea));
+            }
+            pin.Residual = residual;
+            ShiftCover(pin.CoverTop - rowTop - GlideOf(SheetArea));
+        }
+        finally
+        {
+            _keeping = false;
+        }
+    }
+
+    // --- Avant la bascule ---------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Le mode va changer, et rien n'a bougé : la lecture relève son ancre, et son image se pose par-dessus elle. Vers Écrire,
+    /// elle reste là, inerte, jusqu'à ce que l'éditeur se montre ; entre Lire et Réviser, le temps que la révision se mette
+    /// en place.
+    /// </summary>
+    private void OnModeChanging(object? sender, EventArgs e)
+    {
+        if (sender is not SheetPageViewModel { IsReading: true } || !IsLoaded || !SheetText.IsVisible)
+        {
+            return;
+        }
+        ReleasePin();
+        UpdateLayout();
+        _departure = new Departure(ReadingAnchor(), RowTopInPage(), TopInPage(Body));
+        Cover(PictureOfTextRow());
+    }
+
+    /// <summary>
+    /// Le retour de l'écriture, tout enregistré, l'éditeur encore à l'écran : son ancre et son image, posée sur la fiche à
+    /// l'endroit exact de l'éditeur. Il est au-dessus : rien ne change à l'écran. Quand il s'en va, son image reste.
+    /// </summary>
+    internal async Task CaptureWritingAsync()
+    {
+        if (!IsLoaded || !IsVisible || DataContext is not SheetPageViewModel { IsWriting: true } page)
+        {
+            return;
+        }
+        var visual = page.Editor is { IsVisualShown: true } ? EditorView.Visual : null;
+        var asked = EditorView.AnchorAsync();
+        var painted = visual is not null ? visual.CaptureAsync() : Task.FromResult<BitmapSource?>(null);
+        var anchor = await asked.ConfigureAwait(true);
+        var engine = await painted.ConfigureAwait(true);
+        if (!ReferenceEquals(DataContext, page) || !page.IsWriting || !IsLoaded)
+        {
+            return;
+        }
+        var engineArea = Rect.Empty;
+        SheetAnchor? reading = null;
+        if (visual is not null && visual.IsDescendantOf(SheetArea))
+        {
+            engineArea = visual.TransformToAncestor(SheetArea).TransformBounds(new Rect(visual.RenderSize));
+            if (anchor is not null)
+            {
+                // La page compte en pixels de l'écran, la fiche dans la taille de l'interface.
+                reading = anchor.At(engineArea.Top - TextRowTop + (anchor.Offset * visual.ZoomFactor / InterfaceScale()));
+            }
+        }
+        _departure = new Departure(reading, RowTopInPage(), TopInPage(Body));
+        Cover(PictureOfTextRow(engine, engineArea));
+    }
+
+    // --- Après la bascule ---------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Entre Lire et Réviser : la barre des trous paraît ou s'en va au-dessus de la fiche et la pousse. Le texte reste au même
+    /// endroit de la fenêtre : la lecture défile d'autant, et l'image posée avant reste où elle était. En haut de la fiche,
+    /// où la lecture ne peut pas défiler assez, le texte glisse de sa place d'avant à la nouvelle, avec l'image.
+    /// </summary>
+    /// <returns>Vrai si la bascule est suivie.</returns>
+    internal bool FollowRevising(SheetPageViewModel page)
+    {
+        if (_departure is not { } departure)
+        {
+            return false;
+        }
+        _departure = null;
+        BeforeNextFrame(() =>
+        {
+            if (departure.Anchor is { } anchor)
+            {
+                StartPin(anchor, departure.RowTop + anchor.Offset, departure.RowTop, page);
+            }
+            UncoverWhenSettled(() => true);
+        });
+        return true;
+    }
+
+    /// <summary>
+    /// D'Écrire à Lire ou Réviser : le ruban parti, le corps de la page remonte en glissant de là où il était, avec l'image de
+    /// l'éditeur. Dessous, la lecture se met à l'ancre de l'éditeur, sans fondu, et l'y garde si la fiche se relit ; l'image
+    /// s'efface une fois la lecture en place.
+    /// </summary>
+    private void ReturnFromWriting(SheetPageViewModel page)
+    {
+        var departure = _departure;
+        _departure = null;
+        Transitions.Rest(SheetArea);
+        BeforeNextFrame(() =>
+        {
+            Transitions.FollowOnceShown(Body, departure is null ? _ribbonPush : departure.BodyTop - TopInPage(Body));
+            if (departure?.Anchor is { } anchor)
+            {
+                var rowTop = RowTopInPage();
+                StartPin(anchor, rowTop + anchor.Offset, rowTop, page);
+            }
+            UncoverWhenSettled(() => !page.IsLoading);
+        });
+    }
+
+    /// <summary>
+    /// L'éditeur a son texte, encore caché : il se met à l'ancre de la lecture, qu'on quitte, au même haut. La page compte
+    /// en pixels de l'écran, la fiche dans la taille de l'interface.
+    /// </summary>
+    private void PlaceEditor()
+    {
+        if (_writingAnchor is not { } anchor || EditorView.Visual is not { } visual || !visual.IsDescendantOf(SheetArea))
+        {
+            EditorView.GoToAnchor(null);
+            return;
+        }
+        var top = visual.TranslatePoint(default, SheetArea).Y - TextRowTop;
+        EditorView.GoToAnchor(anchor.At((anchor.Offset - top) * InterfaceScale() / Math.Max(visual.ZoomFactor, 0.01)));
+    }
+
+    /// <summary>De combien la fiche lue s'est décalée la dernière fois pour s'aligner sur l'éditeur (pour les essais).</summary>
+    internal double LastAlignment { get; private set; }
+
+    /// <summary>Le plus grand décalage qu'un alignement se permet : au-delà, les deux vues ne se ressemblent pas assez.</summary>
+    internal const double MaximumAlignment = 240;
+
+    /// <summary>
+    /// L'éditeur s'est mis à l'ancre, encore caché. En haut de la fiche, il n'a pas pu aller tout à fait au même haut (la
+    /// lecture a l'en-tête de la fiche, lui non) : la fiche lue glisse alors jusqu'à lui, son titre passant sous le ruban,
+    /// avant qu'il ne se montre. Le relais se fait sans que le texte change de place.
+    /// </summary>
+    /// <returns>Vrai si la fiche lue glisse.</returns>
+    internal bool AlignOnEditor(double? reached)
+    {
+        if (reached is not { } top || _writingAnchor is not { } anchor || EditorView.Visual is not { } visual || !visual.IsDescendantOf(SheetArea)
+            || DataContext is not SheetPageViewModel { IsWriting: true })
+        {
+            return false;
+        }
+        var editorTop = visual.TranslatePoint(default, SheetArea).Y - TextRowTop + (top * visual.ZoomFactor / InterfaceScale());
+        var shift = editorTop - anchor.Offset;
+        if (Math.Abs(shift) > MaximumAlignment)
+        {
+            return false;
+        }
+        LastAlignment = shift;
+        Hold();
+        return Transitions.ShiftTo(SheetArea, shift, done: Settle);
+    }
+
+    /// <summary>Oublie la bascule en cours : une autre fiche arrive.</summary>
+    private void ForgetSwitch()
+    {
+        _departure = null;
+        _writingAnchor = null;
+        ReleasePin();
+        _coverRun++;
+        HideCover();
+    }
+}

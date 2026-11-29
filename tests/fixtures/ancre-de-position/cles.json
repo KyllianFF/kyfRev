@@ -1,0 +1,14 @@
+[
+  { "texte": "Le DHCP pour chaque VLAN", "cle": "ledhcppourchaquevlan" },
+  { "texte": "Élève, été, garçon, Noël, où, cœur", "cle": "eleveetegarconnoeloucur" },
+  { "texte": "ÀÂÄÇÉÈÊËÎÏÔÖÙÛÜŸ àâäçéèêëîïôöùûüÿ", "cle": "aaaceeeeiioouuuyaaaceeeeiioouuuy" },
+  { "texte": "ip dhcp excluded-address 192.168.10.1 192.168.10.10", "cle": "ipdhcpexcludedaddress1921681011921681010" },
+  { "texte": "« Guillemets », tirets — et ponctuation… !?;:", "cle": "guillemetstiretsetponctuation" },
+  { "texte": "Straße, Æsir, Øresund, Łódź, ﬁn", "cle": "straesirresundodzn" },
+  { "texte": "ΑΒΓ αβγ Привет 漢字", "cle": "" },
+  { "texte": "İstanbul, KELVIN K, Å", "cle": "istanbulkelvinka" },
+  { "texte": "   ", "cle": "" },
+  { "texte": "", "cle": "" },
+  { "texte": "0123456789 abcdefghijklmnopqrstuvwxyz ABCDEFGHIJ suite coupée", "cle": "0123456789abcdefghijklmnopqrstuvwxyzabcd" },
+  { "texte": "Les trois méthodes : NAT, PAT et ①②③", "cle": "lestroismethodesnatpatet" }
+]
