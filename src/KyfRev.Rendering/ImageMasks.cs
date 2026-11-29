@@ -91,6 +91,37 @@ public static class ImageMasks
     }
 
     /// <summary>
+    /// Les masques d'une image dont le cadre change (rangée 36A). Ils se comptent sur ce qui se montre : chacun est replacé
+    /// dans le nouveau cadre, sur la même partie de l'image ; celui qui n'y tient plus en entier s'en va. Comme
+    /// <c>recadrerMasques</c> dans l'éditeur visuel.
+    /// </summary>
+    /// <param name="masks">Les masques, comptés sur l'ancien cadre.</param>
+    /// <param name="from">L'ancien cadre ; rien : l'image entière.</param>
+    /// <param name="to">Le nouveau cadre ; rien : l'image entière.</param>
+    public static ImmutableArray<ImageMask> Reframe(IEnumerable<ImageMask> masks, ImageMask? from, ImageMask? to)
+    {
+        ArgumentNullException.ThrowIfNull(masks);
+        var before = from ?? new ImageMask(0, 0, 1, 1);
+        var after = to ?? new ImageMask(0, 0, 1, 1);
+        const double slack = 1e-6;
+        var kept = ImmutableArray.CreateBuilder<ImageMask>();
+        foreach (var mask in masks)
+        {
+            var (x, y) = (before.X + (mask.X * before.Width), before.Y + (mask.Y * before.Height));
+            var (width, height) = (mask.Width * before.Width, mask.Height * before.Height);
+            if (x < after.X - slack || y < after.Y - slack || x + width > after.X + after.Width + slack || y + height > after.Y + after.Height + slack)
+            {
+                continue;
+            }
+            if (Normalize(new ImageMask((x - after.X) / after.Width, (y - after.Y) / after.Height, width / after.Width, height / after.Height)) is { } placed)
+            {
+                kept.Add(placed);
+            }
+        }
+        return kept.ToImmutable();
+    }
+
+    /// <summary>
     /// Ramène un masque dans l'image : un rectangle tracé de droite à gauche est remis à l'endroit, ce qui dépasse est
     /// coupé. Rien s'il n'en reste pas de quoi le voir.
     /// </summary>

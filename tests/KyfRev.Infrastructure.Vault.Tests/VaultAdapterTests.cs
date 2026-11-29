@@ -217,6 +217,43 @@ public abstract class VaultAdapterTests(StorageKind storage)
     }
 
     [TestMethod]
+    public void A_technical_dossier_goes_outside_the_vault_as_a_page_or_a_new_folder()
+    {
+        using var folder = TemporaryVault.Empty(storage);
+        using var vault = new VaultStore(storage: folder.Storage).Initialize(folder.Root, Now);
+        var outside = Path.Combine(Path.GetTempPath(), "kyfrev-dossier-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(outside);
+        byte[] png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 7];
+        try
+        {
+            var page = vault.ExportSchemaPage(outside, "Lycée : dossier", "<p>x</p>"u8);
+            Assert.AreEqual("Lycée - dossier.html", Path.GetFileName(page));
+            Assert.AreEqual(VaultErrorKind.InvalidSchema, Assert.ThrowsExactly<VaultException>(() => vault.ExportSchemaPage(outside, "x", [])).Kind);
+            Assert.AreEqual(VaultErrorKind.ExportInsideVault, Assert.ThrowsExactly<VaultException>(() => vault.ExportSchemaPage(folder.Root, "x", "<p>x</p>"u8)).Kind);
+
+            var made = vault.ExportSchemaDossier(outside, "Lycée", "# Lycée\n", [new("images/schema-1.png", png)]);
+            Assert.AreEqual("# Lycée\n", File.ReadAllText(Path.Combine(made, "Lycée.md")));
+            CollectionAssert.AreEqual(png, File.ReadAllBytes(Path.Combine(made, "images", "schema-1.png")));
+            Assert.AreEqual(Path.Combine(outside, "Lycée (2)"), vault.ExportSchemaDossier(outside, "Lycée", "# Lycée\n", []));
+            Assert.AreEqual(VaultErrorKind.InvalidPath, Assert.ThrowsExactly<VaultException>(() => vault.ExportSchemaDossier(outside, "x", "# x\n", [new(null!, png)])).Kind);
+            Assert.AreEqual(VaultErrorKind.InvalidSchema, Assert.ThrowsExactly<VaultException>(() => vault.ExportSchemaDossier(outside, "x", "# x\n", [new("images/schema-1.png", [1])])).Kind);
+            Assert.AreEqual(VaultErrorKind.InvalidSchema, Assert.ThrowsExactly<VaultException>(() => vault.ExportSchemaDossier(outside, "x", "", [])).Kind);
+            Assert.AreEqual(VaultErrorKind.ExportInsideVault, Assert.ThrowsExactly<VaultException>(() => vault.ExportSchemaDossier(folder.Root, "x", "# x\n", [])).Kind);
+
+            // Cent noms pris, puis mille : aucun dossier n'est remplacé, l'écriture est refusée.
+            for (var number = 1; number < 1000; number++)
+            {
+                Directory.CreateDirectory(Path.Combine(outside, number == 1 ? "Plein" : $"Plein ({number})"));
+            }
+            Assert.AreEqual(VaultErrorKind.AlreadyExists, Assert.ThrowsExactly<VaultException>(() => vault.ExportSchemaDossier(outside, "Plein", "# x\n", [])).Kind);
+        }
+        finally
+        {
+            Directory.Delete(outside, recursive: true);
+        }
+    }
+
+    [TestMethod]
     public void Schemas_reach_the_session_and_a_conflict_says_what_the_disk_holds()
     {
         using var folder = TemporaryVault.Empty(storage);

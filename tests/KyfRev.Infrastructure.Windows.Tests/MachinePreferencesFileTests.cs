@@ -35,6 +35,9 @@ public sealed class MachinePreferencesFileTests
         ResistThreshold = 6,
         ResistOnToday = false,
         ResistDismissed = "f_a,p_b",
+        RelearnInSession = false,
+        RelearnReturns = 3,
+        RelearnMaximum = 20,
         Voice = "Microsoft Hortense Desktop",
         Rate = 1.5,
     };
@@ -48,15 +51,18 @@ public sealed class MachinePreferencesFileTests
 
         var text = File.ReadAllText(Path.Combine(folder.Path, "preferences.json"));
 
-        foreach (var key in new[] { "rappelDuJour", "rappelHeure", "rappelDonneLe", "resistentApres", "resistentSurAujourdhui", "resistentEcartes" })
+        foreach (var key in new[] { "rappelDuJour", "rappelHeure", "rappelDonneLe", "resistentApres", "resistentSurAujourdhui", "resistentEcartes", "revoirEnFinDeSeance", "retoursParElement", "revusEnFinAuPlus" })
         {
             Assert.DoesNotContain(key, text, "un fichier qui ne s'en sert pas reste tel qu'il était");
         }
-        File.WriteAllText(Path.Combine(folder.Path, "preferences.json"), "{\"rappelHeure\": \"25:00\", \"rappelDonneLe\": \"hier\", \"resistentApres\": 99}");
+        File.WriteAllText(Path.Combine(folder.Path, "preferences.json"), "{\"rappelHeure\": \"25:00\", \"rappelDonneLe\": \"hier\", \"resistentApres\": 99, \"retoursParElement\": 9, \"revusEnFinAuPlus\": 500}");
         var odd = store.Load();
         Assert.AreEqual(MachinePreferences.DefaultReminderTime, odd.DailyReminderTime);
         Assert.IsNull(odd.DailyReminderDay);
         Assert.AreEqual(Resistance.MaximumThreshold, odd.ResistThreshold);
+        Assert.AreEqual((RelearnRules.MaximumReturns, RelearnRules.MaximumMaximum), (odd.RelearnReturns, odd.RelearnMaximum));
+        Assert.IsTrue(odd.RelearnInSession, "activé au départ");
+        Assert.AreEqual(new RelearnRules(true, 5, 50), RelearnRules.Of(odd));
         Assert.IsEmpty(new MachinePreferences { ResistDismissed = " a , ,b" }.ResistDismissedSet.Except(["a", "b"]));
     }
 

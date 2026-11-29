@@ -17,6 +17,7 @@
   import ChoixType from "./ChoixType.svelte";
   import ConfigsJointes from "./ConfigsJointes.svelte";
   import DialogueProfil from "./DialogueProfil.svelte";
+  import FichesEquipement from "./FichesEquipement.svelte";
   import MenuEquipement from "./MenuEquipement.svelte";
   import PortsEquipement from "./PortsEquipement.svelte";
   import ReseauEquipement from "./ReseauEquipement.svelte";
@@ -269,6 +270,8 @@
           <input class="champ" value={equipement.role ?? ""} placeholder="Cœur de réseau, accès étage 2…" onchange={(e) => ecrireTexte("role", e.currentTarget.value)} />
         </label>
       </div>
+      <!-- Sous son nom (34D) : les fiches où il est cité. -->
+      <FichesEquipement {editeur} {equipement} />
       {#if def.champs.length > 0 || def.empilable || equipement.interfaces.some((i) => i.poe?.fournit)}
         <h4 class="titre-section">Propres à {article} {nomDuType.toLowerCase()}</h4>
         <div class="champs">

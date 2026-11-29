@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Threading;
 using KyfRev.DesignSystem.Controls;
 
@@ -19,6 +20,74 @@ internal sealed partial class SheetActionsView : UserControl
         if (DataContext is SheetActionsViewModel actions)
         {
             actions.AnswerActionCommand.Execute(e.Choice == DialogChoice.Primary);
+        }
+    }
+
+    /// <summary>« Enregistrer » écrit le groupe ; « Annuler » ou Échap ne change rien (rangée 33E).</summary>
+    private void OnConfusablesClosed(object sender, DialogClosedEventArgs e)
+    {
+        if ((DataContext as SheetActionsViewModel)?.Confusables is not { } confusables)
+        {
+            return;
+        }
+        if (e.Choice == DialogChoice.Primary && confusables.SaveCommand.CanExecute(null))
+        {
+            confusables.SaveCommand.Execute(null);
+        }
+        else
+        {
+            confusables.CancelCommand.Execute(null);
+        }
+    }
+
+    /// <summary>Le nom se tape tout de suite, s'il est vide ; sinon, on ajoute.</summary>
+    private void OnConfusablesShown(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is true)
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, () => (ConfusablesName.Text.Length == 0 ? ConfusablesName : ConfusablesQuery).Focus());
+        }
+    }
+
+    /// <summary>Dans la recherche : ↓ mène aux propositions, Entrée ajoute la première.</summary>
+    private void OnConfusablesQueryKey(object sender, KeyEventArgs e)
+    {
+        if ((DataContext as SheetActionsViewModel)?.Confusables is not { HasCandidates: true } confusables)
+        {
+            return;
+        }
+        if (e.Key == Key.Down)
+        {
+            ConfusablesCandidates.SelectedIndex = 0;
+            (ConfusablesCandidates.ItemContainerGenerator.ContainerFromIndex(0) as UIElement)?.Focus();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Enter)
+        {
+            confusables.AddCommand.Execute(confusables.Candidates[0]);
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>Un clic sur une proposition l'ajoute.</summary>
+    private void OnCandidateClick(object sender, MouseButtonEventArgs e) => AddSelected();
+
+    /// <summary>Entrée ou Espace sur une proposition l'ajoute ; la recherche reprend la main.</summary>
+    private void OnCandidateKey(object sender, KeyEventArgs e)
+    {
+        if (e.Key is Key.Enter or Key.Space)
+        {
+            AddSelected();
+            e.Handled = true;
+        }
+    }
+
+    private void AddSelected()
+    {
+        if (ConfusablesCandidates.SelectedItem is ConfusableRow row && (DataContext as SheetActionsViewModel)?.Confusables is { } confusables)
+        {
+            confusables.AddCommand.Execute(row);
+            ConfusablesQuery.Focus();
         }
     }
 

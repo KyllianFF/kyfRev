@@ -530,7 +530,21 @@ export type Schema = {
   etiquettes?: string[];
   /** Épinglé en tête de l'accueil (31A) ; la clé n'est écrite que s'il l'est. */
   epingle?: true;
+  /**
+   * Ce que ce schéma marque dans les fiches (34D), quand ce n'est pas le réglage par défaut (noms et adresses, sans les
+   * VLAN) : seul ce qui diffère s'écrit, et un schéma qui garde le défaut n'a pas la clé.
+   */
+  marquage?: Partial<Marquage>;
 };
+
+/** Ce qu'un schéma marque dans les fiches (34D) : noms d'équipements et d'hôtes, adresses, VLAN. */
+export type Marquage = { noms: boolean; adresses: boolean; vlan: boolean };
+
+/** Le réglage par défaut : noms et adresses marqués, VLAN non. */
+export const MARQUAGE_PAR_DEFAUT: Marquage = { noms: true, adresses: true, vlan: false };
+
+/** Le réglage d'un schéma, défaut compris. */
+export const marquageDe = (schema: Pick<Schema, "marquage">): Marquage => ({ ...MARQUAGE_PAR_DEFAUT, ...schema.marquage });
 
 /** Informations affichées sur le schéma (D50), à l'écran comme à l'export. */
 export type Affichage = {

@@ -43,6 +43,17 @@
       </Setter>
     </Style>
 
+    <!-- Une touche du clavier, dans la barre d'état : son nom dans un petit cadre. -->
+    <Style x:Key="KeyCap" TargetType="Border">
+      <Setter Property="BorderBrush" Value="{DynamicResource Kyf.Brush.ControlBorder}" />
+      <Setter Property="Background" Value="{DynamicResource Kyf.Brush.Surface}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Padding" Value="6,0" />
+      <Setter Property="Margin" Value="0,0,4,0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
     <!-- Le titre d'une partie : celle qui est à l'écran ressort. -->
     <Style x:Key="OutlineTitle" TargetType="TextBlock">
       <Setter Property="Foreground" Value="{DynamicResource Kyf.Brush.TextSecondary}" />
@@ -419,7 +430,10 @@
           <!-- En trois morceaux : quand on affiche un trou, seul le compte change, et lui seul roule. Le reste de la phrase ne
                bouge pas. Ils passent à la ligne entre eux si la place manque. -->
           <StackPanel VerticalAlignment="Center">
-            <WrapPanel x:Name="HolesSummary" VerticalAlignment="Center">
+            <!-- Au second passage d'un oubli (32C), une seule phrase, plus longue : elle passe à la ligne d'un bloc. -->
+            <TextBlock x:Name="HolesAgain" Text="{Binding Summary}" Style="{DynamicResource Kyf.Text.Secondary}" TextWrapping="Wrap"
+                       Visibility="{Binding IsSecondPass, Converter={StaticResource Visible}}" AutomationProperties.LiveSetting="Polite" />
+            <WrapPanel x:Name="HolesSummary" VerticalAlignment="Center" Visibility="{Binding IsFirstPass, Converter={StaticResource Visible}}">
               <TextBlock Text="{Binding SummaryBefore}" Style="{DynamicResource Kyf.Text.Secondary}" />
               <TextBlock x:Name="HolesCount" kyf:Transitions.RollingText="{Binding SummaryCount}" Style="{DynamicResource Kyf.Text.Secondary}" />
               <TextBlock Text="{Binding SummaryAfter}" Style="{DynamicResource Kyf.Text.Secondary}" />
@@ -571,7 +585,7 @@
                                      PageSetup="{Binding DataContext.PageSetup, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                      Visibility="{Binding DataContext.IsWriting, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource Visible}}" />
             <reading:SheetDocumentViewer x:Name="SheetText" Grid.Row="1" HeaderAbovePages="True" TextMaxWidth="{Binding TextWidth}" WideMaxWidth="{x:Static pages:SheetPageViewModel.TextMaxWidth}" Reading="{Binding Reading}" PrintCommand="{Binding RequestPrintCommand}" PageLayout="{Binding PageSetup.Layout}" OpenLinkCommand="{Binding OpenLinkCommand}" LinkPreview="{Binding LinkPreview}"
-                                         Highlights="{Binding Highlights}" ActiveHighlight="{Binding ActivePassage}" Holes="{Binding Holes}" Words="{Binding Words}"
+                                         Highlights="{Binding Highlights}" ActiveHighlight="{Binding ActivePassage}" Holes="{Binding Holes}" Words="{Binding Words}" MarksDevices="{Binding MarksDevices}"
                                          PreviewMouseLeftButtonDown="OnTextPressed" PreviewMouseLeftButtonUp="OnTextReleased" PreviewKeyDown="OnTextKey"
                                          ContextMenuOpening="OnTextMenu"
                                          AutomationProperties.Name="{x:Static pages:ReadingText.Document}">
@@ -597,12 +611,52 @@
       <!-- Le zoom de la fiche, en bas à droite : il ne touche pas au reste de l'interface, dont la taille se règle dans les Paramètres. -->
       <!-- La couleur du menu, comme la bande de révision au-dessus : le bas de la page est un seul bloc, distinct de la fiche. -->
       <Border x:Name="SheetFooter" Grid.Row="4" Background="{DynamicResource Kyf.Brush.Surface}" />
+      <!-- Pendant le rognage d'une image (rangée 36A) : ce que font la souris et les touches. -->
+      <StackPanel x:Name="CropStatus" Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Left" Margin="16,0,16,8" ClipToBounds="True"
+                  Visibility="{Binding Editor.IsCropping, Converter={StaticResource Visible}, FallbackValue=Collapsed}" AutomationProperties.LiveSetting="Polite">
+        <TextBlock x:Name="CropStatusTitle" Text="{x:Static editing:EditingText.CropGroup}" FontWeight="SemiBold" Foreground="{DynamicResource Kyf.Brush.Text}" VerticalAlignment="Center" />
+        <TextBlock x:Name="CropStatusHint" Text="{x:Static editing:EditingText.CropStatusHint}" Style="{DynamicResource Kyf.Text.Secondary}" VerticalAlignment="Center" Margin="0,0,8,0" />
+        <Border Style="{StaticResource KeyCap}">
+          <TextBlock Text="{x:Static editing:EditingText.CropKeepKey}" Style="{DynamicResource Kyf.Text.Caption}" Foreground="{DynamicResource Kyf.Brush.Text}" />
+        </Border>
+        <TextBlock Text="{x:Static editing:EditingText.CropStatusKeep}" Style="{DynamicResource Kyf.Text.Secondary}" VerticalAlignment="Center" Margin="0,0,8,0" />
+        <Border Style="{StaticResource KeyCap}">
+          <TextBlock Text="{x:Static editing:EditingText.CropCancelKey}" Style="{DynamicResource Kyf.Text.Caption}" Foreground="{DynamicResource Kyf.Brush.Text}" />
+        </Border>
+        <TextBlock Text="{x:Static editing:EditingText.CropStatusCancel}" Style="{DynamicResource Kyf.Text.Secondary}" VerticalAlignment="Center" />
+      </StackPanel>
       <StackPanel x:Name="SheetZoomBar" Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right" Margin="16,0,16,8">
-        <!-- La feuille et son nombre de pages, puis le zoom qui la fait tenir dans la largeur. -->
-        <TextBlock x:Name="PageStatus" Text="{Binding PageSetup.Status}" Style="{DynamicResource Kyf.Text.Secondary}" VerticalAlignment="Center" Margin="0,0,12,0"
-                   Visibility="{Binding PageSetup.HasStatus, Converter={StaticResource Visible}, FallbackValue=Collapsed}" />
+        <!-- La feuille, la page où l'on est (rangée 36B), puis le zoom qui la fait tenir dans la largeur. -->
+        <TextBlock x:Name="PageStatus" Text="{Binding PageSetup.Status}" Style="{DynamicResource Kyf.Text.Secondary}" VerticalAlignment="Center" Margin="0,0,12,0" TextTrimming="CharacterEllipsis"
+                   Visibility="{Binding PageSetup.ShowsStatus, Converter={StaticResource Visible}, FallbackValue=Collapsed}" />
         <Button x:Name="PageFitButton" Style="{DynamicResource Kyf.Button.Tool}" Padding="12,0" Margin="0,0,8,0" Content="{x:Static pages:ReviewText.PageFitWidth}" Click="OnFitPageWidth"
-                Visibility="{Binding PageSetup.HasStatus, Converter={StaticResource Visible}, FallbackValue=Collapsed}" />
+                Visibility="{Binding PageSetup.ShowsStatus, Converter={StaticResource Visible}, FallbackValue=Collapsed}" />
+        <!-- « Page 3 sur 7 » (« 3/7 » à l'étroit) : un clic ouvre « Aller à la page ». Rien en « Sans fin », ni en révision. -->
+        <Grid Visibility="{Binding PageSetup.HasPagePosition, Converter={StaticResource Visible}, FallbackValue=Collapsed}" Margin="0,0,8,0">
+          <Button x:Name="PagePositionButton" Style="{DynamicResource Kyf.Button.Tool}" Padding="10,0" BorderThickness="1" BorderBrush="{DynamicResource Kyf.Brush.ControlBorder}"
+                  Command="{Binding PageSetup.OpenGoToCommand}" ToolTip="{Binding PageSetup.PagePositionHelp}"
+                  AutomationProperties.Name="{Binding PageSetup.PagePosition}" AutomationProperties.HelpText="{x:Static pages:ReviewText.GoToPageTitle}">
+            <Grid>
+              <TextBlock x:Name="PagePositionLabel" Text="{Binding PageSetup.PagePosition}" VerticalAlignment="Center" Foreground="{DynamicResource Kyf.Brush.Text}" />
+              <TextBlock x:Name="PagePositionShortLabel" Text="{Binding PageSetup.PagePositionShort}" VerticalAlignment="Center" Foreground="{DynamicResource Kyf.Brush.Text}" Visibility="Collapsed" />
+            </Grid>
+          </Button>
+          <Popup x:Name="GoToPopup" PlacementTarget="{Binding ElementName=PagePositionButton}" Placement="Top" VerticalOffset="-8" StaysOpen="False" AllowsTransparency="True"
+                 IsOpen="{Binding PageSetup.IsGoToOpen}" Opened="OnGoToOpened">
+            <Border Background="{DynamicResource Kyf.Brush.Surface}" BorderBrush="{DynamicResource Kyf.Brush.ControlBorder}" BorderThickness="1" CornerRadius="{DynamicResource Kyf.Radius.Card}" Padding="16,12" Margin="0,0,0,4">
+              <StackPanel KeyDown="OnGoToKey">
+                <TextBlock Text="{x:Static pages:ReviewText.GoToPageTitle}" FontWeight="SemiBold" Foreground="{DynamicResource Kyf.Brush.Text}" Margin="0,0,0,8" />
+                <DockPanel>
+                  <Button x:Name="GoToButton" DockPanel.Dock="Right" Style="{DynamicResource Kyf.Button.Primary}" Margin="24,0,0,0" Padding="16,0" Content="{x:Static pages:ReviewText.GoToPageGo}" Command="{Binding PageSetup.GoToCommand}" />
+                  <TextBox x:Name="GoToBox" Width="56" Text="{Binding PageSetup.GoToText, UpdateSourceTrigger=PropertyChanged}" HorizontalContentAlignment="Center" VerticalAlignment="Center"
+                           AutomationProperties.Name="{x:Static pages:ReviewText.GoToPageNumber}" AutomationProperties.HelpText="{x:Static pages:ReviewText.GoToPageHelp}" />
+                  <TextBlock Text="{Binding PageSetup.GoToOf}" Style="{DynamicResource Kyf.Text.Secondary}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                </DockPanel>
+                <TextBlock Text="{x:Static pages:ReviewText.GoToPageHelp}" Style="{DynamicResource Kyf.Text.Caption}" Margin="0,8,0,0" />
+              </StackPanel>
+            </Border>
+          </Popup>
+        </Grid>
         <Button x:Name="PaperButton" Style="{DynamicResource Kyf.Button.Tool}" Margin="0,0,8,0" Tag="{Binding PageSetup.IsPaperOn}" Command="{Binding PageSetup.TogglePaperCommand}"
                 ToolTip="{x:Static editing:EditingText.PaperToggle}" AutomationProperties.Name="{x:Static editing:EditingText.PaperToggle}">
           <editing:RibbonGlyph Icon="{x:Static editing:RibbonIcons.PaperToggle}" />

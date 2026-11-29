@@ -47,6 +47,8 @@ namespace KyfRev.Presentation.Wpf.Editing;
 [JsonDerivedType(typeof(PageRequest), "page")]
 [JsonDerivedType(typeof(PageBreakRequest), "pageBreak")]
 [JsonDerivedType(typeof(PaperRequest), "paper")]
+[JsonDerivedType(typeof(GoToPageRequest), "goToPage")]
+[JsonDerivedType(typeof(CropRequest), "crop")]
 internal abstract record EditorRequest;
 
 /// <summary>Ouvre ce Markdown : rien à enregistrer, rien à annuler.</summary>
@@ -184,6 +186,16 @@ internal sealed record PageBreakRequest(bool Blank) : EditorRequest;
 /// </summary>
 internal sealed record PaperRequest(string Style, double Step = 0) : EditorRequest;
 
+/// <summary>« Aller à la page » (rangée 36B) : la fiche glisse jusqu'à cette page, comptée à partir de 1.</summary>
+internal sealed record GoToPageRequest(int Page) : EditorRequest;
+
+/// <summary>
+/// Le rognage sur place de l'image choisie (rangée 36A) : « start » le commence, « keep » garde le cadre, « cancel » rend
+/// l'image d'avant, « whole » reprend l'image entière, « ratio » impose des proportions (<c>libre</c>, <c>carre</c>,
+/// <c>4:3</c>, <c>16:9</c> ou <c>origine</c>).
+/// </summary>
+internal sealed record CropRequest(string Action, string? Value = null) : EditorRequest;
+
 /// <summary>Entre dans le code du bloc à cet endroit.</summary>
 internal sealed record ShowBlockCodeRequest(int Position) : EditorRequest;
 
@@ -224,7 +236,7 @@ internal sealed record TextEvent(int? Id, string Markdown) : EditorEvent;
 internal sealed record SaveEvent : EditorEvent;
 
 /// <summary>Ce que le ruban affiche.</summary>
-internal sealed record ToolsEvent(bool Bold, bool Italic, bool Underline, bool Strike, bool Superscript, bool Subscript, bool Link, int Heading, bool InCode, ListKind? List, bool Table, string? Color, string? Size, TextAlign Align, bool CanUndo, bool CanRedo, TableState? TableLook = null, bool Code = false, bool Quote = false, ImageState? ImageLook = null) : EditorEvent;
+internal sealed record ToolsEvent(bool Bold, bool Italic, bool Underline, bool Strike, bool Superscript, bool Subscript, bool Link, int Heading, bool InCode, ListKind? List, bool Table, string? Color, string? Size, TextAlign Align, bool CanUndo, bool CanRedo, TableState? TableLook = null, bool Code = false, bool Quote = false, ImageState? ImageLook = null, NetworkState? Network = null) : EditorEvent;
 
 /// <summary>Ctrl+K, ou la réponse à une demande : le lien à préremplir.</summary>
 internal sealed record AskLinkEvent(string Label, string Address) : EditorEvent;
@@ -250,8 +262,11 @@ internal sealed record DroppedEvent(string Name, string? Base64, int? Position) 
 /// <summary>Ctrl+molette dans le texte : un cran de zoom de la fiche en plus (1) ou en moins (-1).</summary>
 internal sealed record ZoomEvent(int Step) : EditorEvent;
 
-/// <summary>Le nombre de pages de la fiche a changé ; zéro pour une feuille sans fin.</summary>
-internal sealed record PagesEvent(int Count) : EditorEvent;
+/// <summary>
+/// Le nombre de pages de la fiche, ou la page où l'on est (celle du curseur, ou celle du milieu de l'écran), a changé ;
+/// zéro pour une feuille sans fin.
+/// </summary>
+internal sealed record PagesEvent(int Count, int Current = 0) : EditorEvent;
 
 /// <summary>La page a besoin du dessin d'un bloc.</summary>
 internal sealed record AskDiagramEvent(string Language, string Code) : EditorEvent;
@@ -310,7 +325,7 @@ internal static class VisualContract
             _ when type == typeof(bool) => "boolean",
             _ when type == typeof(IReadOnlyList<string>) => "string[]",
             { IsEnum: true } => string.Join(" | ", Enum.GetNames(type).Select(name => $"\"{JsonNamingPolicy.CamelCase.ConvertName(name)}\"")),
-            _ when type == typeof(TableState) || type == typeof(ImageState) => "{ " + string.Join("; ", type.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            _ when type == typeof(TableState) || type == typeof(ImageState) || type == typeof(NetworkState) => "{ " + string.Join("; ", type.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
                 .Where(inner => inner.CanWrite)
                 .Select(inner => $"{JsonNamingPolicy.CamelCase.ConvertName(inner.Name)}: {Shape(inner, context)}")) + " }",
             _ => "Record<string, string>",

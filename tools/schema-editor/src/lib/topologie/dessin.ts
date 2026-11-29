@@ -38,6 +38,7 @@ import {
 } from "./vlans";
 import { liensVisibles, relationVisible, vue as vueDe } from "./vues";
 import { type Renvoi, renvoisDeLaPage, surLaPage } from "./pages";
+import { type ChampCache, Champs, type Masquage, type Morceau, texteDuMorceau } from "./masquage";
 
 export { icone } from "./pictogrammes";
 
@@ -887,6 +888,18 @@ export function adresseAffichee(equipement: Equipement): string {
 const texteSvg = (x: number, y: number, contenu: string, attributs = ""): string =>
   `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" ${attributs}>${echapper(contenu)}</text>`;
 
+/** Le contenu d'un texte fait de morceaux (34A) : chaque champ dans son `tspan`, que la page des dessins retrouve. */
+const contenuDesMorceaux = (morceaux: Morceau[]): string =>
+  morceaux
+    .map((m) =>
+      typeof m === "string" ? echapper(m) : `<tspan data-champ="${echapper(m.champ)}">${echapper(texteDuMorceau(m))}</tspan>`,
+    )
+    .join("");
+
+/** Un texte fait de morceaux, comme `texteSvg` le ferait du texte entier. */
+const texteDeMorceaux = (x: number, y: number, morceaux: Morceau[], attributs = ""): string =>
+  `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" ${attributs}>${contenuDesMorceaux(morceaux)}</text>`;
+
 function dessinerGroupe(g: Groupe): string {
   const couleur = g.couleur ?? "var(--graphique-1, #7f4ea8)";
   return [
@@ -1050,7 +1063,7 @@ export function occupationDuBloc(e: Equipement, adresses: boolean): Boite {
   return boiteTournee({ x0: bloc.x0 + dx, y0: bloc.y0 + dy, x1: bloc.x1 + dx, y1: bloc.y1 + dy }, e.pose?.angle);
 }
 
-function dessinerEquipement(e: Equipement, adresses = true): string {
+function dessinerEquipement(e: Equipement, adresses = true, champs?: Champs): string {
   const def = definition(e.type);
   const couleur = couleurDe(e);
   const x = e.position.x - COTE / 2;
@@ -1063,9 +1076,12 @@ function dessinerEquipement(e: Equipement, adresses = true): string {
     e.statut !== "actif"
       ? ` (${e.statut === "prevu" ? "prévu" : e.statut === "maintenance" ? "maintenance" : "hors service"})`
       : "";
+  // En révision (34A), le nom et l'adresse peuvent être des champs : leur texte n'est dessiné que dévoilé.
+  const caches = champs?.equipement(e, adresse) ?? {};
+  const nomCache = typeof caches.nom === "object" && caches.nom.cache;
   return [
     `<g${e.statut === "hors-service" ? ' opacity="0.45"' : ""}>`,
-    `<title>${echapper(`${e.nom} — ${def.nom}${statut}`)}</title>`,
+    `<title>${echapper(nomCache ? `${def.nom}${statut}` : `${e.nom} — ${def.nom}${statut}`)}</title>`,
     `<g filter="url(#ombre)"${e.statut === "prevu" ? ' opacity="0.55"' : ""}><g transform="translate(${x} ${y}) scale(${COTE / 64})">${illustration(def.icone, couleur)}</g></g>`,
     e.statut === "prevu"
       ? `<rect x="${(b.x0 - 5).toFixed(1)}" y="${(b.y0 - 5).toFixed(1)}" width="${(b.x1 - b.x0 + 10).toFixed(1)}" height="${(b.y1 - b.y0 + 10).toFixed(1)}" rx="8" fill="none" stroke="${SECONDAIRE}" stroke-width="1.5" stroke-dasharray="5 3"/>`
@@ -1077,17 +1093,17 @@ function dessinerEquipement(e: Equipement, adresses = true): string {
       ? `<circle cx="${b.x0.toFixed(1)}" cy="${b.y0.toFixed(1)}" r="6" fill="${COULEUR_MAINTENANCE}" stroke="${SURFACE}" stroke-width="2"/>`
       : "",
     bloc ? `<g transform="${bloc}">` : "",
-    texteSvg(
+    texteDeMorceaux(
       e.position.x,
       ligneDuNom(b, 0),
-      e.nom + statut,
+      [caches.nom ?? e.nom, statut],
       `text-anchor="middle" fill="${TEXTE}" font-size="13" font-weight="600" ${LISERE}`,
     ),
     adresse
-      ? texteSvg(
+      ? texteDeMorceaux(
           e.position.x,
           ligneDuNom(b, 1),
-          adresse,
+          [caches.adresse ?? adresse],
           `text-anchor="middle" fill="${SECONDAIRE}" font-size="11" font-family="Cascadia Mono, Consolas, monospace" ${LISERE}`,
         )
       : "",
@@ -1124,6 +1140,8 @@ export type Etiquette = {
   cle?: CleEtiquette;
   /** Placée à la main : le point du tracé où elle s'accroche. */
   ancre?: Point;
+  /** En révision (34A) : son texte en morceaux, dont des champs ; `texte` est alors ce qui se voit. */
+  morceaux?: Morceau[];
 };
 
 const largeurDe = (texte: string, taille: number) => texte.length * taille * 0.58 + 10;
@@ -1145,10 +1163,10 @@ export function dessinerEtiquette(e: Etiquette): string {
   return [
     e.titre || tournee ? `<g${tournee}>${e.titre ? `<title>${echapper(e.titre)}</title>` : ""}` : "",
     `<rect x="${b.x0.toFixed(1)}" y="${b.y0.toFixed(1)}" width="${(b.x1 - b.x0).toFixed(1)}" height="${(b.y1 - b.y0).toFixed(1)}" rx="${((b.y1 - b.y0) / 2).toFixed(1)}" fill="${SURFACE}" stroke="${contour}"${e.couleur ? ' stroke-width="1.5"' : ""}/>`,
-    texteSvg(
+    texteDeMorceaux(
       e.x,
       e.y + e.taille * 0.36,
-      e.texte,
+      e.morceaux ?? [e.texte],
       `text-anchor="middle" fill="${e.genre === "vlan" && e.couleur ? e.couleur : SECONDAIRE}" font-size="${e.taille}"${e.genre === "port" ? "" : ' font-weight="600"'}`,
     ),
     e.titre || tournee ? "</g>" : "",
@@ -1770,10 +1788,23 @@ export function dessinerRenvoi(r: Renvoi): string {
  * `page` (sinon la première), avec ses renvois vers les autres.
  */
 export function dessinerSchema(complet: Schema, options: { vue?: Vue; legende?: boolean; page?: string } = {}): string {
+  return dessinerAvecChamps(complet, options).svg;
+}
+
+/**
+ * Le dessin d'un schéma et ses champs : en révision (34A), `masque` dit ce qui est caché et ce qui est déjà dévoilé ;
+ * sans lui, aucun champ, et le dessin est celui de `dessinerSchema`.
+ */
+export function dessinerAvecChamps(
+  complet: Schema,
+  options: { vue?: Vue; legende?: boolean; page?: string; masque?: Masquage } = {},
+): { svg: string; champs: ChampCache[] } {
   const schema = surLaPage(complet, options.page);
   const v = options.vue ?? vueDe(schema.vue);
   const caches = masques(schema);
   const page = mettreEnPage(schema, v, caches);
+  const champs = options.masque && options.masque.genres.length > 0 ? new Champs(schema, options.masque) : undefined;
+  if (champs) for (const etiquettes of page.etiquettes.values()) for (const e of etiquettes) champs.etiquette(e);
   const renvois = renvoisDeLaPage(complet, options.page, caches);
   const cadre = elargir(cadreDuSchema(schema), [
     ...[...page.etiquettes.values()].flat().filter((e) => e.ancre).map((e) => boiteEtiquette(e, 8)),
@@ -1800,7 +1831,7 @@ export function dessinerSchema(complet: Schema, options: { vue?: Vue; legende?: 
   for (const r of renvois) parties.push(dessinerRenvoi(r));
 
   for (const e of schema.equipements)
-    if (!caches.has(e.id)) parties.push(dessinerEquipement(e, page.affichage.adresses));
+    if (!caches.has(e.id)) parties.push(dessinerEquipement(e, page.affichage.adresses, champs));
   if (page.affichage.annotations)
     for (const n of schema.annotations) if (!estZone(n)) parties.push(dessinerAnnotation(n));
 
@@ -1851,12 +1882,13 @@ export function dessinerSchema(complet: Schema, options: { vue?: Vue; legende?: 
     hauteur += legende.size > 0 ? 18 : 34;
   }
 
-  return [
+  const svg = [
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${cadre.x} ${cadre.y} ${cadre.largeur} ${hauteur}" width="${cadre.largeur}" height="${hauteur}" font-family="${POLICE}">`,
     `<defs>${DEFINITIONS}</defs>`,
     ...parties,
     "</svg>",
   ].join("");
+  return { svg, champs: champs?.liste ?? [] };
 }
 
 /** Description accessible d'un schéma (lecteurs d'écran). */

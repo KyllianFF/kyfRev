@@ -20,6 +20,9 @@ public static class CorePages
     /// <summary>Une fiche ouverte, en lecture, en révision ou en écriture.</summary>
     public const string Sheet = "fiche";
 
+    /// <summary>Un fichier Markdown pris hors du coffre (rangée 35C), en lecture ou en écriture.</summary>
+    public const string Outside = "ailleurs";
+
     /// <summary>Identifiant de la vue « Définitions ».</summary>
     public const string Definitions = "definitions";
 

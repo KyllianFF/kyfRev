@@ -359,8 +359,11 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
 
     private PageLayout _page = PageLayout.Default;
 
-    /// <summary>Le nombre de pages de la fiche a changé ; zéro pour une feuille sans fin.</summary>
+    /// <summary>Le nombre de pages de la fiche, ou la page où l'on est, a changé ; zéro pour une feuille sans fin.</summary>
     public event EventHandler<int>? PagesChanged;
+
+    /// <summary>La page où l'on est : celle du curseur, ou celle du milieu de l'écran ; zéro sans pages.</summary>
+    public int CurrentPage { get; private set; }
 
     /// <summary>La feuille de la fiche : son format, son orientation et ses marges. Le texte s'y coule en pages.</summary>
     internal void SetPage(PageLayout layout)
@@ -494,6 +497,35 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
     /// <inheritdoc/>
     public void SetImageLook(string change, string? value) => Post(new ImageLookRequest(change, value));
 
+    /// <inheritdoc/>
+    /// <remarks>
+    /// L'image se rogne à sa place (rangée 36A). Au début, le clavier va au texte mis en forme : ses poignées se prennent
+    /// avec Tab et les flèches, Entrée garde, Échap annule.
+    /// </remarks>
+    public bool Crop(string action, string? value)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        Post(new CropRequest(action, value));
+        if (action == "start" && !_disposed && _view.Visibility == Visibility.Visible)
+        {
+            _view.Focus();
+        }
+        return true;
+    }
+
+    /// <summary>« Aller à la page » : la fiche glisse jusqu'à cette page, et le curseur se pose au début de son texte.</summary>
+    public void GoToPage(int page)
+    {
+        if (page > 0)
+        {
+            Post(new GoToPageRequest(page));
+            if (!_disposed && _view.Visibility == Visibility.Visible)
+            {
+                _view.Focus();
+            }
+        }
+    }
+
     /// <summary>Le fichier d'une image d'après l'adresse d'où la page la lit, depuis la racine du coffre ; rien si elle ne vient pas du coffre.</summary>
     internal static string? VaultPathOf(string? address) =>
         address is not null && address.StartsWith(VaultResources, StringComparison.Ordinal) ? Uri.UnescapeDataString(address[VaultResources.Length..]) : null;
@@ -603,7 +635,7 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
                 SaveAsked?.Invoke(this, EventArgs.Empty);
                 break;
             case ToolsEvent tools:
-                ToolsChanged?.Invoke(this, new EditorTools(tools.Bold, tools.Italic, tools.Underline, tools.Strike, tools.Superscript, tools.Subscript, tools.Heading, tools.List, tools.CanUndo, tools.CanRedo, tools.Color, tools.Size, tools.Align, tools.TableLook, tools.Code, tools.Quote, tools.ImageLook));
+                ToolsChanged?.Invoke(this, new EditorTools(tools.Bold, tools.Italic, tools.Underline, tools.Strike, tools.Superscript, tools.Subscript, tools.Heading, tools.List, tools.CanUndo, tools.CanRedo, tools.Color, tools.Size, tools.Align, tools.TableLook, tools.Code, tools.Quote, tools.ImageLook, tools.Network));
                 break;
             case AskDiagramEvent diagram:
                 _ = AnswerDiagramAsync(diagram);
@@ -628,6 +660,7 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
                 _ = OpenMenuAsync(menu);
                 break;
             case PagesEvent pages:
+                CurrentPage = Math.Clamp(pages.Current, 0, Math.Max(0, pages.Count));
                 PagesChanged?.Invoke(this, Math.Max(0, pages.Count));
                 break;
             case ZoomEvent zoom:
@@ -690,7 +723,8 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
         {
             items.Add(new Separator());
             items.Add(ActionMenus.Item(ImageMaskText.Action, () => ImageMasksAsked?.Invoke(this, new ImageMasksQuestion(image, path, menu.ImageTitle))));
-            items.Add(ActionMenus.Item(EditingText.ImageCrop, () => ImageMasksAsked?.Invoke(this, new ImageMasksQuestion(image, path, menu.ImageTitle) { Crop = true })));
+            // Le clic droit a déjà choisi l'image : elle se rogne à sa place (rangée 36A).
+            items.Add(ActionMenus.Item(EditingText.ImageCrop, () => Crop("start", null)));
         }
         items.Add(new Separator());
         items.Add(ActionMenus.Item(EditingText.DeleteImage, () => Post(new DeleteBlockRequest(image))));

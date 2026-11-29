@@ -20,4 +20,30 @@ public sealed partial class ShellViewModel
     /// <summary>Ferme l'avis.</summary>
     [RelayCommand]
     private void CloseNotice() => Notice = null;
+
+    /// <summary>
+    /// Montre un fichier pris d'ailleurs (rangée 35C) : dans l'espace de travail quand un coffre est ouvert, sinon par-dessus
+    /// l'accueil ou le déverrouillage, sans menu. Rend de quoi revenir à ce qui était montré ; rien dans l'espace de travail, où
+    /// le menu y suffit.
+    /// </summary>
+    public Action? ShowOutside(NavigationItem item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        if (!IsWelcome)
+        {
+            Navigate(item);
+            return null;
+        }
+        ClosePalette();
+        IsHelpOpen = false;
+        var before = Current;
+        Current = item;
+        return () =>
+        {
+            if (ReferenceEquals(Current, item))
+            {
+                Current = before;
+            }
+        };
+    }
 }

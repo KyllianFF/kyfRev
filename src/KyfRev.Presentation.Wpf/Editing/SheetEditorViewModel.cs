@@ -75,7 +75,8 @@ public sealed record EditorEnvironment(ISpelling Spelling, string WebDataFolder,
 /// <param name="Code">Du code dans le texte.</param>
 /// <param name="Quote">Une citation.</param>
 /// <param name="Image">L'image choisie, dans le texte mis en forme ; rien si la sélection n'en est pas une.</param>
-public sealed record EditorTools(bool Bold, bool Italic, bool Underline, bool Strike, bool Superscript, bool Subscript, int Heading, ListKind? List, bool CanUndo, bool CanRedo, string? Color = null, string? Size = null, TextAlign Align = TextAlign.Left, TableState? Table = null, bool Code = false, bool Quote = false, ImageState? Image = null);
+/// <param name="Network">Le schéma réseau choisi, ou celui où est le curseur, dans le texte mis en forme ; rien ailleurs.</param>
+public sealed record EditorTools(bool Bold, bool Italic, bool Underline, bool Strike, bool Superscript, bool Subscript, int Heading, ListKind? List, bool CanUndo, bool CanRedo, string? Color = null, string? Size = null, TextAlign Align = TextAlign.Left, TableState? Table = null, bool Code = false, bool Quote = false, ImageState? Image = null, NetworkState? Network = null);
 
 /// <summary>L'image choisie dans le texte mis en forme : ses réglages, écrits dans son titre Markdown.</summary>
 /// <param name="Position">Où elle se trouve.</param>
@@ -90,7 +91,9 @@ public sealed record EditorTools(bool Bold, bool Italic, bool Underline, bool St
 /// <param name="ShownWidth">Sa largeur à l'écran, en pixels de la fiche.</param>
 /// <param name="ShownHeight">Sa hauteur à l'écran, en pixels de la fiche.</param>
 /// <param name="Room">La largeur du texte autour d'elle, en pixels de la fiche : celle qu'elle peut prendre au plus.</param>
-public sealed record ImageState(int Position, string Address, string? Title, string Alt, bool Editable, int? Width, string Align, string? Crop, int Masks, double ShownWidth = 0, double ShownHeight = 0, double Room = 0)
+/// <param name="Cropping">Elle est en train d'être rognée, à sa place dans la fiche (rangée 36A).</param>
+/// <param name="Ratio">Les proportions imposées au cadre pendant le rognage : <c>libre</c>, <c>carre</c>, <c>4:3</c>, <c>16:9</c> ou <c>origine</c>.</param>
+public sealed record ImageState(int Position, string Address, string? Title, string Alt, bool Editable, int? Width, string Align, string? Crop, int Masks, double ShownWidth = 0, double ShownHeight = 0, double Room = 0, bool Cropping = false, string Ratio = "libre")
 {
     /// <summary>Un centimètre, en pixels de la fiche : 96 par pouce.</summary>
     public const double PixelsPerCentimetre = 96 / 2.54;
@@ -288,6 +291,12 @@ internal interface IEditorSurface
     /// <summary>Change l'apparence de l'image choisie, ou sa description (voir la demande « imageLook »).</summary>
     void SetImageLook(string change, string? value);
 
+    /// <summary>
+    /// Le rognage sur place de l'image choisie (voir la demande « crop ») ; faux si cette façon d'écrire ne sait pas
+    /// rogner sur place : la fenêtre « Rogner l'image » prend le relais.
+    /// </summary>
+    bool Crop(string action, string? value);
+
     /// <summary>Crée un bloc de code, ou change le langage de celui où est le curseur.</summary>
     void InsertCode(string language);
 
@@ -348,8 +357,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
     private const int SaveAttempts = 3;
 
     private readonly OpenedSheet _sheet;
-    private readonly EditingUseCases _editing;
-    private readonly SheetUseCases _sheets;
+    private readonly IEditedFile _file;
     private readonly bool _crlf;
     private readonly ulong _session;
     private readonly DispatcherTimer _saveTimer;
@@ -390,16 +398,20 @@ public sealed partial class SheetEditorViewModel : ObservableObject
     private bool _mustWrite;
     private int? _formulaPosition;
 
-    /// <summary>L'écriture de <paramref name="sheet"/>.</summary>
+    /// <summary>L'écriture de <paramref name="sheet"/>, une fiche du coffre.</summary>
     public SheetEditorViewModel(OpenedSheet sheet, EditingUseCases editing, SheetUseCases sheets, EditorEnvironment environment)
+        : this(sheet, new VaultEditedFile(sheet?.Id ?? throw new ArgumentNullException(nameof(sheet)), editing ?? throw new ArgumentNullException(nameof(editing)), sheets ?? throw new ArgumentNullException(nameof(sheets))), environment)
+    {
+    }
+
+    /// <summary>L'écriture de <paramref name="sheet"/>, enregistrée par <paramref name="file"/> : une fiche du coffre ou un fichier d'ailleurs (rangée 35C).</summary>
+    public SheetEditorViewModel(OpenedSheet sheet, IEditedFile file, EditorEnvironment environment)
     {
         ArgumentNullException.ThrowIfNull(sheet);
-        ArgumentNullException.ThrowIfNull(editing);
-        ArgumentNullException.ThrowIfNull(sheets);
+        ArgumentNullException.ThrowIfNull(file);
         ArgumentNullException.ThrowIfNull(environment);
         _sheet = sheet;
-        _editing = editing;
-        _sheets = sheets;
+        _file = file;
         Environment = environment;
         _crlf = sheet.Body.Contains("\r\n", StringComparison.Ordinal);
         _fingerprint = sheet.Fingerprint;
@@ -497,6 +509,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsTasks))]
     [NotifyPropertyChangedFor(nameof(IsInTable))]
     [NotifyPropertyChangedFor(nameof(IsOnImage), nameof(CanChangeImage), nameof(ShowsImageCaption), nameof(ImageAlt), nameof(ImageWidthCm), nameof(ImageHeightCm))]
+    [NotifyPropertyChangedFor(nameof(IsCropping), nameof(IsNotCropping), nameof(CanSetImage), nameof(CropRatioLabel), nameof(CropRatioShort), nameof(IsOnNetwork), nameof(NetworkId), nameof(HidesAddresses), nameof(HidesVlans), nameof(HidesInterfaces), nameof(HidesNames))]
     public partial EditorTools? Tools { get; private set; }
 
     /// <summary>Une image est choisie dans le texte mis en forme : l'onglet Image se montre.</summary>
@@ -504,6 +517,29 @@ public sealed partial class SheetEditorViewModel : ObservableObject
 
     /// <summary>Ses réglages peuvent changer : son titre n'est pas une légende écrite à la main.</summary>
     public bool CanChangeImage => Tools?.Image is { Editable: true };
+
+    /// <summary>L'image choisie est en train d'être rognée, à sa place dans la fiche (rangée 36A) : le reste du ruban attend.</summary>
+    public bool IsCropping => Tools?.Image is { Cropping: true };
+
+    /// <summary>Rien n'est en train d'être rogné.</summary>
+    public bool IsNotCropping => !IsCropping;
+
+    /// <summary>Ses réglages peuvent changer maintenant : ni légende, ni rognage en cours.</summary>
+    public bool CanSetImage => CanChangeImage && !IsCropping;
+
+    /// <summary>« Libre », « Carré », « 4:3 », « 16:9 » ou « D'origine » : les proportions imposées au cadre.</summary>
+    public string CropRatioShort => (Tools?.Image?.Ratio) switch
+    {
+        "carre" => EditingText.CropRatioSquare,
+        "origine" => EditingText.CropRatioOriginal,
+        "4:3" or "16:9" => Tools!.Image!.Ratio,
+        _ => EditingText.CropRatioFree,
+    };
+
+    /// <summary>« Proportions : libre ».</summary>
+    public string CropRatioLabel => string.Format(CultureInfo.GetCultureInfo("fr-FR"), CropRatioFormat, CropRatioShort.ToLower(CultureInfo.GetCultureInfo("fr-FR")));
+
+    private static readonly System.Text.CompositeFormat CropRatioFormat = System.Text.CompositeFormat.Parse(EditingText.CropRatioFormat);
 
     /// <summary>L'image choisie a une légende écrite à la main : l'onglet dit pourquoi ses réglages sont éteints.</summary>
     public bool ShowsImageCaption => Tools?.Image is { Editable: false };
@@ -855,7 +891,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         var version = ++_previewVersion;
         await surface.SyncAsync().ConfigureAwait(true);
         var text = surface.Text;
-        var reading = await Task.Run(() => SheetReading.Of(_sheet with { Body = text, Annotations = [] }, _sheets)).ConfigureAwait(true);
+        var reading = await Task.Run(() => SheetReading.Of(_sheet with { Body = text, Annotations = [] }, _file.ReadResource)).ConfigureAwait(true);
         if (version == _previewVersion)
         {
             Preview = reading;
@@ -863,7 +899,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
     }
 
     /// <summary>Le contenu d'une image du coffre, pour le texte mis en forme.</summary>
-    public Outcome<byte[]> ReadResource(string path) => _sheets.ReadResource(path);
+    public Outcome<byte[]> ReadResource(string path) => _file.ReadResource(path);
 
     /// <summary>Copie des images choisies à côté de la fiche et les insère.</summary>
     public async Task InsertImageFilesAsync(IReadOnlyList<string> paths, int? position = null)
@@ -901,7 +937,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
             Problem = EditingText.ImageTooLarge(name);
             return false;
         }
-        var outcome = await Task.Run(() => _editing.AddImage(SheetId, name, content)).ConfigureAwait(true);
+        var outcome = await Task.Run(() => _file.AddImage(name, content)).ConfigureAwait(true);
         if (!outcome.Succeeded)
         {
             Problem = outcome.Error;
@@ -1040,7 +1076,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
                 _mustWrite = false;
                 State = SaveState.Saving;
                 var (fingerprint, session, written) = (_fingerprint, _session, ToDisk(current));
-                var outcome = await Task.Run(() => _editing.Save(SheetId, written, fingerprint, session)).ConfigureAwait(true);
+                var outcome = await Task.Run(() => _file.Save(written, fingerprint, session)).ConfigureAwait(true);
                 if (!outcome.Succeeded)
                 {
                     Problem = outcome.Error;
@@ -1095,7 +1131,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         ConflictRows = null;
         await surface.SyncAsync().ConfigureAwait(true);
         var mine = ToDisk(Full(surface.Text));
-        var kept = await Task.Run(() => _editing.KeepAsVersion(SheetId, mine)).ConfigureAwait(true);
+        var kept = await Task.Run(() => _file.KeepAsVersion(mine)).ConfigureAwait(true);
         if (!kept.Succeeded)
         {
             Problem = kept.Error;
@@ -1251,9 +1287,38 @@ public sealed partial class SheetEditorViewModel : ObservableObject
     [RelayCommand]
     private void MaskImage() => AskImageDialog(crop: false);
 
-    /// <summary>« Rogner… » sur l'image choisie.</summary>
+    /// <summary>
+    /// « Rogner » sur l'image choisie : à sa place dans la fiche (rangée 36A) ; une seconde fois, le cadre est gardé. Ce qui
+    /// ne sait pas rogner sur place ouvre la fenêtre « Rogner l'image ».
+    /// </summary>
     [RelayCommand]
-    private void CropImage() => AskImageDialog(crop: true);
+    private void CropImage()
+    {
+        if (IsCropping)
+        {
+            _surface?.Crop("keep", null);
+        }
+        else if (Tools?.Image is { Editable: true } && _surface?.Crop("start", null) != true)
+        {
+            AskImageDialog(crop: true);
+        }
+    }
+
+    /// <summary>Garde le cadre tracé : l'image se montre rognée (Entrée).</summary>
+    [RelayCommand]
+    private void KeepCrop() => _surface?.Crop("keep", null);
+
+    /// <summary>Rend l'image d'avant (Échap).</summary>
+    [RelayCommand]
+    private void CancelCrop() => _surface?.Crop("cancel", null);
+
+    /// <summary>Pendant le rognage : le cadre reprend toute l'image ; il reste à le garder.</summary>
+    [RelayCommand]
+    private void WholeCrop() => _surface?.Crop("whole", null);
+
+    /// <summary>Impose des proportions au cadre : <c>libre</c>, <c>carre</c>, <c>4:3</c>, <c>16:9</c> ou <c>origine</c>.</summary>
+    [RelayCommand]
+    private void SetCropRatio(string ratio) => _surface?.Crop("ratio", ratio);
 
     private void AskImageDialog(bool crop)
     {
@@ -1275,8 +1340,14 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         {
             return;
         }
+        if (_file.Versions is not { } versions)
+        {
+            // Hors du coffre, il n'y a pas d'historique : il vit dans le coffre.
+            Problem = EditingText.NoHistoryOutside;
+            return;
+        }
         await surface.SyncAsync().ConfigureAwait(true);
-        var history = new VersionsViewModel(_editing, SheetId, Full(surface.Text), RestoreVersionAsync);
+        var history = new VersionsViewModel(versions, SheetId, Full(surface.Text), RestoreVersionAsync);
         history.Closed += (_, _) => CloseHistory();
         History = history;
     }
@@ -1300,8 +1371,8 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         {
             return false;
         }
-        var (id, fingerprint) = (SheetId, _fingerprint);
-        var restored = await Task.Run(() => _editing.RestoreVersion(id, name, fingerprint)).ConfigureAwait(true);
+        var fingerprint = _fingerprint;
+        var restored = await Task.Run(() => _file.RestoreVersion(name, fingerprint)).ConfigureAwait(true);
         if (!restored.Succeeded)
         {
             Problem = restored.Error;
@@ -1581,7 +1652,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
             return;
         }
         _loadingKnown = true;
-        var listed = await Task.Run(_sheets.List).ConfigureAwait(true);
+        var listed = await Task.Run(_file.Sheets).ConfigureAwait(true);
         _known = listed.Succeeded ? listed.Value : [];
         _loadingKnown = false;
         if (_inputStart is not null)

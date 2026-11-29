@@ -268,6 +268,10 @@ public sealed partial class SettingsHubViewModel : ObservableObject, INavigation
                     ResistanceText.SettingTitle,
                     ResistanceText.ThresholdSetting,
                     ResistanceText.OnToday,
+                    RelearnText.SettingTitle,
+                    RelearnText.Enabled,
+                    RelearnText.Returns,
+                    RelearnText.Maximum,
                 ],
             },
             new SettingsTab(ModulesSettingsText.Tab, modules, vault, Icons.Puzzle, string.Empty, MoreSettingsText.ModulesAbout)

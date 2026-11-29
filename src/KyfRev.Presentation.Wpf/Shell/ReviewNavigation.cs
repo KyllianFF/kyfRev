@@ -1,3 +1,4 @@
+using KyfRev.Application;
 using KyfRev.Application.Model;
 using KyfRev.Application.Ports;
 using KyfRev.Application.UseCases;
@@ -27,6 +28,9 @@ public interface IReviewOpener
 
     /// <summary>Ouvre une fiche, sur un de ses passages.</summary>
     void OpenPassageInSheet(string sheetId, string passageId);
+
+    /// <summary>Ouvre une fiche, ce morceau de son texte affiché choisi (là où un équipement est cité, 34D).</summary>
+    void OpenSheetAt(string sheetId, int? start, int? finish) => OpenSheet(sheetId);
 
     /// <summary>Ouvre une fiche, pour la réviser.</summary>
     void ReviseSheet(string sheetId);
@@ -117,6 +121,12 @@ public sealed class ReviewNavigation : IReviewOpener
     /// <summary>Les actions communes sur une fiche, données aux fiches qu'on ouvre ; rien sans elles.</summary>
     public SheetActionsViewModel? SheetActions { get; set; }
 
+    /// <summary>
+    /// Les notions à ne pas confondre (rangée 33E) : en séance, celles d'un même groupe se suivent, puis se comparent ; rien
+    /// sans elles.
+    /// </summary>
+    public ConfusableUseCases? Confusables { get; set; }
+
     private DateOnly Today => DateOnly.FromDateTime(_time.GetLocalNow().DateTime);
 
     private ShellViewModel Shell => _shell ?? throw new InvalidOperationException("La coquille n'est pas encore assemblée.");
@@ -178,9 +188,9 @@ public sealed class ReviewNavigation : IReviewOpener
     /// <summary>Ouvre une fiche en lecture, et y sélectionne un texte s'il est donné : là où une extension la rouvre.</summary>
     /// <param name="sheetId">La fiche.</param>
     /// <param name="start">Le début du texte, dans le texte affiché.</param>
-    /// <param name="end">Sa fin.</param>
-    public void OpenSheetAt(string sheetId, int? start, int? end) =>
-        OpenSheet(sheetId, revising: false, range: start is { } from && end is { } to && to > from ? (from, to) : null);
+    /// <param name="finish">Sa fin.</param>
+    public void OpenSheetAt(string sheetId, int? start, int? finish) =>
+        OpenSheet(sheetId, revising: false, range: start is { } from && finish is { } to && to > from ? (from, to) : null);
 
     /// <inheritdoc/>
     public void WriteSheet(string sheetId) => OpenSheet(sheetId, revising: false, writes: true);
@@ -358,11 +368,17 @@ public sealed class ReviewNavigation : IReviewOpener
         {
             return;
         }
-        ShowSession(new StudySession(vault, Today, [.. items.Select(item => new SessionItem(item.Kind, item.Id, item.SheetId))], 0, 0, 0, 0, TimeSpan.Zero, activeRecall));
+        IReadOnlyList<SessionItem> due = [.. items.Select(item => new SessionItem(item.Kind, item.Id, item.SheetId))];
+        // Les notions d'un même groupe se suivent ; un groupe illisible ne change rien à la séance.
+        if (Confusables?.Arrange(due) is { Succeeded: true } arranged)
+        {
+            due = arranged.Value;
+        }
+        ShowSession(new StudySession(vault, Today, [.. due], 0, 0, 0, 0, TimeSpan.Zero, activeRecall));
     }
 
     /// <inheritdoc/>
-    public int? ResumableItems() => Resumable()?.Remaining;
+    public int? ResumableItems() => Resumable() is { } session ? session.Remaining + session.ToRelearn.Length : null;
 
     /// <inheritdoc/>
     public void ResumeSession()
@@ -375,7 +391,7 @@ public sealed class ReviewNavigation : IReviewOpener
 
     /// <summary>La séance gardée, si elle est de ce coffre et d'aujourd'hui, et qu'il lui reste des éléments.</summary>
     private StudySession? Resumable() =>
-        _sessions.Load() is { Remaining: > 0 } session && session.Day == Today && _vaults.State().Vault is { } vault && session.Vault == vault ? session : null;
+        _sessions.Load() is { HasMore: true } session && session.Day == Today && _vaults.State().Vault is { } vault && session.Vault == vault ? session : null;
 
     private void ShowSession(StudySession session)
     {
@@ -387,7 +403,10 @@ public sealed class ReviewNavigation : IReviewOpener
             study!.Interrupt();
             shell.Navigate(from);
         }
-        study = new StudySessionViewModel(session, _sessions, _time, (item, activeRecall) => ItemPage(item, activeRecall, Leave), () => shell.Navigate(from), shell.ToggleFullScreen);
+        study = new StudySessionViewModel(session, _sessions, _time, (item, activeRecall) => ItemPage(item, activeRecall, Leave), () => shell.Navigate(from), shell.ToggleFullScreen)
+        {
+            Relearn = RelearnRules.Of(_machine?.Current ?? new MachinePreferences()),
+        };
         shell.Navigate(new NavigationItem("seance", SessionText.Session, Icons.Calendar, int.MaxValue, study));
     }
 
@@ -396,6 +415,14 @@ public sealed class ReviewNavigation : IReviewOpener
 
     private object ItemPage(SessionItem item, bool activeRecall, Action leave)
     {
+        if (item.Comparison)
+        {
+            var group = item.Group ?? string.Empty;
+            var confusables = Confusables;
+            var comparison = new ConfusableComparisonViewModel(group, () => confusables?.Compare(group) ?? Outcome.Refused<ConfusableComparison>(ConfusablesText.DialogTitle), leave);
+            comparison.LoadCommand.Execute(null);
+            return comparison;
+        }
         if (item.Kind == ItemKind.Sheet)
         {
             var sheet = SheetPage(item.Id, leave, revising: true, () => activeRecall, inSession: true);

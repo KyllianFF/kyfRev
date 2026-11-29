@@ -4,6 +4,7 @@ using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using KyfRev.Presentation.Wpf.Pages;
+using KyfRev.Presentation.Wpf.Schemas;
 
 namespace KyfRev.Presentation.Wpf.Reading;
 
@@ -21,10 +22,12 @@ internal sealed class TextLayer(Func<string, Brush?> findBrush)
     private const string PassageMarker = "Kyf.Brush.MarkerPassage";
     private const string DefinitionMarker = "Kyf.Brush.MarkerSheet";
     private const string WordMarker = "Kyf.Brush.TextSecondary";
+    private const string DeviceMarker = "Kyf.Brush.Primary";
     private const int WordTipLength = 400;
 
     private static readonly DashStyle Dots = FrozenDots();
     private static readonly DashStyle WordDots = Frozen(new DashStyle([1, 3], 0));
+    private static readonly DashStyle DeviceDashes = Frozen(new DashStyle([3, 2], 0));
 
     private readonly List<Segment> _segments = [];
     private readonly Dictionary<Run, Segment> _byRun = [];
@@ -33,6 +36,7 @@ internal sealed class TextLayer(Func<string, Brush?> findBrush)
     private string? _active;
     private IReadOnlyList<TextHole> _holes = [];
     private IReadOnlyList<DefinedWordMark> _words = [];
+    private IReadOnlyList<DeviceMark> _devices = [];
 
     private static DashStyle FrozenDots() => Frozen(new DashStyle([1, 2], 0));
 
@@ -48,7 +52,7 @@ internal sealed class TextLayer(Func<string, Brush?> findBrush)
         var segment = new Segment(run, start, run.Text.Length);
         _segments.Add(segment);
         _byRun[run] = segment;
-        if (_highlights.Count > 0 || _words.Count > 0)
+        if (_highlights.Count > 0 || _words.Count > 0 || _devices.Count > 0)
         {
             Apply(_segments.Count - 1);
         }
@@ -87,6 +91,26 @@ internal sealed class TextLayer(Func<string, Brush?> findBrush)
     /// <summary>Le mot défini à l'endroit visé par la souris ; rien s'il n'y en a pas.</summary>
     public DefinedWordMark? WordAt(object? source) =>
         source is Run run && _byRun.TryGetValue(run, out var segment) ? WordOver(segment.Start, segment.End) : null;
+
+    /// <summary>Change les équipements des schémas marqués dans le texte (rangée 34D), d'un tiret vert.</summary>
+    public void SetDevices(IReadOnlyList<DeviceMark> devices)
+    {
+        _devices = devices;
+        for (var i = 0; i < _segments.Count; i++)
+        {
+            i += Apply(i);
+        }
+    }
+
+    /// <summary>Les équipements marqués.</summary>
+    public IReadOnlyList<DeviceMark> Devices => _devices;
+
+    /// <summary>L'équipement marqué à l'endroit visé ; rien s'il n'y en a pas.</summary>
+    public DeviceMark? DeviceAt(object? source) =>
+        source is Run run && _byRun.TryGetValue(run, out var segment) ? DeviceOver(segment.Start, segment.End) : null;
+
+    /// <summary>Le texte d'un morceau marqué, pour les essais : ses morceaux et leur trait.</summary>
+    internal IEnumerable<Run> RunsOf(DeviceMark device) => RunsBetween(device.Start, device.End);
 
     /// <summary>Change les trous encore masqués.</summary>
     public void SetHoles(IReadOnlyList<TextHole> holes)
@@ -203,6 +227,21 @@ internal sealed class TextLayer(Func<string, Brush?> findBrush)
         return true;
     }
 
+    /// <summary>
+    /// Coupe un morceau de texte en deux, à <paramref name="offset"/> caractères de son début : la mise en pages coupe un
+    /// paragraphe entre deux lignes (rangée 36B). Rend le second morceau ; rien si ce morceau n'est pas connu ici.
+    /// </summary>
+    public Run? Cut(Run run, int offset)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        if (!_byRun.TryGetValue(run, out var segment) || offset <= 0 || offset >= segment.Length)
+        {
+            return null;
+        }
+        SplitAt(segment.Start + offset);
+        return run.NextInline as Run;
+    }
+
     /// <summary>Coupe le morceau qui contient <paramref name="position"/>, s'il la contient en son milieu.</summary>
     private void SplitAt(int position)
     {
@@ -236,6 +275,9 @@ internal sealed class TextLayer(Func<string, Brush?> findBrush)
     private DefinedWordMark? WordOver(int start, int end) =>
         _words.FirstOrDefault(word => word.Start < end && word.End > start);
 
+    private DeviceMark? DeviceOver(int start, int end) =>
+        _devices.FirstOrDefault(device => device.Start < end && device.End > start);
+
     private List<Highlight> Covering(int start, int end) =>
         [.. _highlights.Where(highlight => highlight.Start < end && highlight.End > start)];
 
@@ -246,6 +288,7 @@ internal sealed class TextLayer(Func<string, Brush?> findBrush)
         var covering = Covering(segment.Start, segment.End);
         var cuts = covering.SelectMany(highlight => new[] { highlight.Start, highlight.End })
             .Concat(_words.Where(word => word.Start < segment.End && word.End > segment.Start).SelectMany(word => new[] { word.Start, word.End }))
+            .Concat(_devices.Where(device => device.Start < segment.End && device.End > segment.Start).SelectMany(device => new[] { device.Start, device.End }))
             .Where(cut => cut > segment.Start && cut < segment.End)
             .Distinct()
             .Order()
@@ -280,22 +323,29 @@ internal sealed class TextLayer(Func<string, Brush?> findBrush)
         var hidden = HoleOver(segment.Start, segment.End) is not null;
         // Un mot défini ailleurs ne se marque que hors des passages et des trous : il n'y ajouterait que du bruit.
         var word = covering.Count == 0 && !hidden ? WordOver(segment.Start, segment.End) : null;
-        if (covering.Count == 0 && !segment.IsStyled && !hidden && word is null)
+        // Un équipement d'un schéma (34D) ne se marque que là où rien d'autre ne l'est.
+        var device = covering.Count == 0 && !hidden && word is null ? DeviceOver(segment.Start, segment.End) : null;
+        if (covering.Count == 0 && !segment.IsStyled && !hidden && word is null && device is null)
         {
             return;
         }
         var run = segment.Run;
-        segment.IsStyled = covering.Count > 0 || hidden || word is not null;
+        segment.IsStyled = covering.Count > 0 || hidden || word is not null || device is not null;
         if (word is not null)
         {
             run.ToolTip = WordTip(word);
+        }
+        else if (device is not null)
+        {
+            run.ToolTip = new ToolTip { Content = DeviceCard.Build(device, interactive: false) };
         }
         else
         {
             run.ClearValue(FrameworkContentElement.ToolTipProperty);
         }
-        // Ce qui répond au clic le montre : un trou se découvre, un passage ressort dans le volet, un mot dit sa définition.
-        if (covering.Count > 0 || hidden || word is not null)
+        // Ce qui répond au clic le montre : un trou se découvre, un passage ressort dans le volet, un mot dit sa définition,
+        // un équipement ouvre son schéma.
+        if (covering.Count > 0 || hidden || word is not null || device is not null)
         {
             run.Cursor = Cursors.Hand;
         }
@@ -332,6 +382,10 @@ internal sealed class TextLayer(Func<string, Brush?> findBrush)
         {
             decorations.Add(WordLine());
         }
+        if (device is not null)
+        {
+            decorations.Add(DeviceLine());
+        }
         if (decorations.Count > 0)
         {
             run.TextDecorations = decorations;
@@ -359,6 +413,17 @@ internal sealed class TextLayer(Func<string, Brush?> findBrush)
         if (findBrush(WordMarker) is { } brush)
         {
             decoration.Pen = new Pen(brush, 1) { DashStyle = WordDots, DashCap = PenLineCap.Round };
+        }
+        return decoration;
+    }
+
+    /// <summary>Le tiret vert d'un équipement marqué (34D) : plus long et plus franc que le pointillé d'un mot défini, pour ne pas s'y confondre.</summary>
+    private TextDecoration DeviceLine()
+    {
+        var decoration = new TextDecoration { Location = TextDecorationLocation.Underline };
+        if (findBrush(DeviceMarker) is { } brush)
+        {
+            decoration.Pen = new Pen(brush, 1.25) { DashStyle = DeviceDashes };
         }
         return decoration;
     }

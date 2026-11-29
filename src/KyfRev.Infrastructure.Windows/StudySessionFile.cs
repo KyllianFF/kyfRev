@@ -62,9 +62,7 @@ public sealed class StudySessionFile : IStudySessionStore
             foreach (var item in session.Items)
             {
                 writer.WriteStartObject();
-                writer.WriteString("genre", item.Kind == ItemKind.Sheet ? "fiche" : "passage");
-                writer.WriteString("id", item.Id);
-                writer.WriteString("fiche", item.SheetId);
+                WriteItem(writer, item);
                 writer.WriteEndObject();
             }
             writer.WriteEndArray();
@@ -74,9 +72,58 @@ public sealed class StudySessionFile : IStudySessionStore
             writer.WriteNumber("passes", session.Skipped);
             writer.WriteNumber("dureeSecondes", Math.Round(session.Elapsed.TotalSeconds, 3));
             writer.WriteBoolean("rappelActif", session.ActiveRecall);
+            WriteRelearning(writer, session);
             writer.WriteEndObject();
         }
         return Write(buffer.WrittenSpan.ToArray());
+    }
+
+    /// <summary>
+    /// Un élément ; ce que la séance y ajoute (son groupe, venu sans compter, l'étape de comparaison) ne s'écrit que s'il y
+    /// est : une séance sans groupe garde le fichier d'avant.
+    /// </summary>
+    private static void WriteItem(Utf8JsonWriter writer, SessionItem item)
+    {
+        writer.WriteString("genre", item.Comparison ? "comparaison" : item.Kind == ItemKind.Sheet ? "fiche" : "passage");
+        writer.WriteString("id", item.Id);
+        writer.WriteString("fiche", item.SheetId);
+        if (item.Group is { } group)
+        {
+            writer.WriteString("groupe", group);
+        }
+        if (item.Companion)
+        {
+            writer.WriteBoolean("sansCompter", true);
+        }
+    }
+
+    /// <summary>Les oublis à revoir en fin de séance (rangée 32C) : rien ne s'écrit tant qu'il n'y en a pas.</summary>
+    private static void WriteRelearning(Utf8JsonWriter writer, StudySession session)
+    {
+        if (!session.ToRelearn.IsDefaultOrEmpty)
+        {
+            writer.WriteStartArray("aRevoir");
+            foreach (var entry in session.ToRelearn)
+            {
+                writer.WriteStartObject();
+                WriteItem(writer, entry.Item);
+                writer.WriteNumber("retours", entry.Returns);
+                writer.WriteEndObject();
+            }
+            writer.WriteEndArray();
+        }
+        if (session.Relearned > 0)
+        {
+            writer.WriteNumber("oublisRevus", session.Relearned);
+        }
+        if (session.Found > 0)
+        {
+            writer.WriteNumber("retrouves", session.Found);
+        }
+        if (session.RelearnDone > 0)
+        {
+            writer.WriteNumber("secondsPassages", session.RelearnDone);
+        }
     }
 
     /// <inheritdoc/>
@@ -108,17 +155,23 @@ public sealed class StudySessionFile : IStudySessionStore
         var items = ImmutableArray.CreateBuilder<SessionItem>();
         foreach (var element in elements.EnumerateArray())
         {
-            var kind = Text(element, "genre") switch
-            {
-                "fiche" => ItemKind.Sheet,
-                "passage" => ItemKind.Passage,
-                _ => (ItemKind?)null,
-            };
-            if (kind is null)
+            if (ItemOf(element) is not { } item)
             {
                 return null;
             }
-            items.Add(new SessionItem(kind.Value, Text(element, "id"), Text(element, "fiche")));
+            items.Add(item);
+        }
+        var relearn = ImmutableArray.CreateBuilder<RelearnItem>();
+        if (root.TryGetProperty("aRevoir", out var toRelearn))
+        {
+            foreach (var element in toRelearn.EnumerateArray())
+            {
+                if (ItemOf(element) is not { } item)
+                {
+                    return null;
+                }
+                relearn.Add(new RelearnItem(item, element.GetProperty("retours").GetInt32()));
+            }
         }
         return new StudySession(
             Text(root, "coffre"),
@@ -129,8 +182,31 @@ public sealed class StudySessionFile : IStudySessionStore
             root.GetProperty("reportes").GetInt32(),
             root.GetProperty("passes").GetInt32(),
             TimeSpan.FromSeconds(root.GetProperty("dureeSecondes").GetDouble()),
-            root.GetProperty("rappelActif").GetBoolean());
+            root.GetProperty("rappelActif").GetBoolean())
+        {
+            ToRelearn = relearn.ToImmutable(),
+            Relearned = Count(root, "oublisRevus"),
+            Found = Count(root, "retrouves"),
+            RelearnDone = Count(root, "secondsPassages"),
+        };
     }
+
+    /// <summary>Un élément de la séance ; rien si son genre n'est pas connu.</summary>
+    private static SessionItem? ItemOf(JsonElement element)
+    {
+        var group = element.TryGetProperty("groupe", out var named) ? named.GetString() : null;
+        var companion = element.TryGetProperty("sansCompter", out var flag) && flag.GetBoolean();
+        return Text(element, "genre") switch
+        {
+            "fiche" => new SessionItem(ItemKind.Sheet, Text(element, "id"), Text(element, "fiche")) { Group = group, Companion = companion },
+            "passage" => new SessionItem(ItemKind.Passage, Text(element, "id"), Text(element, "fiche")) { Group = group, Companion = companion },
+            "comparaison" when group is not null => SessionItem.ComparisonOf(group),
+            _ => null,
+        };
+    }
+
+    /// <summary>Un compte facultatif : 0 s'il n'est pas écrit.</summary>
+    private static int Count(JsonElement root, string name) => root.TryGetProperty(name, out var value) ? value.GetInt32() : 0;
 
     /// <summary>Le texte de la propriété <paramref name="name"/> ; une valeur nulle rend le fichier invalide.</summary>
     private static string Text(JsonElement element, string name) =>

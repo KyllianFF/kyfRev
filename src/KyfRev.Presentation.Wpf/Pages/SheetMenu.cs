@@ -101,6 +101,9 @@ public interface ISheetMenuHost
 
     /// <summary>Les entrées que les extensions ajoutent au clic droit d'une fiche.</summary>
     IReadOnlyList<MenuContribution> Extensions(SheetTarget sheet);
+
+    /// <summary>La fenêtre « Notions à ne pas confondre » (rangée 33E), si la vue la propose ; rien sinon.</summary>
+    ConfusablesDialogViewModel? Confusables => null;
 }
 
 /// <summary>
@@ -169,11 +172,17 @@ internal static class SheetMenu
         {
             return [ActionMenus.Item(SheetsText.MakeReview, () => host.ToggleNote(sheet))];
         }
-        return
+        List<Control> review =
         [
             ActionMenus.Item(ReviewText.PostponeTomorrow, () => host.PostponeTomorrow(sheet)),
             ActionMenus.Item(SheetActionsText.Archive, () => host.Archive(sheet)),
         ];
+        // Rangée 33E : grouper la fiche avec les notions qu'on confond.
+        if (host.Confusables is { } confusables)
+        {
+            review.Add(ActionMenus.Item(ConfusablesText.Declare, () => _ = confusables.OpenAsync([(Application.Model.ItemKind.Sheet, sheet.Id, sheet.Id)])));
+        }
+        return review;
     }
 
     /// <summary>Un bloc du menu, après un filet ; rien s'il est vide.</summary>
@@ -250,4 +259,6 @@ internal sealed class SharedSheetMenu(SheetActionsViewModel? actions, IReviewOpe
     public void Trash(SheetTarget sheet) => actions?.Trash(sheet);
 
     public IReadOnlyList<MenuContribution> Extensions(SheetTarget sheet) => actions?.Extensions(sheet) ?? [];
+
+    public ConfusablesDialogViewModel? Confusables => actions?.Confusables;
 }

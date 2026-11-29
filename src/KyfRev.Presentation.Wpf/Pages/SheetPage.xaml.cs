@@ -11,6 +11,7 @@ using KyfRev.DesignSystem.Controls;
 using KyfRev.Extensions.Host;
 using KyfRev.Presentation.Wpf.Extensions;
 using KyfRev.Presentation.Wpf.Reading;
+using KyfRev.Presentation.Wpf.Schemas;
 using KyfRev.Presentation.Wpf.Shell;
 using KyfRev.Rendering;
 
@@ -57,6 +58,8 @@ internal sealed partial class SheetPage : UserControl
             ShowReadingText(DataContext as SheetPageViewModel);
         };
         SheetText.PageCountChanged += (_, _) => ShowPageCount();
+        SheetText.CurrentPageChanged += (_, _) => ShowPageCount();
+        SheetZoomBar.SizeChanged += (_, _) => FitCropStatus();
         EditorView.VisualPagesChanged += (_, _) => ShowPageCount();
         EditorView.MaskImage = (picture, question, apply) => (DataContext as SheetPageViewModel)?.EditMasksWhileWriting(picture, question.Title, apply, question.Crop);
         SizeChanged += (_, e) =>
@@ -70,6 +73,7 @@ internal sealed partial class SheetPage : UserControl
             // Et les boutons du rattachement passent sous leur consigne, plutôt que de l'écraser.
             DockPanel.SetDock(RebindButtons, e.NewSize.Width < ListenLabelWidth ? Dock.Bottom : Dock.Right);
             RebindButtons.Margin = e.NewSize.Width < ListenLabelWidth ? new Thickness(0, 8, 0, 0) : default;
+            FitFooter(e.NewSize.Width);
             if (DataContext is SheetPageViewModel page)
             {
                 page.PageWidth = e.NewSize.Width;
@@ -80,6 +84,7 @@ internal sealed partial class SheetPage : UserControl
             if (e.OldValue is SheetPageViewModel previous)
             {
                 previous.PropertyChanged -= OnPageChanged;
+                previous.PageSetup?.PageWanted -= OnPageWanted;
                 previous.Sharing?.PropertyChanged -= OnSharingChanged;
                 previous.Masks?.PropertyChanged -= OnMasksChanged;
                 if (previous.ReadAloud is { } reader)
@@ -92,6 +97,8 @@ internal sealed partial class SheetPage : UserControl
             {
                 page.PageWidth = ActualWidth;
                 page.PropertyChanged += OnPageChanged;
+                page.PageSetup?.PageWanted += OnPageWanted;
+                FitFooter(ActualWidth);
                 // Une autre fiche : son mode est le point de départ, il ne s'anime pas.
                 _mode = -1;
                 // Ses volets aussi : la fiche ne glisse pas pour les rejoindre.
@@ -389,7 +396,7 @@ internal sealed partial class SheetPage : UserControl
             // Entrée et Espace affichent le trou suivant : ils doivent aller au texte, et non au bouton « Réviser ».
             Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () => SheetText.Focus());
         }
-        if (e.PropertyName is nameof(SheetPageViewModel.IsWriting) or nameof(SheetPageViewModel.IsReading))
+        if (e.PropertyName is nameof(SheetPageViewModel.IsWriting) or nameof(SheetPageViewModel.IsReading) or nameof(SheetPageViewModel.IsRevising))
         {
             ShowPageCount();
         }
@@ -439,12 +446,91 @@ internal sealed partial class SheetPage : UserControl
         SheetText.LayoutTransform = page.SheetZoom == 1 ? System.Windows.Media.Transform.Identity : new System.Windows.Media.ScaleTransform(page.SheetZoom, page.SheetZoom);
     }
 
-    /// <summary>Le nombre de pages est celui du texte montré : lu, ou mis en forme pour l'écriture.</summary>
+    /// <summary>
+    /// Le nombre de pages est celui du texte montré : lu, ou mis en forme pour l'écriture ; de même la page où l'on est, qui
+    /// ne se dit pas en révision (rangée 36B).
+    /// </summary>
     private void ShowPageCount()
     {
         if (DataContext is SheetPageViewModel { PageSetup: { } setup } page)
         {
             setup.Pages = page.IsWriting ? EditorView.VisualPages : SheetText.PageCount;
+            setup.CurrentPage = page.IsWriting ? EditorView.VisualCurrentPage : SheetText.CurrentPage;
+            setup.ShowsPagePosition = page.IsWriting || page is { IsReading: true, IsRevising: false };
+            if (!setup.HasPagePosition)
+            {
+                setup.IsGoToOpen = false;
+            }
+        }
+    }
+
+    /// <summary>En deçà, la barre d'état se resserre : « 3/7 », sans la feuille ni « Ajuster à la largeur », et le rognage ne rappelle que ses touches.</summary>
+    internal const double FooterCompactWidth = 760;
+
+    /// <summary>La barre d'état suit la largeur : rangée 36B à 470 px, « 3/7 » ; rangée 36G, la barre courte du rognage.</summary>
+    private void FitFooter(double width)
+    {
+        var compact = width < FooterCompactWidth;
+        PagePositionLabel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        PagePositionShortLabel.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
+        CropStatusTitle.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        CropStatusHint.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        // La feuille se dit déjà dans l'onglet Mise en page : à l'étroit, la place va au numéro et au zoom.
+        if (DataContext is SheetPageViewModel { PageSetup: { } setup })
+        {
+            setup.IsCompactStatus = compact;
+        }
+        SheetZoomSlider.Width = compact ? 64 : 140;
+        SheetZoomResetButton.MinWidth = compact ? 0 : 64;
+        FitCropStatus();
+    }
+
+    /// <summary>Le rappel du rognage prend ce que le zoom lui laisse : il ne passe jamais sous lui.</summary>
+    private void FitCropStatus() =>
+        CropStatus.MaxWidth = Math.Max(0, ActualWidth - SheetZoomBar.ActualWidth - SheetZoomBar.Margin.Left - SheetZoomBar.Margin.Right - CropStatus.Margin.Left);
+
+    /// <summary>« Aller à la page » s'ouvre : le numéro est prêt à être remplacé.</summary>
+    private void OnGoToOpened(object? sender, EventArgs e) =>
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, () =>
+        {
+            GoToBox.Focus();
+            GoToBox.SelectAll();
+        });
+
+    /// <summary>Entrée y va, Échap ferme sans bouger.</summary>
+    private void OnGoToKey(object sender, KeyEventArgs e)
+    {
+        if (DataContext is not SheetPageViewModel { PageSetup: { } setup })
+        {
+            return;
+        }
+        if (e.Key == Key.Enter)
+        {
+            setup.GoToCommand.Execute(null);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            setup.IsGoToOpen = false;
+            PagePositionButton.Focus();
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>« Aller à la page » : le texte montré y va, lu ou mis en forme.</summary>
+    private void OnPageWanted(object? sender, int number)
+    {
+        if (DataContext is not SheetPageViewModel page)
+        {
+            return;
+        }
+        if (page.IsWriting)
+        {
+            EditorView.GoToVisualPage(number);
+        }
+        else if (SheetText.GoToPage(number))
+        {
+            SheetText.Focus();
         }
     }
 
@@ -666,6 +752,7 @@ internal sealed partial class SheetPage : UserControl
         {
             return;
         }
+        // Entrée ou Espace affichent le trou suivant, sans bulle : c'est le geste le plus fréquent d'une séance.
         if (e.Key is Key.Enter or Key.Space && Keyboard.Modifiers == ModifierKeys.None && SheetText.RevealNextHole())
         {
             e.Handled = true;
@@ -699,7 +786,8 @@ internal sealed partial class SheetPage : UserControl
 
     private void TextClicked(object? target)
     {
-        if (SheetText.RevealHoleAt(target))
+        // Un trou encore masqué : la bulle demande si on le sait, pour l'écrire là ou l'afficher.
+        if (SheetText.AskHoleAt(target))
         {
             return;
         }
@@ -715,6 +803,96 @@ internal sealed partial class SheetPage : UserControl
         {
             ShowWord(page, word);
         }
+        else if (SheetText.DeviceAt(target) is { } device)
+        {
+            OpenDevice(device);
+        }
+    }
+
+    /// <summary>
+    /// Un clic sur un équipement marqué (34D) : son schéma s'ouvre, l'équipement choisi ; un nom présent dans deux schémas montre
+    /// d'abord sa carte, où l'on choisit.
+    /// </summary>
+    internal void OpenDevice(DeviceMark device)
+    {
+        if (device.Targets is [var only])
+        {
+            OpenDevice(only);
+        }
+        else
+        {
+            ShowDevice(device);
+        }
+    }
+
+    /// <summary>Ouvre le schéma d'un équipement ou d'un VLAN marqué.</summary>
+    private void OpenDevice(DeviceMention target)
+    {
+        DeviceCardPopup?.IsOpen = false;
+        if (TryFindResource(NetworkBlock.ResourceKey) is not INetworkSchemas { IsActive: true } schemas)
+        {
+            return;
+        }
+        if (target.Device is { } device)
+        {
+            schemas.OpenAt(target.Schema.Id, device.Id, device.Page);
+        }
+        else
+        {
+            schemas.Open(target.Schema.Id);
+        }
+    }
+
+    /// <summary>La carte d'un équipement marqué, ouverte là où il est (clavier, toucher), avec un bouton par schéma.</summary>
+    internal void ShowDevice(DeviceMark device)
+    {
+        var content = DeviceCard.Build(device, interactive: true, OpenDevice);
+        var card = new Card { Content = content, Padding = new Thickness(14, 12, 14, 10) };
+        card.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape && DeviceCardPopup is { } open)
+            {
+                open.IsOpen = false;
+                e.Handled = true;
+            }
+        };
+        DeviceCardPopup = new Popup { Child = card, StaysOpen = false, Placement = PlacementMode.MousePoint, PlacementTarget = SheetText, AllowsTransparency = true };
+        DeviceCardPopup.IsOpen = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, () => FindButton(content)?.Focus());
+    }
+
+    /// <summary>La carte d'un équipement marqué, ouverte ou refermée ; rien avant la première.</summary>
+    internal Popup? DeviceCardPopup { get; private set; }
+
+    private static Button? FindButton(DependencyObject root) =>
+        root is Button button ? button : LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>().Select(FindButton).FirstOrDefault(found => found is not null);
+
+    /// <summary>Les entrées du clic droit sur un équipement marqué : sa carte, et ouvrir son schéma.</summary>
+    private List<Control> DeviceMenuItems(DeviceMark device) =>
+    [
+        ActionMenus.Quick(NetworkText.ShowDeviceCard, Icons.Show, () => ShowDevice(device)),
+        .. device.Targets.Select(target => (Control)Item(
+            device.Targets.Count > 1 ? $"{(target.Device is null ? NetworkText.OpenSchemaButton : NetworkText.OpenDeviceMenu)} ({target.Schema.Title})" : target.Device is null ? NetworkText.OpenSchemaButton : NetworkText.OpenDeviceMenu,
+            () => OpenDevice(target))),
+    ];
+
+    /// <summary>Le clic droit sur un schéma inséré : le modifier, s'entraîner au dépannage (34B), le copier.</summary>
+    private List<Control> NetworkMenuItems(SheetPageViewModel page, NetworkView view)
+    {
+        var items = new List<Control>();
+        if (NetworkBlock.ReferenceOf(view.Source) is { } id && TryFindResource(NetworkBlock.ResourceKey) is INetworkSchemas { IsActive: true } schemas)
+        {
+            items.Add(ActionMenus.Quick(NetworkText.EditSchema, Icons.Edit, view.OpenEditor));
+            items.Add(Item(NetworkText.Troubleshoot, () => schemas.Troubleshoot(id)));
+        }
+        else
+        {
+            items.Add(ActionMenus.Quick(ReadingText.EditDrawing, Icons.Edit, () => page.IsWriteOn = true));
+        }
+        items.Add(ActionMenus.Quick(ReadingText.CopyDrawing, Icons.Copy, () => CopyDrawing(view)));
+        items.Add(new Separator());
+        items.Add(SheetSubmenu(page));
+        return items;
     }
 
     /// <summary>La définition d'un mot marqué, montrée là où il a été cliqué, avec ce qu'on peut en faire.</summary>
@@ -832,6 +1010,10 @@ internal sealed partial class SheetPage : UserControl
             return [.. PassageMenuItems(page, entry), new Separator(), SheetSubmenu(page)];
         }
         // Un schéma, un diagramme ou un graphique (rangée 23D) : le modifier, ou le copier en image.
+        if (DrawingAt(source) is NetworkView network)
+        {
+            return NetworkMenuItems(page, network);
+        }
         if (DrawingAt(source) is { } drawing)
         {
             return
@@ -868,6 +1050,10 @@ internal sealed partial class SheetPage : UserControl
         if (SheetText.WordAt(source) is { } word)
         {
             return [.. WordMenuItems(page, word), new Separator(), .. listen, .. listen.Count > 0 ? [new Separator()] : new List<Control>(), SheetSubmenu(page)];
+        }
+        if (SheetText.DeviceAt(source) is { } device)
+        {
+            return [.. DeviceMenuItems(device), new Separator(), .. listen, .. listen.Count > 0 ? [new Separator()] : new List<Control>(), SheetSubmenu(page)];
         }
         // Le fond de la fiche : le menu de la fiche, le même que partout, le mode en cours marqué ; « Écouter d'ici » à la fin.
         return [.. SheetItems(page), .. listen.Count > 0 ? [new Separator(), .. listen] : new List<Control>()];
@@ -1160,4 +1346,6 @@ internal sealed class OpenedSheetMenu(SheetPageViewModel page) : ISheetMenuHost
     public void Trash(SheetTarget sheet) => page.SheetActions?.Trash(sheet);
 
     public IReadOnlyList<MenuContribution> Extensions(SheetTarget sheet) => page.SheetActions?.Extensions(sheet) ?? [];
+
+    public ConfusablesDialogViewModel? Confusables => page.SheetActions?.Confusables;
 }

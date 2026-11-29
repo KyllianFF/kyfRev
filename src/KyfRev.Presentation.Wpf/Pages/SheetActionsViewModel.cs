@@ -49,6 +49,26 @@ public sealed partial class SheetActionsViewModel : ObservableObject, ISheetMenu
     /// <summary>Partager une fiche, ou l'enregistrer comme modèle ; rien sans cas d'usage.</summary>
     public SheetSharingViewModel? Sharing { get; }
 
+    /// <summary>La fenêtre « Notions à ne pas confondre » (rangée 33E), posée avec les autres ; rien sans elle.</summary>
+    public ConfusablesDialogViewModel? Confusables
+    {
+        get;
+        set
+        {
+            field?.Saved -= OnGroupSaved;
+            field = value;
+            field?.Saved += OnGroupSaved;
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>Un groupe est enregistré : on le dit en bas de la fenêtre, et la vue se relit.</summary>
+    private void OnGroupSaved(object? sender, EventArgs e)
+    {
+        Done = Confusables?.Done;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
     /// <summary>Les entrées que les extensions ajoutent au clic droit d'une fiche.</summary>
     public Func<ExtensionMenuZone, IReadOnlyDictionary<string, string>, IReadOnlyList<MenuContribution>>? ExtensionMenus { get; set; }
 

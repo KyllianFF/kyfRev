@@ -50,6 +50,8 @@ internal sealed partial class App : System.Windows.Application
             return;
         }
         var gallery = e.Args.Contains("--galerie", StringComparer.Ordinal);
+        // Un fichier .md ouvert d'un double clic, d'« Ouvrir avec » ou glissé sur l'icône (rangée 35C).
+        var files = gallery ? [] : OutsideFileArguments.Of(e.Args);
         if (!gallery && Locations is null && Environment.ProcessPath is { } executable)
         {
             // Déjà ouvert, même réduit dans la barre d'état : c'est lui qui se montre, et ce lancement s'arrête là. Lancé
@@ -58,7 +60,9 @@ internal sealed partial class App : System.Windows.Application
             _instance = SingleInstance.Claim(executable);
             if (!_instance.IsFirst)
             {
-                if (!e.Args.Contains(SessionStartup.InTrayArgument, StringComparer.Ordinal))
+                // Les fichiers passent à celui qui tourne, qui les ouvre en se montrant.
+                _instance.Hand(files);
+                if (files.Count > 0 || !e.Args.Contains(SessionStartup.InTrayArgument, StringComparer.Ordinal))
                 {
                     _instance.WakeFirst();
                 }
@@ -93,7 +97,7 @@ internal sealed partial class App : System.Windows.Application
         window.SourceInitialized += (_, _) => hello.Owner = new System.Windows.Interop.WindowInteropHelper(window).Handle;
         var machine = _services.GetRequiredService<MachineSettings>();
         // Lancé par Windows avec la session, réglé pour rester discret : kyfRev reste dans la barre d'état.
-        var inTray = !gallery && e.Args.Contains(SessionStartup.InTrayArgument, StringComparer.Ordinal);
+        var inTray = !gallery && files.Count == 0 && e.Args.Contains(SessionStartup.InTrayArgument, StringComparer.Ordinal);
         // Posée avant que la fenêtre ne paraisse, elle en est la première image : longue la toute première fois, sur
         // l'accueil, plus courte ensuite. La galerie des composants, elle, s'ouvre telle quelle.
         if (PlaysOpening && !gallery && !inTray)
@@ -117,8 +121,20 @@ internal sealed partial class App : System.Windows.Application
             window.Show();
         }
         FollowCaptureKey(window, palette, machine);
-        // Relancé pendant qu'il tourne : la fenêtre revient, même cachée dans la barre d'état.
-        _instance?.Listen(() => Dispatcher.BeginInvoke(() => Bring(window)));
+        var outside = _services.GetRequiredService<OutsideFileOpener>();
+        foreach (var file in files)
+        {
+            outside.Open(file);
+        }
+        // Relancé pendant qu'il tourne : la fenêtre revient, même cachée dans la barre d'état, avec les fichiers qu'on lui donne.
+        _instance?.Listen(() => Dispatcher.BeginInvoke(() =>
+        {
+            Bring(window);
+            foreach (var file in _instance?.TakeHanded() ?? [])
+            {
+                outside.Open(file);
+            }
+        }));
         FollowSessionStartup(machine);
         // Le coffre chiffré se verrouille de lui-même après un temps d'inactivité, ou quand Windows se verrouille.
         _services.GetRequiredService<AutoLock>().Start();

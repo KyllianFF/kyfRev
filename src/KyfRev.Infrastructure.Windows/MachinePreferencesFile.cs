@@ -300,6 +300,9 @@ public sealed class MachinePreferencesFile : IMachinePreferencesStore
             ResistThreshold = (int)Math.Clamp(Number(root, "resistentApres", defaults.ResistThreshold), Resistance.MinimumThreshold, Resistance.MaximumThreshold),
             ResistOnToday = Flag(root, "resistentSurAujourdhui", defaults.ResistOnToday),
             ResistDismissed = Text(root, "resistentEcartes"),
+            RelearnInSession = Flag(root, "revoirEnFinDeSeance", defaults.RelearnInSession),
+            RelearnReturns = (int)Math.Clamp(Number(root, "retoursParElement", defaults.RelearnReturns), RelearnRules.MinimumReturns, RelearnRules.MaximumReturns),
+            RelearnMaximum = (int)Math.Clamp(Number(root, "revusEnFinAuPlus", defaults.RelearnMaximum), RelearnRules.MinimumMaximum, RelearnRules.MaximumMaximum),
             CheckUpdatesAtStartup = Flag(root, "majAuDemarrage", defaults.CheckUpdatesAtStartup),
             ReducedMotion = Flag(root, "animationsReduites", defaults.ReducedMotion),
             // Un nombre qui ne dit rien de connu ne coupe rien d'inconnu : seules les familles qui existent sont gardées.
@@ -349,6 +352,18 @@ public sealed class MachinePreferencesFile : IMachinePreferencesStore
         if (preferences.ResistDismissed.Length > 0)
         {
             writer.WriteString("resistentEcartes", preferences.ResistDismissed);
+        }
+        if (!preferences.RelearnInSession)
+        {
+            writer.WriteBoolean("revoirEnFinDeSeance", false);
+        }
+        if (preferences.RelearnReturns != defaults.RelearnReturns)
+        {
+            writer.WriteNumber("retoursParElement", preferences.RelearnReturns);
+        }
+        if (preferences.RelearnMaximum != defaults.RelearnMaximum)
+        {
+            writer.WriteNumber("revusEnFinAuPlus", preferences.RelearnMaximum);
         }
     }
 

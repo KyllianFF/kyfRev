@@ -5,6 +5,7 @@
              xmlns:kyf="clr-namespace:KyfRev.DesignSystem.Controls;assembly=KyfRev.DesignSystem"
              xmlns:sys="clr-namespace:System;assembly=mscorlib"
              xmlns:editing="clr-namespace:KyfRev.Presentation.Wpf.Editing"
+             xmlns:schemas="clr-namespace:KyfRev.Presentation.Wpf.Schemas"
              x:Name="Root">
   <UserControl.Resources>
     <BooleanToVisibilityConverter x:Key="Visible" />
@@ -59,7 +60,8 @@
             </StackPanel>
           </ToggleButton>
           <ToggleButton x:Name="FormatToggle" Style="{DynamicResource Kyf.Button.Tool}" Padding="8,0" Margin="0,0,2,0" Click="OnFormatToggle"
-                        ToolTip="{x:Static editing:EditingText.FormattingHelp}" AutomationProperties.Name="{x:Static editing:EditingText.Formatting}">
+                        ToolTip="{x:Static editing:EditingText.FormattingHelp}" AutomationProperties.Name="{x:Static editing:EditingText.Formatting}"
+                        Visibility="{Binding IsNotCropping, Converter={StaticResource Visible}, FallbackValue=Visible}">
             <StackPanel Orientation="Horizontal">
               <kyf:Icon Text="{x:Static kyf:Icons.TextFormat}" VerticalAlignment="Center" />
               <TextBlock x:Name="FormatLabel" Text="{x:Static editing:EditingText.Formatting}" Margin="8,0,0,0" VerticalAlignment="Center" />
@@ -77,7 +79,35 @@
             </Button.ContextMenu>
           </Button>
         </StackPanel>
-        <StackPanel Orientation="Horizontal" ClipToBounds="True">
+        <!-- Pendant le rognage (rangée 36G) : la barre « Rognage » courte, avec Garder, Annuler et les proportions. -->
+        <StackPanel x:Name="CompactCropTools" Orientation="Horizontal" ClipToBounds="True" Visibility="{Binding IsCropping, Converter={StaticResource Visible}, FallbackValue=Collapsed}">
+          <Border x:Name="CompactCropLabel" Background="{DynamicResource Kyf.Brush.NavigationActiveBackground}" CornerRadius="{DynamicResource Kyf.Radius.Control}" Padding="10,0" Margin="0,4,6,4">
+            <StackPanel Orientation="Horizontal">
+              <editing:RibbonGlyph Icon="{x:Static editing:RibbonIcons.Crop}" Margin="0,0,6,0" VerticalAlignment="Center" />
+              <TextBlock Text="{x:Static editing:EditingText.CropGroup}" FontWeight="SemiBold" Foreground="{DynamicResource Kyf.Brush.NavigationActiveText}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Border>
+          <Button x:Name="CompactCropKeepButton" Style="{DynamicResource Kyf.Button.Primary}" Command="{Binding KeepCropCommand}" Padding="10,0" Margin="0,0,4,0"
+                  ToolTip="{x:Static editing:EditingText.CropKeepHelp}" AutomationProperties.Name="{x:Static editing:EditingText.CropKeep}">
+            <StackPanel Orientation="Horizontal">
+              <kyf:Icon Text="{x:Static kyf:Icons.Check}" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+              <TextBlock Text="{x:Static editing:EditingText.CropKeep}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button x:Name="CompactCropCancelButton" Style="{DynamicResource Kyf.Button.Tool}" Command="{Binding CancelCropCommand}" Padding="10,0" Margin="0,0,4,0" BorderThickness="1" BorderBrush="{DynamicResource Kyf.Brush.ControlBorder}"
+                  Content="{x:Static editing:EditingText.CropCancel}" ToolTip="{x:Static editing:EditingText.CropCancelHelp}" AutomationProperties.Name="{x:Static editing:EditingText.CropCancel}" />
+          <Button x:Name="CompactCropRatioButton" Style="{DynamicResource Kyf.Button.Tool}" Click="OnMenuButton" Padding="8,0" BorderThickness="1" BorderBrush="{DynamicResource Kyf.Brush.ControlBorder}"
+                  ToolTip="{x:Static editing:EditingText.CropRatioHelp}" AutomationProperties.Name="{Binding CropRatioLabel}">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="{Binding CropRatioShort}" VerticalAlignment="Center" />
+              <kyf:Icon Text="{x:Static kyf:Icons.ChevronDown}" FontSize="10" Margin="6,0,0,0" VerticalAlignment="Center" />
+            </StackPanel>
+            <Button.ContextMenu>
+              <ContextMenu x:Name="CompactCropRatioMenu" />
+            </Button.ContextMenu>
+          </Button>
+        </StackPanel>
+        <StackPanel x:Name="CompactTools" Orientation="Horizontal" ClipToBounds="True" Visibility="{Binding IsNotCropping, Converter={StaticResource Visible}, FallbackValue=Visible}">
           <Button x:Name="CompactUndoButton" Style="{DynamicResource Kyf.Button.Tool}" Command="{Binding UndoCommand}" ToolTip="{x:Static editing:EditingText.Undo}" AutomationProperties.Name="{x:Static editing:EditingText.Undo}">
             <kyf:Icon Text="{x:Static kyf:Icons.Undo}" />
           </Button>
@@ -127,6 +157,9 @@
           <!-- L'onglet de l'image : il n'existe qu'une image choisie. -->
           <ToggleButton x:Name="ImageTab" Style="{DynamicResource Kyf.Button.Tab}" Height="{DynamicResource Kyf.Target.Tab}" VerticalAlignment="Bottom" Click="OnImageTab" AutomationProperties.Name="{x:Static editing:EditingText.ImageTab}"
                         Visibility="{Binding IsOnImage, Converter={StaticResource Visible}, FallbackValue=Collapsed}" Content="{x:Static editing:EditingText.ImageTab}" />
+          <!-- L'onglet du schéma (34A) : il n'existe qu'un schéma du coffre choisi, comme celui de l'image. -->
+          <ToggleButton x:Name="NetworkTab" Style="{DynamicResource Kyf.Button.Tab}" Height="{DynamicResource Kyf.Target.Tab}" VerticalAlignment="Bottom" Click="OnNetworkTab" AutomationProperties.Name="{x:Static schemas:NetworkText.RibbonTab}"
+                        Visibility="{Binding IsOnNetwork, Converter={StaticResource Visible}, FallbackValue=Collapsed}" Content="{x:Static schemas:NetworkText.RibbonTab}" />
         </StackPanel>
       </DockPanel>
 
@@ -620,14 +653,55 @@
         <WrapPanel x:Name="ImagePanel" Visibility="Collapsed">
           <TextBlock x:Name="ImageCaptionNotice" Text="{x:Static editing:EditingText.ImageCaption}" Style="{DynamicResource Kyf.Text.Secondary}" TextWrapping="Wrap" MaxWidth="520" Margin="8,4,16,4"
                      Visibility="{Binding ShowsImageCaption, Converter={StaticResource Visible}, FallbackValue=Collapsed}" />
+          <!-- Pendant le rognage sur place (rangée 36A) : garder, annuler, les proportions, l'image entière. Le reste attend. -->
+          <HeaderedContentControl x:Name="CropGroup" Style="{StaticResource Group}" Header="{x:Static editing:EditingText.CropGroup}"
+                                  Visibility="{Binding IsCropping, Converter={StaticResource Visible}, FallbackValue=Collapsed}">
+            <StackPanel Orientation="Horizontal">
+              <Button x:Name="CropKeepButton" Style="{DynamicResource Kyf.Button.Primary}" Command="{Binding KeepCropCommand}" Padding="12,2" Margin="0,0,4,0" MinHeight="0"
+                      ToolTip="{x:Static editing:EditingText.CropKeepHelp}" AutomationProperties.Name="{x:Static editing:EditingText.CropKeep}" AutomationProperties.AcceleratorKey="Entrée">
+                <StackPanel>
+                  <kyf:Icon Text="{x:Static kyf:Icons.Check}" FontSize="16" HorizontalAlignment="Center" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                  <TextBlock Text="{x:Static editing:EditingText.CropKeep}" HorizontalAlignment="Center" FontWeight="SemiBold" />
+                  <TextBlock x:Name="CropKeepKey" Text="{x:Static editing:EditingText.CropKeepKey}" HorizontalAlignment="Center" FontSize="11" Opacity="0.85" />
+                </StackPanel>
+              </Button>
+              <Button x:Name="CropCancelButton" Style="{DynamicResource Kyf.Button.ToolLarge}" Command="{Binding CancelCropCommand}" Margin="0,0,8,0"
+                      ToolTip="{x:Static editing:EditingText.CropCancelHelp}" AutomationProperties.Name="{x:Static editing:EditingText.CropCancel}" AutomationProperties.AcceleratorKey="Échap">
+                <StackPanel>
+                  <kyf:Icon Text="{x:Static kyf:Icons.Close}" FontSize="16" HorizontalAlignment="Center" />
+                  <TextBlock Text="{x:Static editing:EditingText.CropCancel}" Foreground="{DynamicResource Kyf.Brush.Text}" HorizontalAlignment="Center" />
+                  <TextBlock x:Name="CropCancelKey" Text="{x:Static editing:EditingText.CropCancelKey}" Style="{DynamicResource Kyf.Text.Caption}" HorizontalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <StackPanel x:Name="CropChoices" VerticalAlignment="Center">
+                <Button x:Name="CropRatioButton" Style="{DynamicResource Kyf.Button.Tool}" Click="OnMenuButton" HorizontalContentAlignment="Stretch" Margin="0,0,0,2" Padding="8,0"
+                        ToolTip="{x:Static editing:EditingText.CropRatioHelp}" AutomationProperties.Name="{Binding CropRatioLabel}">
+                  <DockPanel>
+                    <kyf:Icon DockPanel.Dock="Right" Text="{x:Static kyf:Icons.ChevronDown}" FontSize="12" Margin="8,0,0,0" />
+                    <TextBlock Text="{Binding CropRatioLabel}" VerticalAlignment="Center" />
+                  </DockPanel>
+                  <Button.ContextMenu>
+                    <ContextMenu x:Name="CropRatioMenu" />
+                  </Button.ContextMenu>
+                </Button>
+                <Button x:Name="CropWholeButton" Style="{DynamicResource Kyf.Button.Tool}" Command="{Binding WholeCropCommand}" HorizontalContentAlignment="Left" Padding="8,0"
+                        ToolTip="{x:Static editing:EditingText.ImageUncrop}" AutomationProperties.Name="{x:Static editing:EditingText.ImageUncrop}">
+                  <StackPanel Orientation="Horizontal">
+                    <editing:RibbonGlyph Icon="{x:Static editing:RibbonIcons.Whole}" Margin="0,0,6,0" />
+                    <TextBlock Text="{x:Static editing:EditingText.ImageUncrop}" VerticalAlignment="Center" Foreground="{DynamicResource Kyf.Brush.Text}" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+            </StackPanel>
+          </HeaderedContentControl>
           <!-- Taille, comme dans un traitement de texte : rogner, puis la hauteur et la largeur, en centimètres. -->
           <HeaderedContentControl Style="{StaticResource Group}" Header="{x:Static editing:EditingText.ImageSizeGroup}" IsEnabled="{Binding CanChangeImage}">
             <StackPanel Orientation="Horizontal">
-              <Button x:Name="ImageCropButton" Style="{DynamicResource Kyf.Button.ToolLarge}" Command="{Binding CropImageCommand}" Margin="0,0,8,0"
+              <Button x:Name="ImageCropButton" Style="{DynamicResource Kyf.Button.ToolLarge}" Command="{Binding CropImageCommand}" Margin="0,0,8,0" Tag="{Binding IsCropping}"
                       ToolTip="{x:Static editing:EditingText.ImageCrop}" AutomationProperties.Name="{x:Static editing:EditingText.ImageCrop}">
                 <editing:RibbonGlyph Icon="{x:Static editing:RibbonIcons.Crop}" Width="28" Height="28" />
               </Button>
-              <Grid x:Name="ImageSizeGrid" VerticalAlignment="Center">
+              <Grid x:Name="ImageSizeGrid" VerticalAlignment="Center" IsEnabled="{Binding IsNotCropping}">
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="Auto" />
                   <ColumnDefinition Width="Auto" />
@@ -655,7 +729,7 @@
           </HeaderedContentControl>
 
           <!-- Position : dans le texte, ou seule sur sa ligne, à gauche, au centre ou à droite. Le choix en cours ressort. -->
-          <HeaderedContentControl Style="{StaticResource Group}" Header="{x:Static editing:EditingText.ImagePlaceGroup}" IsEnabled="{Binding CanChangeImage}">
+          <HeaderedContentControl Style="{StaticResource Group}" Header="{x:Static editing:EditingText.ImagePlaceGroup}" IsEnabled="{Binding CanSetImage}">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
               <Button x:Name="ImageInlineChoice" Style="{DynamicResource Kyf.Button.Tool}" Tag="{Binding Tools.Image.IsInline}" Command="{Binding ChangeImageCommand}" CommandParameter="align=fil"
                       ToolTip="{x:Static editing:EditingText.ImageInline}" AutomationProperties.Name="{x:Static editing:EditingText.ImageInline}">
@@ -676,7 +750,7 @@
             </StackPanel>
           </HeaderedContentControl>
 
-          <HeaderedContentControl Style="{StaticResource Group}" Header="{x:Static editing:EditingText.ImageReviewGroup}" IsEnabled="{Binding CanChangeImage}">
+          <HeaderedContentControl Style="{StaticResource Group}" Header="{x:Static editing:EditingText.ImageReviewGroup}" IsEnabled="{Binding CanSetImage}">
             <StackPanel Orientation="Horizontal">
               <Button x:Name="ImageMaskButton" Style="{DynamicResource Kyf.Button.ToolLarge}" Command="{Binding MaskImageCommand}"
                       ToolTip="{x:Static editing:EditingText.ImageMask}" AutomationProperties.Name="{x:Static editing:EditingText.ImageMask}">
@@ -686,7 +760,7 @@
             </StackPanel>
           </HeaderedContentControl>
 
-          <HeaderedContentControl Style="{StaticResource Group}" Header="{x:Static editing:EditingText.ImageResetGroup}" IsEnabled="{Binding CanChangeImage}">
+          <HeaderedContentControl Style="{StaticResource Group}" Header="{x:Static editing:EditingText.ImageResetGroup}" x:Name="ImageResetGroup" IsEnabled="{Binding CanChangeImage}" Visibility="{Binding IsNotCropping, Converter={StaticResource Visible}, FallbackValue=Visible}">
             <UniformGrid x:Name="ImageResetGrid" Rows="2" Columns="2" VerticalAlignment="Center">
               <Button x:Name="ImageNaturalButton" Style="{DynamicResource Kyf.Button.Tool}" Margin="0,0,2,0" Command="{Binding ChangeImageCommand}" CommandParameter="width="
                       ToolTip="{x:Static editing:EditingText.ImageNatural}" AutomationProperties.Name="{x:Static editing:EditingText.ImageNatural}">
@@ -704,9 +778,26 @@
             </UniformGrid>
           </HeaderedContentControl>
 
-          <HeaderedContentControl Style="{StaticResource Group}" Header="{x:Static editing:EditingText.ImageAltGroup}">
+          <HeaderedContentControl Style="{StaticResource Group}" Header="{x:Static editing:EditingText.ImageAltGroup}" IsEnabled="{Binding IsNotCropping}">
             <TextBox x:Name="ImageAltBox" Width="240" Text="{Binding ImageAlt, UpdateSourceTrigger=LostFocus}" ToolTip="{x:Static editing:EditingText.ImageAltHelp}"
                      AutomationProperties.Name="{x:Static editing:EditingText.ImageAltGroup}" AutomationProperties.HelpText="{x:Static editing:EditingText.ImageAltHelp}" />
+          </HeaderedContentControl>
+        </WrapPanel>
+
+        <!-- Le schéma choisi (34A) : ce que la révision en cache, écrit dans son bloc (ligne reviser-cache, sous schema:). -->
+        <WrapPanel x:Name="NetworkPanel" Visibility="Collapsed">
+          <HeaderedContentControl Style="{StaticResource Group}" Header="{x:Static schemas:NetworkText.HiddenGroup}">
+            <!-- Deux rangées de deux cases : la hauteur des groupes de l'Accueil. Ce que fait la ligne se lit au survol. -->
+            <UniformGrid x:Name="NetworkHiddenGrid" Columns="2" VerticalAlignment="Center" Margin="4,0,8,0" ToolTip="{x:Static schemas:NetworkText.HiddenHelp}">
+              <CheckBox x:Name="HideAddressesBox" Content="{x:Static schemas:NetworkText.HideAddresses}" IsChecked="{Binding HidesAddresses}" Margin="0,1,16,1" AutomationProperties.HelpText="{x:Static schemas:NetworkText.HiddenHelp}" />
+              <CheckBox x:Name="HideVlansBox" Content="{x:Static schemas:NetworkText.HideVlans}" IsChecked="{Binding HidesVlans}" Margin="0,1,16,1" AutomationProperties.HelpText="{x:Static schemas:NetworkText.HiddenHelp}" />
+              <CheckBox x:Name="HideInterfacesBox" Content="{x:Static schemas:NetworkText.HideInterfaces}" IsChecked="{Binding HidesInterfaces}" Margin="0,1,16,1" AutomationProperties.HelpText="{x:Static schemas:NetworkText.HiddenHelp}" />
+              <CheckBox x:Name="HideNamesBox" Content="{x:Static schemas:NetworkText.HideNames}" IsChecked="{Binding HidesNames}" Margin="0,1,16,1" AutomationProperties.HelpText="{x:Static schemas:NetworkText.HiddenHelp}" />
+            </UniformGrid>
+          </HeaderedContentControl>
+          <HeaderedContentControl Style="{StaticResource Group}" Header="{x:Static schemas:NetworkText.SchemaGroup}">
+            <Button x:Name="NetworkEditButton" Content="{x:Static schemas:NetworkText.Modify}" Click="OnNetworkEdit" VerticalAlignment="Center" Padding="14,0"
+                    AutomationProperties.Name="{x:Static schemas:NetworkText.EditSchema}" />
           </HeaderedContentControl>
         </WrapPanel>
 

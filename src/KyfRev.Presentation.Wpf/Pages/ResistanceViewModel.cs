@@ -17,6 +17,9 @@ public enum ResistPathKind
 
     /// <summary>Ajouter une image, dans Écrire.</summary>
     AddImage,
+
+    /// <summary>Grouper avec l'élément souvent oublié le même jour : ils se suivront en séance (rangée 33E).</summary>
+    Group,
 }
 
 /// <summary>Une piste d'une ligne : son libellé, ce qu'elle fait, et la ligne à qui elle s'adresse.</summary>
@@ -29,6 +32,7 @@ public sealed record ResistPath(ResistPathKind Kind, ResistRow Row)
     {
         ResistPathKind.Split => ResistanceText.Split,
         ResistPathKind.AddQuestion => ResistanceText.AddQuestion,
+        ResistPathKind.Group => ConfusablesText.GroupWithOf(Row.Source.ForgottenWith?.Title ?? string.Empty),
         _ => ResistanceText.AddImage,
     };
 
@@ -37,6 +41,7 @@ public sealed record ResistPath(ResistPathKind Kind, ResistRow Row)
     {
         ResistPathKind.Split => ResistanceText.SplitHelp,
         ResistPathKind.AddQuestion => ResistanceText.AddQuestionHelp,
+        ResistPathKind.Group => ConfusablesText.GroupWithHelp,
         _ => ResistanceText.AddImageHelp,
     };
 }
@@ -47,7 +52,7 @@ public sealed class ResistRow
     /// <summary>Le nombre de pistes montrées en boutons quand la place le permet ; les autres sont dans « ⋯ ».</summary>
     public const int ShownPaths = 3;
 
-    internal ResistRow(ResistingItem source, DateOnly today)
+    internal ResistRow(ResistingItem source, DateOnly today, bool canGroup = false)
     {
         Source = source;
         var item = source.Item;
@@ -71,6 +76,11 @@ public sealed class ResistRow
         if (source.Shape is { CanSplit: true })
         {
             paths.Add(new ResistPath(ResistPathKind.Split, this));
+        }
+        // Souvent oublié le même jour qu'un autre : ils se confondent peut-être.
+        if (canGroup && source.ForgottenWith is not null)
+        {
+            paths.Add(new ResistPath(ResistPathKind.Group, this));
         }
         paths.Add(new ResistPath(ResistPathKind.AddQuestion, this));
         paths.Add(new ResistPath(ResistPathKind.AddImage, this));
@@ -231,6 +241,13 @@ public sealed partial class ResistanceViewModel : ObservableObject
     /// <summary>Retient de ne plus signaler un élément.</summary>
     public Action<string>? Dismissed { get; set; }
 
+    /// <summary>La fenêtre « Notions à ne pas confondre », que la piste « Grouper avec… » ouvre (rangée 33E) ; rien sans elle.</summary>
+    public ConfusablesDialogViewModel? Confusables { get; set; }
+
+    /// <summary>L'élément de révision d'un élément mesuré : une définition se révise comme un passage.</summary>
+    private static (ItemKind Kind, string Id, string SheetId) ItemOf(MeasuredItem item) =>
+        (item.Kind == MeasuredKind.Sheet ? ItemKind.Sheet : ItemKind.Passage, item.Id, item.SheetId);
+
     /// <summary>Ouvre le réglage, dans Paramètres › Révisions.</summary>
     public Action? OpenSettings { get; set; }
 
@@ -242,7 +259,7 @@ public sealed partial class ResistanceViewModel : ObservableObject
     {
         ArgumentNullException.ThrowIfNull(resisting);
         Threshold = threshold;
-        Rows = [.. resisting.Select(item => new ResistRow(item, today))];
+        Rows = [.. resisting.Select(item => new ResistRow(item, today, Confusables is not null))];
     }
 
     /// <summary>Oublie la liste, et la fiche que l'on découpait.</summary>
@@ -263,6 +280,14 @@ public sealed partial class ResistanceViewModel : ObservableObject
             return;
         }
         var item = path.Row.Source.Item;
+        if (path.Kind == ResistPathKind.Group)
+        {
+            if (Confusables is { } confusables && path.Row.Source.ForgottenWith is { } other)
+            {
+                await confusables.OpenAsync([ItemOf(item), ItemOf(other)]).ConfigureAwait(true);
+            }
+            return;
+        }
         if (path.Kind != ResistPathKind.Split)
         {
             WriteSheet?.Invoke(item.SheetId);

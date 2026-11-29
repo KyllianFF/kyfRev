@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appliquer, type Boite, type Geometrie, hauteurUtile, naturelles, paginer, pasDePage } from "./pagination";
+import { appliquer, type Boite, type Geometrie, hauteurUtile, lignesAttachees, naturelles, paginer, pasDePage } from "./pagination";
 
 // Une petite feuille : 300 de haut, 50 de marge, donc 200 de texte par page, et 316 d'un haut de texte au suivant.
 const feuille: Geometrie = { hauteur: 300, marge: 50, ecart: 16 };
@@ -353,5 +353,77 @@ describe("papier réglé : les cales", () => {
       const dans = suivante.haut - Math.floor((suivante.haut + 0.5) / pas) * pas;
       expect(Math.abs(dans - Math.round(dans / 30) * 30)).toBeLessThan(1e-9);
     }
+  });
+});
+
+describe("paragraphes coupés entre deux lignes (36B)", () => {
+  /** Un paragraphe de `nombre` lignes de 20, à partir de `haut`, dont les lignes trop près des bords restent ensemble. */
+  const paragraphe = (haut: number, nombre: number): Boite[] =>
+    lignesAttachees(nombre).map((attache, rang) => ({ haut: haut + rang * 20, hauteur: 20, genre: "bloc", ...(attache ? { attache } : {}) }));
+
+  it("n'attache que les deux premières et les deux dernières lignes", () => {
+    expect(lignesAttachees(1)).toEqual([false]);
+    expect(lignesAttachees(3)).toEqual([false, true, true]);
+    expect(lignesAttachees(4)).toEqual([false, true, false, true]);
+    expect(lignesAttachees(6)).toEqual([false, true, false, false, false, true]);
+  });
+
+  it("coupe un paragraphe entre deux lignes, sans laisser le bas de la page vide", () => {
+    // 100 de texte, puis un paragraphe de 8 lignes à partir de 100 : 5 lignes tiennent (100 à 200), 3 passent.
+    const boites = [...suite([100]), ...paragraphe(100, 8)];
+    const resultat = paginer(boites, feuille);
+    expect(resultat.sauts).toEqual([{ indice: 6, decalage: 116, page: 1 }]);
+    expect(resultat.pages).toBe(2);
+  });
+
+  it("ne laisse jamais une ligne seule en bas d'une page : deux lignes passent ensemble", () => {
+    // Le paragraphe de 6 lignes commence à 180 : une seule ligne tiendrait ; il commence la page suivante.
+    const boites = [...suite([180]), ...paragraphe(180, 6)];
+    expect(paginer(boites, feuille).sauts).toEqual([{ indice: 1, decalage: 136, page: 1 }]);
+  });
+
+  it("ne laisse jamais une ligne seule en haut d'une page : l'avant-dernière passe avec elle", () => {
+    // 6 lignes à partir de 90 : la dernière ne tient pas (190 à 210), et l'avant-dernière part avec elle.
+    const boites = [...suite([90]), ...paragraphe(90, 6)];
+    expect(paginer(boites, feuille).sauts).toEqual([{ indice: 5, decalage: 146, page: 1 }]);
+  });
+
+  it("garde entier un paragraphe de trois lignes", () => {
+    const boites = [...suite([170]), ...paragraphe(170, 3)];
+    expect(paginer(boites, feuille).sauts).toEqual([{ indice: 1, decalage: 146, page: 1 }]);
+  });
+
+  it("garde un titre avec ce qui le suit", () => {
+    // Le titre tient seul en bas de la page, mais pas les deux premières lignes du paragraphe : il part avec elles.
+    const titre: Boite = { haut: 150, hauteur: 30, genre: "bloc" };
+    const lignes = paragraphe(180, 5).map((boite, rang) => (rang === 0 ? { ...boite, attache: true } : boite));
+    const resultat = paginer([...suite([150]), titre, ...lignes], feuille);
+    expect(resultat.sauts).toEqual([{ indice: 1, decalage: 166, page: 1 }]);
+  });
+
+  it("coupe quand même une suite qui commence une page et ne tient pas sur elle", () => {
+    // Un titre en haut de page, suivi d'une figure plus basse que la page mais trop haute pour tenir avec lui.
+    const boites: Boite[] = [
+      { haut: 0, hauteur: 30, genre: "bloc" },
+      { haut: 30, hauteur: 190, genre: "figure", attache: true },
+    ];
+    expect(paginer(boites, feuille).sauts).toEqual([{ indice: 1, decalage: 286, page: 1 }]);
+  });
+
+  it("ne fait pas sauter une suite par-dessus une marque de saut de page", () => {
+    const boites: Boite[] = [
+      { haut: 0, hauteur: 190, genre: "bloc", saut: "page" },
+      { haut: 190, hauteur: 30, genre: "bloc", attache: true },
+    ];
+    expect(paginer(boites, feuille).sauts).toEqual([{ indice: 1, decalage: 126, page: 1 }]);
+  });
+
+  it("reste stable : relancé sur son propre résultat, il redonne les mêmes sauts", () => {
+    const boites: Boite[] = [...suite([40]), ...paragraphe(40, 30), { haut: 640, hauteur: 30, genre: "bloc" }, ...paragraphe(670, 12)];
+    const avecTitre = boites.map((boite, indice) => (indice === 32 ? { ...boite, attache: true } : boite));
+    const premier = paginer(avecTitre, feuille);
+    const placees = appliquer(avecTitre, premier, feuille);
+    expect(toutTient(placees, avecTitre, feuille)).toBe(true);
+    expect(paginer(naturelles(placees, premier.sauts), feuille)).toEqual(premier);
   });
 });

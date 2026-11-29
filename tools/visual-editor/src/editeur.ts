@@ -11,7 +11,7 @@ import "./page.css";
 import { baseKeymap, chainCommands, exitCode, lift, setBlockType, toggleMark, wrapIn } from "prosemirror-commands";
 import { dropCursor } from "prosemirror-dropcursor";
 import { gapCursor } from "prosemirror-gapcursor";
-import { history, redo, redoDepth, undo, undoDepth } from "prosemirror-history";
+import { closeHistory, history, redo, redoDepth, undo, undoDepth } from "prosemirror-history";
 import {
   InputRule,
   inputRules,
@@ -74,8 +74,9 @@ import { blocsLarges, largeurAutour } from "./blocs-larges";
 import { motAutour } from "./correcteur";
 import { depuisMarkdown, type Origine, trancheBrute, trancheCollee, versMarkdown } from "./markdown";
 import { type ApparenceImage, changerTitre, lireTitre } from "./image";
+import { ecritCadre, type Proportions, PROPORTIONS, RognageEnCours } from "./rognage";
 import { motsEntiers } from "./mots-entiers";
-import { MiseEnPage, pages, refairePages } from "./pages";
+import { allerALaPage, MiseEnPage, pages, refairePages } from "./pages";
 import { repli } from "./repli";
 import { schema } from "./schema";
 import { caseVoisine, changerApparence, triable, trierTableau } from "./tableaux";
@@ -114,6 +115,8 @@ export type EtatOutils = {
   tableLook: EtatTableau | null;
   /** L'image choisie, pour l'onglet Image ; rien si la sélection n'est pas une image. */
   imageLook: EtatImage | null;
+  /** Le schéma réseau choisi ou où est le curseur, pour l'onglet Schéma (34A) ; rien ailleurs. */
+  network: EtatReseau | null;
   /** Couleur et taille du texte, écrites comme dans le fichier ; `null` : celles du thème. */
   color: string | null;
   size: string | null;
@@ -163,8 +166,8 @@ export type Reactions = {
   dessin: (langage: string, code: string) => Promise<Dessin>;
   /** Modifier ce dessin : c'est la galerie de l'application. */
   ondessin: (langage: string, code: string, position: number) => void;
-  /** Le nombre de pages de la fiche a changé ; 0 : la feuille sans fin. */
-  onpages: (pages: number) => void;
+  /** Le nombre de pages de la fiche, ou la page où l'on est, a changé ; 0 : la feuille sans fin. */
+  onpages: (pages: number, courante: number) => void;
 };
 
 /** Touches que la liste des fiches peut prendre à l'éditeur. */
@@ -539,6 +542,9 @@ function vueFormule(bloc: boolean, onformule: (formule: Formule) => void) {
   };
 }
 
+/** Un bloc ```reseau, tel que l'onglet Schéma le règle : où il est, et son contenu. */
+export type EtatReseau = { position: number; code: string };
+
 /** L'image choisie, telle que le ruban la décrit. */
 export type EtatImage = {
   position: number;
@@ -558,6 +564,9 @@ export type EtatImage = {
   shownWidth: number;
   shownHeight: number;
   room: number;
+  /** Elle est en train d'être rognée à sa place (rangée 36A), et les proportions imposées à son cadre. */
+  cropping: boolean;
+  ratio: string;
 };
 
 /**
@@ -1081,6 +1090,8 @@ export class EditeurVisuel {
 
   /** Contenu déjà connu de l'hôte : rien à enregistrer, historique remis à zéro. */
   remplacer(texte: string, dossier: string, dessines: readonly string[] = []): void {
+    // Une autre fiche arrive : un rognage en cours rend l'image d'avant, il ne s'écrit pas ailleurs.
+    this.rognageEnCours?.finir(false);
     blocsDesExtensions = new Set(dessines);
     this.dossier = dossier;
     this.origine = depuisMarkdown(texte);
@@ -1093,6 +1104,11 @@ export class EditeurVisuel {
   page(largeur: number, hauteur: number, marge: number): void {
     if (this.miseEnPage.regler(largeur, hauteur, marge)) refairePages(this.vue);
     if (!this.miseEnPage.feuille) this.miseEnPage.signaler(0);
+  }
+
+  /** « Aller à la page » (rangée 36B) : la fiche glisse jusqu'à cette page et le curseur se pose au début de son texte. */
+  allerALaPage(page: number): void {
+    allerALaPage(this.vue, this.miseEnPage, page);
   }
 
   /** Le pas des lignes d'écriture du papier, en pixels : le texte s'y pose ; 0 : il ne suit aucune ligne. */
@@ -1150,7 +1166,9 @@ export class EditeurVisuel {
     const bloc = n.code_block.create({ language: langage }, code ? schema.text(code) : null);
     const actuel = position === null ? null : this.vue.state.doc.nodeAt(position);
     if (position !== null && actuel?.type === n.code_block) {
-      this.vue.dispatch(this.vue.state.tr.replaceWith(position, position + actuel.nodeSize, bloc));
+      // Le dessin remplacé reste choisi : l'onglet qui le règle (Schéma, 34A) reste ouvert.
+      const tr = this.vue.state.tr.replaceWith(position, position + actuel.nodeSize, bloc);
+      this.vue.dispatch(tr.setSelection(NodeSelection.create(tr.doc, position)));
       this.vue.focus();
       return;
     }
@@ -1185,6 +1203,19 @@ export class EditeurVisuel {
     this.vue.focus();
   }
 
+  /** Le bloc ```reseau choisi, ou celui où est le curseur, pour l'onglet Schéma (34A). */
+  private etatReseau(etat: EditorState): EtatReseau | null {
+    const { selection } = etat;
+    let position: number | null = null;
+    if (selection instanceof NodeSelection && selection.node.type === n.code_block) position = selection.from;
+    else
+      for (let profondeur = selection.$from.depth; profondeur > 0 && position === null; profondeur--)
+        if (selection.$from.node(profondeur).type === n.code_block) position = selection.$from.before(profondeur);
+    const noeud = position === null ? null : etat.doc.nodeAt(position);
+    if (position === null || !noeud || String(noeud.attrs.language ?? "").trim() !== "reseau") return null;
+    return { position, code: noeud.textContent };
+  }
+
   /** L'image choisie, pour l'onglet Image. */
   private etatImage(etat: EditorState): EtatImage | null {
     const { selection } = etat;
@@ -1194,7 +1225,10 @@ export class EditeurVisuel {
     const element = this.vue.nodeDOM(selection.from);
     const image = element instanceof HTMLElement ? element.querySelector("img") : null;
     const cadre = apparence?.cadre;
-    const boite = element instanceof HTMLElement ? element.getBoundingClientRect() : null;
+    // La taille montrée : celle du cadre d'une image rognée (sa boîte), celle de l'image sinon ; sa boîte compte alors
+    // aussi le bas de la ligne, sous elle.
+    const montree = cadre ? element : (image ?? element);
+    const boite = montree instanceof HTMLElement ? montree.getBoundingClientRect() : null;
     return {
       position: selection.from,
       address: image?.getAttribute("src") ?? "",
@@ -1208,7 +1242,71 @@ export class EditeurVisuel {
       shownWidth: Math.round(boite?.width ?? 0),
       shownHeight: Math.round(boite?.height ?? 0),
       room: Math.round(element instanceof HTMLElement ? largeurAutour(element.parentElement) : 0),
+      cropping: this.rognageEnCours !== null,
+      ratio: this.rognageEnCours?.proportions ?? "libre",
     };
+  }
+
+  /** Le rognage sur place en cours (rangée 36A) ; rien s'il n'y en a pas. */
+  private rognageEnCours: RognageEnCours | null = null;
+
+  /**
+   * Le rognage sur place de l'image choisie : « start » le commence, « keep » garde le cadre, « cancel » rend l'image
+   * d'avant, « whole » reprend l'image entière, « ratio » impose des proportions. Seule une image chargée, dont le titre
+   * peut porter un cadre, se rogne.
+   */
+  rognage(action: string, valeur: string | null): void {
+    const enCours = this.rognageEnCours;
+    switch (action) {
+      case "start":
+        if (!enCours) this.commencerRognage();
+        else enCours.reprendre();
+        return;
+      case "keep":
+        enCours?.finir(true);
+        return;
+      case "cancel":
+        enCours?.finir(false);
+        return;
+      case "whole":
+        enCours?.entiere();
+        return;
+      case "ratio":
+        if (enCours && PROPORTIONS.includes(valeur as Proportions)) enCours.imposer(valeur as Proportions);
+        return;
+      default:
+        return;
+    }
+  }
+
+  private commencerRognage(): void {
+    const { selection } = this.vue.state;
+    if (!(selection instanceof NodeSelection) || selection.node.type !== n.image) return;
+    const position = selection.from;
+    const apparence = lireTitre((selection.node.attrs.title as string | null) ?? null);
+    const boite = this.vue.nodeDOM(position);
+    const image = boite instanceof HTMLElement ? boite.querySelector("img") : null;
+    const hote = this.vue.dom.parentElement;
+    if (!apparence || !(boite instanceof HTMLElement) || !image || !hote || !image.complete || image.naturalWidth === 0) return;
+    this.rognageEnCours = new RognageEnCours(hote, boite, image, apparence.cadre, {
+      onchange: () => this.reactions.onetat(this.etatOutils()),
+      onfin: (cadre) => {
+        this.rognageEnCours = null;
+        const noeud = this.vue.state.doc.nodeAt(position);
+        const titre = cadre && noeud?.type === n.image ? changerTitre((noeud.attrs.title as string | null) ?? null, "crop", ecritCadre(cadre)) : undefined;
+        if (titre !== undefined && noeud?.type === n.image && titre !== ((noeud.attrs.title as string | null) ?? null)) {
+          // Un pas d'historique à lui seul : Ctrl+Z rend l'image d'avant ce rognage, et pas d'un autre.
+          const tr = closeHistory(this.vue.state.tr.setNodeMarkup(position, undefined, { ...noeud.attrs, title: titre || null }));
+          this.vue.dispatch(tr.setSelection(NodeSelection.create(tr.doc, position)));
+          this.vue.focus();
+        } else {
+          this.reactions.onetat(this.etatOutils());
+          if (noeud?.type === n.image) this.vue.dispatch(this.vue.state.tr.setSelection(NodeSelection.create(this.vue.state.doc, position)));
+          this.vue.focus();
+        }
+      },
+    });
+    this.reactions.onetat(this.etatOutils());
   }
 
   /**
@@ -1246,7 +1344,9 @@ export class EditeurVisuel {
   }
 
   focus(): void {
-    this.vue.focus();
+    // Pendant le rognage, le focus est à ses poignées, pas au texte.
+    if (this.rognageEnCours) this.rognageEnCours.reprendre();
+    else this.vue.focus();
   }
 
   /** Insère un bloc après le paragraphe courant (ou à sa place s'il est vide). */
@@ -1729,6 +1829,7 @@ export class EditeurVisuel {
       table: isInTable(etat),
       tableLook: this.etatTableau(etat),
       imageLook: this.etatImage(etat),
+      network: this.etatReseau(etat),
       color: valeur(m.couleur as MarkType),
       size: valeur(m.taille as MarkType),
       align: alignementCourant(etat),

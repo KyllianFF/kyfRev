@@ -23,9 +23,16 @@ public sealed class PageSetupTests
         Assert.IsTrue(setup.IsA4 && setup.IsPortrait && setup.IsNormal && setup.IsPaged);
         Assert.AreEqual("A4 portrait · marges de 2 cm", setup.Status);
         setup.Pages = 3;
+        // En écriture et en lecture, « Page 1 sur 3 » dit déjà le nombre de pages (rangée 36B) ; en révision, la ligne d'état le dit.
+        Assert.IsTrue(setup.HasPagePosition);
+        Assert.AreEqual("A4 portrait · marges de 2 cm", setup.Status);
+        Assert.AreEqual("Page 1 sur 3", setup.PagePosition);
+        setup.ShowsPagePosition = false;
+        Assert.IsFalse(setup.HasPagePosition);
         Assert.AreEqual("A4 portrait · marges de 2 cm · 3 pages", setup.Status);
         setup.Pages = 1;
         Assert.AreEqual("A4 portrait · marges de 2 cm · 1 page", setup.Status);
+        setup.ShowsPagePosition = true;
 
         setup.SetOrientationCommand.Execute("landscape");
         Assert.IsTrue(setup.IsLandscape);
@@ -167,6 +174,89 @@ public sealed class PageSetupTests
         // Après un saut demandé, rien n'est coupé.
         var asked = PageBreaks.Compute([new PageBox(0, 30, PageBoxKind.Row), new PageBox(30, 1, PageBoxKind.Break), new PageBox(31, 30, PageBoxKind.Row, Continues: true, Lead: 30)], Usable, Between);
         Assert.IsFalse(asked.Placements[2].Repeats || asked.Breaks.Single().Continues);
+    }
+
+    [TestMethod]
+    public void The_page_number_says_where_one_is_and_goes_to_the_page_typed()
+    {
+        var setup = new PageSetupViewModel(PageLayout.Default with { Format = PageFormat.A5 });
+        Assert.IsFalse(setup.HasPagePosition, "tant que le nombre de pages n'est pas connu, rien");
+        setup.Pages = 7;
+        setup.CurrentPage = 3;
+        Assert.AreEqual("Page 3 sur 7", setup.PagePosition);
+        Assert.AreEqual("3/7", setup.PagePositionShort);
+        Assert.AreEqual("Page 3 sur 7 : aller à une autre page", setup.PagePositionHelp);
+        Assert.AreEqual("sur 7", setup.GoToOf);
+
+        // Étroite, la barre d'état ne garde que le numéro et le zoom.
+        Assert.IsTrue(setup.ShowsStatus);
+        setup.IsCompactStatus = true;
+        Assert.IsFalse(setup.ShowsStatus);
+
+        var wanted = new List<int>();
+        setup.PageWanted += (_, page) => wanted.Add(page);
+        setup.OpenGoToCommand.Execute(null);
+        Assert.IsTrue(setup.IsGoToOpen);
+        Assert.AreEqual("3", setup.GoToText, "le numéro de la page où l'on est, prêt à être remplacé");
+        setup.GoToText = "9";
+        Assert.IsFalse(setup.GoToCommand.CanExecute(null), "la fiche n'a que 7 pages");
+        setup.GoToText = "abc";
+        Assert.IsFalse(setup.GoToCommand.CanExecute(null));
+        setup.GoToText = " 5 ";
+        setup.GoToCommand.Execute(null);
+        Assert.IsFalse(setup.IsGoToOpen);
+        Assert.AreEqual(5, wanted.Single());
+
+        // « Sans fin » : pas de numéro.
+        setup.SetFormatCommand.Execute("Endless");
+        Assert.IsFalse(setup.HasPagePosition);
+    }
+
+    /// <summary>Un paragraphe de <paramref name="count"/> lignes de 10, à partir de <paramref name="top"/>, ses lignes près des bords attachées.</summary>
+    private static IEnumerable<PageBox> Lines(double top, int count) =>
+        PageBreaks.AttachedLines(count).Select((kept, line) => new PageBox(top + (line * 10), 10, KeepWithPrevious: kept));
+
+    [TestMethod]
+    public void A_paragraph_is_cut_between_two_lines_with_at_least_two_on_each_side()
+    {
+        Assert.AreEqual("False,True,False,True", string.Join(',', PageBreaks.AttachedLines(4)));
+        Assert.AreEqual("False,True,True", string.Join(',', PageBreaks.AttachedLines(3)));
+        Assert.IsEmpty(PageBreaks.AttachedLines(0));
+
+        // 50 de texte, puis 8 lignes : 5 tiennent, la sixième commence la page suivante. Le bas de la page n'est pas vide.
+        var cut = PageBreaks.Compute([new PageBox(0, 50), .. Lines(50, 8)], Usable, Between);
+        Assert.AreEqual(2, cut.Pages);
+        Assert.AreEqual(6, Array.FindIndex(cut.Placements.ToArray(), placement => placement.Spacer > 0));
+        Assert.IsFalse(cut.Breaks.Single().Continues, "un paragraphe coupé ne dit pas « suite »");
+
+        // Une seule ligne tiendrait en bas : le paragraphe commence la page suivante.
+        var orphan = PageBreaks.Compute([new PageBox(0, 90), .. Lines(90, 6)], Usable, Between);
+        Assert.AreEqual(1, Array.FindIndex(orphan.Placements.ToArray(), placement => placement.Spacer > 0));
+
+        // La dernière ligne seule en haut : l'avant-dernière part avec elle.
+        var widow = PageBreaks.Compute([new PageBox(0, 45), .. Lines(45, 6)], Usable, Between);
+        Assert.AreEqual(5, Array.FindIndex(widow.Placements.ToArray(), placement => placement.Spacer > 0));
+        Assert.AreEqual(140 - 85d, widow.Placements[5].Spacer);
+    }
+
+    [TestMethod]
+    public void A_heading_stays_with_what_follows_unless_they_started_the_page_together()
+    {
+        // Le titre tiendrait seul en bas, pas les deux premières lignes qui le suivent : il part avec elles.
+        PageBox[] boxes = [new(0, 70), new(70, 15), .. Lines(85, 5).Select((box, line) => line == 0 ? box with { KeepWithPrevious = true } : box)];
+        var kept = PageBreaks.Compute(boxes, Usable, Between);
+        Assert.AreEqual(70d, kept.Placements[1].Spacer);
+        Assert.IsTrue(kept.Placements.Skip(2).All(placement => placement.Spacer == 0));
+
+        // En haut d'une page, un titre suivi d'une figure trop haute pour tenir avec lui : la figure passe quand même.
+        var alone = PageBreaks.Compute([new PageBox(0, 15), new PageBox(15, 95, PageBoxKind.Figure, KeepWithPrevious: true)], Usable, Between);
+        Assert.AreEqual(0d, alone.Placements[0].Spacer);
+        Assert.AreEqual(125d, alone.Placements[1].Spacer);
+
+        // Un saut de page arrête la suite : rien ne remonte par-dessus lui.
+        var marked = PageBreaks.Compute([new PageBox(0, 20), new PageBox(20, 1, PageBoxKind.Break), new PageBox(21, 20, KeepWithPrevious: true)], Usable, Between);
+        Assert.AreEqual(2, marked.Pages);
+        Assert.AreEqual(0d, marked.Placements[0].Spacer);
     }
 
     [TestMethod]

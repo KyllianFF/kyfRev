@@ -1,0 +1,92 @@
+<UserControl x:Class="KyfRev.Presentation.Wpf.Pages.ConfusableComparisonPage"
+             x:ClassModifier="internal"
+             x:Name="Self"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:kyf="clr-namespace:KyfRev.DesignSystem.Controls;assembly=KyfRev.DesignSystem"
+             xmlns:pages="clr-namespace:KyfRev.Presentation.Wpf.Pages"
+             xmlns:shell="clr-namespace:KyfRev.Presentation.Wpf.Shell"
+             Loaded="OnLoaded">
+  <UserControl.Resources>
+    <BooleanToVisibilityConverter x:Key="Visible" />
+  </UserControl.Resources>
+
+  <!-- Rangée 33E : les notions d'un groupe viennent d'être revues à la suite ; ce qui les distingue, puis elles côte à côte. -->
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+
+    <Grid MaxWidth="760" Margin="16,16,16,0">
+      <Button x:Name="BackButton" Command="{Binding BackCommand}" Style="{DynamicResource Kyf.Button.Subtle}" HorizontalAlignment="Left" Margin="-16,0,0,0"
+              AutomationProperties.Name="{x:Static pages:ReviewText.Back}">
+        <StackPanel Orientation="Horizontal">
+          <kyf:Icon Text="{x:Static kyf:Icons.Back}" Margin="0,0,8,0" />
+          <TextBlock Text="{x:Static pages:ReviewText.Back}" VerticalAlignment="Center" />
+        </StackPanel>
+      </Button>
+    </Grid>
+
+    <ScrollViewer x:Name="Scroller" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+      <StackPanel Margin="16,8,16,16" MaxWidth="760">
+        <kyf:Notification x:Name="ErrorMessage" Severity="Critical" Message="{Binding Error}" IsOpen="{Binding HasError, Mode=OneWay}" IsClosable="False" Margin="0,8,0,0" />
+        <kyf:Card x:Name="Card" Margin="0,8,0,0" Visibility="{Binding IsLoaded, Converter={StaticResource Visible}}">
+          <StackPanel>
+            <TextBlock x:Name="Caption" Text="{Binding Caption}" Style="{DynamicResource Kyf.Text.Caption}" TextWrapping="Wrap" />
+            <TextBlock x:Name="Question" Text="{x:Static pages:ConfusablesText.Question}" Style="{DynamicResource Kyf.Text.Title}" TextWrapping="Wrap" Margin="0,4,0,0"
+                       AutomationProperties.HeadingLevel="Level1" />
+            <TextBlock x:Name="Intro" Text="{Binding Intro}" Style="{DynamicResource Kyf.Text.Secondary}" TextWrapping="Wrap" Margin="0,8,0,0" />
+            <!-- Le champ de la réponse tapée (33A) : un contour franc, visible dans tous les thèmes ; rien de ce qu'on y écrit ne se garde. -->
+            <TextBox x:Name="Answer" Text="{Binding Typed, UpdateSourceTrigger=PropertyChanged}" Margin="0,12,0,0" MinHeight="56" TextWrapping="Wrap" AcceptsReturn="True"
+                     VerticalContentAlignment="Top" BorderThickness="2" BorderBrush="{DynamicResource Kyf.Brush.Focus}"
+                     AutomationProperties.Name="{x:Static pages:ConfusablesText.AnswerName}" />
+            <TextBlock Text="{x:Static pages:ConfusablesText.SideBySide}" Style="{DynamicResource Kyf.Text.Subtitle}" Margin="0,20,0,8" AutomationProperties.HeadingLevel="Level2" />
+            <!-- Côte à côte quand la place le permet (trois par ligne au plus), l'une sous l'autre à l'étroit. -->
+            <ItemsControl x:Name="Notions" ItemsSource="{Binding Notions}" Focusable="False" SizeChanged="OnNotionsSizeChanged" Margin="0,0,-8,0"
+                          AutomationProperties.Name="{x:Static pages:ConfusablesText.SideBySide}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <UniformGrid Columns="{Binding NotionColumns, ElementName=Self}" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border Margin="0,0,8,8" Padding="12,10" CornerRadius="8" BorderThickness="1" BorderBrush="{DynamicResource Kyf.Brush.Divider}"
+                          Background="{DynamicResource Kyf.Brush.Surface}" AutomationProperties.Name="{Binding Label}">
+                    <StackPanel>
+                      <TextBlock Text="{Binding Label}" Style="{DynamicResource Kyf.Text.BodyStrong}" TextWrapping="Wrap" />
+                      <TextBlock Text="{Binding Text}" Style="{DynamicResource Kyf.Text.Body}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Text="{x:Static pages:ConfusablesText.NotCounted}" Style="{DynamicResource Kyf.Text.Caption}" TextWrapping="Wrap" Margin="0,4,0,0" />
+          </StackPanel>
+        </kyf:Card>
+      </StackPanel>
+    </ScrollViewer>
+
+    <!-- La bande, comme celle de la révision : ce qu'on compare, et la suite. -->
+    <Border x:Name="Band" Grid.Row="2" Background="{DynamicResource Kyf.Brush.Surface}" BorderBrush="{DynamicResource Kyf.Brush.Divider}" BorderThickness="0,1,0,0">
+      <Grid MaxWidth="980" Margin="16,8">
+        <kyf:AdaptiveRow MainMinWidth="400">
+          <StackPanel kyf:AdaptiveRow.Part="Main" VerticalAlignment="Center" MinHeight="44">
+            <TextBlock x:Name="BandTitle" Text="{x:Static pages:ConfusablesText.Compare}" FontWeight="SemiBold" />
+            <TextBlock x:Name="BandDetail" Text="{Binding BandDetail}" Style="{DynamicResource Kyf.Text.Caption}" TextWrapping="Wrap" />
+          </StackPanel>
+          <Button x:Name="ContinueButton" kyf:AdaptiveRow.Part="Trailing" Command="{Binding Continue}" Style="{DynamicResource Kyf.Button.Primary}" VerticalAlignment="Center"
+                  HorizontalAlignment="Right" ToolTip="{shell:Shortcut valider}" AutomationProperties.Name="{x:Static pages:ConfusablesText.Continue}"
+                  AutomationProperties.AcceleratorKey="{shell:Shortcut valider}">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="{x:Static pages:ConfusablesText.Continue}" VerticalAlignment="Center" />
+              <kyf:Icon Text="&#xE72A;" Margin="8,0,0,0" />
+            </StackPanel>
+          </Button>
+        </kyf:AdaptiveRow>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

@@ -154,6 +154,12 @@ internal sealed class DocumentBuilder
     /// </summary>
     public List<(ImageMaskOverlay Overlay, int Position)> MaskedImages { get; } = [];
 
+    /// <summary>
+    /// Les schémas insérés, avec l'endroit du texte où ils viennent : ceux qui cachent quelque chose en révision (34A) y
+    /// ajoutent un trou par champ caché.
+    /// </summary>
+    public List<(NetworkView View, int Position)> NetworkViews { get; } = [];
+
     /// <summary>Les cases des colonnes de tableau cachées en révision : des trous, comme le gras.</summary>
     public List<(int Start, int End)> ReviewCells { get; } = [];
 
@@ -313,6 +319,18 @@ internal sealed class DocumentBuilder
 
     private Paragraph NewParagraph() => new() { Margin = new Thickness(0, 0, 0, Gap) };
 
+    /// <summary>
+    /// Un paragraphe coupé entre deux pages (rangée 36B) : sa suite se lit à voix haute comme lui, ou pas plus que lui
+    /// (un bloc de code).
+    /// </summary>
+    public void SpeakLike(Paragraph original, Paragraph part)
+    {
+        if (_unspoken.Contains(original))
+        {
+            _unspoken.Add(part);
+        }
+    }
+
     /// <summary>Ce qui se lit à voix haute, dans l'ordre : ni le code, ni les dessins, ni ce qui entoure la fiche.</summary>
     public IReadOnlyList<SpokenBlock> SpokenBlocks()
     {
@@ -423,10 +441,39 @@ internal sealed class DocumentBuilder
             AddChild(child, _document!.Blocks, 0, ref _openRootParagraph);
             added += Weight(child);
         }
+        FreePictureLines();
         if (added > 0)
         {
             Grew?.Invoke();
         }
+    }
+
+    /// <summary>Les images posées depuis la dernière fois, dont la ligne reste à libérer du pas du papier.</summary>
+    private readonly List<InlineUIContainer> _newPictures = [];
+
+    /// <summary>
+    /// Sur un papier réglé, une ligne a la hauteur d'un pas, quoi qu'elle porte : une image plus haute en débordait, par-dessus
+    /// le texte d'avant et jusqu'au-dessus de la feuille. La ligne d'une image prend donc la hauteur de ce qu'elle porte,
+    /// comme à l'écriture ; le texte qui suit reprend sur la première ligne entière sous elle (la mise en pages l'y cale).
+    /// </summary>
+    private void FreePictureLines()
+    {
+        if (_comfort.IsRuled)
+        {
+            foreach (var container in _newPictures)
+            {
+                var holder = container.Parent;
+                while (holder is TextElement and not Paragraph)
+                {
+                    holder = ((TextElement)holder).Parent;
+                }
+                if (holder is Paragraph paragraph)
+                {
+                    paragraph.LineStackingStrategy = LineStackingStrategy.MaxHeight;
+                }
+            }
+        }
+        _newPictures.Clear();
     }
 
     private void ScheduleNextTurn()
@@ -761,6 +808,8 @@ internal sealed class DocumentBuilder
         {
             var view = new NetworkView { Source = text, MaxWidth = DiagramWidth };
             blocks.Add(new BlockUIContainer(view) { Margin = new Thickness(0, 4, 0, 16) });
+            // En révision, ses champs cachés (34A) sont des trous, à sa place dans le texte.
+            NetworkViews.Add((view, _lastTextEnd));
             return;
         }
         if (code.Language is "mermaid" or NetworkBlock.Language)
@@ -1268,6 +1317,7 @@ internal sealed class DocumentBuilder
             shown = new ImageHost { Child = shown, Percent = look.Width, Align = look.Align };
         }
         var container = new InlineUIContainer(shown) { BaselineAlignment = BaselineAlignment.Center };
+        _newPictures.Add(container);
         _images.Add(svg is not null ? LoadSvgAsync(container, image, svg) : LoadImageAsync(container, image, target, look));
         return container;
     }
@@ -1321,7 +1371,8 @@ internal sealed class DocumentBuilder
         if (bitmap is not null)
         {
             // Comme en écriture : un pixel de l'image vaut un pixel de la fiche, quelle que soit la résolution inscrite dans
-            // le fichier, et l'image ne dépasse pas la largeur du texte. Sa hauteur n'est pas plafonnée.
+            // le fichier, et l'image ne dépasse pas la largeur du texte. Sa hauteur ne l'est que sur une feuille : seule sur sa
+            // ligne et plus haute qu'une page, la mise en pages l'y ramène.
             image.StretchDirection = StretchDirection.Both;
             // Une largeur choisie peut aussi l'agrandir : elle n'est alors plus bornée à ses pixels.
             image.MaxWidth = look.Width is null ? bitmap.PixelWidth : double.PositiveInfinity;

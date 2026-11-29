@@ -191,6 +191,42 @@ public static class FrontMatter
     }
 
     /// <summary>
+    /// Le texte sans un champ de premier niveau de l'en-tête, ni sa suite sur plusieurs lignes ; sans lui, le texte reste tel quel.
+    /// </summary>
+    public static string WithoutField(string text, string key)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        if (Split(text) is not { Yaml: { } yaml } split)
+        {
+            return text;
+        }
+        var position = split.YamlStart;
+        var fieldStart = -1;
+        var fieldEnd = -1;
+        foreach (var line in LinesWithEndings(yaml))
+        {
+            var content = line.TrimEnd('\r', '\n');
+            if (fieldStart < 0)
+            {
+                if (content.StartsWith(key, StringComparison.Ordinal) && content.Length > key.Length && content[key.Length] == ':')
+                {
+                    (fieldStart, fieldEnd) = (position, position + line.Length);
+                }
+            }
+            else if (content.StartsWith(' ') || content.StartsWith('\t') || content.StartsWith('-'))
+            {
+                fieldEnd = position + line.Length;
+            }
+            else
+            {
+                break;
+            }
+            position += line.Length;
+        }
+        return fieldStart < 0 ? text : text[..fieldStart] + text[fieldEnd..];
+    }
+
+    /// <summary>
     /// Espaces réduits, « # » de tête retirés, vides retirés, 50 caractères au plus, doublons
     /// retirés sans tenir compte de la casse, 30 étiquettes au plus ; l'ordre est conservé.
     /// </summary>

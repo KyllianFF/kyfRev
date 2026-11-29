@@ -28,14 +28,19 @@ public sealed class TrialFeedbackTests
             // Une vraie souris : l'appui sur le texte, puis le relâchement capté par le lecteur.
             sheet.TextPressed(Run(sheet, "deux cellules"));
             sheet.TextReleased(sheet.SheetText);
-            Assert.AreEqual(0, page.Holes.RevealedCount, "Le texte ne change qu'après le relâchement : il doit d'abord rendre la souris.");
+            Assert.IsNull(sheet.SheetText.AskBubble, "Le texte ne change qu'après le relâchement : il doit d'abord rendre la souris.");
             TestShell.Flush();
 
+            // Le clic pose la bulle « Vous le savez ? » sur le trou appuyé ; « Non, montrer » l'affiche.
+            Assert.AreEqual("deux cellules filles", sheet.SheetText.AskedHole!.Expected);
+            sheet.SheetText.DontKnow(sheet.SheetText.AskedHole);
             Assert.AreEqual(1, page.Holes.RevealedCount);
 
             // Un relâchement sans appui connu vise ce qu'il touche.
             sheet.TextReleased(Run(sheet, "quatre cellules"));
             TestShell.Flush();
+            Assert.AreEqual("quatre cellules", sheet.SheetText.AskedHole!.Expected);
+            sheet.SheetText.DontKnow(sheet.SheetText.AskedHole);
             Assert.AreEqual(2, page.Holes.RevealedCount);
         }
         finally
@@ -59,6 +64,8 @@ public sealed class TrialFeedbackTests
             sheet.TextReleased(sheet.SheetText);
             TestShell.Flush();
 
+            Assert.AreEqual("paragraphe", sheet.SheetText.AskedHole!.Expected);
+            sheet.SheetText.DontKnow(sheet.SheetText.AskedHole);
             Assert.AreEqual(1, page.Holes.RevealedCount);
         }
         finally
@@ -82,6 +89,7 @@ public sealed class TrialFeedbackTests
             TestShell.Flush();
 
             Assert.AreEqual(0, page.Holes.RevealedCount);
+            Assert.IsNull(sheet.SheetText.AskBubble, "pas de bulle non plus");
         }
         finally
         {

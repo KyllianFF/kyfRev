@@ -51,6 +51,7 @@ internal sealed partial class EditorRibbon : UserControl
         };
         TableTab.IsVisibleChanged += OnTableTabShown;
         ImageTab.IsVisibleChanged += OnImageTabShown;
+        NetworkTab.IsVisibleChanged += OnNetworkTabShown;
         SizeChanged += (_, e) => Fit(e.NewSize.Width);
         foreach (var menu in new[] { StyleMenu, CompactStyleMenu })
         {
@@ -82,6 +83,25 @@ internal sealed partial class EditorRibbon : UserControl
         {
             Item(CodeMenu, language.Name, page => page.InsertCodeCommand.Execute(language.Id));
         }
+        foreach (var menu in new[] { CropRatioMenu, CompactCropRatioMenu })
+        {
+            foreach (var (ratio, label) in new (string Ratio, string Label)[]
+            {
+                ("libre", EditingText.CropRatioFree),
+                ("carre", EditingText.CropRatioSquare),
+                ("4:3", "4:3"),
+                ("16:9", "16:9"),
+                ("origine", EditingText.CropRatioOriginal),
+            })
+            {
+                Item(menu, label, page => page.SetCropRatioCommand.Execute(ratio));
+            }
+        }
+        DataContextChanged += (_, e) =>
+        {
+            (e.OldValue as SheetEditorViewModel)?.PropertyChanged -= OnEditorChanged;
+            (e.NewValue as SheetEditorViewModel)?.PropertyChanged += OnEditorChanged;
+        };
         _chooser.Chosen += OnTableChosen;
         _tablePopup = new Popup { Child = _chooser, StaysOpen = false, Placement = PlacementMode.Bottom, PlacementTarget = TableButton, AllowsTransparency = false };
         _colorPopup = new Popup { Child = _colors, StaysOpen = false, Placement = PlacementMode.Bottom, PlacementTarget = ColorButton, AllowsTransparency = false };
@@ -116,7 +136,7 @@ internal sealed partial class EditorRibbon : UserControl
     private void FollowHome()
     {
         var known = _homeHeights.TryGetValue(IsReduced, out var heights);
-        foreach (var panel in new WrapPanel[] { InsertPanel, TablePanel, ImagePanel, PagePanel })
+        foreach (var panel in new WrapPanel[] { InsertPanel, TablePanel, ImagePanel, NetworkPanel, PagePanel })
         {
             panel.MinHeight = known ? heights.Panel : 0;
             panel.ItemHeight = known && heights.Line > 0 ? heights.Line : double.NaN;
@@ -274,6 +294,35 @@ internal sealed partial class EditorRibbon : UserControl
     /// <summary>Demande les images à insérer ; fourni par la page.</summary>
     internal Action? ChooseImages { get; set; }
 
+    /// <summary>
+    /// Le rognage commence (rangée 36A) : l'onglet Image se montre, son groupe « Rognage » en tête ; dans la barre courte,
+    /// le volet se ferme et la barre « Rognage » prend la place des outils (rangée 36G).
+    /// </summary>
+    private void OnEditorChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(SheetEditorViewModel.IsCropping) || sender is not SheetEditorViewModel page)
+        {
+            return;
+        }
+        // Le groupe Rognage prend la place de « Réinitialiser » ; la description, qui attend, se resserre : tout tient sur une rangée.
+        ImageAltBox.Width = page.IsCropping ? CroppingAltWidth : AltWidth;
+        if (!page.IsCropping)
+        {
+            return;
+        }
+        IsPanelOpen = false;
+        if (ImageTab.Visibility == Visibility.Visible)
+        {
+            Select(ImagePanel);
+        }
+        Arrange();
+    }
+
+    /// <summary>La largeur du champ de la description d'une image, et pendant le rognage.</summary>
+    internal const double AltWidth = 240;
+
+    internal const double CroppingAltWidth = 140;
+
     /// <summary>La place manque : la barre courte remplace le ruban.</summary>
     internal bool IsCompact { get; private set; }
 
@@ -379,6 +428,26 @@ internal sealed partial class EditorRibbon : UserControl
 
     private void OnImageTab(object sender, RoutedEventArgs e) => ShowTab(ImagePanel);
 
+    private void OnNetworkTab(object sender, RoutedEventArgs e) => ShowTab(NetworkPanel);
+
+    /// <summary>« Modifier… » de l'onglet Schéma : l'éditeur du schéma choisi ; le fermer revient à la fiche.</summary>
+    private void OnNetworkEdit(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is SheetEditorViewModel { NetworkId: { } id } && TryFindResource(Schemas.NetworkBlock.ResourceKey) is Schemas.INetworkSchemas { IsActive: true } schemas)
+        {
+            schemas.Open(id);
+        }
+    }
+
+    /// <summary>Le schéma n'est plus choisi : son onglet disparaît, et l'Accueil revient s'il était ouvert.</summary>
+    private void OnNetworkTabShown(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is false && NetworkTab.Visibility != Visibility.Visible && NetworkPanel.Visibility == Visibility.Visible)
+        {
+            ShowTab(HomePanel);
+        }
+    }
+
     private void OnPageTab(object sender, RoutedEventArgs e) => ShowTab(PagePanel);
 
     /// <summary>La mise en page de la fiche ouverte ; sans elle, l'onglet n'existe pas.</summary>
@@ -480,7 +549,7 @@ internal sealed partial class EditorRibbon : UserControl
     private void Select(Panel shown)
     {
         // Le contenu d'un autre onglet arrive en fondu, en glissant un peu depuis le côté de l'onglet choisi (rangée 18B).
-        Panel[] order = [HomePanel, InsertPanel, PagePanel, TablePanel, ImagePanel];
+        Panel[] order = [HomePanel, InsertPanel, PagePanel, TablePanel, ImagePanel, NetworkPanel];
         var before = Array.FindIndex(order, panel => panel.Visibility == Visibility.Visible);
         var after = Array.IndexOf(order, shown);
         if (before >= 0 && after >= 0 && before != after)
@@ -491,8 +560,9 @@ internal sealed partial class EditorRibbon : UserControl
         InsertTab.IsChecked = shown == InsertPanel;
         TableTab.IsChecked = shown == TablePanel;
         ImageTab.IsChecked = shown == ImagePanel;
+        NetworkTab.IsChecked = shown == NetworkPanel;
         PageTab.IsChecked = shown == PagePanel;
-        foreach (var panel in new Panel[] { HomePanel, InsertPanel, TablePanel, ImagePanel, PagePanel })
+        foreach (var panel in new Panel[] { HomePanel, InsertPanel, TablePanel, ImagePanel, NetworkPanel, PagePanel })
         {
             panel.Visibility = panel == shown ? Visibility.Visible : Visibility.Collapsed;
         }
@@ -508,6 +578,11 @@ internal sealed partial class EditorRibbon : UserControl
         }
         // De même pour l'image qui n'est plus choisie.
         if (ImagePanel.Visibility == Visibility.Visible && ImageTab.Visibility != Visibility.Visible)
+        {
+            Select(HomePanel);
+        }
+        // Et pour le schéma qui ne l'est plus (34A).
+        if (NetworkPanel.Visibility == Visibility.Visible && NetworkTab.Visibility != Visibility.Visible)
         {
             Select(HomePanel);
         }

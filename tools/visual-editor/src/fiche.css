@@ -716,6 +716,149 @@ figure.bloc-extension {
 .editeur-visuel .image .poignee.o { left: 0; top: calc(50% - 6px); cursor: ew-resize; }
 .editeur-visuel .image .poignee.e { right: 0; top: calc(50% - 6px); cursor: ew-resize; }
 
+/*
+ * Le rognage sur place (rangée 36A, rognage.ts) : l'image entière par-dessus la fiche, autour de son cadre ; ce qui est
+ * écarté sous un voile, plus dense en sombre pour que le cadre se lise ; huit poignées en L, de la couleur du texte et
+ * bordées du fond, qu'on saisit à 10 px autour. Rien de cela ne déplace le texte.
+ */
+#fiche.en-rognage {
+  position: relative;
+}
+
+.rognage {
+  --voile-rognage: color-mix(in srgb, var(--texte) 55%, transparent);
+  position: absolute;
+  z-index: 3;
+  touch-action: none;
+  user-select: none;
+}
+
+/* En sombre, le texte est clair : le voile se fait du fond, plus dense, pour que le cadre se lise. */
+.rognage.sombre {
+  --voile-rognage: color-mix(in srgb, var(--fond) 72%, transparent);
+}
+
+.rognage-fond {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: var(--rayon);
+}
+
+.rognage-fond > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  pointer-events: none;
+}
+
+.rognage-voile {
+  position: absolute;
+  box-shadow: 0 0 0 100vmax var(--voile-rognage);
+  pointer-events: none;
+}
+
+.rognage-cadre {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px solid var(--surface);
+  outline: 1px solid var(--texte);
+  cursor: move;
+}
+
+.rognage-cadre:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Les tiers, comme dans un traitement de texte : des traits fins, à peine marqués. */
+.rognage-grille {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(to right, transparent calc(100% / 3 - 0.5px), color-mix(in srgb, var(--surface) 70%, transparent) calc(100% / 3 - 0.5px) calc(100% / 3 + 0.5px), transparent calc(100% / 3 + 0.5px) calc(200% / 3 - 0.5px), color-mix(in srgb, var(--surface) 70%, transparent) calc(200% / 3 - 0.5px) calc(200% / 3 + 0.5px), transparent calc(200% / 3 + 0.5px)),
+    linear-gradient(to bottom, transparent calc(100% / 3 - 0.5px), color-mix(in srgb, var(--surface) 70%, transparent) calc(100% / 3 - 0.5px) calc(100% / 3 + 0.5px), transparent calc(100% / 3 + 0.5px) calc(200% / 3 - 0.5px), color-mix(in srgb, var(--surface) 70%, transparent) calc(200% / 3 - 0.5px) calc(200% / 3 + 0.5px), transparent calc(200% / 3 + 0.5px));
+  pointer-events: none;
+}
+
+/* Une poignée : une prise de 36 px (le trait et 10 px autour), le trait en L dessiné dedans. */
+.rognage-poignee {
+  position: absolute;
+  width: 36px;
+  height: 36px;
+  margin: -18px 0 0 -18px;
+  touch-action: none;
+}
+
+.rognage-poignee::before {
+  position: absolute;
+  box-sizing: border-box;
+  content: "";
+  filter: drop-shadow(0 0 1px var(--surface)) drop-shadow(0 0 1px var(--surface));
+}
+
+.rognage-poignee:focus-visible {
+  outline: none;
+}
+
+.rognage-poignee:focus-visible::before {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.rognage-poignee.no { left: 0; top: 0; cursor: nwse-resize; }
+.rognage-poignee.n { left: 50%; top: 0; cursor: ns-resize; }
+.rognage-poignee.ne { left: 100%; top: 0; cursor: nesw-resize; }
+.rognage-poignee.e { left: 100%; top: 50%; cursor: ew-resize; }
+.rognage-poignee.se { left: 100%; top: 100%; cursor: nwse-resize; }
+.rognage-poignee.s { left: 50%; top: 100%; cursor: ns-resize; }
+.rognage-poignee.so { left: 0; top: 100%; cursor: nesw-resize; }
+.rognage-poignee.o { left: 0; top: 50%; cursor: ew-resize; }
+
+/* Les coins : un L de 16 px, épais de 4, sur le cadre. */
+.rognage-poignee:is(.no, .ne, .se, .so)::before {
+  width: 16px;
+  height: 16px;
+  border: 0 solid var(--texte);
+}
+
+.rognage-poignee.no::before { left: 16px; top: 16px; border-top-width: 4px; border-left-width: 4px; }
+.rognage-poignee.ne::before { right: 16px; top: 16px; border-top-width: 4px; border-right-width: 4px; }
+.rognage-poignee.se::before { right: 16px; bottom: 16px; border-bottom-width: 4px; border-right-width: 4px; }
+.rognage-poignee.so::before { left: 16px; bottom: 16px; border-bottom-width: 4px; border-left-width: 4px; }
+
+/* Les bords : un trait de 16 px sur 4, au milieu du côté. */
+.rognage-poignee:is(.n, .s)::before {
+  left: 10px;
+  width: 16px;
+  height: 4px;
+  background: var(--texte);
+}
+
+.rognage-poignee.n::before { top: 16px; }
+.rognage-poignee.s::before { bottom: 16px; }
+
+.rognage-poignee:is(.e, .o)::before {
+  top: 10px;
+  width: 4px;
+  height: 16px;
+  background: var(--texte);
+}
+
+.rognage-poignee.e::before { right: 16px; }
+.rognage-poignee.o::before { left: 16px; }
+
+/* Ce que dit le lecteur d'écran : hors de la vue. */
+.rognage-annonce {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* Une image réglée garde ses coins arrondis même rognée, et ne dépasse jamais le texte. */
 .editeur-visuel .image[style] {
   border-radius: var(--rayon);

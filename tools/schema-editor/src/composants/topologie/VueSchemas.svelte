@@ -18,7 +18,7 @@
   import Upload from "@lucide/svelte/icons/upload";
   import X from "@lucide/svelte/icons/x";
   import { onMount } from "svelte";
-  import { api, messageErreur, type SchemaRange } from "../../lib/api";
+  import { api, type DemandeOuverture, messageErreur, type SchemaRange } from "../../lib/api";
   import { momentCourt, pluriel } from "../../lib/format";
   import type { SchemaResume } from "../../lib/generes/SchemaResume";
   import { type Ancre, placerMenu } from "../../lib/placement";
@@ -63,6 +63,14 @@
   import CarteAccueil from "./CarteAccueil.svelte";
   import CompteRenduImport from "./CompteRenduImport.svelte";
   import DialogueAjouterPages from "./DialogueAjouterPages.svelte";
+  import {
+    type Annexes,
+    enregistrerDossier,
+    type FormatDossier,
+    type Reglages,
+    type SensSchema,
+  } from "../../lib/topologie/dossier";
+  import DialogueDossier from "./DialogueDossier.svelte";
   import DialogueEnregistrerModele from "./DialogueEnregistrerModele.svelte";
   import DialogueEtiqueter from "./DialogueEtiqueter.svelte";
   import DialogueExport from "./DialogueExport.svelte";
@@ -92,7 +100,7 @@
    * l'en-tête en fenêtre étroite, celui des schémas choisis, et « Filtres » en fenêtre étroite.
    */
   type Menu = {
-    genre: "carte" | "plus" | "nouveau" | "entete" | "selection" | "filtres";
+    genre: "carte" | "plus" | "nouveau" | "entete" | "selection" | "filtres" | "exporter";
     schema?: SchemaResume;
     ancre: Ancre & { dessus?: boolean };
     origine: HTMLElement | null;
@@ -123,6 +131,8 @@
   let ranges = $state<SchemaRange[]>([]);
   let aSupprimer = $state<SchemaResume | null>(null);
   let aExporter = $state<SchemaResume | null>(null);
+  /** « Dossier technique… » (35A) : le schéma lu du coffre, dont la fenêtre compose le dossier. */
+  let enDossier = $state<{ resume: SchemaResume; schema: Schema } | null>(null);
   let importOuvert = $state(false);
   /** Un fichier draw.io lu, en attente de son compte rendu : rien n'est encore dans le coffre. */
   let aGarder = $state<{ schema: Schema; compteRendu: CompteRendu } | null>(null);
@@ -334,12 +344,41 @@
     }
   }
 
+  /** Le schéma à dépanner depuis une fiche, lu tout de suite s'il ne l'est pas encore : ses réglages en ont besoin. */
+  async function chargerPourDepanner(id: string) {
+    if (details[id]?.schema) return;
+    try {
+      details[id] = { schema: lireSchema((await api.lireSchema(id)).texte).schema };
+    } catch (e) {
+      aDepanner = null;
+      erreur = messageErreur(e);
+    }
+  }
+
+  /** Les réglages du dépannage refermés sans commencer : venus d'une fiche, on y revient. */
+  function depannageFerme() {
+    aDepanner = null;
+    if (depuisFiche && !edite) {
+      depuisFiche = false;
+      void api.editeurFerme();
+    }
+  }
+
   onMount(() => {
     void charger();
-    // L'application ouvre un schéma depuis une fiche.
+    // L'application ouvre un schéma depuis une fiche : l'éditeur, sur un équipement choisi (34D), ou les réglages du
+    // dépannage (34B), qui ouvrent ensuite l'exercice ; « Fermer » ramène alors à la fiche.
     const ouvrir = (evenement: Event) => {
+      const demande = (evenement as CustomEvent<DemandeOuverture>).detail;
       depuisFiche = true;
-      edite = (evenement as CustomEvent<string>).detail;
+      if (demande.depannage) {
+        aDepanner = demande.id;
+        void chargerPourDepanner(demande.id);
+        return;
+      }
+      choisisAOuvrir = demande.equipement ? [demande.equipement] : [];
+      pageAOuvrir = demande.page ?? null;
+      edite = demande.id;
     };
     document.addEventListener("ouvrir-schema", ouvrir);
     // De retour sur la vue : un schéma a pu être importé, cité ou retiré entre-temps. L'éditeur ouvert, lui, reste tel quel.
@@ -554,6 +593,20 @@
       return `Image du schéma copiée : collez-la dans un message, un document ou une fiche.${avisEnClair(await coffreChiffre(), "image")}`;
     });
 
+  /** Ouvre la fenêtre du dossier technique sur le schéma tel qu'il est dans le coffre. */
+  const ouvrirDossier = (s: SchemaResume) =>
+    sortir(async () => {
+      enDossier = { resume: s, schema: await schemaDuCoffre(s.id) };
+      return null;
+    }, "Dossier technique impossible : ");
+
+  /** Le dossier choisi s'enregistre (ou part à l'impression) ; ce qui en est dit s'affiche ensuite. */
+  const enregistrer = (s: SchemaResume, schema: Schema, reglages: Reglages, annexes: Annexes, format: FormatDossier, sens: SensSchema) =>
+    sortir(async () => {
+      const dit = await enregistrerDossier(schema, vueDeSortie(s), reglages, annexes, format, sens);
+      return dit && format !== "pdf" ? `${dit}${avisEnClair(await coffreChiffre(), "fichier")}` : dit;
+    }, "Dossier technique impossible : ");
+
   const imprimer = (s: SchemaResume) =>
     sortir(async () => {
       const schema = await schemaDuCoffre(s.id);
@@ -742,8 +795,14 @@
         </label>
         <!-- Fenêtre étroite : exporter, partager et imprimer rejoignent « Plus », l'en-tête tient en deux lignes. -->
         {#if !etroit}
-          <button type="button" class="bouton" onclick={() => (aExporter = resumeLu)}>
-            <Download size={16} aria-hidden="true" /> Exporter…
+          <button
+            type="button"
+            class="bouton"
+            aria-haspopup="menu"
+            aria-expanded={menu?.genre === "exporter"}
+            onclick={(e) => ouvrirSous(e, "exporter", { schema: resumeLu })}
+          >
+            <Download size={16} aria-hidden="true" /> Exporter… <ChevronDown size={14} aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -763,7 +822,7 @@
           class="bouton"
           aria-haspopup="menu"
           aria-expanded={menu?.genre === "plus"}
-          aria-label={etroit ? "Plus d'actions : exporter, partager, imprimer, dupliquer, archiver, supprimer" : "Plus d'actions : dupliquer, archiver, supprimer"}
+          aria-label={etroit ? "Plus d'actions : partager, exporter, dossier technique, imprimer, dupliquer, archiver, supprimer" : "Plus d'actions : dupliquer, archiver, supprimer"}
           onclick={(e) => ouvrirPlus(e, resumeLu)}
         >
           <Ellipsis size={16} aria-hidden="true" /> Plus
@@ -1141,13 +1200,22 @@
               ? `Actions sur ${pluriel(choisis.length, "schéma choisi", "schémas choisis")}`
               : m.genre === "carte"
                 ? `Actions sur « ${m.schema?.titre ?? ""} »`
-                : `Plus d'actions sur « ${m.schema?.titre ?? ""} »`}
+                : m.genre === "exporter"
+                  ? `Exporter « ${m.schema?.titre ?? ""} »`
+                  : `Plus d'actions sur « ${m.schema?.titre ?? ""} »`}
       use:dansLaFenetre={m.ancre}
       use:clavierMenu
     >
       <!-- Le même dessin que les menus de kyfRev (rangée 23D) : les actions principales en tête, l'icône au-dessus du mot ;
            puis la liste, par blocs. -->
-      {#if m.genre === "nouveau"}
+      {#if m.genre === "exporter"}
+        <button type="button" role="menuitem" onclick={() => choisir((s) => (aExporter = s))}>
+          Le schéma… <span class="indice">PNG, SVG, draw.io, modèle</span>
+        </button>
+        <button type="button" role="menuitem" disabled={occupe} onclick={() => choisir(ouvrirDossier)}>
+          Dossier technique… <span class="indice">PDF, page web, Markdown</span>
+        </button>
+      {:else if m.genre === "nouveau"}
         <button type="button" role="menuitem" class="fort" onclick={() => faire(() => (creation = true))}>Schéma vide</button>
         <button type="button" role="menuitem" onclick={() => faire(() => (modelesOuverts = true))}>
           Depuis un modèle… <span class="indice">Petit bureau, étage…</span>
@@ -1216,6 +1284,7 @@
       {:else}
         {#if etroit}
           {@render entreesSorties()}
+          <button type="button" role="menuitem" disabled={occupe} onclick={() => choisir(ouvrirDossier)}>Dossier technique…</button>
           <hr />
         {/if}
         <button type="button" role="menuitem" disabled={occupe || !details[m.schema?.id ?? ""]?.schema} onclick={() => choisir((s) => (aDepanner = s.id))}>S'entraîner au dépannage…</button>
@@ -1314,6 +1383,18 @@
 />
 <DialogueEnregistrerModele schemaId={enModele ?? ""} ouvert={enModele !== null} onFermer={() => (enModele = null)} />
 
+{#if enDossier}
+  {@const d = enDossier}
+  <DialogueDossier
+    schemaId={d.resume.id}
+    schema={d.schema}
+    vue={vueDeSortie(d.resume)}
+    nombreFiches={d.resume.fiches.length}
+    onvalider={(reglages, annexes, format, sens) => enregistrer(d.resume, d.schema, reglages, annexes, format, sens)}
+    onfermer={() => (enDossier = null)}
+  />
+{/if}
+
 {#if aExporter}
   {@const s = aExporter}
   {@const connu = details[s.id]?.schema}
@@ -1387,7 +1468,7 @@
       exerciceAOuvrir = reglages;
       edite = id;
     }}
-    onfermer={() => (aDepanner = null)}
+    onfermer={depannageFerme}
   />
 {/if}
 

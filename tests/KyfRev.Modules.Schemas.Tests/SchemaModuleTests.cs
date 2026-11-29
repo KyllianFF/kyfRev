@@ -169,6 +169,54 @@ public sealed class SchemaModuleTests
     }
 
     [TestMethod]
+    public void A_technical_dossier_is_written_outside_the_vault_as_a_page_or_a_folder_and_never_replaces_anything()
+    {
+        using var test = new SchemasTest();
+        var schemas = test.UseCases();
+        var outside = test.PathOf("../dossiers");
+        Directory.CreateDirectory(outside);
+        byte[] png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3];
+
+        // La page web : un fichier, sous le titre ; le suivant ne la remplace pas.
+        var page = schemas.ExportDossierPage(outside, "Réseau du lycée — dossier technique", Encoding.UTF8.GetBytes("<!doctype html>")).Value;
+        var page2 = schemas.ExportDossierPage(outside, "Réseau du lycée — dossier technique", Encoding.UTF8.GetBytes("<p>2</p>")).Value;
+        Assert.AreEqual("Réseau du lycée — dossier technique.html", Path.GetFileName(page));
+        Assert.AreEqual("Réseau du lycée — dossier technique (2).html", Path.GetFileName(page2));
+        Assert.AreEqual("<!doctype html>", File.ReadAllText(page));
+        Assert.AreEqual("Sans titre.html", Path.GetFileName(schemas.ExportDossierPage(outside, "  ", [1]).Value), "Un titre vide garde un nom.");
+        StringAssert.Contains(schemas.ExportDossierPage(outside, "x", []).Error, "32 Mo", StringComparison.Ordinal);
+        Assert.IsFalse(schemas.ExportDossierPage(test.PathOf("schemas"), "x", [1]).Succeeded, "Pas dans le coffre.");
+
+        // Le Markdown : un dossier neuf, le texte et ses images ; le suivant prend « (2) ».
+        var images = new List<KeyValuePair<string, byte[]>> { new("images/schema-1.png", png), new("images/schema-2.png", png) };
+        var folder = schemas.ExportDossier(outside, "Réseau du lycée", "# Réseau\n\n![Page](images/schema-1.png)\n", images).Value;
+        Assert.AreEqual("Réseau du lycée", Path.GetFileName(folder));
+        Assert.AreEqual("# Réseau\n\n![Page](images/schema-1.png)\n", File.ReadAllText(Path.Combine(folder, "Réseau du lycée.md")));
+        CollectionAssert.AreEqual(png, File.ReadAllBytes(Path.Combine(folder, "images", "schema-2.png")));
+        Assert.AreEqual("Réseau du lycée (2)", Path.GetFileName(schemas.ExportDossier(outside, "Réseau du lycée", "# R\n", []).Value));
+        Assert.IsFalse(Directory.Exists(Path.Combine(outside, "Réseau du lycée (2)", "images")), "Sans image, pas de dossier d'images.");
+
+        // Ce qui n'est pas une image du dossier, ou trop gros, est refusé sans rien écrire.
+        Assert.IsFalse(schemas.ExportDossier(outside, "Refus", "# R\n", [new("../schema-1.png", png)]).Succeeded);
+        Assert.IsFalse(schemas.ExportDossier(outside, "Refus", "# R\n", [new("images/schema-1.exe", png)]).Succeeded);
+        Assert.IsFalse(schemas.ExportDossier(outside, "Refus", "# R\n", [new("images/schema-1.png", [1, 2, 3])]).Succeeded, "Pas un PNG.");
+        Assert.IsFalse(schemas.ExportDossier(outside, "Refus", "# R\n", [new("images/schema-1.png", png), new("images/SCHEMA-1.png", png)]).Succeeded);
+        Assert.IsFalse(schemas.ExportDossier(outside, "Refus", "# R\n", [new("images/schema-1.png", null!)]).Succeeded);
+        Assert.IsFalse(schemas.ExportDossier(outside, "Refus", string.Empty, []).Succeeded);
+        Assert.IsFalse(schemas.ExportDossier(outside, "Refus", "# R\n", [.. Enumerable.Range(1, VaultSession.MaxDossierImages + 1).Select(n => new KeyValuePair<string, byte[]>($"images/schema-{n}.png", png))]).Succeeded);
+        Assert.IsFalse(schemas.ExportDossier(test.PathOf("schemas"), "Refus", "# R\n", []).Succeeded, "Pas dans le coffre.");
+        Assert.IsFalse(Directory.Exists(Path.Combine(outside, "Refus")));
+
+        // Un nom déjà pris par un fichier, puis par cent noms, et aucun dossier n'est remplacé.
+        File.WriteAllText(Path.Combine(outside, "Pris"), "fichier");
+        Assert.AreEqual("Pris (2)", Path.GetFileName(schemas.ExportDossier(outside, "Pris", "# R\n", []).Value));
+        Assert.ThrowsExactly<ArgumentNullException>(() => schemas.ExportDossier(outside, null!, "# R\n", []));
+        Assert.ThrowsExactly<ArgumentNullException>(() => schemas.ExportDossier(outside, "x", null!, []));
+        Assert.ThrowsExactly<ArgumentNullException>(() => schemas.ExportDossier(outside, "x", "# R\n", null!));
+        Assert.ThrowsExactly<ArgumentNullException>(() => schemas.ExportDossierPage(outside, null!, [1]));
+    }
+
+    [TestMethod]
     public void An_import_is_only_read_and_refuses_what_is_not_a_schema_file()
     {
         using var test = new SchemasTest();

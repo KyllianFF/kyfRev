@@ -74,7 +74,12 @@ main. Paramètres › Coffre et chiffrement permet d'en ouvrir ou d'en créer un
 - En révision, le texte surligné et les mots en gras peuvent être masqués, pour vous forcer à les retrouver. Validez une fois la
   fiche relue, ou reportez-la.
 - Une fiche sans gras ni passage ne montre d'abord que ses titres : rappelez-vous chaque partie, puis affichez-la (Entrée,
-  Espace ou un clic). « Tout afficher » sert à relire seulement.
+  Espace, ou un clic puis « Non, montrer »). « Tout afficher » sert à relire seulement.
+- **Un clic sur un trou** encore masqué pose une petite bulle : « Vous le savez ? ». **Oui, je l'écris** (ou O) ouvre le
+  champ dans ce trou-là, le curseur dedans ; **Non, montrer** (ou N) l'affiche. Échap ou un clic ailleurs referme la
+  bulle sans rien afficher. Les trous se prennent ainsi dans l'ordre que vous voulez : texte, case cachée d'un tableau,
+  passage, définition, zone d'une image. Au clavier, rien ne change : Entrée et Espace affichent directement le trou
+  suivant.
 - **Tapez votre réponse avant de la voir** : en révision, il suffit de taper ; le trou suivant devient un champ. Entrée
   compare et affiche (Entrée seule affiche, comme avant ; Échap referme le champ). Sous le trou, kyfRev dit **identique**,
   **presque** (une lettre en trop, en moins ou changée dans un mot d'au moins cinq lettres, jamais dans un nombre) ou
@@ -83,7 +88,9 @@ main. Paramètres › Coffre et chiffrement permet d'en ouvrir ou d'en créer un
   « Je l'avais quand même » fait compter un écart comme retrouvé, pour cette fois : rien ne s'écrit dans la fiche. La
   bande résume (« 1 identique, 1 presque, 1 différent ») ; Valider et « J'avais oublié » restent seuls à décider. Le même
   champ existe pour une définition et pour un passage (sur leur carte), une case cachée d'un tableau et une zone d'image
-  (sous l'image, avec son numéro ; là, kyfRev montre votre réponse à côté de la zone sans la comparer).
+  (sous l'image, avec son numéro ; là, kyfRev montre votre réponse à côté de la zone sans la comparer). Dans une case de
+  tableau, la comparaison tient sur une ligne, au bout du texte de la case : le signe et le mot tapé, barré s'il diffère ;
+  la phrase entière est dans l'infobulle, et « Je l'avais quand même » est le petit bouton coché (ou le clic droit).
 - **Commandes abrégées** : un bloc de code marqué ` ```commandes ` (ou ` ```ios `) se révise ligne par ligne ; l'invite
   (`R1#`, `R1(config-if)#`) reste en vue, la commande se tape. kyfRev la compare avec la **table des abréviations** du
   coffre : « sh run » vaut « show running-config », « int g0/1 » vaut « interface GigabitEthernet0/1 » ; les numéros et
@@ -97,6 +104,21 @@ main. Paramètres › Coffre et chiffrement permet d'en ouvrir ou d'en créer un
   qui précède le tiret (« Discover — le client cherche un serveur ») est demandé.
 - **« J'avais oublié »**, à côté de « Valider » : la révision compte, mais l'étape recule d'un cran au lieu d'avancer (après un
   oubli à J7, la fiche revient à J3 trois jours plus tard). « Recommencer à J0 » reste pour repartir de zéro.
+- **Réapprendre dans la séance** : en séance, ce que vous avez oublié revient une fois les autres faits. La barre de séance
+  le dit (« 2 à revoir en fin de séance »), la bande aussi (« revient à J3, lun. 30 nov. · et une fois en fin de séance »).
+  À la fin, « Pour finir : à revoir · 1 / 2 » : l'élément est de nouveau masqué ; « Je l'ai retrouvé » (Ctrl+Entrée, comme
+  Valider) ou « Encore à revoir », qui le remet une fois de plus. Seul le premier essai compte pour le calendrier : ce second
+  passage n'y change rien. « Terminer la séance » reste possible à tout moment, et le bilan dit ce que sont devenus ces
+  oublis. Activé au départ, deux retours par élément et dix éléments au plus (au-delà, les plus anciens oublis d'abord) :
+  Paramètres › Révisions, « En fin de séance », sur cet ordinateur. Hors séance, rien ne revient.
+- **Les notions à ne pas confondre** : OSPF, EIGRP et RIP ; port d'accès et port trunk. Clic droit sur une fiche ou une
+  définition, « Notions à ne pas confondre… » : nommez le groupe, ajoutez des fiches, des passages ou des définitions (le
+  champ cherche à mesure). En séance, quand l'une est due, les autres viennent à sa suite sans compter pour le calendrier
+  (décochez la case pour que seules celles qui sont dues se suivent) ; puis « Qu'est-ce qui les distingue ? » : écrivez-le si
+  vous voulez, leurs définitions viennent côte à côte, et « Continuer ». Les groupes s'écrivent dans la fiche « Notions à ne
+  pas confondre », à la racine du coffre, une simple note lisible et modifiable à la main : un titre `## Routage dynamique`
+  par groupe, puis une ligne `- [[OSPF]]` par notion (`- [[Fiche]] « le passage »` pour un passage). Supprimer un groupe ne
+  touche à aucune fiche.
 - **Surlignez un passage** ou **créez une définition** depuis le texte : ils ont leur propre calendrier.
 - **Un mot écrit nulle part** se définit quand même, depuis la vue Définitions : kyfRev propose de l'écrire dans un lexique
   (la fiche « Lexique » du dossier filtré, en simple note ; la section « Lexique » d'une fiche ; ou la fiche « Lexique » à la
@@ -108,6 +130,14 @@ main. Paramètres › Coffre et chiffrement permet d'en ouvrir ou d'en créer un
   écriture, dans le texte mis en forme.
 - **Réglez une image** : en écriture, cliquez sur l'image ; tirez ses poignées pour la redimensionner, ou passez par
   l'onglet « Image » : « Rogner », hauteur et largeur en centimètres, place, zones masquées et description. Le fichier de l'image n'est pas modifié : « Rétablir » retire ces réglages.
+- **Rognez une image à sa place** : « Rogner » (onglet Image, ou clic droit sur l'image) montre l'image entière là où elle
+  est, ce qui est écarté sous un voile, avec huit poignées en L ; tirez-les, ou faites glisser le cadre. Le texte ne bouge
+  pas. Entrée ou un clic hors de l'image garde le cadre, Échap rend l'image d'avant, Ctrl+Z défait ensuite. Le groupe
+  « Rognage » du ruban (ou la barre « Rognage », quand la fenêtre est étroite) garde, annule, impose des proportions
+  (libre, carré, 4:3, 16:9, d'origine) ou reprend l'image entière. Au clavier : Tab va d'une poignée à l'autre (les huit,
+  puis le cadre), les flèches la déplacent de 1 % (avec Maj, de 10 %), et le lecteur d'écran dit la poignée et sa place
+  (« Bord droit du cadre, à 82 % de la largeur de l'image »). Les zones masquées qui restent dans le cadre sont gardées,
+  sur la même partie de l'image. Le double-clic sur une image ne rogne pas.
 - La barre de révision permet aussi de valider à une date passée, ou de reporter à une date choisie.
 - La première fois qu'une fiche s'ouvre en révision, une bulle au-dessus de « Valider » dit ce qu'il fait. « Compris » la
   ferme pour de bon ; « Ne plus montrer d'aide » coupe toutes les aides de la première fois.
@@ -142,7 +172,9 @@ main. Paramètres › Coffre et chiffrement permet d'en ouvrir ou d'en créer un
   avec ce qu'on en sait (longue, sans commentaire, oubliée le même jour qu'une autre) et des pistes : « Découper la fiche… »
   (chaque partie cochée devient une fiche du même dossier, qui garde l'étape ; une partie qui porte un passage annoté ou
   une définition reste dans la fiche, et l'ancien texte est gardé dans ses versions), « Ajouter une question », « Ajouter
-  une image » (elles ouvrent Écrire). Rien n'est suspendu ni modifié seul ; « Ne plus la signaler » la retire de la liste.
+  une image » (elles ouvrent Écrire), et « Grouper avec « … »… » quand un élément est souvent oublié le même jour qu'un
+  autre (il ouvre « Notions à ne pas confondre » avec les deux). Rien n'est suspendu ni modifié seul ; « Ne plus la
+  signaler » la retire de la liste.
   Le nombre d'oublis et la ligne discrète d'Aujourd'hui se règlent dans Paramètres › Révisions, sur cet ordinateur.
 - **Confirmations** : ce qui a abouti se dit dans une pastille au bas de la page, trois secondes ; la souris dessus la
   retient, Échap la ferme.
@@ -173,10 +205,15 @@ L'onglet « Mise en page » du ruban donne une feuille à la fiche : sans fin (p
 paysage, avec des marges étroites, normales, larges ou sur mesure. Le choix vaut pour toutes les fiches ou pour la fiche
 ouverte seule. Celle de la fiche s'écrit dans la fiche, en première ligne (un commentaire que les autres outils
 Markdown n'affichent pas, et que kyfRev ne montre pas) ; celle de toutes les fiches est rangée dans le coffre : tous vos
-postes les suivent. Avec une feuille, la fiche se lit et s'écrit en pages : un bloc qui
-dépasserait le bas d'une page commence la suivante, un tableau court sur plusieurs pages sans qu'une ligne soit coupée, et
-une image ou un schéma trop haut rétrécit pour tenir sur une page. Sous la fiche, « Ajuster à la largeur » règle le zoom
-pour que la feuille tienne dans la fenêtre. Avec une feuille, l'onglet Insertion propose « Saut de page » (la suite commence la
+postes les suivent. Avec une feuille, la fiche se lit et s'écrit en pages, comme dans un traitement de texte : un
+paragraphe, un bloc de code ou une citation se coupent entre deux lignes, avec au moins deux lignes de chaque côté (jamais
+une ligne seule en bas ou en haut d'une page) ; un titre reste avec ce qui le suit ; une liste se coupe entre deux puces ;
+un tableau court sur plusieurs pages sans qu'une ligne soit coupée ; une image, une formule ou un schéma ne se coupent
+jamais, et un trop haut rétrécit pour tenir sur une page. La coupe est la même à l'écran, en lecture et à l'impression
+(en révision, les paragraphes restent entiers, pour laisser leur place aux réponses). Sous la fiche, en Écrire et en Lire,
+« Page 3 sur 7 » dit la page où l'on est (celle du curseur, ou celle du milieu de l'écran ; « 3/7 » quand la fenêtre est
+étroite) : un clic ouvre « Aller à la page », où Entrée y va et Échap ferme. « Ajuster à la largeur » règle le zoom pour
+que la feuille tienne dans la fenêtre. Avec une feuille, l'onglet Insertion propose « Saut de page » (la suite commence la
 page suivante) et « Page blanche » (une page entière reste vide) ; un clic droit sur leur marque propose de la supprimer ; un tableau coupé répète son en-tête en haut de chaque
 page, et une citation coupée dit « suite ».
 
@@ -229,6 +266,15 @@ poste (rien du coffre n'y est) ; un import se défait par « Annuler », juste a
 - **Partager** une fiche : page web, PDF, Markdown, archive avec images, texte, presse-papiers.
 - **Importer** un dossier de notes, Obsidian par exemple, depuis la vue Fiches. Les liens `[[…]]`, les encadrés `> [!note]` et le
   surlignage `==…==` sont convertis ; les commentaires `%%…%%` ne sont pas repris, et le bilan le dit.
+- **Ouvrir un fichier Markdown d'ailleurs** : un fichier `.md` hors du coffre (un cours téléchargé, par exemple) s'ouvre
+  dans kyfRev d'un double clic, par « Ouvrir avec », ou glissé sur son icône. Un bandeau dit qu'il n'est pas dans votre
+  coffre, avec son chemin et « Montrer dans l'Explorateur ». Il se lit, et « Écrire » le modifie à sa place, enregistré comme
+  une fiche (rien n'est écrasé s'il a changé ailleurs entre-temps). Réviser, surligner et définir attendent qu'il soit dans
+  le coffre ; ses images ne se lisent que dans son dossier. « Ajouter au coffre… » le copie (par défaut) ou le déplace dans
+  le dossier choisi, avec ses images, en fiche de révision ou en simple note, puis l'ouvre comme les autres ; un coffre
+  chiffré n'en reçoit qu'une copie. Pour que kyfRev soit proposé pour les fichiers `.md` : Paramètres › Démarrage et barre
+  d'état, « Ouvrir les fichiers .md avec kyfRev ». Windows garde le dernier mot : c'est lui qui demande quelle application
+  les ouvre d'un double clic. La désinstallation retire ce réglage.
 - **Exporter** le suivi, les annotations, les citations ou le coffre complet depuis Paramètres › Sauvegardes et exports.
 - **Réviser ailleurs** : au même endroit, « Passages et définitions pour Anki » donne un fichier à importer dans Anki ou
   AnkiDroid, et « Échéances pour un agenda » un fichier `.ics`. Ce sont des copies à sens unique : ce que vous faites
@@ -320,6 +366,18 @@ page à l'écran ; un fichier draw.io garde toutes les pages, une page draw.io p
 (une page sans équipement est sautée). L'aperçu s'ouvre sur la page montrée, et « Certaines », sous « Feuilles », propose
 déjà son numéro : de quoi n'imprimer qu'elle. Pour un PDF, choisissez l'imprimante « Microsoft Print to PDF ».
 
+Un dossier technique en un clic : dans le Détail d'un schéma, « Exporter… », « Dossier technique… » (sous « Plus » dans
+une fenêtre étroite). Il réunit, tiré du schéma, une page de garde (titre, sous-titre, auteur, date) et un sommaire, les
+pages du schéma, une par feuille, le plan d'adressage (réseaux, VLAN, passerelles, plages utilisées, équipements
+administrables, sous-interfaces), les VLAN, l'inventaire, les ports de chaque switch et les configurations jointes, datées.
+Les fiches qui citent le schéma (en annexe) et le diagnostic s'ajoutent en les cochant. L'ordre se change en glissant une
+ligne, ou au clavier avec Alt+flèche haut ou bas ; la page de garde reste en tête. L'aperçu, sur papier blanc même en
+sombre, se met à jour au fil des cases ; un clic sur une vignette montre la feuille en grand (dans une fenêtre étroite,
+l'aperçu passe sous les choix, une feuille à la fois, avec des flèches). Trois formats : PDF, par la fenêtre « Imprimer »
+(choisissez « Microsoft Print to PDF »), les pages du schéma tournées en paysage sur la feuille ou laissées droites ; page
+web, un seul fichier, images comprises ; Markdown, un dossier avec le texte et une image par page du schéma, à relire et
+compléter. Rien n'est envoyé : le fichier s'écrit là où vous le dites, sans en remplacer aucun.
+
 Le diagnostic (mode avancé) signale aussi un VLAN dont les deux côtés d'un trunk se servent mais que le trunk ne porte
 pas, un masque différent de celui de son réseau (celui de la passerelle, ou de la plupart des voisins) et une passerelle
 hors du réseau de l'équipement. Quand le volet s'ouvre, que la sélection change ou que la fenêtre change de taille, le plan
@@ -355,6 +413,34 @@ Dans une fiche, l'aperçu montre la
 première page, et un petit sélecteur, juste au-dessus, à droite, en choisit une autre (au clavier aussi, avec les
 flèches) : elle reste choisie, et s'imprime, jusqu'à la fermeture de kyfRev. Un schéma à plusieurs pages s'écrit au
 format 3 : une version de kyfRev qui ne connaît pas les pages refuse de l'ouvrir plutôt que de le relire en une seule.
+
+Un schéma inséré dans une fiche peut cacher, en révision, ce qu'on veut retrouver : adresses et masques, VLAN des ports,
+noms d'interfaces, noms d'équipements. Le réglage se fait en écriture : le curseur dans le schéma (ou « Voir le code »),
+l'onglet « Schéma » du ruban apparaît, comme l'onglet « Image », avec ses quatre cases ; « Modifier… » ouvre l'éditeur.
+Il s'écrit dans le bloc, sous `schema:`, une ligne `reviser-cache: adresses, vlan` (en Markdown, on peut l'écrire à la
+main). Sans cette ligne, rien n'est caché. En révision, chaque champ caché est une barre de même largeur pour tous ceux de
+son genre, qui ne trahit pas la longueur de la réponse ; au-dessus du schéma, son nom et « 11 champs cachés · 2
+dévoilés ». Un clic ou Entrée sur une barre la dévoile ; R ouvre un champ pour taper la réponse (Entrée vérifie, Échap
+revient) : juste, le champ passe au vert ; faux, il s'entoure d'orange et ce qui a été tapé s'écrit barré à côté, la
+comparaison se pose sous le schéma comme pour un trou du texte, et « Réponse fausse : « J'avais oublié » est proposé »
+s'affiche, sans rien décider : Valider et « J'avais oublié » décident seuls du calendrier. Ctrl+Entrée ou « Tout
+dévoiler » dévoile tout le schéma. « Liste » ouvre la liste des champs sous le plan : Tab passe de l'un à l'autre, dans
+l'ordre du plan, et le lecteur d'écran dit « Adresse de SW-Étage2, masquée » ; « Taper la réponse » et « Dévoiler » y
+sont des boutons, pour le toucher. Les champs comptent dans « Texte à trous : 2 sur 14 affichés ». Une adresse se tape
+avec son masque (« 10.0.99.12/24 »). Au clic droit sur un schéma dans une fiche : « Modifier le schéma »,
+« S'entraîner au dépannage… » (les réglages du dépannage s'ouvrent ; les fermer revient à la fiche) et « Copier l'image ».
+
+Dans les fiches, en lecture, les noms d'équipements, les noms d'hôtes et les adresses des schémas du coffre se marquent
+d'un tiret vert, comme les mots définis d'un pointillé : noms exacts seulement, majuscules comprises (« le switch de
+l'étage 2 » n'est pas marqué), une adresse avec ou sans masque, à sa première apparition dans chaque partie, jamais dans
+un titre, du code ou un lien. Au survol, une carte dit son type, l'adresse que montre le schéma, ses VLAN (« VLAN 10, 20,
+30 · natif 99 · 26 ports ») et « Schéma › Page » ; un clic ouvre le schéma, l'équipement choisi, son volet ouvert en mode
+avancé. Au clavier, le clic droit (Maj+F10) donne « Montrer la carte » et « Ouvrir le schéma à cet équipement ». Un nom
+présent dans deux schémas montre les deux, chacun avec son bouton. En révision, les marques s'effacent. Chaque schéma
+règle ce qu'il marque : dans l'éditeur, « Plus », « Marquer dans les fiches… » : noms (et noms d'hôtes), adresses, et
+VLAN (écrits « VLAN 30 » ou « vlan 30 », jamais « 30 » seul), décoché au départ ; un schéma de TP qu'on recopie souvent
+peut ne rien marquer. Dans l'éditeur, l'onglet Général d'un équipement liste « Fiches qui en parlent », avec ce qui l'y
+nomme (« nom, adresse ») ; un clic ouvre la fiche au premier endroit où il est cité.
 
 Des pages passent d'un schéma à l'autre. Dans l'éditeur, « + » sous le plan propose « Nouvelle page » ou « Pages d'un autre
 schéma… » : choisissez le schéma, puis ses pages sur leurs vignettes, et « Les copier » (le schéma d'origine ne change pas)

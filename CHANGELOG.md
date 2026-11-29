@@ -8,6 +8,43 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 ## [Non publié]
 
 ### Ajouté
+- Écrire, rogner une image à sa place (36A) : « Rogner » (onglet Image, clic droit) montre l'image entière là où elle est,
+  ce qui est écarté sous un voile, avec huit poignées en L ; le texte ne bouge pas. Entrée ou un clic hors de l'image garde
+  le cadre, Échap rend l'image d'avant, Ctrl+Z défait. Le ruban a son groupe « Rognage » (Garder, Annuler, proportions
+  libre, carré, 4:3, 16:9 ou d'origine, Image entière), la barre courte sa barre « Rognage », la barre d'état rappelle
+  Entrée et Échap. Au clavier, Tab va de poignée en poignée, les flèches déplacent de 1 % (Maj : 10 %), et le lecteur
+  d'écran dit la poignée et sa place. Le cadre s'écrit dans le titre de l'image, comme avant ; le double-clic garde son
+  sens.
+- Pages comme dans un traitement de texte (36B) : un paragraphe, un bloc de code, une citation se coupent entre deux
+  lignes, avec au moins deux lignes de chaque côté ; un titre reste avec ce qui le suit ; une liste se coupe entre deux
+  puces ; une image, une formule, un schéma jamais. La même coupe dans l'éditeur, en lecture et à l'impression. La barre
+  d'état d'Écrire et de Lire dit « Page 3 sur 7 » (« 3/7 » à l'étroit ; rien en « Sans fin » ni en révision), et un clic
+  ouvre « Aller à la page ».
+- Ouvrir un fichier Markdown d'ailleurs (35C). Un fichier `.md` donné à kyfRev (double clic, « Ouvrir avec », glissé sur son
+  icône, même quand kyfRev tourne déjà) s'ouvre en lecture, sous un bandeau « Ce fichier n'est pas dans votre coffre. » avec
+  son chemin. « Écrire » l'écrit à sa place, avec les protections du coffre (écriture atomique, conflit s'il a changé
+  ailleurs) ; « Réviser », les passages et les définitions attendent qu'il soit au coffre. Ses images et ses liens ne sortent
+  pas de son dossier, et seules des images en sortent. « Ajouter au coffre… » le copie (ou le déplace, sauf dans un coffre
+  chiffré) dans le dossier choisi, avec ses images, en fiche ou en note, puis l'ouvre. Paramètres › Démarrage et barre
+  d'état, « Ouvrir les fichiers .md avec kyfRev » (coupé au départ) ajoute kyfRev à « Ouvrir avec », pour vous seul ; la
+  désinstallation le retire.
+- Schémas réseau : un dossier technique en un clic (35A). Dans le Détail d'un schéma, « Exporter… », « Dossier
+  technique… » : page de garde et sommaire, pages du schéma, plan d'adressage, VLAN, inventaire, ports par switch,
+  configurations jointes datées, et, si on les coche, les fiches liées en annexe et le diagnostic ; l'ordre se glisse (ou
+  Alt+flèches). L'aperçu A4 reste sur papier blanc, même en sombre. En PDF par la fenêtre « Imprimer », en page web d'un
+  seul fichier ou en Markdown (un dossier, le texte et une image par page du schéma), sans rien écraser ni envoyer.
+- Schémas dans les fiches : masquer en révision (34A). Une ligne `reviser-cache: adresses, vlan, interfaces, noms` sous
+  `schema:` dans le bloc ` ```reseau ` cache ces champs en révision : une barre de même largeur par genre, sur le vrai
+  dessin. Clic ou Entrée dévoile, R tape la réponse (comparée comme une réponse tapée, posée sous le schéma ; fausse,
+  « J'avais oublié » est proposé sans être imposé), Ctrl+Entrée dévoile tout ; « Liste » montre les champs sous le plan,
+  au clavier et au lecteur d'écran. Les champs sont des trous de la fiche. Sans la ligne, rien ne change. En écriture,
+  l'onglet « Schéma » du ruban écrit la ligne avec quatre cases. Au clic droit sur un schéma dans une fiche : « Modifier le
+  schéma », « S'entraîner au dépannage… » (34B) et « Copier l'image ».
+- Schémas dans les fiches : les équipements reliés aux fiches (34D). En lecture, les noms d'équipements, noms d'hôtes et
+  adresses des schémas du coffre se marquent d'un tiret vert (noms exacts seulement) ; leur carte (survol, ou Maj+F10) dit
+  le type, l'adresse, les VLAN et « Schéma › Page », et un clic ouvre le schéma sur l'équipement. Chaque schéma règle ce
+  qu'il marque (« Plus », « Marquer dans les fiches… » : noms et adresses, VLAN non par défaut ; seul un choix différent du
+  défaut s'écrit dans le schéma, clé `marquage`). L'onglet Général d'un équipement liste « Fiches qui en parlent ».
 - Schémas réseau : s'entraîner au dépannage (34B). Dans le Détail d'un schéma, « Plus », « S'entraîner au dépannage… »
   ouvre une copie en mémoire, jamais enregistrée, avec une à trois fautes (deux par défaut) : on clique un câble ou un
   équipement, le volet montre sa configuration, et l'on désigne ce qui ne va pas. La correction reprend les phrases du
@@ -42,7 +79,19 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 - Statistiques, « Qui résistent » (32B) : les éléments oubliés au moins 4 fois depuis leur création, ce qu'on en sait, et
   des pistes : découper la fiche (chaque partie devient une fiche qui garde l'étape), ajouter une question ou une image.
   Rien n'est suspendu ni changé seul ; « Ne plus la signaler » la retire de la liste. Une ligne discrète sur Aujourd'hui ;
-  le seuil et cette ligne se règlent dans Paramètres › Révisions, retenus sur cet ordinateur.
+  le seuil et cette ligne se règlent dans Paramètres › Révisions, retenus sur cet ordinateur. Un élément souvent oublié le
+  même jour qu'un autre a aussi « Grouper avec « … »… », qui ouvre « Notions à ne pas confondre » avec les deux.
+- Séance : réapprendre ce qu'on avait oublié (32C). Après « J'avais oublié », l'élément revient en fin de séance, de
+  nouveau masqué : « Je l'ai retrouvé » (Ctrl+Entrée) ou « Encore à revoir ». La barre de séance (« 2 à revoir en fin de
+  séance ») et la bande (« revient à J3, … · et une fois en fin de séance ») le disent ; le bilan dit ce qu'il en est
+  advenu. Seul le premier essai compte pour le calendrier : le second passage n'y écrit rien. Deux retours par élément et
+  dix éléments par séance au plus ; activé au départ, réglé dans Paramètres › Révisions, « En fin de séance », sur cet
+  ordinateur. Hors séance, rien ne revient.
+- Séance : les notions à ne pas confondre (33E). Un groupe (OSPF, EIGRP, RIP ; des fiches, des passages ou des
+  définitions) se déclare au clic droit d'une fiche ou d'une définition, « Notions à ne pas confondre… ». En séance, quand
+  l'une est due, les autres viennent à sa suite sans compter pour le calendrier, puis « Qu'est-ce qui les distingue ? » :
+  on l'écrit si l'on veut, leurs définitions viennent côte à côte. Les groupes s'écrivent dans une simple note du coffre,
+  « Notions à ne pas confondre », lisible et modifiable à la main ; une ligne qui ne mène plus à rien y reste.
 - Rappel du jour (32E) : Paramètres › Démarrage et barre d'état. À l'heure choisie, une fois par jour au plus et seulement
   s'il y a quelque chose à réviser, la bulle de l'icône de kyfRev dit combien de révisions attendent, jamais un titre ;
   coffre chiffré verrouillé, seulement que des révisions attendent. Coupé au départ ; il faut que kyfRev tourne.
@@ -165,6 +214,18 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   des ports diffèrent (« 1/0/1 » et « Gi1/0/1 »), il propose de les reprendre par leur place : même membre, même numéro.
 
 ### Modifié
+- Réviser, réponse tapée : un clic sur un trou encore masqué pose sur lui une petite bulle, « Vous le savez ? ».
+  « Oui, je l'écris » (O) ouvre le champ dans ce trou-là, le curseur dedans, prêt à
+  taper ; Entrée compare et Échap referme sans rien afficher, comme avant. « Non, montrer » (N) l'affiche. Échap ou un
+  clic ailleurs referme la bulle ; le lecteur d'écran dit « Trou 3 sur 9 : vous le savez ? ». Les trous se prennent ainsi
+  dans l'ordre voulu : texte, case cachée d'un tableau, passage, définition, zone d'une image. Jusqu'ici, il fallait taper
+  une lettre pour ouvrir le premier trou, puis cliquer le suivant. Au clavier, rien ne change : Entrée et Espace
+  affichent directement le trou suivant, et taper une lettre ouvre le premier trou encore masqué ; les champs d'un
+  schéma gardent leur clic et leur touche R.
+- Image rognée : changer son cadre (ou « Rétablir ») garde les zones masquées qui y tiennent encore, sur la même partie de
+  l'image ; jusqu'ici, un autre cadre les retirait toutes (fenêtre) ou les laissait se décaler (éditeur).
+- La ligne d'état sous la fiche ne répète plus le nombre de pages quand « Page 3 sur 7 » le dit ; à l'étroit, elle ne
+  garde que le numéro et le zoom.
 - Écrire, ce qui est plus large que la colonne de texte (15A) : comme en lecture, un tableau, une image seule sur sa
   ligne ou un dessin (SmartArt, Mermaid, schéma réseau) garde sa largeur, jusqu'à celle de la colonne « Large », et
   déborde autant de chaque côté du texte ; la feuille s'élargit d'autant, le texte garde sa colonne et sa place, et le
@@ -206,6 +267,11 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   à l'ouverture (mesuré : 335 ms au pire au lieu de 953 ms sur 120 parties).
 
 ### Corrigé
+- Réviser, réponse tapée dans une case cachée d'un tableau : la comparaison prenait toute la hauteur de la case (plus de
+  300 pixels, « Je l'avais quand même » coupé). Elle tient désormais sur une ligne, au bout du texte de la case : le
+  signe et le mot tapé, barré s'il diffère ; la phrase entière est dans l'infobulle et dite au lecteur d'écran, et « Je
+  l'avais quand même » est un petit bouton coché, aussi au clic droit. La case ne grandit que d'une ligne si le texte n'y
+  laisse pas la place. Dans une case étroite, le champ où l'on tape en prend la largeur au lieu d'en déborder.
 - Recherche (Ctrl+K) : la liste défile, avec sa barre, dans une petite fenêtre comme dans une grande. Les commandes
   formaient un seul groupe plus haut que la place, qui ne défilait pas : la fin de la liste (Paramètres…) restait cachée.
 - Séance de révision : la fiche suivante s'ouvre en haut, et non plus à l'endroit où l'on avait laissé la précédente.

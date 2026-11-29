@@ -163,8 +163,10 @@ public sealed class AnswerTypingTests
             viewer.AnswerField.Text = "443";
             viewer.SubmitAnswer();
             var view = viewer.AnswerViews["case:0"];
-            Assert.IsInstanceOfType<TableCell>(((BlockUIContainer)view.Parent).Parent);
-            Assert.AreEqual("Identique", Text(view).Trim(), "dans une case : le signe et le mot");
+            Assert.IsInstanceOfType<TableCell>(((Paragraph)((InlineUIContainer)view.Parent).Parent).Parent, "au bout du texte de la case, dans la ligne");
+            Assert.AreEqual("443", Descendants(view).OfType<TextBlock>().Single(text => AutomationProperties.GetName(text).Length > 0).Text, "dans une case : le signe et le mot tapé");
+            Assert.AreEqual("Identique : 443.", AutomationProperties.GetName(Descendants(view).OfType<TextBlock>().Single(text => text.Text == "443")));
+            Assert.IsFalse(Descendants(view).OfType<Button>().Any(), "retrouvé : rien à accepter");
         }
         finally
         {

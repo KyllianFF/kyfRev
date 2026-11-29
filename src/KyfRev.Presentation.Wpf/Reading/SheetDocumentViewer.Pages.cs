@@ -11,8 +11,9 @@ namespace KyfRev.Presentation.Wpf.Reading;
 /// La mise en pages de la lecture. Le document reste un seul texte qui défile ; quand la fiche a une feuille (A4, A5, A6),
 /// un espace s'ouvre au-dessus de chaque bloc qui dépasserait le bas de sa page, et une bande dessine la fin d'une feuille,
 /// l'écart, et le début de la suivante : un bloc coupé (citation, tableau) se ferme donc au bas de la page et se rouvre en
-/// haut de l'autre. L'en-tête d'un tableau coupé est répété ; une citation coupée dit « suite ». Rien n'est coupé au milieu
-/// d'un bloc : voir <see cref="PageBreaks"/>.
+/// haut de l'autre. L'en-tête d'un tableau coupé est répété ; une citation coupée dit « suite ». Un paragraphe ou un bloc
+/// de code se coupe entre deux lignes (rangée 36B) : il devient deux paragraphes collés, le second descendu par sa marge,
+/// qui se rejoignent dès que la coupe n'a plus lieu d'être (voir <see cref="PageBreaks"/>).
 /// </remarks>
 internal sealed partial class SheetDocumentViewer
 {
@@ -70,7 +71,29 @@ internal sealed partial class SheetDocumentViewer
     {
         /// <summary>Sur un papier réglé, où son haut doit tomber dans le pas d'écriture ; rien s'il ne s'aligne pas.</summary>
         public double? Snap { get; init; }
+
+        /// <summary>Il ne se sépare pas du bloc d'avant : une ligne près du bord de son paragraphe, ou ce qui suit un titre.</summary>
+        public bool Keeps { get; init; }
     }
+
+    /// <summary>
+    /// Une ligne d'un paragraphe coupé entre deux pages (rangée 36B). <paramref name="Start"/> : là où elle commence dans
+    /// <paramref name="Part"/>, où le couper s'il le faut ; rien pour la première ligne d'un morceau déjà coupé, qui
+    /// s'éloigne du morceau d'avant par sa marge du haut.
+    /// </summary>
+    private sealed record TextLine(Paragraph Part, TextPointer? Start);
+
+    /// <summary>Les morceaux d'un paragraphe coupé entre deux pages, et celui qu'ils continuent.</summary>
+    private readonly Dictionary<Paragraph, Paragraph> _splits = [];
+
+    /// <summary>Pendant le relevé : le bloc qui vient suit un titre, et reste avec lui.</summary>
+    private bool _afterHeading;
+
+    /// <summary>Les morceaux de paragraphes à rejoindre une fois le relevé fini : le texte ne change pas pendant qu'on le parcourt.</summary>
+    private readonly List<Paragraph> _toMerge = [];
+
+    /// <summary>Le nombre de coupes en place dans des paragraphes, pour les essais.</summary>
+    internal int SplitParagraphs => _splits.Count;
 
     /// <inheritdoc cref="PageLayoutProperty"/>
     public PageLayout? PageLayout
@@ -568,7 +591,7 @@ internal sealed partial class SheetDocumentViewer
         {
             PlaceHeader();
             var padding = Layout is { IsPaged: true } page
-                ? new Thickness(Side(page), TopPadding(page), Side(page), page.MarginPixels)
+                ? new Thickness(Side(page), TopPadding(page), Side(page) + MissingBar, page.MarginPixels)
                 : Beside(PaperShown is null ? EndlessPadding : EndlessPaperPadding, EndlessSide);
             if (document.PagePadding != padding)
             {
@@ -579,8 +602,40 @@ internal sealed partial class SheetDocumentViewer
         }
     }
 
-    private static Thickness Beside(Thickness padding, double side) =>
-        new(padding.Left + side, padding.Top, padding.Right + side, padding.Bottom);
+    /// <summary>
+    /// Les marges d'une feuille sans fin dans une vue plus large qu'elle ; la place d'une barre de défilement absente reste
+    /// vide à droite, comme sur une feuille.
+    /// </summary>
+    private Thickness Beside(Thickness padding, double side) =>
+        new(padding.Left + side, padding.Top, padding.Right + side + (side > 0 ? MissingBar : 0), padding.Bottom);
+
+    /// <summary>
+    /// La place de la barre de défilement quand elle n'est pas montrée : un texte plus court que la vue, ou l'impression, qui
+    /// la cache. Les marges se comptent toujours comme si elle l'était (<see cref="Side"/>), la feuille se dessine là ; sans
+    /// cette place laissée vide à droite, le texte était plus large que sa feuille d'autant, et une image à la largeur du
+    /// texte en sortait.
+    /// </summary>
+    private double MissingBar =>
+        _scroller is { ComputedVerticalScrollBarVisibility: not Visibility.Visible } ? SystemParameters.VerticalScrollBarWidth : 0;
+
+    /// <summary>
+    /// La barre de défilement a paru ou s'en est allée : seule la marge de droite suit. Le reste des marges ne bouge pas, et
+    /// la largeur du texte non plus : sa hauteur ne change pas, et la barre ne peut pas revenir et repartir sans fin.
+    /// </summary>
+    private void FitRightSide()
+    {
+        if (Document is not { } document)
+        {
+            return;
+        }
+        var right = Layout is { IsPaged: true } page ? Side(page) + MissingBar
+            : Beside(PaperShown is null ? EndlessPadding : EndlessPaperPadding, EndlessSide).Right;
+        var padding = document.PagePadding;
+        if (Math.Abs(padding.Right - right) > 0.5)
+        {
+            document.PagePadding = new Thickness(padding.Left, padding.Top, right, padding.Bottom);
+        }
+    }
 
     /// <summary>La marge de côté : celle de la feuille, plus la moitié de ce que la vue a de plus large qu'elle.</summary>
     private double Side(PageLayout page) =>
@@ -589,6 +644,8 @@ internal sealed partial class SheetDocumentViewer
     /// <summary>Retire tout ce que la mise en pages a ajouté au document.</summary>
     private void ClearPages()
     {
+        // Les paragraphes coupés se rejoignent d'abord : leurs morceaux ne sont pas dans la fiche.
+        MergeSplits();
         foreach (var (block, margin) in _blockMargins)
         {
             block.Margin = new Thickness(block.Margin.Left, block.Margin.Top - margin, block.Margin.Right, block.Margin.Bottom);
@@ -619,6 +676,7 @@ internal sealed partial class SheetDocumentViewer
     /// <summary>Un document neuf n'a rien gardé de la mise en pages du précédent.</summary>
     private void ForgetPages()
     {
+        _splits.Clear();
         _blockSpacers.Clear();
         _blockMargins.Clear();
         _passes = 0;
@@ -673,14 +731,25 @@ internal sealed partial class SheetDocumentViewer
         }
         _baseline = _step > 0 ? document.LineHeight * BaselineRatio(document.FontFamily) : 0;
         var usable = page is null ? double.PositiveInfinity : page.HeightPixels - (2 * page.MarginPixels);
-        if (RemoveStrayRepeats(document))
+        var strays = RemoveStrayRepeats(document);
+        var merged = !SplitsParagraphs && MergeSplits();
+        if (strays || merged)
         {
             // Le texte vient de changer : il se mesure de nouveau avant d'être mis en pages.
             SchedulePages();
             return;
         }
         var units = new List<Unit>();
+        _afterHeading = false;
+        _toMerge.Clear();
         Collect(document.Blocks, scroller.VerticalOffset, units, continues: false);
+        if (_toMerge.Count > 0)
+        {
+            MergeSplits(_toMerge);
+            _toMerge.Clear();
+            SchedulePages();
+            return;
+        }
         if (units.Count == 0)
         {
             _breaks = [];
@@ -702,12 +771,13 @@ internal sealed partial class SheetDocumentViewer
         {
             added += unit.Added;
             var natural = unit.Height;
-            if (unit.Element is BlockUIContainer { Child: FrameworkElement figure } && _shrunk.ContainsKey(figure))
+            if ((unit.Element is BlockUIContainer { Child: FrameworkElement figure } && _shrunk.ContainsKey(figure))
+                || (unit.Element is Paragraph alone && LonePicture(alone) is { } picture && _shrunk.ContainsKey(picture)))
             {
                 // Une figure déjà rétrécie reste comptée plus haute qu'une page : le calcul la rétrécit de nouveau.
                 natural = Math.Max(natural, usable + 1);
             }
-            boxes.Add(new PageBox(unit.Top - added - first + shrunk, natural, unit.Kind, unit.Continues, unit.Lead, unit.Snap));
+            boxes.Add(new PageBox(unit.Top - added - first + shrunk, natural, unit.Kind, unit.Continues, unit.Lead, unit.Snap, unit.Keeps));
             shrunk += natural - unit.Height;
         }
         var result = PageBreaks.Compute(boxes, usable, page is null ? 0 : (2 * page.MarginPixels) + PageGap, _step);
@@ -739,9 +809,10 @@ internal sealed partial class SheetDocumentViewer
             // La dernière feuille est entière : sa marge du bas vient après la place restée libre.
             var bottom = page.MarginPixels + (HasPendingWork ? 0 : result.Remaining);
             var side = Side(page);
-            if (Math.Abs(document.PagePadding.Bottom - bottom) > 0.5 || Math.Abs(document.PagePadding.Left - side) > 0.5)
+            var right = side + MissingBar;
+            if (Math.Abs(document.PagePadding.Bottom - bottom) > 0.5 || Math.Abs(document.PagePadding.Left - side) > 0.5 || Math.Abs(document.PagePadding.Right - right) > 0.5)
             {
-                document.PagePadding = new Thickness(side, TopPadding(page), side, bottom);
+                document.PagePadding = new Thickness(side, TopPadding(page), right, bottom);
             }
         }
         SetPageCount(page is null ? 0 : result.Pages);
@@ -787,6 +858,21 @@ internal sealed partial class SheetDocumentViewer
             case TableRow row:
                 changed = PlaceRow(row, unit.Spacer, placement);
                 break;
+            case TextLine { Start: null, Part: var part } when placement.Spacer <= 0.5:
+                // Le paragraphe ne se coupe plus là : ses deux morceaux se rejoignent.
+                changed = Merge(part);
+                break;
+            case TextLine { Start: null, Part: var part } when Math.Abs(placement.Spacer - unit.Spacer) > 0.5:
+                part.Margin = new Thickness(part.Margin.Left, placement.Spacer, part.Margin.Right, part.Margin.Bottom);
+                Remember(_blockSpacers, part, placement.Spacer);
+                changed = true;
+                break;
+            case TextLine { Start: { } start, Part: var part } when placement.Spacer > 0.5 && SplitAt(part, start) is { } second:
+                // La ligne passe à la page suivante : le paragraphe se coupe avant elle, et la suite descend.
+                second.Margin = new Thickness(second.Margin.Left, placement.Spacer, second.Margin.Right, second.Margin.Bottom);
+                Remember(_blockSpacers, second, placement.Spacer);
+                changed = true;
+                break;
             case Block block when Math.Abs(placement.Spacer - unit.Spacer) > 0.5:
                 // Deux marges qui se suivent se confondent : seule la plus grande compte. Pour descendre le bloc d'autant
                 // que voulu, sa marge du haut doit donc d'abord rattraper celle du bas du bloc précédent.
@@ -804,7 +890,37 @@ internal sealed partial class SheetDocumentViewer
             figure.MaxHeight = height;
             changed = true;
         }
+        else if (placement.ShrinkTo is { } room && unit.Element is Paragraph alone && LonePicture(alone) is { ActualHeight: > 0 } picture && !_shrunk.ContainsKey(picture))
+        {
+            // Sa ligne est un peu plus haute que l'image : l'image perd ce que la ligne a de trop, et un point de plus, pour
+            // que la ligne tienne à coup sûr. Elle garde ses proportions.
+            _shrunk[picture] = picture.MaxHeight;
+            picture.MaxHeight = Math.Max(1, picture.ActualHeight - (unit.Height - room) - 1);
+            changed = true;
+        }
         return changed;
+    }
+
+    /// <summary>
+    /// L'image d'un paragraphe qui n'a qu'elle (des espaces autour ne comptent pas), lue ou non ; rien s'il a autre chose.
+    /// </summary>
+    private static System.Windows.Controls.Image? LonePicture(Paragraph paragraph)
+    {
+        var pictures = new List<System.Windows.Controls.Image>(1);
+        foreach (var inline in paragraph.Inlines)
+        {
+            switch (inline)
+            {
+                case InlineUIContainer { Child: var child } when PictureOf(child is ImageHost { Child: var inner } ? inner : child) is { } picture:
+                    pictures.Add(picture);
+                    break;
+                case Run run when string.IsNullOrWhiteSpace(run.Text):
+                    break;
+                default:
+                    return null;
+            }
+        }
+        return pictures.Count == 1 ? pictures[0] : null;
     }
 
     /// <summary>
@@ -948,7 +1064,7 @@ internal sealed partial class SheetDocumentViewer
                         {
                             var spacer = _blockSpacers.GetValueOrDefault(head);
                             var (snap, lead) = Writing(head);
-                            units.Add(new Unit(head, top - lead, height + lead, PageBoxKind.Block, spacer, spacer, continues) { Snap = snap });
+                            Add(units, new Unit(head, top - lead, height + lead, PageBoxKind.Block, spacer, spacer, continues) { Snap = snap });
                         }
                     }
                     break;
@@ -958,6 +1074,8 @@ internal sealed partial class SheetDocumentViewer
                 case Paragraph { Tag: PageMark mark } paragraph:
                     if (Measure(paragraph.ContentStart, paragraph.ContentEnd, offset) is (var markTop, var markHeight))
                     {
+                        // Un saut de page n'est pas ce qui suit un titre : il ne le retient pas.
+                        _afterHeading = false;
                         units.Add(new Unit(paragraph, markTop, markHeight, mark == PageMark.BlankPage ? PageBoxKind.BlankPage : PageBoxKind.Break, 0, 0));
                     }
                     break;
@@ -965,19 +1083,229 @@ internal sealed partial class SheetDocumentViewer
                     if (Measure(container.ContentStart, container.ContentEnd, offset) is (var figureTop, _))
                     {
                         var spacer = _blockSpacers.GetValueOrDefault(container);
-                        units.Add(new Unit(container, figureTop, Math.Max(figure.ActualHeight, 0), PageBoxKind.Figure, spacer, spacer, continues));
+                        Add(units, new Unit(container, figureTop, Math.Max(figure.ActualHeight, 0), PageBoxKind.Figure, spacer, spacer, continues));
                     }
+                    break;
+                case Paragraph alone when LonePicture(alone) is not null:
+                    // Une image seule dans son paragraphe se pose comme un schéma : jamais à cheval sur deux pages, et
+                    // ramenée à la hauteur d'une page si elle est plus haute, comme à l'écriture.
+                    if (Measure(alone.ContentStart, alone.ContentEnd, offset) is (var aloneTop, var aloneHeight))
+                    {
+                        var spacer = _blockSpacers.GetValueOrDefault(alone);
+                        Add(units, new Unit(alone, aloneTop, aloneHeight, PageBoxKind.Figure, spacer, spacer, continues));
+                    }
+                    break;
+                case Paragraph part when _splits.ContainsKey(part):
+                    // Le morceau d'un paragraphe coupé : ses lignes sont relevées avec celles du paragraphe qu'il continue.
+                    break;
+                case Paragraph text when CanSplit(text) && CollectLines(text, offset, units, continues):
                     break;
                 default:
                     if (Measure(block.ContentStart, block.ContentEnd, offset) is (var blockTop, var blockHeight))
                     {
                         var spacer = _blockSpacers.GetValueOrDefault(block);
                         var (snap, lead) = Writing(block);
-                        units.Add(new Unit(block, blockTop - lead, blockHeight + lead, PageBoxKind.Block, spacer, spacer, continues) { Snap = snap });
+                        Add(units, new Unit(block, blockTop - lead, blockHeight + lead, PageBoxKind.Block, spacer, spacer, continues) { Snap = snap });
+                        // Un titre ne reste pas seul en bas d'une page : il part avec le début de ce qui le suit.
+                        _afterHeading = block is Paragraph { KeepWithNext: true };
                     }
                     break;
             }
         }
+    }
+
+    /// <summary>Ajoute un bloc relevé ; le premier après un titre reste avec lui.</summary>
+    private void Add(List<Unit> units, Unit unit)
+    {
+        units.Add(_afterHeading ? unit with { Keeps = true } : unit);
+        _afterHeading = false;
+    }
+
+    /// <summary>Les paragraphes se coupent entre deux lignes : en pages, hors de la révision, où les réponses se posent dans le texte.</summary>
+    private bool SplitsParagraphs => IsPaged && Holes is not { IsActive: true };
+
+    /// <summary>Un paragraphe ordinaire ou un bloc de code : pas un titre, ni une marque, ni ce qu'une réponse habite.</summary>
+    private bool CanSplit(Paragraph paragraph) =>
+        SplitsParagraphs && paragraph.Tag is null && !paragraph.KeepWithNext && paragraph.Parent is not ListItem
+        && !paragraph.Inlines.OfType<InlineUIContainer>().Any(inline => inline.Child is System.Windows.Controls.TextBox);
+
+    /// <summary>
+    /// Les lignes d'un paragraphe, une à une, avec celles des morceaux qui le continuent s'il est déjà coupé : il se coupe
+    /// entre deux lignes, avec au moins deux lignes de chaque côté. Rend faux pour un paragraphe trop court pour être coupé.
+    /// </summary>
+    private bool CollectLines(Paragraph root, double offset, List<Unit> units, bool continues)
+    {
+        var parts = new List<Paragraph> { root };
+        while (parts[^1].NextBlock is Paragraph next && _splits.TryGetValue(next, out var before) && ReferenceEquals(before, parts[^1]))
+        {
+            parts.Add(next);
+        }
+        // Les lignes de chaque morceau, et ce qu'ont ajouté au-dessus d'elles les coupes de ce paragraphe.
+        var lines = new List<(Paragraph Part, TextPointer Start, double Top, double Bottom, double Opened, bool First)>();
+        var opened = 0d;
+        foreach (var part in parts)
+        {
+            var own = ReferenceEquals(part, root) ? 0 : _blockSpacers.GetValueOrDefault(part);
+            opened += own;
+            var first = true;
+            foreach (var (start, top, bottom) in LinesOf(part, offset))
+            {
+                lines.Add((part, start, top - opened, bottom - opened, opened, first));
+                first = false;
+            }
+            if (first && !ReferenceEquals(part, root))
+            {
+                // Un morceau sans ligne : il rejoint le paragraphe, et tout se relève.
+                _toMerge.Add(part);
+            }
+        }
+        if (_toMerge.Count > 0)
+        {
+            return false;
+        }
+        if (lines.Count < 2 * PageBreaks.KeptLines || Measure(root.ContentStart, root.ContentEnd, offset) is not (var rootTop, _))
+        {
+            // Trop court maintenant pour rester coupé : il se rejoindra une fois le relevé fini, et se relèvera d'un seul tenant.
+            _toMerge.AddRange(parts.Skip(1));
+            return false;
+        }
+        var attached = PageBreaks.AttachedLines(lines.Count);
+        var (snap, lead) = Writing(root);
+        // Un bloc de code coupé se ferme en bas d'une page et se rouvre en haut de la suivante : il le dit, comme une citation.
+        var code = root.Background is not null;
+        var rootSpacer = _blockSpacers.GetValueOrDefault(root);
+        var last = parts[^1];
+        var end = Measure(last.ContentStart, last.ContentEnd, offset) is (var lastTop, var lastHeight) ? lastTop + lastHeight - opened : lines[^1].Bottom;
+        for (var index = 0; index < lines.Count; index++)
+        {
+            var line = lines[index];
+            // Entre deux lignes, la limite est au milieu de l'interligne : la place de chacune, sans rien laisser entre elles.
+            var top = index == 0 ? rootTop - lead : (lines[index - 1].Bottom + line.Top) / 2;
+            var bottom = index == lines.Count - 1 ? end : (line.Bottom + lines[index + 1].Top) / 2;
+            var element = index == 0 ? root : (object)new TextLine(line.Part, line.First ? null : line.Start);
+            var added = index == 0 ? rootSpacer : line.First ? _blockSpacers.GetValueOrDefault(line.Part) : 0;
+            var unit = new Unit(element, top + line.Opened, Math.Max(0, bottom - top), PageBoxKind.Block, added, added, continues || (index > 0 && code))
+            {
+                Snap = snap,
+                Keeps = attached[index],
+            };
+            if (index == 0)
+            {
+                Add(units, unit);
+            }
+            else
+            {
+                units.Add(unit);
+            }
+        }
+        return true;
+    }
+
+    /// <summary>Le début, le haut et le bas de chaque ligne d'un paragraphe, dans le document entier ; rien s'il n'est pas encore mesuré.</summary>
+    private static List<(TextPointer Start, double Top, double Bottom)> LinesOf(Paragraph part, double offset)
+    {
+        var lines = new List<(TextPointer Start, double Top, double Bottom)>();
+        var start = part.ContentStart.GetInsertionPosition(LogicalDirection.Forward);
+        while (start is not null && start.CompareTo(part.ContentEnd) < 0)
+        {
+            var next = start.GetLineStartPosition(1, out var moved);
+            var more = moved == 1 && next is not null && next.CompareTo(part.ContentEnd) < 0;
+            var top = start.GetCharacterRect(LogicalDirection.Forward);
+            var bottom = (more ? next! : part.ContentEnd).GetCharacterRect(LogicalDirection.Backward);
+            if (top.IsEmpty || bottom.IsEmpty || double.IsInfinity(top.Top) || double.IsInfinity(bottom.Bottom))
+            {
+                return [];
+            }
+            lines.Add((start, top.Top + offset, Math.Max(top.Bottom, bottom.Bottom) + offset));
+            if (!more)
+            {
+                break;
+            }
+            start = next;
+        }
+        return lines;
+    }
+
+    /// <summary>
+    /// Coupe un paragraphe au début d'une ligne : la suite devient un paragraphe à part, collé au premier (ni marge ni
+    /// retrait entre eux), que la marge du haut descendra à la page suivante. Le texte affiché ne change pas.
+    /// </summary>
+    private Paragraph? SplitAt(Paragraph part, TextPointer start)
+    {
+        if (!ReferenceEquals(start.Paragraph, part) || start.CompareTo(part.ContentStart) <= 0 || start.CompareTo(part.ContentEnd) >= 0)
+        {
+            return null;
+        }
+        // Un morceau de texte coupé en son milieu : le lien entre le document et le texte affiché le suit.
+        if (start.Parent is Run run)
+        {
+            var cut = run.ContentStart.GetOffsetToPosition(start);
+            // Coupée entre deux morceaux plutôt qu'en plein milieu : les morceaux gardent leur forme, et le paragraphe se coupe à côté.
+            start = cut <= 0 ? run.ElementStart
+                : cut >= run.Text.Length ? run.ElementEnd
+                : _built?.Layer.Cut(run, cut) is { } rest ? rest.ElementStart
+                : start;
+        }
+        // Jamais de morceau vide : il y a du texte de chaque côté de la coupe.
+        if (new TextRange(part.ContentStart, start).Text.Length == 0 || new TextRange(start, part.ContentEnd).Text.Length == 0)
+        {
+            return null;
+        }
+        var after = start.InsertParagraphBreak();
+        if (after.Paragraph is not { } second || ReferenceEquals(second, part))
+        {
+            return null;
+        }
+        var (margin, padding) = (part.Margin, part.Padding);
+        part.Margin = new Thickness(margin.Left, margin.Top, margin.Right, 0);
+        part.Padding = new Thickness(padding.Left, padding.Top, padding.Right, 0);
+        second.Margin = new Thickness(margin.Left, 0, margin.Right, margin.Bottom);
+        second.Padding = new Thickness(padding.Left, 0, padding.Right, padding.Bottom);
+        second.TextIndent = 0;
+        _built?.SpeakLike(part, second);
+        // Un morceau qui avait déjà sa suite la passe au nouveau.
+        foreach (var (next, before) in _splits.Where(pair => ReferenceEquals(pair.Value, part)).ToList())
+        {
+            _splits[next] = second;
+        }
+        _splits[second] = part;
+        return second;
+    }
+
+    /// <summary>Rejoint un morceau de paragraphe à celui qu'il continue ; vrai s'il en était un.</summary>
+    private bool Merge(Paragraph second)
+    {
+        if (!_splits.Remove(second, out var first))
+        {
+            return false;
+        }
+        foreach (var inline in second.Inlines.ToList())
+        {
+            second.Inlines.Remove(inline);
+            first.Inlines.Add(inline);
+        }
+        first.Margin = new Thickness(first.Margin.Left, first.Margin.Top, first.Margin.Right, second.Margin.Bottom);
+        first.Padding = new Thickness(first.Padding.Left, first.Padding.Top, first.Padding.Right, second.Padding.Bottom);
+        foreach (var (next, _) in _splits.Where(pair => ReferenceEquals(pair.Value, second)).ToList())
+        {
+            _splits[next] = first;
+        }
+        second.SiblingBlocks?.Remove(second);
+        _blockSpacers.Remove(second);
+        _blockMargins.Remove(second);
+        return true;
+    }
+
+    /// <summary>Rejoint ces morceaux (tous, sans rien de donné) ; vrai si le texte a changé.</summary>
+    private bool MergeSplits(IEnumerable<Paragraph>? parts = null)
+    {
+        var merged = false;
+        // Du dernier au premier : chacun rejoint celui qu'il continue.
+        foreach (var part in (parts ?? _splits.Keys).Reverse().ToList())
+        {
+            merged |= Merge(part);
+        }
+        return merged;
     }
 
     /// <summary>
@@ -1098,6 +1426,53 @@ internal sealed partial class SheetDocumentViewer
         }
     }
 
+    /// <summary>La page au milieu de l'écran (rangée 36B), de 1 au nombre de pages ; zéro sans feuille.</summary>
+    public int CurrentPage { get; private set; }
+
+    /// <summary>La page au milieu de l'écran a changé.</summary>
+    public event EventHandler? CurrentPageChanged;
+
+    /// <summary>La page au milieu de l'écran : celle dont la feuille le contient, ou la plus proche.</summary>
+    private void UpdateCurrentPage()
+    {
+        var rects = PageRects();
+        var current = 0;
+        if (rects.Count > 0)
+        {
+            var middle = ActualHeight / 2;
+            var nearest = double.PositiveInfinity;
+            for (var index = 0; index < rects.Count; index++)
+            {
+                var sheet = rects[index].Sheet;
+                var distance = middle < sheet.Top ? sheet.Top - middle : middle > sheet.Bottom ? middle - sheet.Bottom : 0;
+                if (distance < nearest)
+                {
+                    (nearest, current) = (distance, index + 1);
+                }
+            }
+        }
+        if (current != CurrentPage)
+        {
+            CurrentPage = current;
+            CurrentPageChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>
+    /// « Aller à la page » : la fiche défile jusqu'au haut de cette feuille, à 1 près du nombre de pages. Rend faux sans
+    /// feuille, ou pour une page qui n'existe pas.
+    /// </summary>
+    internal bool GoToPage(int page)
+    {
+        var rects = PageRects();
+        if (_scroller is not { } scroller || page < 1 || page > rects.Count)
+        {
+            return false;
+        }
+        scroller.ScrollToVerticalOffset(Math.Max(0, scroller.VerticalOffset + rects[page - 1].Sheet.Top - HeaderGap));
+        return true;
+    }
+
     /// <summary>Les bandes suivent le texte qui défile.</summary>
     private void UpdateBands()
     {
@@ -1121,6 +1496,7 @@ internal sealed partial class SheetDocumentViewer
                 EndlessPaperPadding.Left,
                 (_originKnown ? _origin : Document?.PagePadding.Top ?? 0) + _baseline,
                 _step);
+            UpdateCurrentPage();
             PagesShown?.Invoke(this, EventArgs.Empty);
             return;
         }
@@ -1134,6 +1510,7 @@ internal sealed partial class SheetDocumentViewer
         PageBands.NumbersPages = NumbersPages;
         PageBands.Show(_breaks, sheets, style, top, left, page.WidthPixels, page.MarginPixels, shift.X + scroller.ViewportWidth, page.MarginPixels + _baseline, _step);
         PagePaper.Show(DrawsPaper ? sheets : [], style, page.MarginPixels, page.MarginPixels + _baseline, _step);
+        UpdateCurrentPage();
         PagesShown?.Invoke(this, EventArgs.Empty);
     }
 }

@@ -299,6 +299,14 @@ internal sealed class MarkdownEditor : TextEditor, IEditorSurface
     }
 
     /// <inheritdoc/>
+    /// <remarks>Le code Markdown ne montre pas l'image : la fenêtre « Rogner l'image » reste pour lui (rangée 36A).</remarks>
+    public bool Crop(string action, string? value)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        return false;
+    }
+
+    /// <inheritdoc/>
     public void InsertCode(string language) => Edit((text, start, end) => MarkdownEdits.Code(text, start, end, language));
 
     /// <inheritdoc/>

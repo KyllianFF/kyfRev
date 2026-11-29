@@ -221,8 +221,14 @@ internal sealed partial class SheetEditorView : UserControl
     /// <summary>Le nombre de pages du texte mis en forme ; zéro sans feuille, ou tant qu'il n'est pas connu.</summary>
     internal int VisualPages { get; private set; }
 
-    /// <summary>Le nombre de pages du texte mis en forme a changé.</summary>
+    /// <summary>La page où l'on est dans le texte mis en forme (rangée 36B) ; zéro sans feuille.</summary>
+    internal int VisualCurrentPage { get; private set; }
+
+    /// <summary>Le nombre de pages du texte mis en forme, ou la page où l'on est, a changé.</summary>
     internal event EventHandler? VisualPagesChanged;
+
+    /// <summary>« Aller à la page » dans le texte mis en forme.</summary>
+    internal void GoToVisualPage(int page) => Visual?.GoToPage(page);
 
     /// <summary>
     /// Le texte à écrire est à l'écran : le moteur s'est montré avec lui, ou l'écriture se fait en Markdown, sans moteur.
@@ -438,6 +444,7 @@ internal sealed partial class SheetEditorView : UserControl
         visual.PagesChanged += (_, pages) =>
         {
             VisualPages = pages;
+            VisualCurrentPage = visual.CurrentPage;
             VisualPagesChanged?.Invoke(this, EventArgs.Empty);
         };
         visual.SetPage(PageSetup?.Layout ?? KyfRev.Application.Model.PageLayout.Default);
