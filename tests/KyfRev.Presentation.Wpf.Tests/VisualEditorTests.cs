@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using KyfRev.Application;
 using KyfRev.Application.Model;
 using KyfRev.DesignSystem.Controls;
@@ -53,6 +54,31 @@ public sealed partial class VisualEditorTests
     {
         var end = DateTime.UtcNow + duration;
         UiThread.Until(() => DateTime.UtcNow >= end);
+    }
+
+    /// <summary>
+    /// L'image du texte telle que le moteur la peint, pixel pour pixel de l'écran ; écrite dans le dossier des captures s'il
+    /// est donné. Pas celle qui le remplace sous un dialogue : ramenée aux pixels de WPF, elle est réduite dès que Windows
+    /// affiche à plus de 100 %, et un trait d'un pixel s'y partage entre deux rangées pâles que l'essai ne voit plus.
+    /// </summary>
+    private static FormatConvertedBitmap Painted(VisualEditor visual, string name)
+    {
+        var painting = PngAsync(visual);
+        UiThread.Until(() => painting.IsCompleted);
+        if (Environment.GetEnvironmentVariable("KYFREV_CAPTURES") is { Length: > 0 } folder && Directory.Exists(folder))
+        {
+            File.WriteAllBytes(Path.Combine(folder, name + ".png"), painting.Result);
+        }
+        using var stream = new MemoryStream(painting.Result);
+        var frame = BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+        return new FormatConvertedBitmap(frame, PixelFormats.Pbgra32, null, 0);
+
+        static async Task<byte[]> PngAsync(VisualEditor visual)
+        {
+            using var png = new MemoryStream();
+            await visual.View.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, png).ConfigureAwait(true);
+            return png.ToArray();
+        }
     }
 
     /// <summary>Une fiche ouverte en écriture, dans le vrai moteur.</summary>
@@ -1160,18 +1186,23 @@ public sealed partial class VisualEditorTests
         var visual = scene.Visual!;
         var ink = ((SolidColorBrush)scene.Test.Design.Dictionary["Kyf.Brush.Text"]).Color;
         var paper = ((SolidColorBrush)scene.Test.Design.Dictionary["Kyf.Brush.Surface"]).Color;
-        (PaperStyle Style, PageFormat Format)[] cases =
+        // La taille de l'interface (110 %, 125 %…) grossit aussi le texte : avec l'échelle d'affichage de Windows, un pixel de
+        // la page n'est plus un pixel de l'écran, et les traits du papier tombent entre deux rangées. Le texte doit rester posé
+        // dessus : quelques papiers sont regardés ainsi, quelle que soit l'échelle de la machine où passe l'essai.
+        (PaperStyle Style, PageFormat Format, double Zoom)[] cases =
         [
-            (PaperStyle.LargeSquares, PageFormat.Endless), (PaperStyle.Lines, PageFormat.Endless), (PaperStyle.SmallSquares, PageFormat.Endless),
-            (PaperStyle.Dots, PageFormat.Endless), (PaperStyle.Graph, PageFormat.Endless),
-            (PaperStyle.LargeSquares, PageFormat.A5), (PaperStyle.Lines, PageFormat.A5), (PaperStyle.SmallSquares, PageFormat.A5),
-            (PaperStyle.Dots, PageFormat.A5), (PaperStyle.Graph, PageFormat.A5),
+            (PaperStyle.LargeSquares, PageFormat.Endless, 1), (PaperStyle.Lines, PageFormat.Endless, 1), (PaperStyle.SmallSquares, PageFormat.Endless, 1),
+            (PaperStyle.Dots, PageFormat.Endless, 1), (PaperStyle.Graph, PageFormat.Endless, 1),
+            (PaperStyle.LargeSquares, PageFormat.A5, 1), (PaperStyle.Lines, PageFormat.A5, 1), (PaperStyle.SmallSquares, PageFormat.A5, 1),
+            (PaperStyle.Dots, PageFormat.A5, 1), (PaperStyle.Graph, PageFormat.A5, 1),
+            (PaperStyle.LargeSquares, PageFormat.Endless, 1.1), (PaperStyle.Lines, PageFormat.A5, 1.25), (PaperStyle.LargeSquares, PageFormat.A5, 1.5),
         ];
         var astray = new List<string>();
-        foreach (var (style, format) in cases)
+        foreach (var (style, format, zoom) in cases)
         {
-            var name = $"{PaperStyles.Name(style)} {PaperStyles.FormatName(format)}";
+            var name = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{PaperStyles.Name(style)} {PaperStyles.FormatName(format)} {zoom * 100:0} %");
             var step = PaperStyles.LineStepPixels(style);
+            visual.SetZoom(zoom);
             visual.SetPage(new PageLayout(format));
             visual.SetPaper(PaperStyles.Name(style));
             UiThread.Until(() => scene.Script($"document.documentElement.classList.contains('sur-lignes') && document.documentElement.getAttribute('data-papier') === '{PaperStyles.Name(style)}'") == "true");
@@ -1180,10 +1211,8 @@ public sealed partial class VisualEditorTests
             // La flèche de repli d'un titre est posée dans la marge, là où l'essai cherche les traits du papier, et compte dans
             // les boîtes de son titre : elle sort de la mesure, sans rien déplacer (elle ne prend pas de place dans le texte).
             scene.Script("document.querySelectorAll('.ProseMirror button.repli').forEach((fleche) => { fleche.style.display = 'none'; })");
-            var shot = visual.ShowSnapshotAsync();
-            UiThread.Until(() => shot.IsCompleted);
-            TestShell.Flush();
-            var image = visual.Capture($"ecriture-{PaperStyles.Name(style)}-{PaperStyles.FormatName(format)}");
+            var image = Painted(visual, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"ecriture-{PaperStyles.Name(style)}-{PaperStyles.FormatName(format)}{(zoom == 1 ? string.Empty : $"-{zoom * 100:0}")}"));
+            // Pixels de l'écran par pixel de la page : l'échelle de Windows fois la taille de l'interface.
             var ratio = image.PixelWidth / double.Parse(scene.Script("innerWidth"), System.Globalization.CultureInfo.InvariantCulture);
 
             // Chaque ligne de chaque bloc de texte, là où elle est dans la page : haut, bas, gauche ; et le bloc d'où elle vient.
@@ -1204,7 +1233,9 @@ public sealed partial class VisualEditorTests
                 .ToList();
             Assert.IsGreaterThanOrEqualTo(8, blocks.Count, name);
             var left = blocks[0].Lines[0][2] * ratio;
-            var ruled = image.RuledRows(left - 30, left - 12, paper);
+            // La page visible seulement : sous elle, la barre de défilement de <body> quand la feuille est plus large que la vue.
+            var seen = double.Parse(scene.Script("Math.min(document.documentElement.clientHeight, document.body.clientHeight)"), System.Globalization.CultureInfo.InvariantCulture) * ratio;
+            var ruled = image.RuledRows(left - (30 * ratio), left - (8 * ratio), paper, seen);
             Assert.IsGreaterThan(5, ruled.Count, $"{name} : le papier montre ses lignes");
             var measured = 0;
             foreach (var block in blocks)
@@ -1212,14 +1243,15 @@ public sealed partial class VisualEditorTests
                 foreach (var line in block.Lines)
                 {
                     var (top, bottom, start) = (line[0] * ratio, line[1] * ratio, line[2] * ratio);
-                    if (bottom > image.PixelHeight - 4 || image.LowestInk(top - 2, bottom, start, start + 170, ink) is not { } row)
+                    if (bottom > seen - 4 || image.LowestInk(top - 2, bottom, start, start + (170 * ratio), ink) is not { } row)
                     {
                         continue;
                     }
                     measured++;
-                    // Le trait est juste sous la ligne de base : la rangée qui suit le bas des lettres, à une près.
+                    // Le trait est juste sous la ligne de base : la rangée qui suit le bas des lettres, à un pixel de la page
+                    // près (un trait d'un pixel de la page en couvre plus d'une rangée de l'écran au-delà de 100 %).
                     var nearest = ruled.MinBy(candidate => Math.Abs(candidate - (row + 1)));
-                    if (Math.Abs(nearest - (row + 1)) > 2)
+                    if (Math.Abs(nearest - (row + 1)) > 2 * ratio)
                     {
                         astray.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{name} « {block.Text} » : bas des lettres {row + 1}, trait le plus proche {nearest}"));
                     }
@@ -1246,6 +1278,7 @@ public sealed partial class VisualEditorTests
 
         // La police des fiches arrive à la page avec le thème, et le texte reste posé sur les lignes avec elle. Une police
         // manuscrite ne pose pas toutes ses lettres sur la ligne de base : on lui laisse un peu de jeu.
+        visual.SetZoom(1);
         visual.SetPage(PageLayout.Default);
         visual.SetPaper(PaperStyles.Name(PaperStyle.Lines));
         foreach (var (font, family, play) in new[] { (ReadingFont.Serif, "Georgia", 2d), (ReadingFont.Typewriter, "Mono", 2d), (ReadingFont.Handwriting, "Segoe Print", 4d) })
@@ -1257,10 +1290,7 @@ public sealed partial class VisualEditorTests
             // La flèche de repli d'un titre est posée dans la marge, là où l'essai cherche les traits du papier, et compte dans
             // les boîtes de son titre : elle sort de la mesure, sans rien déplacer (elle ne prend pas de place dans le texte).
             scene.Script("document.querySelectorAll('.ProseMirror button.repli').forEach((fleche) => { fleche.style.display = 'none'; })");
-            var shot = visual.ShowSnapshotAsync();
-            UiThread.Until(() => shot.IsCompleted);
-            TestShell.Flush();
-            var image = visual.Capture($"ecriture-lignes-{font}");
+            var image = Painted(visual, $"ecriture-lignes-{font}");
             var ratio = image.PixelWidth / double.Parse(scene.Script("innerWidth"), System.Globalization.CultureInfo.InvariantCulture);
             var box = JsonSerializer.Deserialize<double[]>(JsonSerializer.Deserialize<string>(scene.Script("""
                 (() => {
@@ -1271,12 +1301,12 @@ public sealed partial class VisualEditorTests
                   return JSON.stringify([box.top, box.bottom, box.left]);
                 })()
                 """))!)!;
-            var ruled = image.RuledRows((box[2] * ratio) - 30, (box[2] * ratio) - 12, paper);
+            var ruled = image.RuledRows((box[2] - 30) * ratio, (box[2] - 8) * ratio, paper);
             Assert.IsGreaterThan(5, ruled.Count, font.ToString());
             // Les premières lettres seulement, des « H » et des « I » : rien n'y descend sous la ligne.
-            var row = image.LowestInk((box[0] * ratio) - 2, box[1] * ratio, box[2] * ratio, (box[2] * ratio) + 34, ink);
+            var row = image.LowestInk((box[0] * ratio) - 2, box[1] * ratio, box[2] * ratio, (box[2] + 34) * ratio, ink);
             Assert.IsNotNull(row, font.ToString());
-            Assert.AreEqual(ruled.MinBy(candidate => Math.Abs(candidate - (row.Value + 1))), row.Value + 1, play, $"{font} : le bas des premières lettres est sur une ligne");
+            Assert.AreEqual(ruled.MinBy(candidate => Math.Abs(candidate - (row.Value + 1))), row.Value + 1, play * ratio, $"{font} : le bas des premières lettres est sur une ligne");
         }
         scene.Window.Resources.Remove(ReadingComfort.ResourceKey);
 
