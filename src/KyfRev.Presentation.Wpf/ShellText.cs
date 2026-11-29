@@ -155,7 +155,7 @@ public static class ShellText
     /// <summary>Raccourci de l'aide.</summary>
     public static string ShortcutHelp => Text(nameof(ShortcutHelp));
 
-    /// <summary>Les touches de l'aide : la sienne, puis « ? », comme dans la 0.x : « F1, ? ».</summary>
+    /// <summary>Les touches de l'aide : la sienne, puis Ctrl+Maj+/, qui ne se change pas : « F1, Ctrl+Maj+/ ».</summary>
     public static string ShortcutHelpKeysOf(string key) => Format("ShortcutHelpKeys", key);
 
     /// <summary>« Plan de la fiche : l'ouvrir ou le fermer ».</summary>

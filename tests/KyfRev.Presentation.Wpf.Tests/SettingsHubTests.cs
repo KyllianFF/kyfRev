@@ -881,6 +881,52 @@ public sealed class SettingsHubTests
     }
 
     [STATestMethod]
+    public void Leaving_revisions_leaves_nothing_of_it_on_screen()
+    {
+        using var ui = new UiThread();
+        using var vault = new DataVault();
+        var design = new DesignResources(ThemeKind.Light, reducedMotion: false);
+        var hub = vault.Hub(new MachineSettings(new MemoryMachinePreferences()));
+        hub.OnNavigatedTo();
+        // Comme à l'essai : Paramètres s'ouvre directement sur Révisions.
+        hub.Tabs.Single(tab => tab.Label == "Révisions").IsSelected = true;
+        var view = new SettingsHubPage { DataContext = hub };
+        var host = new Border { Width = 2120, Height = 1200, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Child = view };
+        host.Resources.MergedDictionaries.Add(design.Dictionary);
+        host.SetResourceReference(Border.BackgroundProperty, "Kyf.Brush.Background");
+        var window = new Window { Content = new Canvas { Children = { host } }, Left = -10000, Top = -10000, Width = 2200, Height = 1280, ShowActivated = false, ShowInTaskbar = false };
+        // Les essais coupent les transitions ; celui-ci les rend : la page partait en fondu et restait à l'écran.
+        Transitions.Skip = false;
+        window.Show();
+        TestShell.Flush();
+        try
+        {
+            UiThread.Until(() => Find<FrameworkElement>(window, "CalendarCard") is { IsVisible: true, ActualWidth: > 200 }, TimeSpan.FromSeconds(30));
+            window.Activate();
+            Assert.IsTrue(Named<TextBox>(window, "StepsBox").Focus(), "le clavier est dans un champ de Révisions");
+            foreach (var label in new[] { "Modules et extensions", "Feuilles", "Menu", "Apparence" })
+            {
+                hub.Tabs.Single(tab => tab.Label == label).IsSelected = true;
+                var until = DateTime.UtcNow.AddMilliseconds(900);
+                while (DateTime.UtcNow < until)
+                {
+                    TestShell.Flush();
+                }
+                host.UpdateLayout();
+                host.Capture($"parametres-apres-revisions-{label}");
+                var left = Descendants<FrameworkElement>(window).Where(element => element.Name is "CalendarCard" or "SaveSettings" && element.IsVisible).ToList();
+                Assert.IsEmpty(left, $"{label} : la page Révisions est encore à l'écran");
+                Assert.IsEmpty(Descendants<SettingsPage>(window).ToList(), $"{label} : la page Révisions est encore dans la vue");
+            }
+        }
+        finally
+        {
+            Transitions.Skip = true;
+            window.Close();
+        }
+    }
+
+    [STATestMethod]
     [DataRow(false)]
     [DataRow(true)]
     public void The_sheets_section_shows_its_choices_as_the_mockup_does(bool dark)

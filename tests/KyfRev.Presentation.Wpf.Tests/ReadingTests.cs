@@ -858,6 +858,43 @@ public sealed partial class ReadingTests
     }
 
     [STATestMethod]
+    public void A_heading_after_a_table_does_not_carry_its_last_row_to_the_next_page()
+    {
+        // Une petite fiche de cuisine : un titre, un petit tableau, puis un titre suivi d'un bloc qui ne tient pas. Le titre
+        // part avec ce bloc ; la dernière ligne du tableau, elle, reste avec les autres.
+        var body = "## Les méthodes\n\n| Méthode | Quand |\n|---|---|\n| Vapeur | midi |\n| Cuisson au papier | petit four |\n| Cuisson en terrine | grand plat |\n\n"
+            + "## Cuisson au papier\n\n- " + Words(400) + "\n";
+        var layout = new PageLayout(PageFormat.A6);
+        var viewer = new SheetDocumentViewer { Width = layout.WidthPixels + SystemParameters.VerticalScrollBarWidth, Height = 500 };
+        var window = new Window { Content = viewer, Left = -10000, Top = -10000, Width = 520, Height = 560, ShowActivated = false, ShowInTaskbar = false };
+        window.Show();
+        try
+        {
+            viewer.PageLayout = layout;
+            viewer.Reading = ReadingOf(Sheet(body), _ => Outcome.Refused<byte[]>("non"));
+            viewer.CompleteDocument();
+            for (var pass = 0; pass < 8; pass++)
+            {
+                TestShell.Flush();
+                viewer.UpdateLayout();
+            }
+
+            static IEnumerable<Block> All(IEnumerable<Block> blocks) => blocks.SelectMany(block => block is Section section ? All(section.Blocks).Prepend(block) : [block]);
+            var tables = All(viewer.Document!.Blocks).OfType<Table>().ToList();
+            var table = tables.Find(table => new TextRange(table.ContentStart, table.ContentEnd).Text.Contains("Méthode", StringComparison.Ordinal));
+            Assert.IsNotNull(table, string.Join(" | ", tables.Select(table => new TextRange(table.ContentStart, table.ContentEnd).Text)));
+            var rows = table.RowGroups.SelectMany(group => group.Rows).ToList();
+            Assert.HasCount(4, rows, "aucun en-tête répété : le tableau tient sur sa page");
+            Assert.IsLessThan(40, rows[^1].Cells[0].Padding.Top, "la dernière ligne n'est pas poussée");
+            Assert.IsGreaterThan(1, viewer.PageCount);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [STATestMethod]
     public void A_viewer_with_nothing_to_show_stays_quiet()
     {
         var viewer = new SheetDocumentViewer();

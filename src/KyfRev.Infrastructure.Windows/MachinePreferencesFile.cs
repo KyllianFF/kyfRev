@@ -301,8 +301,6 @@ public sealed class MachinePreferencesFile : IMachinePreferencesStore
             ResistOnToday = Flag(root, "resistentSurAujourdhui", defaults.ResistOnToday),
             ResistDismissed = Text(root, "resistentEcartes"),
             RelearnInSession = Flag(root, "revoirEnFinDeSeance", defaults.RelearnInSession),
-            AskConfidence = Flag(root, "direSiSur", defaults.AskConfidence),
-            SignalSureButForgotten = Flag(root, "signalerSurMaisOublie", defaults.SignalSureButForgotten),
             TodayFile = Flag(root, "aujourdhuiEnFichier", defaults.TodayFile),
             TodayFileReadsChecks = Flag(root, "aujourdhuiLireCases", defaults.TodayFileReadsChecks),
             TodayFileAnswered = DateOnly.TryParseExact(Text(root, "aujourdhuiRelu"), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var answered) ? answered : defaults.TodayFileAnswered,
@@ -369,14 +367,6 @@ public sealed class MachinePreferencesFile : IMachinePreferencesStore
         if (preferences.RelearnMaximum != defaults.RelearnMaximum)
         {
             writer.WriteNumber("revusEnFinAuPlus", preferences.RelearnMaximum);
-        }
-        if (preferences.AskConfidence)
-        {
-            writer.WriteBoolean("direSiSur", true);
-        }
-        if (!preferences.SignalSureButForgotten)
-        {
-            writer.WriteBoolean("signalerSurMaisOublie", false);
         }
         if (preferences.TodayFile)
         {

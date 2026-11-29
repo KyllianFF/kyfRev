@@ -122,29 +122,6 @@ public sealed partial class ShellWindow : Window
         base.OnKeyDown(e);
     }
 
-    /// <inheritdoc/>
-    /// <remarks>
-    /// « ? » hors d'une zone de saisie ouvre l'aide des raccourcis, comme F1 et comme dans la 0.x. C'est le caractère tapé qui
-    /// compte, pas la touche : il est sous la virgule sur un clavier français, ailleurs sur d'autres.
-    /// </remarks>
-    protected override void OnTextInput(TextCompositionEventArgs e)
-    {
-        ArgumentNullException.ThrowIfNull(e);
-        if (!e.Handled && e.Text == "?" && AsksForHelp(Keyboard.FocusedElement as DependencyObject))
-        {
-            e.Handled = true;
-            _shell.ShowHelp();
-        }
-        base.OnTextInput(e);
-    }
-
-    /// <summary>
-    /// « ? » tapé là demande l'aide : ni dans un champ, ni dans un dialogue ouvert (l'aide elle-même en est un), ni dans une liste
-    /// déroulante où l'on tape.
-    /// </summary>
-    internal static bool AsksForHelp(DependencyObject? focused) =>
-        !Ancestry.Of(focused).Any(node => node is TextBoxBase or PasswordBox or ComboBox { IsEditable: true } or Dialog);
-
     /// <summary>La croix cache kyfRev dans la barre d'état au lieu de le fermer (Paramètres › Démarrage et barre d'état).</summary>
     public Func<bool>? ClosesToTray { get; set; }
 

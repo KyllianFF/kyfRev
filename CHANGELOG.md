@@ -13,7 +13,7 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   seulement que des révisions attendent, avec « Ouvrir kyfRev ». Sans le raccourci du menu Démarrer, notifications de
   kyfRev coupées dans Windows, ou en version portable, le rappel reste la bulle de l'icône.
 - Raccourcis de la 0.x : Ctrl+Maj+O ouvre ou ferme le plan de la fiche (et se change dans Paramètres › Raccourcis) ;
-  « ? » tapé hors d'un champ ouvre l'aide, comme F1 ; en écriture, Ctrl+Tab et Ctrl+Maj+Tab passent à l'onglet suivant
+  Ctrl+Maj+/ ouvre l'aide, comme F1, même dans un champ (« ? » se tapait mal sur un clavier français) ; en écriture, Ctrl+Tab et Ctrl+Maj+Tab passent à l'onglet suivant
   ou précédent du ruban, le curseur restant dans le texte.
 - L'entrée « Santé du coffre » du menu porte, comme dans la 0.x, le nombre de points qui attendent une décision.
 - Animations (rangées 19 et 20, chacune dans sa famille de Paramètres › Apparence) : l'élément suivant de la séance arrive
@@ -60,13 +60,12 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 - Verrouillage : un coffre chiffré que ce qui s'écrit empêche de verrouiller (un conflit, un disque plein) ne reste plus
   ouvert en silence, même de lui-même : un avis le dit, et il se verrouille une fois le texte enregistré.
 - Coffre chiffré : une réécriture dont l'index ne s'écrit pas garde le texte écrit (l'empreinte suit avec l'index suivant).
-- Sûr ou hésitant, avant de voir (32D). Paramètres › Révisions, « Dire si je suis sûr avant de voir » (coupé au départ, sur
-  cet ordinateur) : avant chaque passage, définition ou partie masquée, « Sûr » (1) ou « Hésitant » (2) affiche la réponse,
+- Sûr ou hésitant, avant de voir (32D), toujours demandé, sans réglage : avant chaque passage, définition ou partie masquée, « Sûr » (1) ou « Hésitant » (2) affiche la réponse,
   sans un clic de plus ; Entrée l'affiche sans rien dire. Dans une fiche à trous, la bulle d'un trou demande « Sûr »,
-  « Hésitant » ou « L'écrire », et 1 et 2 affichent le trou suivant. La révision garde ce qui a été dit (hésitant dès qu'un
+  « Hésitant » ou « L'écrire » (l'ancienne bulle « Vous le savez ? Oui, je l'écris / Non, montrer » n'existe plus), et 1
+  et 2 affichent le trou suivant. La révision garde ce qui a été dit (hésitant dès qu'un
   trou l'a été) ; le calendrier n'en dépend pas, même après un « sûr mais oublié ». À la révision suivante, une ligne dit
-  « La dernière fois (J7, le 21 nov.), vous étiez sûr, et vous l'aviez oublié. », une seule fois (réglage « Signaler « sûr
-  mais oublié » à la révision suivante », oui au départ). Dans Statistiques, à côté de « Ce qui reste à chaque étape » et sur
+  « La dernière fois (J7, le 21 nov.), vous étiez sûr, et vous l'aviez oublié. », une seule fois. Dans Statistiques, à côté de « Ce qui reste à chaque étape » et sur
   la même période, « Sûr ou hésitant, avant de voir » : la part retrouvée et le nombre de révisions, avec le même seuil de
   20, une phrase (« Quand vous êtes sûr, vous retrouvez 9 fois sur 10. ») et les éléments « sûr, mais oublié » sous
   « Voir ». La révision ne garde « confiance » que si elle a été dite : un suivi sans elle reste identique à l'octet.

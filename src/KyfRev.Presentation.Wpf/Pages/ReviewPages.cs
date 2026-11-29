@@ -132,14 +132,11 @@ public sealed partial class PassagePageViewModel : ObservableObject, IReviewPage
     [NotifyPropertyChangedFor(nameof(IsHidden), nameof(ClozeMiddle), nameof(ClozeSpoken), nameof(ShowsConfidence), nameof(ShowsShowButton))]
     public partial bool IsRevealed { get; private set; }
 
-    /// <summary>Avant de voir, la carte demande si l'on est sûr ou hésitant (rangée 32D) : le réglage de cet ordinateur.</summary>
-    public bool AsksConfidence { get; init; }
-
-    /// <summary>Un « sûr mais oublié » de la dernière révision se signale au-dessus de la carte, une fois.</summary>
-    public bool SignalsSureButForgotten { get; init; } = true;
-
-    /// <summary>« Sûr » et « Hésitant » se montrent à la place du bouton qui affiche : quelque chose reste caché.</summary>
-    public bool ShowsConfidence => AsksConfidence && CanType && IsHidden;
+    /// <summary>
+    /// Avant de voir, la carte demande si l'on est sûr ou hésitant (rangée 32D, toujours depuis le 29/11) : « Sûr » et
+    /// « Hésitant » se montrent à la place du bouton qui affiche, tant que quelque chose reste caché.
+    /// </summary>
+    public bool ShowsConfidence => CanType && IsHidden;
 
     /// <summary>Le bouton « Afficher » se montre : la question ne le remplace pas.</summary>
     public bool ShowsShowButton => !ShowsConfidence;
@@ -149,7 +146,7 @@ public sealed partial class PassagePageViewModel : ObservableObject, IReviewPage
     public partial Domain.Reviews.ReviewConfidence? Confidence { get; private set; }
 
     /// <summary>« La dernière fois (J7, le 21 nov.), vous étiez sûr, et vous l'aviez oublié. » ; rien sinon.</summary>
-    public string? SureButForgottenNotice => SignalsSureButForgotten && Annotation?.Review.LastSureButForgotten is { } last
+    public string? SureButForgottenNotice => Annotation?.Review.LastSureButForgotten is { } last
         ? ConfidenceText.SureButForgottenOf(last.Step, last.Day)
         : null;
 
@@ -853,18 +850,8 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
     [NotifyPropertyChangedFor(nameof(IsReadOn), nameof(IsReviseOn), nameof(MarksDevices), nameof(SureButForgottenNotice), nameof(HasSureButForgotten))]
     public partial bool IsRevising { get; private set; }
 
-    /// <summary>Avant de voir un trou, on dit si l'on est sûr ou hésitant (rangée 32D) : le réglage de cet ordinateur.</summary>
-    public bool AsksConfidence
-    {
-        get => Holes.AsksConfidence;
-        init => Holes.AsksConfidence = value;
-    }
-
-    /// <summary>Un « sûr mais oublié » de la dernière révision se signale au-dessus du texte, en révision, une fois.</summary>
-    public bool SignalsSureButForgotten { get; init; } = true;
-
     /// <summary>« La dernière fois (J7, le 21 nov.), vous étiez sûr, et vous l'aviez oublié. » ; rien hors révision, ou sinon.</summary>
-    public string? SureButForgottenNotice => IsRevising && SignalsSureButForgotten && Review?.State.LastSureButForgotten is { } last
+    public string? SureButForgottenNotice => IsRevising && Review?.State.LastSureButForgotten is { } last
         ? ConfidenceText.SureButForgottenOf(last.Step, last.Day)
         : null;
 

@@ -5,7 +5,6 @@ using KyfRev.Domain.Exercises;
 using KyfRev.Domain.Reviews;
 using KyfRev.Presentation.Wpf.Pages;
 using KyfRev.Presentation.Wpf.Reading;
-using KyfRev.Presentation.Wpf.Shell;
 
 namespace KyfRev.Presentation.Wpf.Tests;
 
@@ -134,24 +133,6 @@ public sealed class ConfidenceAndExercisesModelTests
     }
 
     [TestMethod]
-    public void The_setting_follows_the_computer_and_writes_only_what_changes()
-    {
-        var store = new MemoryMachinePreferences();
-        var machine = new MachineSettings(store);
-        var settings = new ConfidenceSettingsViewModel(machine);
-        Assert.IsFalse(settings.Ask);
-        Assert.IsTrue(settings.Signal);
-
-        settings.Ask = true;
-        Assert.IsTrue(machine.Current.AskConfidence);
-        settings.Signal = false;
-        Assert.IsFalse(machine.Current.SignalSureButForgotten);
-        machine.Update(preferences => preferences with { RelearnReturns = 3 });
-        Assert.IsTrue(settings.Ask, "un autre réglage ne le change pas");
-        Assert.ThrowsExactly<ArgumentNullException>(() => new ConfidenceSettingsViewModel(null!));
-    }
-
-    [TestMethod]
     public void Holes_keep_what_was_said_only_while_revising()
     {
         var holes = new TextHoles();
@@ -160,7 +141,6 @@ public sealed class ConfidenceAndExercisesModelTests
         Assert.IsNull(holes.Confidence, "hors révision, rien ne se dit");
 
         holes.IsActive = true;
-        holes.AsksConfidence = true;
         Assert.AreEqual(ConfidenceText.SheetCaption, holes.Caption);
         holes.Say("inconnu", ReviewConfidence.Sure);
         Assert.IsNull(holes.Confidence);

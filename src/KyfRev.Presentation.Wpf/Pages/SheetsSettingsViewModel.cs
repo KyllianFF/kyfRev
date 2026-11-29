@@ -906,7 +906,7 @@ public sealed partial class ShortcutsSettingsViewModel : ObservableObject, INavi
     [
         new("Entrée, Espace", ShellText.ShortcutReveal),
         new("H", ShellText.ShortcutHighlight),
-        new("?", ShellText.ShortcutHelp),
+        new(ShortcutMap.HelpChord, ShellText.ShortcutHelp),
         new("Ctrl+Tab, Ctrl+Maj+Tab", ShellText.ShortcutRibbonTab),
         new("Ctrl+→", ShellText.ShortcutNext),
         new("Ctrl+1 … Ctrl+9", ShellText.ShortcutGoTo),

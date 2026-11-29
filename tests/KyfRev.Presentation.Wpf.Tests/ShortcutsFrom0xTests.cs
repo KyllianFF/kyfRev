@@ -10,8 +10,8 @@ using KyfRev.Presentation.Wpf.Shell;
 namespace KyfRev.Presentation.Wpf.Tests;
 
 /// <summary>
-/// Les raccourcis de la 0.x laissés en attente le 9 novembre : Ctrl+Maj+O pour le plan de la fiche, « ? » pour l'aide hors
-/// d'un champ, Ctrl+Tab et Ctrl+Maj+Tab d'un onglet du ruban à l'autre ; et la pastille de « Santé du coffre » dans le menu.
+/// Les raccourcis de la 0.x laissés en attente le 9 novembre : Ctrl+Maj+O pour le plan de la fiche, Ctrl+Maj+/ pour l'aide
+/// (à la place de « ? », qui se tapait mal), Ctrl+Tab et Ctrl+Maj+Tab d'un onglet du ruban à l'autre ; et la pastille de « Santé du coffre » dans le menu.
 /// </summary>
 [TestClass]
 public sealed class ShortcutsFrom0xTests
@@ -26,20 +26,23 @@ public sealed class ShortcutsFrom0xTests
         Assert.IsNull(ShortcutMap.Parse(null).Conflict("plan", Key.O, ModifierKeys.Control | ModifierKeys.Shift), "aucune autre action n'a Ctrl+Maj+O");
         Assert.AreEqual("Ctrl+Alt+P", ShortcutMap.Parse("plan=Ctrl+Alt+P").DisplayOf("plan"));
 
-        // L'aide (sa touche, F1 au départ), suivie de « ? » ; le ruban ; le plan. La table des raccourcis est commune à tout le
+        // L'aide (sa touche, F1 au départ), suivie de Ctrl+Maj+/ ; le ruban ; le plan. La table des raccourcis est commune à tout le
         // processus et d'autres essais en changent les touches en même temps : on vérifie ce qui suit la touche, pas la touche.
         var shortcuts = new TestShell().Shell.Shortcuts;
-        Assert.IsTrue(shortcuts.Any(shortcut => shortcut.Description == ShellText.ShortcutHelp && shortcut.Keys.EndsWith(", ?", StringComparison.Ordinal)));
+        Assert.IsTrue(shortcuts.Any(shortcut => shortcut.Description == ShellText.ShortcutHelp && shortcut.Keys.EndsWith(", Ctrl+Maj+/", StringComparison.Ordinal)));
         Assert.IsTrue(shortcuts.Any(shortcut => shortcut.Description == ShellText.ShortcutOutline && shortcut.Keys.Length > 0));
         Assert.IsTrue(shortcuts.Any(shortcut => shortcut.Keys == "Ctrl+Tab, Ctrl+Maj+Tab" && shortcut.Description == ShellText.ShortcutRibbonTab));
-        // Paramètres › Raccourcis : « ? » et Ctrl+Tab ne se changent pas, ils sont avec les raccourcis fixes.
-        Assert.IsTrue(ShortcutsSettingsViewModel.Fixed.Any(shortcut => shortcut.Keys == "?"));
+        // Paramètres › Raccourcis : Ctrl+Maj+/ et Ctrl+Tab ne se changent pas, ils sont avec les raccourcis fixes.
+        Assert.IsTrue(ShortcutsSettingsViewModel.Fixed.Any(shortcut => shortcut.Keys == ShortcutMap.HelpChord));
+        Assert.IsFalse(ShortcutMap.IsUsable(Key.Oem2, ModifierKeys.Control | ModifierKeys.Shift), "Ctrl+Maj+/ ne se donne pas à une autre action");
+        Assert.IsFalse(ShortcutMap.IsUsable(Key.Divide, ModifierKeys.Control | ModifierKeys.Shift));
+        Assert.IsTrue(ShortcutMap.IsUsable(Key.Oem2, ModifierKeys.Control), "Ctrl+/ reste libre");
         Assert.IsTrue(ShortcutsSettingsViewModel.Fixed.Any(shortcut => shortcut.Keys == "Ctrl+Tab, Ctrl+Maj+Tab"));
         Assert.IsFalse(ShortcutMap.IsUsable(Key.Tab, ModifierKeys.Control), "Ctrl+Tab ne se donne pas à une autre action");
     }
 
     [STATestMethod]
-    public void A_question_mark_outside_a_field_opens_the_help()
+    public void Ctrl_shift_slash_opens_the_help_even_in_a_field_and_a_question_mark_is_only_text()
     {
         var test = new TestShell();
         var window = new ShellWindow(test.Shell) { ShowActivated = false, Left = -10000, Top = -10000, WindowStartupLocation = WindowStartupLocation.Manual };
@@ -48,20 +51,19 @@ public sealed class ShortcutsFrom0xTests
         try
         {
             TestShell.Flush();
-            Assert.IsTrue(ShellWindow.AsksForHelp(window));
-            Assert.IsTrue(ShellWindow.AsksForHelp(null));
-            Assert.IsFalse(ShellWindow.AsksForHelp(new TextBox()), "dans un champ, « ? » s'écrit");
-            Assert.IsFalse(ShellWindow.AsksForHelp(new PasswordBox()));
-            Assert.IsFalse(ShellWindow.AsksForHelp(new ComboBox { IsEditable = true }));
-            var dialog = new Dialog();
-            var inside = new Button();
-            dialog.Content = inside;
-            Assert.IsFalse(ShellWindow.AsksForHelp(inside), "dans un dialogue (l'aide elle-même), rien");
-
-            Type(window, "!");
-            Assert.IsFalse(test.Shell.IsHelpOpen);
             Type(window, "?");
-            Assert.IsTrue(test.Shell.IsHelpOpen, "« ? » ouvre l'aide des raccourcis");
+            Assert.IsFalse(test.Shell.IsHelpOpen, "« ? » ne fait plus rien : c'est du texte");
+
+            // La touche « : / » d'un clavier français (« / ? » en QWERTY), et le « / » du pavé numérique, avec Ctrl et Maj.
+            foreach (var key in new[] { Key.Oem2, Key.Divide })
+            {
+                var binding = window.InputBindings.OfType<KeyBinding>().Single(binding => binding.Key == key && binding.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift));
+                Assert.IsTrue(binding.Command.CanExecute(binding.CommandParameter));
+                binding.Command.Execute(binding.CommandParameter);
+                Assert.IsTrue(test.Shell.IsHelpOpen, $"Ctrl+Maj+{key} ouvre l'aide des raccourcis");
+                test.Shell.IsHelpOpen = false;
+                Assert.IsFalse(test.Shell.IsHelpOpen);
+            }
         }
         finally
         {

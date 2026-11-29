@@ -173,6 +173,10 @@
   <Window.InputBindings>
     <KeyBinding shell:ShortcutMap.Id="recherche" Key="K" Modifiers="Control" Command="{Binding OpenPaletteCommand}" />
     <KeyBinding shell:ShortcutMap.Id="aide" Key="F1" Command="{Binding ShowHelpCommand}" />
+    <!-- Ctrl+Maj+/ ouvre aussi l'aide, partout, même dans un champ : la touche « : / » d'un clavier français, « / ? » ailleurs,
+         et le « / » du pavé numérique. Elle remplace « ? », qui se tapait mal (Maj+virgule) et se confondait avec la saisie. -->
+    <KeyBinding Key="Oem2" Modifiers="Control+Shift" Command="{Binding ShowHelpCommand}" />
+    <KeyBinding Key="Divide" Modifiers="Control+Shift" Command="{Binding ShowHelpCommand}" />
     <KeyBinding shell:ShortcutMap.Id="concentration" Key="F" Modifiers="Control+Shift" Command="{Binding ToggleFocusModeCommand}" />
     <KeyBinding shell:ShortcutMap.Id="verrouiller" Key="L" Modifiers="Control+Shift" Command="{Binding LockCommand}" />
     <KeyBinding shell:ShortcutMap.Id="capture" Key="N" Modifiers="Control+Shift" Command="{Binding RequestCaptureCommand}" />

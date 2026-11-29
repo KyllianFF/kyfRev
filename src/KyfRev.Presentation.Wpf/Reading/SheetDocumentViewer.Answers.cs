@@ -56,7 +56,7 @@ internal sealed partial class SheetDocumentViewer
         ArgumentNullException.ThrowIfNull(e);
         base.OnPreviewTextInput(e);
         // Avant de voir (rangée 32D) : 1 et 2 disent « sûr » et « hésitant », et affichent le trou suivant ; ils ne s'écrivent pas.
-        if (!e.Handled && e.OriginalSource is not TextBoxBase && Holes is { IsActive: true, AsksConfidence: true } holes && e.Text is "1" or "2")
+        if (!e.Handled && e.OriginalSource is not TextBoxBase && Holes is { IsActive: true } holes && e.Text is "1" or "2")
         {
             e.Handled = true;
             if (holes.RevealNext(e.Text == "1" ? Domain.Reviews.ReviewConfidence.Sure : Domain.Reviews.ReviewConfidence.Hesitant) is { } said)

@@ -155,9 +155,19 @@ public sealed class ShortcutMap
     public string Written() =>
         string.Join(';', Actions.Where(action => _chosen.ContainsKey(action.Id)).Select(action => $"{action.Id}={Write(_chosen[action.Id].Key, _chosen[action.Id].Modifiers)}"));
 
-    /// <summary>Une touche convient pour un raccourci : une touche de fonction, ou une touche tenue avec Ctrl ou Alt.</summary>
+    /// <summary>Le second raccourci de l'aide, qui ne se change pas : la touche « : / » (« / ? » en QWERTY), ou le « / » du pavé.</summary>
+    public const string HelpChord = "Ctrl+Maj+/";
+
+    /// <summary>Ctrl+Maj+/ : la touche de l'aide qui ne se change pas, ni ne se donne à une autre action.</summary>
+    public static bool IsHelpChord(Key key, ModifierKeys modifiers) => key is Key.Oem2 or Key.Divide && modifiers == (ModifierKeys.Control | ModifierKeys.Shift);
+
+    /// <summary>
+    /// Une touche convient pour un raccourci : une touche de fonction, ou une touche tenue avec Ctrl ou Alt ; ni Ctrl+Tab
+    /// (le ruban), ni Ctrl+Maj+/ (l'aide).
+    /// </summary>
     public static bool IsUsable(Key key, ModifierKeys modifiers) =>
         key is not (Key.None or Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift or Key.LeftAlt or Key.RightAlt or Key.LWin or Key.RWin or Key.System or Key.Escape or Key.Tab)
+        && !IsHelpChord(key, modifiers)
         && (key is >= Key.F1 and <= Key.F12 || (modifiers & (ModifierKeys.Control | ModifierKeys.Alt)) != 0);
 
     /// <summary>Une touche, telle qu'on la lit : « Ctrl+Maj+P ».</summary>

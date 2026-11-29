@@ -283,8 +283,6 @@ public sealed class ReviewNavigation : IReviewOpener
             Masks = new ImageMaskEditorViewModel(_sheets, _editing),
             ReadAloud = _speech is null ? null : new ReadAloudViewModel(_speech, _machine),
             MarksDefinedWords = _machine?.Current.MarkDefinedWords ?? true,
-            AsksConfidence = AsksConfidence,
-            SignalsSureButForgotten = SignalsSureButForgotten,
             OpenPassage = inSession ? null : OpenPassageInSheet,
             Sharing = _sharing,
             FocusMode = inSession ? null : Shell,
@@ -357,11 +355,7 @@ public sealed class ReviewNavigation : IReviewOpener
     {
         var shell = Shell;
         var from = shell.Current;
-        var page = new PassagePageViewModel(_sheets, Bar, passageId, sheetId, activeRecall, () => shell.Navigate(from), OpenSheet)
-        {
-            AsksConfidence = AsksConfidence,
-            SignalsSureButForgotten = SignalsSureButForgotten,
-        };
+        var page = new PassagePageViewModel(_sheets, Bar, passageId, sheetId, activeRecall, () => shell.Navigate(from), OpenSheet);
         shell.Navigate(new NavigationItem("passage", ReviewText.Passage, Icons.Highlighter, int.MaxValue, page));
         page.LoadCommand.Execute(null);
     }
@@ -435,20 +429,10 @@ public sealed class ReviewNavigation : IReviewOpener
             sheet.LoadCommand.Execute(null);
             return sheet;
         }
-        var passage = new PassagePageViewModel(_sheets, Bar, item.Id, item.SheetId, activeRecall, leave, OpenSheet)
-        {
-            AsksConfidence = AsksConfidence,
-            SignalsSureButForgotten = SignalsSureButForgotten,
-        };
+        var passage = new PassagePageViewModel(_sheets, Bar, item.Id, item.SheetId, activeRecall, leave, OpenSheet);
         passage.LoadCommand.Execute(null);
         return passage;
     }
-
-    /// <summary>Avant de voir, on dit si l'on est sûr (rangée 32D) : le réglage de cet ordinateur, coupé au départ.</summary>
-    private bool AsksConfidence => _machine?.Current.AskConfidence ?? false;
-
-    /// <summary>Un « sûr mais oublié » se signale à la révision suivante : le réglage de cet ordinateur.</summary>
-    private bool SignalsSureButForgotten => _machine?.Current.SignalSureButForgotten ?? true;
 
     /// <summary>Le rappel actif est choisi dans les réglages du coffre ouvert.</summary>
     private bool ActiveRecall() => _settings?.Get() is { Succeeded: true } preferences && preferences.Value.ActiveRecall;

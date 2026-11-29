@@ -55,23 +55,8 @@ public static class ConfidenceText
     /// <summary>« Sûr » ou « Hésitant », dit : ce que lit le lecteur d'écran une fois la réponse affichée.</summary>
     public static string SaidOf(bool sure) => sure ? "Vous avez dit : sûr." : "Vous avez dit : hésitant.";
 
-    /// <summary>Le titre du réglage et du tableau.</summary>
+    /// <summary>Le titre du tableau de Statistiques.</summary>
     public const string Title = "Sûr ou hésitant, avant de voir";
-
-    /// <summary>Où le réglage est retenu.</summary>
-    public const string OnThisComputer = "Retenu sur cet ordinateur dès qu'il change.";
-
-    /// <summary>Le réglage.</summary>
-    public const string Ask = "Dire si je suis sûr avant de voir";
-
-    /// <summary>Ce qu'il fait.</summary>
-    public const string AskHelp = "Avant chaque passage, définition ou partie masquée : Sûr (1) ou Hésitant (2). Coupé au départ. Ne change pas le calendrier.";
-
-    /// <summary>Le second réglage.</summary>
-    public const string Signal = "Signaler « sûr mais oublié » à la révision suivante";
-
-    /// <summary>Ce qu'il fait.</summary>
-    public const string SignalHelp = "Une ligne au-dessus de l'élément, une seule fois.";
 
     /// <summary>« Sur 12 semaines, les révisions où vous l'avez dit. ».</summary>
     public static string IntroOf(int weeks) => string.Create(French, $"Sur {weeks} semaines, les révisions où vous l'avez dit.");

@@ -92,14 +92,6 @@ public sealed partial class TextHoles : ObservableObject
     public CommandAbbreviations Abbreviations { get; set; } = CommandAbbreviations.Empty;
 
     /// <summary>
-    /// Avant de voir un trou, on dit si l'on est sûr ou hésitant (rangée 32D) : la bulle le demande, 1 et 2 y répondent. Le
-    /// réglage de cet ordinateur.
-    /// </summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Caption), nameof(HasCaption))]
-    public partial bool AsksConfidence { get; set; }
-
-    /// <summary>
     /// Ce qui a été dit avant de voir, pour la révision de la fiche : hésitant dès qu'un trou l'a été, sûr si l'on n'a dit que
     /// sûr ; rien si l'on n'a rien dit.
     /// </summary>
@@ -158,7 +150,7 @@ public sealed partial class TextHoles : ObservableObject
         : IsTyping ? AnswerText.TypingHint
         : HasCommands ? (HasTable ? AnswerText.CommandsCaption : AnswerText.CommandsWithoutTable)
         : HasInOrder ? AnswerText.InOrderCaption
-        : AsksConfidence && CanRevealAll ? ConfidenceText.SheetCaption
+        : CanRevealAll ? ConfidenceText.SheetCaption
         : null;
 
     /// <summary>La barre a quelque chose à dire sous le compte.</summary>

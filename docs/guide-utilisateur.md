@@ -78,10 +78,10 @@ main. Paramètres › Coffre et chiffrement permet d'en ouvrir ou d'en créer un
 - En révision, le texte surligné et les mots en gras peuvent être masqués, pour vous forcer à les retrouver. Validez une fois la
   fiche relue, ou reportez-la.
 - Une fiche sans gras ni passage ne montre d'abord que ses titres : rappelez-vous chaque partie, puis affichez-la (Entrée,
-  Espace, ou un clic puis « Non, montrer »). « Tout afficher » sert à relire seulement.
-- **Un clic sur un trou** encore masqué pose une petite bulle : « Vous le savez ? ». **Oui, je l'écris** (ou O) ouvre le
-  champ dans ce trou-là, le curseur dedans ; **Non, montrer** (ou N) l'affiche. Échap ou un clic ailleurs referme la
-  bulle sans rien afficher. Les trous se prennent ainsi dans l'ordre que vous voulez : texte, case cachée d'un tableau,
+  Espace, ou un clic puis « Sûr » ou « Hésitant »). « Tout afficher » sert à relire seulement.
+- **Un clic sur un trou** encore masqué pose une petite bulle : « Avant de voir, vous êtes : ». **Sûr** (ou 1) et
+  **Hésitant** (ou 2) l'affichent en le disant pour la révision ; **L'écrire** (ou O) ouvre le champ dans ce trou-là, le
+  curseur dedans. Échap ou un clic ailleurs referme la bulle sans rien afficher. Les trous se prennent ainsi dans l'ordre que vous voulez : texte, case cachée d'un tableau,
   passage, définition, zone d'une image. Au clavier, rien ne change : Entrée et Espace affichent directement le trou
   suivant.
 - **Tapez votre réponse avant de la voir** : en révision, il suffit de taper ; le trou suivant devient un champ. Entrée
@@ -110,13 +110,12 @@ main. Paramètres › Coffre et chiffrement permet d'en ouvrir ou d'en créer un
   est réduit) la pose ou la retire, et Ctrl+Z la défait. Une petite flèche, à gauche du premier numéro, montre la liste
   marquée. Le même bouton sert dans la vue Markdown, et la liste du dehors est celle qui compte : une liste rangée dans
   un point d'une autre, ou dans une liste à puces, ne se marque pas seule.
-- **Sûr ou hésitant, avant de voir** : Paramètres › Révisions, « Dire si je suis sûr avant de voir » (coupé au départ, sur
-  cet ordinateur). Avant de voir un passage, une définition ou une partie masquée, dites-le : **Sûr** (touche 1) ou
+- **Sûr ou hésitant, avant de voir** : toujours demandé, sans réglage. Avant de voir un passage, une définition ou une partie masquée, dites-le : **Sûr** (touche 1) ou
   **Hésitant** (touche 2) affiche aussitôt la réponse ; Entrée l'affiche sans rien dire. Dans une fiche à trous, la bulle d'un
   trou propose Sûr, Hésitant ou « L'écrire » (O), et 1 et 2 affichent le trou suivant. Le calendrier n'en dépend pas :
   Valider et « J'avais oublié » décident, comme avant. Si vous étiez sûr et l'aviez oublié, la révision suivante le dit
-  une fois, au-dessus de l'élément (« La dernière fois (J7, le 21 nov.), vous étiez sûr, et vous l'aviez oublié. ») ; un
-  second réglage coupe ce signal. Dans Statistiques, « Sûr ou hésitant, avant de voir » compare la part retrouvée quand
+  une fois, au-dessus de l'élément (« La dernière fois (J7, le 21 nov.), vous étiez sûr, et vous l'aviez oublié. »). Dans
+  Statistiques, « Sûr ou hésitant, avant de voir » compare la part retrouvée quand
   vous êtes sûr et quand vous hésitez, sur la période choisie pour les étapes (rien n'est chiffré sous 20 révisions), et
   « Voir » liste les éléments oubliés alors que vous étiez sûr.
 - **Des exercices qui changent à chaque fois** : écrivez dans une fiche un bloc de code
@@ -633,7 +632,7 @@ Ctrl+Alt+N, qui fait la même chose depuis une autre application tant que kyfRev
 | Entrée, Espace | En révision, afficher le trou ou la partie suivante |
 | Ctrl+Maj+F | Mode concentration : masquer ou rendre le menu |
 | Ctrl+Maj+L | Verrouiller un coffre chiffré |
-| F1, ? (hors d'un champ) | Aide |
+| F1, Ctrl+Maj+/ (la touche « : / », ou le « / » du pavé numérique) | Aide des raccourcis |
 
 ## En cas de problème
 

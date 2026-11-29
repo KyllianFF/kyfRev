@@ -40,7 +40,7 @@ public sealed class ConfidenceAndExercisesTests
         using var vault = new ReadingVault("# Mitochondrie\n\nLa mitochondrie produit l'énergie.\n", passage: false);
         var definition = vault.DefineHere("mitochondrie", "Mitochondrie", "organite qui produit l'énergie de la cellule");
         vault.Time.Now = October2;
-        var (window, view, page) = ShowPassage(vault, definition, theme, width, asks: true);
+        var (window, view, page) = ShowPassage(vault, definition, theme, width);
         try
         {
             Assert.IsTrue(page.ShowsConfidence);
@@ -71,7 +71,7 @@ public sealed class ConfidenceAndExercisesTests
         }
 
         vault.Time.Now = October3;
-        var (next, nextView, nextPage) = ShowPassage(vault, definition, theme, width, asks: true);
+        var (next, nextView, nextPage) = ShowPassage(vault, definition, theme, width);
         try
         {
             Assert.IsTrue(nextPage.HasSureButForgotten);
@@ -90,18 +90,6 @@ public sealed class ConfidenceAndExercisesTests
         {
             next.Close();
         }
-
-        var (quiet, _, quietPage) = ShowPassage(vault, definition, theme, width, asks: false, signals: false);
-        try
-        {
-            Assert.IsFalse(quietPage.ShowsConfidence, "coupée, la question ne se pose pas");
-            Assert.IsTrue(Named<Button>(quiet, "ShowDefinition").IsVisible);
-            Assert.IsFalse(quietPage.HasSureButForgotten, "le signal coupé ne se montre pas");
-        }
-        finally
-        {
-            quiet.Close();
-        }
     }
 
     [STATestMethod]
@@ -111,7 +99,7 @@ public sealed class ConfidenceAndExercisesTests
         using var vault = new ReadingVault("Une autre largeur ici.", passage: true);
         var passage = vault.Annotate("largeur");
         vault.Time.Now = October2;
-        var (window, view, page) = ShowPassage(vault, passage, ThemeKind.Light, 1280, asks: true);
+        var (window, view, page) = ShowPassage(vault, passage, ThemeKind.Light, 1280);
         try
         {
             Assert.IsTrue(page.IsRecall && page.ShowsConfidence, "un passage en rappel actif le demande aussi");
@@ -139,10 +127,9 @@ public sealed class ConfidenceAndExercisesTests
         using var ui = new UiThread();
         using var vault = new ReadingVault(Cell, passage: false);
         vault.Time.Now = October2;
-        var (window, view, page) = ShowSheet(vault, theme, width, asks: true);
+        var (window, view, page) = ShowSheet(vault, theme, width);
         try
         {
-            Assert.IsTrue(page.AsksConfidence);
             Assert.AreEqual(ConfidenceText.SheetCaption, Named<TextBlock>(window, "HolesCaption").Text, "la barre dit les touches");
             var first = page.Holes.Hidden[0];
             Assert.IsTrue(view.SheetText.Ask(first));
@@ -201,7 +188,7 @@ public sealed class ConfidenceAndExercisesTests
         vault.Time.Now = October2;
         Assert.IsTrue(vault.App.Reviews.Validate(ItemKind.Sheet, vault.SheetId, null, ReviewRecall.Forgotten, ReviewConfidence.Sure).Succeeded);
         vault.Time.Now = October3;
-        var (window, _, page) = ShowSheet(vault, theme, width, asks: false);
+        var (window, _, page) = ShowSheet(vault, theme, width);
         try
         {
             Assert.IsTrue(page.HasSureButForgotten);
@@ -223,7 +210,7 @@ public sealed class ConfidenceAndExercisesTests
     [DataRow(1300d, ThemeKind.Light)]
     [DataRow(470d, ThemeKind.Dark)]
     [DataRow(900d, ThemeKind.HighContrast)]
-    public void The_setting_is_off_at_first_and_kept_on_this_computer(double width, ThemeKind theme)
+    public void Revisions_settings_no_longer_offer_sure_or_hesitant_and_today_s_file_takes_its_place(double width, ThemeKind theme)
     {
         using var ui = new UiThread();
         using var vaults = new TestVaults(AppMode.Development);
@@ -237,25 +224,11 @@ public sealed class ConfidenceAndExercisesTests
         {
             UiThread.Until(() => revisions.IsReady);
             TestShell.Flush();
-            var card = Named<FrameworkElement>(window, "ConfidenceCard");
-            Assert.IsTrue(card.IsVisible);
-            Assert.IsLessThanOrEqualTo(frame.ActualWidth - 16 + 0.5, card.TranslatePoint(new Point(card.ActualWidth, 0), frame).X, "la carte tient dans la largeur");
-            var ask = Named<CheckBox>(window, "AskConfidenceBox");
-            var signal = Named<CheckBox>(window, "SignalSureBox");
-            Assert.IsFalse(ask.IsChecked, "coupé au départ");
-            Assert.IsTrue(signal.IsChecked);
-            Assert.AreEqual(ConfidenceText.Ask, AutomationProperties.GetName(ask));
-            ask.IsChecked = true;
-            signal.IsChecked = false;
-            Assert.IsTrue(machine.Current.AskConfidence);
-            Assert.IsFalse(machine.Current.SignalSureButForgotten);
-            TestShell.Flush();
-            frame.Capture($"32D-reglage-{theme}-{width:0}");
-
-            machine.Update(preferences => preferences with { AskConfidence = false, SignalSureButForgotten = true });
-            Assert.IsFalse(revisions.Confidence!.Ask, "changé ailleurs, le réglage suit");
-            Assert.IsTrue(revisions.Confidence.Signal);
-            Assert.IsNull(new SettingsPageViewModel(vaults.App.Settings, TimeProvider.System).Confidence);
+            // Sûr ou hésitant est toujours demandé (29/11) : plus de réglage, plus de carte.
+            Assert.IsFalse(Descendants(window).OfType<FrameworkElement>().Any(element => element.Name is "ConfidenceCard" or "AskConfidenceBox"));
+            var today = Named<FrameworkElement>(window, "TodayFileCard");
+            Assert.IsLessThanOrEqualTo(frame.ActualWidth - 16 + 0.5, today.TranslatePoint(new Point(today.ActualWidth, 0), frame).X, "la carte suivante tient dans la largeur");
+            frame.Capture($"32D-reglages-{theme}-{width:0}");
         }
         finally
         {
@@ -314,7 +287,7 @@ public sealed class ConfidenceAndExercisesTests
     {
         using var ui = new UiThread();
         using var vault = new ReadingVault(Network, passage: false);
-        var (window, view, page) = ShowSheet(vault, theme, width, asks: false, revising: false);
+        var (window, view, page) = ShowSheet(vault, theme, width, revising: false);
         try
         {
             var exerciseView = view.SheetText.ExerciseViews.Single();
@@ -358,7 +331,7 @@ public sealed class ConfidenceAndExercisesTests
             printed.Close();
         }
 
-        var (review, reviewView, reviewPage) = ShowSheet(vault, theme, width, asks: false, revising: true);
+        var (review, reviewView, reviewPage) = ShowSheet(vault, theme, width, revising: true);
         try
         {
             var exerciseView = reviewView.SheetText.ExerciseViews.Single();
@@ -418,13 +391,9 @@ public sealed class ConfidenceAndExercisesTests
     private static bool Tracked(ReadingVault vault, string text) =>
         System.IO.Directory.EnumerateFiles(vault.Root, "*.json", System.IO.SearchOption.AllDirectories).Any(file => System.IO.File.ReadAllText(file).Contains(text, StringComparison.Ordinal));
 
-    private static (Window Window, PassagePage View, PassagePageViewModel Page) ShowPassage(ReadingVault vault, string id, ThemeKind theme, double width, bool asks, bool signals = true)
+    private static (Window Window, PassagePage View, PassagePageViewModel Page) ShowPassage(ReadingVault vault, string id, ThemeKind theme, double width)
     {
-        var page = new PassagePageViewModel(vault.App.Sheets, (kind, item, state) => new ReviewBarViewModel(vault.App.Reviews, vault.App.Reminders, vault.App.Sheets, vault.Time, kind, item, state), id, vault.SheetId, activeRecall: true, () => { }, _ => { })
-        {
-            AsksConfidence = asks,
-            SignalsSureButForgotten = signals,
-        };
+        var page = new PassagePageViewModel(vault.App.Sheets, (kind, item, state) => new ReviewBarViewModel(vault.App.Reviews, vault.App.Reminders, vault.App.Sheets, vault.Time, kind, item, state), id, vault.SheetId, activeRecall: true, () => { }, _ => { });
         var view = new PassagePage { DataContext = page };
         var frame = new Border { Width = width, Height = 700, Child = view };
         frame.SetResourceReference(Border.BackgroundProperty, "Kyf.Brush.Background");
@@ -436,10 +405,9 @@ public sealed class ConfidenceAndExercisesTests
         return (window, view, page);
     }
 
-    private static (Window Window, SheetPage View, SheetPageViewModel Page) ShowSheet(ReadingVault vault, ThemeKind theme, double width, bool asks, bool revising = true)
+    private static (Window Window, SheetPage View, SheetPageViewModel Page) ShowSheet(ReadingVault vault, ThemeKind theme, double width, bool revising = true)
     {
         var page = vault.Page(revising: revising, activeRecall: () => true);
-        page.Holes.AsksConfidence = asks;
         var view = new SheetPage { DataContext = page, Width = width, Height = 900 };
         view.SheetText.Clock = vault.Time;
         var frame = new Border { Child = view };

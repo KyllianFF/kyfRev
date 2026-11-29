@@ -1366,7 +1366,11 @@ internal sealed partial class SheetDocumentViewer
                 // L'espace est en haut de l'en-tête répété : la ligne est plus bas de cet espace et de la hauteur de l'en-tête.
                 added = spacer + Math.Max(0, top - repeatTop);
             }
-            units.Add(new Unit(rows[index], top, height, PageBoxKind.Row, added, spacer, Continues: real > 0, Lead: real > 0 ? lead : 0));
+            var unit = new Unit(rows[index], top, height, PageBoxKind.Row, added, spacer, Continues: real > 0, Lead: real > 0 ? lead : 0);
+            // La première ligne reste avec le titre qui la précède (et consomme cette règle : sans cela, le premier bloc après
+            // le tableau se croyait attaché au titre, et emportait la dernière ligne sur la page suivante) ; la première
+            // ligne de données reste avec l'en-tête, qui ne finit pas seul une page.
+            Add(units, real == 1 && hasHeader ? unit with { Keeps = true } : unit);
             real++;
         }
     }

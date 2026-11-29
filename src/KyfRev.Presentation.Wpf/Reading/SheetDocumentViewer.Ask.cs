@@ -11,9 +11,9 @@ using KyfRev.Presentation.Wpf.Pages;
 namespace KyfRev.Presentation.Wpf.Reading;
 
 /// <remarks>
-/// Un clic sur un trou encore masqué pose sur lui une petite bulle : « Vous le savez ? ». Oui : le champ s'ouvre dans ce
-/// trou-là, prêt à taper ; Non : le trou s'affiche, comme avant. La bulle se ferme par Échap ou un clic ailleurs ; O et N y
-/// répondent. Au clavier, rien ne change : Entrée et Espace affichent le trou suivant, et taper une lettre ouvre le champ du
+/// Un clic sur un trou encore masqué pose sur lui une petite bulle (rangée 32D) : « Avant de voir, vous êtes : Sûr,
+/// Hésitant, ou L'écrire ». Sûr et Hésitant affichent le trou en le disant pour la révision ; L'écrire ouvre le champ dans ce
+/// trou-là, prêt à taper. La bulle se ferme par Échap ou un clic ailleurs ; 1, 2 et O y répondent. Au clavier, rien ne change : Entrée et Espace affichent le trou suivant, et taper une lettre ouvre le champ du
 /// trou qui a la main. Les champs des schémas gardent leur façon de faire : on les dévoile et on y tape sur le schéma.
 /// </remarks>
 internal sealed partial class SheetDocumentViewer
@@ -75,17 +75,10 @@ internal sealed partial class SheetDocumentViewer
             rank++;
         }
         // Avant de voir (rangée 32D) : « Sûr » et « Hésitant » affichent le trou en le disant ; « L'écrire » ouvre le champ.
-        var confident = holes.AsksConfidence;
-        var spoken = confident ? ConfidenceText.BubbleSpoken(rank, holes.All.Count) : AnswerText.AskSpoken(rank, holes.All.Count);
-        var yes = confident
-            ? AskButton(ConfidenceText.Sure, "Kyf.Button.Primary", spoken, () => Say(hole, Domain.Reviews.ReviewConfidence.Sure), ConfidenceText.SureName)
-            : AskButton(AnswerText.AskYes, "Kyf.Button.Primary", spoken, () => Know(hole));
-        var no = confident
-            ? AskButton(ConfidenceText.Hesitant, "Kyf.Button", spoken, () => Say(hole, Domain.Reviews.ReviewConfidence.Hesitant), ConfidenceText.HesitantName)
-            : AskButton(AnswerText.AskNo, "Kyf.Button", spoken, () => DontKnow(hole));
-        var bubble = confident
-            ? BuildAsk(spoken, ConfidenceText.Question, ConfidenceText.BubbleKeys, yes, no, AskButton(ConfidenceText.Write, "Kyf.Button.Subtle", spoken, () => Know(hole)))
-            : BuildAsk(spoken, AnswerText.AskQuestion, AnswerText.AskKeys, yes, no);
+        var spoken = ConfidenceText.BubbleSpoken(rank, holes.All.Count);
+        var yes = AskButton(ConfidenceText.Sure, "Kyf.Button.Primary", spoken, () => Say(hole, Domain.Reviews.ReviewConfidence.Sure), ConfidenceText.SureName);
+        var no = AskButton(ConfidenceText.Hesitant, "Kyf.Button", spoken, () => Say(hole, Domain.Reviews.ReviewConfidence.Hesitant), ConfidenceText.HesitantName);
+        var bubble = BuildAsk(spoken, ConfidenceText.Question, ConfidenceText.BubbleKeys, yes, no, AskButton(ConfidenceText.Write, "Kyf.Button.Subtle", spoken, () => Know(hole)));
         bubble.PreviewKeyDown += (_, e) =>
         {
             if (Keyboard.Modifiers != ModifierKeys.None)
@@ -98,15 +91,11 @@ internal sealed partial class SheetDocumentViewer
                     e.Handled = true;
                     Know(hole);
                     break;
-                case Key.N when !confident:
-                    e.Handled = true;
-                    DontKnow(hole);
-                    break;
-                case Key.D1 or Key.NumPad1 when confident:
+                case Key.D1 or Key.NumPad1:
                     e.Handled = true;
                     Say(hole, Domain.Reviews.ReviewConfidence.Sure);
                     break;
-                case Key.D2 or Key.NumPad2 when confident:
+                case Key.D2 or Key.NumPad2:
                     e.Handled = true;
                     Say(hole, Domain.Reviews.ReviewConfidence.Hesitant);
                     break;
@@ -149,7 +138,7 @@ internal sealed partial class SheetDocumentViewer
         return true;
     }
 
-    /// <summary>« Oui, je l'écris » : la bulle se ferme, le champ s'ouvre dans ce trou, le clavier dedans.</summary>
+    /// <summary>« L'écrire » : la bulle se ferme, le champ s'ouvre dans ce trou, le clavier dedans.</summary>
     internal void Know(TextHole hole)
     {
         ArgumentNullException.ThrowIfNull(hole);
@@ -166,14 +155,6 @@ internal sealed partial class SheetDocumentViewer
                 field.Box.Focus();
             }
         });
-    }
-
-    /// <summary>« Non, montrer » : la bulle se ferme et le trou s'affiche, comme avant.</summary>
-    internal void DontKnow(TextHole hole)
-    {
-        ArgumentNullException.ThrowIfNull(hole);
-        CloseAsk(refocus: true);
-        Holes?.Reveal(hole.Key);
     }
 
     /// <summary>« Sûr » ou « Hésitant » (rangée 32D) : la bulle se ferme, le trou s'affiche, et c'est dit pour la révision.</summary>

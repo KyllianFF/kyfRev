@@ -1109,6 +1109,45 @@ public sealed class ShellWindowTests
         }
     }
 
+    [STATestMethod]
+    public void Leaving_revisions_in_the_settings_leaves_nothing_of_it_on_screen()
+    {
+        var test = new TestShell();
+        var window = Open(test);
+        window.Width = 1280;
+        window.Height = 820;
+        Transitions.Skip = false;
+        try
+        {
+            test.Shell.Navigate(test.Shell.SecondaryNavigation.Single(item => item.Label == "Paramètres"));
+            TestShell.Flush();
+            var hub = (SettingsHubViewModel)test.Shell.Current.Page!;
+            static void Wait(int milliseconds)
+            {
+                var until = DateTime.UtcNow.AddMilliseconds(milliseconds);
+                while (DateTime.UtcNow < until)
+                {
+                    TestShell.Flush();
+                }
+            }
+            hub.Tabs.Single(tab => tab.Label == "Révisions").IsSelected = true;
+            Wait(1500);
+            foreach (var label in new[] { "Modules et extensions", "Feuilles", "Menu" })
+            {
+                hub.Tabs.Single(tab => tab.Label == label).IsSelected = true;
+                Wait(1000);
+                window.UpdateLayout();
+                var pages = Descendants<SettingsPage>(window).Where(page => page.IsVisible).ToList();
+                Assert.IsEmpty(pages, $"{label} : la page Révisions est encore à l'écran");
+            }
+        }
+        finally
+        {
+            Transitions.Skip = true;
+            window.Close();
+        }
+    }
+
     private static ShellWindow Open(TestShell test)
     {
         var window = new ShellWindow(test.Shell) { ShowActivated = true, Left = -10000, Top = -10000, WindowStartupLocation = WindowStartupLocation.Manual };

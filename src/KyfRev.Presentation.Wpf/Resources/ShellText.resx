@@ -124,7 +124,7 @@
     <value>Afficher les raccourcis clavier</value>
   </data>
   <data name="ShortcutHelpKeys" xml:space="preserve">
-    <value>{0}, ?</value>
+    <value>{0}, Ctrl+Maj+/</value>
   </data>
   <data name="ShortcutOutline" xml:space="preserve">
     <value>Plan de la fiche : l'ouvrir ou le fermer</value>

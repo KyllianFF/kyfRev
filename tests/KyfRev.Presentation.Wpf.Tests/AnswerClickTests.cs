@@ -16,7 +16,7 @@ using KyfRev.Presentation.Wpf.Reading;
 namespace KyfRev.Presentation.Wpf.Tests;
 
 /// <summary>
-/// La réponse tapée au clic : la bulle « Vous le savez ? » posée sur le trou cliqué, et la comparaison d'une case de tableau
+/// La réponse tapée au clic : la bulle « Sûr, Hésitant, L'écrire » posée sur le trou cliqué, et la comparaison d'une case de tableau
 /// sur une ligne. La fiche est inventée (une fiche sur le thé, A4 ligné, 110 %). Avec <c>KYFREV_CAPTURES</c> (un dossier),
 /// chaque essai y écrit les images qu'il a regardées.
 /// </summary>
@@ -43,7 +43,7 @@ public sealed class AnswerClickTests
     private const string Cell = "Elle est limitée par **la membrane plasmique**.\n\nSon **noyau** contient **l'ADN**, porté par les chromosomes.\n";
 
     [STATestMethod]
-    public void A_click_on_a_hole_asks_and_yes_opens_the_field_in_that_very_hole()
+    public void A_click_on_a_hole_asks_sure_or_hesitant_and_write_opens_the_field_in_that_very_hole()
     {
         var (window, viewer, holes) = Host(Cell);
         try
@@ -53,17 +53,18 @@ public sealed class AnswerClickTests
             Assert.AreEqual("gras:2", viewer.AskedHole!.Key);
             Assert.IsFalse(bubble.StaysOpen, "un clic ailleurs la ferme");
             var card = Descendants(bubble.Child).OfType<Border>().Single(border => AutomationProperties.GetName(border).Length > 0);
-            Assert.AreEqual("Trou 3 sur 3 : vous le savez ?", AutomationProperties.GetName(card), "le lecteur d'écran dit où l'on est");
+            Assert.AreEqual(ConfidenceText.BubbleSpoken(3, 3), AutomationProperties.GetName(card), "le lecteur d'écran dit où l'on est");
             var texts = Descendants(bubble.Child).OfType<TextBlock>().Select(text => text.Text).ToList();
-            CollectionAssert.Contains(texts, AnswerText.AskQuestion);
-            CollectionAssert.Contains(texts, AnswerText.AskKeys);
+            CollectionAssert.Contains(texts, ConfidenceText.Question);
+            CollectionAssert.Contains(texts, ConfidenceText.BubbleKeys);
+            CollectionAssert.DoesNotContain(texts, "Vous le savez ?", "l'ancienne question n'est plus posée");
             var buttons = Descendants(bubble.Child).OfType<Button>().ToList();
-            Assert.AreEqual($"{AnswerText.AskYes}|{AnswerText.AskNo}", string.Join('|', buttons.Select(button => button.Content)));
-            Assert.AreEqual("Trou 3 sur 3 : vous le savez ?", AutomationProperties.GetHelpText(buttons[0]));
+            Assert.AreEqual($"{ConfidenceText.Sure}|{ConfidenceText.Hesitant}|{ConfidenceText.Write}", string.Join('|', buttons.Select(button => button.Content)));
+            Assert.AreEqual(ConfidenceText.BubbleSpoken(3, 3), AutomationProperties.GetHelpText(buttons[0]));
             TestShell.Flush();
-            Assert.AreSame(buttons[0], FocusManager.GetFocusedElement(FocusManager.GetFocusScope(buttons[0])), "le clavier est sur « Oui »");
+            Assert.AreSame(buttons[0], FocusManager.GetFocusedElement(FocusManager.GetFocusScope(buttons[0])), "le clavier est sur « Sûr »");
 
-            buttons[0].RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            buttons[2].RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
             Assert.IsNull(viewer.AskBubble, "la bulle se ferme");
             Assert.AreEqual("gras:2", viewer.AnsweredHole!.Key, "le champ s'ouvre dans le trou cliqué");
             Assert.AreEqual(string.Empty, viewer.AnswerField!.Text);
@@ -78,7 +79,7 @@ public sealed class AnswerClickTests
             Assert.AreEqual(1, holes.RevealedCount);
             Assert.AreEqual("gras:0 gras:1", string.Join(' ', holes.Hidden.Select(hole => hole.Key)), "les autres restent masqués");
 
-            // Oui, puis Échap : le champ se referme sans rien afficher.
+            // L'écrire, puis Échap : le champ se referme sans rien afficher.
             Assert.IsTrue(viewer.AskHoleAt(Run(viewer, "noyau")));
             viewer.Know(viewer.AskedHole!);
             Press(viewer.AnswerField!, Key.Escape);
@@ -96,20 +97,21 @@ public sealed class AnswerClickTests
     }
 
     [STATestMethod]
-    public void No_shows_the_hole_and_the_keys_answer_the_bubble()
+    public void Sure_shows_the_hole_and_the_keys_answer_the_bubble()
     {
         var (window, viewer, holes) = Host(Cell);
         try
         {
             Assert.IsTrue(viewer.AskHoleAt(Run(viewer, "noyau")));
-            var no = Descendants(viewer.AskBubble!.Child).OfType<Button>().Single(button => Equals(button.Content, AnswerText.AskNo));
+            var no = Descendants(viewer.AskBubble!.Child).OfType<Button>().Single(button => Equals(button.Content, ConfidenceText.Sure));
             no.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
             Assert.IsNull(viewer.AskBubble);
             Assert.AreEqual(1, holes.RevealedCount);
             Assert.IsEmpty(holes.Answers, "rien de tapé, rien de comparé");
+            Assert.AreEqual(Domain.Reviews.ReviewConfidence.Sure, holes.SaidOf("gras:1"), "« Sûr » est dit pour la révision");
             Assert.IsFalse(viewer.AskHoleAt(Run(viewer, "noyau")), "déjà affiché : plus de bulle");
 
-            // N montre, O écrit, Échap ferme sans rien faire ; le clavier revient au texte.
+            // 2 dit hésitant et montre, O écrit, Échap ferme sans rien faire ; le clavier revient au texte.
             Assert.IsTrue(viewer.AskHoleAt(Run(viewer, "la membrane plasmique")));
             Press(viewer.AskBubble!.Child, Key.Escape);
             Assert.IsNull(viewer.AskBubble);
@@ -117,8 +119,9 @@ public sealed class AnswerClickTests
             Assert.AreSame(viewer, FocusManager.GetFocusedElement(FocusManager.GetFocusScope(viewer)), "Échap rend le clavier au texte");
 
             Assert.IsTrue(viewer.AskHoleAt(Run(viewer, "la membrane plasmique")));
-            Press(viewer.AskBubble!.Child, Key.N);
+            Press(viewer.AskBubble!.Child, Key.D2);
             Assert.AreEqual(2, holes.RevealedCount);
+            Assert.AreEqual(Domain.Reviews.ReviewConfidence.Hesitant, holes.SaidOf("gras:0"));
 
             Assert.IsTrue(viewer.AskHoleAt(Run(viewer, "l'ADN")));
             Press(viewer.AskBubble!.Child, Key.O);
@@ -145,7 +148,7 @@ public sealed class AnswerClickTests
     }
 
     [STATestMethod]
-    public void A_masked_zone_asks_too_and_yes_opens_the_field_of_that_zone()
+    public void A_masked_zone_asks_too_and_write_opens_the_field_of_that_zone()
     {
         var (window, viewer, holes) = Host("Une **cellule**.\n\n![Cellule](cellule.png \"kyfrev-masques:10,20,30,20;50,50,20,10\")\n");
         try
@@ -154,7 +157,7 @@ public sealed class AnswerClickTests
             Assert.IsFalse(viewer.AskZone(overlay, 5));
             Assert.IsTrue(viewer.AskZone(overlay, 1), "la seconde zone, pas le gras qui a la main");
             Assert.AreEqual("masque:0:1", viewer.AskedHole!.Key);
-            Assert.AreEqual("Trou 3 sur 3 : vous le savez ?", AutomationProperties.GetName(Descendants(viewer.AskBubble!.Child).OfType<Border>().Single(border => AutomationProperties.GetName(border).Length > 0)));
+            Assert.AreEqual(ConfidenceText.BubbleSpoken(3, 3), AutomationProperties.GetName(Descendants(viewer.AskBubble!.Child).OfType<Border>().Single(border => AutomationProperties.GetName(border).Length > 0)));
             viewer.Know(viewer.AskedHole);
             Assert.AreEqual(AnswerText.ZoneField(2), AutomationProperties.GetName(viewer.AnswerField!));
             viewer.AnswerField!.Text = "noyau";
@@ -163,7 +166,7 @@ public sealed class AnswerClickTests
             Assert.AreEqual("gras:0 masque:0:0", string.Join(' ', holes.Hidden.Select(hole => hole.Key)));
 
             Assert.IsTrue(viewer.AskZone(overlay, 0));
-            viewer.DontKnow(viewer.AskedHole!);
+            viewer.Say(viewer.AskedHole!, Domain.Reviews.ReviewConfidence.Hesitant);
             Assert.AreEqual("gras:0", holes.Hidden.Single().Key);
         }
         finally
