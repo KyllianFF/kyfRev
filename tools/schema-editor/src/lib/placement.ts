@@ -22,6 +22,16 @@ export function placerMenu(ancre: Ancre, taille: Taille, fenetre: Taille, marge 
   };
 }
 
+/**
+ * L'écart de largeur à partir duquel un menu ouvert se referme quand la fenêtre change. En dessous, ce n'est pas la fenêtre
+ * qui a changé : le moteur signale aussi un « redimensionnement » quand la barre de défilement d'un bloc qui remplit la
+ * page paraît, sans que rien ne change de taille.
+ */
+export const ECART_NOTABLE = 32;
+
+/** Un menu ouvert dans une fenêtre de `avant` pixels de large se referme quand elle en fait `apres` : la largeur a vraiment changé. */
+export const largeurChangee = (avant: number, apres: number): boolean => Math.abs(apres - avant) >= ECART_NOTABLE;
+
 /** Rectangle de l'écran qu'occupe l'objet auquel une bulle se rapporte. */
 export type Zone = { x0: number; y0: number; x1: number; y1: number };
 

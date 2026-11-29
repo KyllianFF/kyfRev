@@ -21,7 +21,7 @@
   import { api, type DemandeOuverture, messageErreur, type SchemaRange } from "../../lib/api";
   import { momentCourt, pluriel } from "../../lib/format";
   import type { SchemaResume } from "../../lib/generes/SchemaResume";
-  import { type Ancre, placerMenu } from "../../lib/placement";
+  import { type Ancre, largeurChangee, placerMenu } from "../../lib/placement";
   import {
     basculer,
     type CarteSchema,
@@ -141,6 +141,8 @@
   /** La page où ouvrir l'éditeur (un résultat de la recherche dans tous les schémas). */
   let pageAOuvrir = $state<string | null>(null);
   let menu = $state<Menu | null>(null);
+  /** La largeur de la fenêtre à l'ouverture du menu : il ne se referme que si elle change vraiment. */
+  let largeurDuMenu = 0;
   let largeur = $state(window.innerWidth);
   const etroit = $derived(largeur < LARGEUR_ETROITE);
   const accueilEtroit = $derived(largeur < LARGEUR_ACCUEIL_ETROITE);
@@ -386,9 +388,14 @@
       if (!edite) void charger();
     };
     document.addEventListener("schemas-revenus", revenus);
+    // Le menu se referme quand la fenêtre de kyfRev perd la main (une autre application, une autre fenêtre). La main qui passe
+    // de la page à l'application, dans la même fenêtre, ne le referme pas : le moteur ne distingue pas les deux, l'application si.
+    const inactive = () => (menu = null);
+    document.addEventListener("fenetre-inactive", inactive);
     return () => {
       document.removeEventListener("ouvrir-schema", ouvrir);
       document.removeEventListener("schemas-revenus", revenus);
+      document.removeEventListener("fenetre-inactive", inactive);
     };
   });
 
@@ -626,6 +633,7 @@
     const auClavier = evenement.clientX === 0 && evenement.clientY === 0;
     // À la fermeture, le clavier revient d'où il vient : le bouton de la carte qui l'avait, sinon son aperçu.
     const actif = document.activeElement;
+    largeurDuMenu = window.innerWidth;
     menu = {
       schema,
       genre: choisis.length > 1 && choisis.includes(schema.id) ? "selection" : "carte",
@@ -653,6 +661,7 @@
     const cadre = bouton.getBoundingClientRect();
     // Au-dessus : du haut de la barre qui porte le bouton, s'il y en a une, pour que le menu ne la couvre pas.
     const dessus = options.dessus ? (bouton.closest<HTMLElement>(".barre-selection")?.getBoundingClientRect().top ?? cadre.top) : cadre.top;
+    largeurDuMenu = window.innerWidth;
     menu = {
       genre,
       ...(options.schema ? { schema: options.schema } : {}),
@@ -669,6 +678,17 @@
 
   /** « Plus », dans l'en-tête du détail : le menu s'ouvre sous le bouton, aligné sur sa droite. */
   const ouvrirPlus = (evenement: MouseEvent, schema: SchemaResume) => ouvrirSous(evenement, "plus", { schema });
+
+  /**
+   * La fenêtre a changé de taille : le menu se referme si sa largeur a vraiment changé, ou si le bouton qui l'a ouvert n'est
+   * plus là (l'en-tête du détail range ses boutons sous « Plus » quand la fenêtre se resserre). Le moteur signale aussi un
+   * changement quand rien ne change de taille : le menu reste alors ouvert.
+   */
+  function fenetreRedimensionnee() {
+    if (menu && (largeurChangee(largeurDuMenu, window.innerWidth) || (menu.origine !== null && !menu.origine.isConnected))) {
+      menu = null;
+    }
+  }
 
   /** Ferme le menu ; le clavier revient à l'élément d'où il a été ouvert. */
   function fermerMenu() {
@@ -1094,8 +1114,7 @@
 <svelte:window
   bind:innerWidth={largeur}
   onclick={() => (menu = null)}
-  onblur={() => (menu = null)}
-  onresize={() => (menu = null)}
+  onresize={fenetreRedimensionnee}
   onkeydown={toucheAccueil}
 />
 

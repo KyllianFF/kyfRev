@@ -197,6 +197,24 @@ public sealed class SchemasInSheetsTests
         Assert.AreEqual("Switch de cœur", DeviceTypes.NameOf("switch-coeur"));
     }
 
+    /// <summary>
+    /// Les illustrations livrées avec l'application sont celles du catalogue de l'îlot (la construction les écrit) : une par
+    /// type que la carte d'un équipement peut nommer, en SVG sans script ni adresse.
+    /// </summary>
+    [TestMethod]
+    public void The_illustrations_of_the_types_come_with_the_catalogue()
+    {
+        CollectionAssert.AreEquivalent(DeviceTypes.Catalogue.Keys.ToList(), DeviceIllustrations.Types.ToList());
+        foreach (var type in DeviceIllustrations.Types)
+        {
+            var svg = DeviceIllustrations.SvgOf(type)!;
+            StringAssert.StartsWith(svg, "<svg xmlns=\"http://www.w3.org/2000/svg\"", StringComparison.Ordinal);
+            Assert.IsFalse(svg.Contains("<script", StringComparison.OrdinalIgnoreCase) || svg.Contains("href=", StringComparison.OrdinalIgnoreCase), type);
+        }
+        Assert.AreEqual(DeviceIllustrations.SvgOf("generique"), DeviceIllustrations.SvgOf("inconnu"), "un type inconnu : l'équipement générique, comme dans l'éditeur");
+        Assert.AreNotEqual(DeviceIllustrations.SvgOf("switch"), DeviceIllustrations.SvgOf("routeur"));
+    }
+
     private static string Repository()
     {
         for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder is not null; folder = folder.Parent)

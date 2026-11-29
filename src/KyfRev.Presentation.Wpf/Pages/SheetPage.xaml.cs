@@ -33,6 +33,8 @@ internal sealed partial class SheetPage : UserControl
         // Les raccourcis marqués prennent les touches choisies dans les paramètres.
         KyfRev.Presentation.Wpf.Shell.ShortcutMap.Follow(this);
         Ribbon.ChooseImages = EditorView.ChooseImages;
+        // La liste des champs cachés d'un schéma monte en tiroir en bas de la page, à l'étroit (34E).
+        SheetText.FieldsDrawer = FieldsDrawerHost;
         AddPanelsToRibbon();
         Unloaded += (_, _) => (DataContext as SheetPageViewModel)?.ReadAloud?.CloseCommand.Execute(null);
         EditorView.CoveredTextClicked = () => (DataContext as SheetPageViewModel)?.CloseOverlayCommand.Execute(null);
@@ -846,7 +848,7 @@ internal sealed partial class SheetPage : UserControl
     /// <summary>La carte d'un équipement marqué, ouverte là où il est (clavier, toucher), avec un bouton par schéma.</summary>
     internal void ShowDevice(DeviceMark device)
     {
-        var content = DeviceCard.Build(device, interactive: true, OpenDevice);
+        var content = DeviceCard.Build(device, interactive: true, OpenDevice, TryFindResource(Editing.MermaidEngine.ResourceKey) as Editing.IMermaidEngine);
         var card = new Card { Content = content, Padding = new Thickness(14, 12, 14, 10) };
         card.KeyDown += (_, e) =>
         {

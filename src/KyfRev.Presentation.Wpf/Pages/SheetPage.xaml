@@ -606,6 +606,10 @@
       </Grid>
       </Grid>
 
+      <!-- À l'étroit, la liste des champs cachés d'un schéma (34E) monte ici, en tiroir, sur toute la largeur, juste au-dessus
+           de la bande de révision ; le plan reste en vue au-dessus. Vide, la place ne prend rien. -->
+      <Decorator x:Name="FieldsDrawerHost" Grid.Row="2" VerticalAlignment="Bottom" Visibility="{Binding IsReading, Converter={StaticResource Visible}}" />
+
       <Border Grid.Row="3" Height="4" Visibility="{Binding IsWriting, Converter={StaticResource Visible}}" />
 
       <!-- Le zoom de la fiche, en bas à droite : il ne touche pas au reste de l'interface, dont la taille se règle dans les Paramètres. -->

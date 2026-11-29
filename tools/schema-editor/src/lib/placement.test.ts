@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { placerBulle, placerMenu } from "./placement";
+import { ECART_NOTABLE, largeurChangee, placerBulle, placerMenu } from "./placement";
 
 describe("place d'un menu flottant dans la fenêtre", () => {
   const menu = { largeur: 240, hauteur: 290 };
@@ -90,5 +90,19 @@ describe("place d'une bulle près d'un objet du plan", () => {
         }
       }
     }
+  });
+});
+
+describe("un menu ouvert quand la fenêtre change", () => {
+  it("reste ouvert si la largeur ne change pas, ou à peine (une barre de défilement qui paraît)", () => {
+    expect(largeurChangee(1056, 1056)).toBe(false);
+    expect(largeurChangee(1056, 1041)).toBe(false);
+    expect(largeurChangee(1056, 1056 + ECART_NOTABLE - 1)).toBe(false);
+  });
+
+  it("se referme si la largeur change vraiment, dans un sens ou dans l'autre", () => {
+    expect(largeurChangee(1056, 1056 + ECART_NOTABLE)).toBe(true);
+    expect(largeurChangee(1056, 780)).toBe(true);
+    expect(largeurChangee(470, 900)).toBe(true);
   });
 });

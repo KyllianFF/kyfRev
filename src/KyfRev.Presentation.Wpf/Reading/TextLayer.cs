@@ -38,6 +38,9 @@ internal sealed class TextLayer(Func<string, Brush?> findBrush)
     private IReadOnlyList<DefinedWordMark> _words = [];
     private IReadOnlyList<DeviceMark> _devices = [];
 
+    /// <summary>La page des dessins, qui fait l'illustration d'un équipement sur sa carte (34D) ; rien : la carte sans elle.</summary>
+    public Func<Editing.IMermaidEngine?>? Engine { get; set; }
+
     private static DashStyle FrozenDots() => Frozen(new DashStyle([1, 2], 0));
 
     private static DashStyle Frozen(DashStyle dashes)
@@ -337,7 +340,7 @@ internal sealed class TextLayer(Func<string, Brush?> findBrush)
         }
         else if (device is not null)
         {
-            run.ToolTip = new ToolTip { Content = DeviceCard.Build(device, interactive: false) };
+            run.ToolTip = new ToolTip { Content = DeviceCard.Build(device, interactive: false, engine: Engine?.Invoke()) };
         }
         else
         {

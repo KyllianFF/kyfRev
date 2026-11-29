@@ -11,6 +11,7 @@ using KyfRev.Application;
 using KyfRev.Application.Model;
 using KyfRev.Presentation.Wpf.Pages;
 using KyfRev.Presentation.Wpf.Printing;
+using KyfRev.Presentation.Wpf.Schemas;
 
 namespace KyfRev.Presentation.Wpf.Tests;
 
@@ -20,6 +21,8 @@ public sealed class PrintTests
 {
     private static readonly int[] FirstSecondFourth = [1, 2, 4];
     private static readonly int[] OneToThree = [1, 2, 3];
+
+    private static readonly string[] DossierParts = ["Sommaire", "1. Plan d'adressage", "2. VLAN", "3. Annexe : fiches liées"];
 
     [TestMethod]
     public void Sheet_numbers_are_read_as_numbers_and_ranges()
@@ -695,6 +698,129 @@ public sealed class PrintTests
             }
         }
         return count;
+    }
+
+    /// <summary>Un dossier technique : la page de garde, le sommaire, trois parties, chacune sur sa page, la première sur deux.</summary>
+    private static string Dossier() =>
+        "# Réseau du lycée — dossier technique\n\n*28/11/2026*\n\n<!-- kyfrev saut-de-page -->\n\n## Sommaire\n\n1. Plan d'adressage\n2. VLAN\n3. Annexe : fiches liées\n\n"
+        + "<!-- kyfrev saut-de-page -->\n\n## 1. Plan d'adressage\n\n| Réseau | VLAN | Passerelle |\n| --- | --- | --- |\n"
+        + string.Concat(Enumerable.Range(1, 40).Select(index => $"| 10.0.{index}.0/24 | {index} | 10.0.{index}.254 |\n"))
+        + "\n<!-- kyfrev saut-de-page -->\n\n## 2. VLAN\n\nLe VLAN 99 gère les équipements.\n\n<!-- kyfrev saut-de-page -->\n\n## 3. Annexe : fiches liées\n\nAucune fiche ne cite ce schéma.\n";
+
+    [TestMethod]
+    public void The_contents_of_a_dossier_take_the_page_of_each_part()
+    {
+        var numbered = SchemasPageViewModel.NumberedContents(Dossier(), [("Sommaire", 2), ("1. Plan d'adressage", 3), ("2. VLAN", 5)])!;
+        StringAssert.Contains(numbered, "## Sommaire\n\n| Partie | Page |\n| --- | ---: |\n| 1. Plan d'adressage | 3 |\n| 2. VLAN | 5 |\n| 3. Annexe : fiches liées |  |\n\n<!-- kyfrev saut-de-page -->", StringComparison.Ordinal);
+        StringAssert.EndsWith(numbered, "Aucune fiche ne cite ce schéma.\n", StringComparison.Ordinal);
+        Assert.IsNull(SchemasPageViewModel.NumberedContents("# Sans sommaire\n\n1. Un\n", []), "rien sans sommaire");
+        Assert.ThrowsExactly<ArgumentNullException>(() => SchemasPageViewModel.NumberedContents(null!, []));
+        Assert.ThrowsExactly<ArgumentNullException>(() => SchemasPageViewModel.NumberedContents("x", null!));
+    }
+
+    /// <summary>
+    /// Le dossier technique d'un schéma (35A) s'imprime avec son en-tête courant (titre à gauche, partie à droite) et « page N
+    /// sur M » en bas, sauf sur la page de garde ; son sommaire prend le numéro de la page de chaque partie.
+    /// </summary>
+    [STATestMethod]
+    [DataRow(KyfRev.DesignSystem.Tokens.ThemeKind.Light, 1056)]
+    [DataRow(KyfRev.DesignSystem.Tokens.ThemeKind.Dark, 470)]
+    [DataRow(KyfRev.DesignSystem.Tokens.ThemeKind.HighContrast, 1056)]
+    public void A_dossier_prints_with_its_running_head_its_page_numbers_and_a_numbered_contents(KyfRev.DesignSystem.Tokens.ThemeKind theme, int width)
+    {
+        using var ui = new UiThread();
+        var test = new TestShell();
+        test.Design.Theme = theme;
+        var print = new PrintViewModel(new FakePrinting());
+        var view = new PrintView { DataContext = print, Width = width, Height = 760 };
+        var host = new Border { Child = view, Width = width, Height = 760 };
+        host.Resources.MergedDictionaries.Add(test.Design.Dictionary);
+        host.SetResourceReference(Border.BackgroundProperty, "Kyf.Brush.Surface");
+        var window = new Window { Content = new Canvas { Children = { host } }, Left = -10000, Top = -10000, Width = 400, Height = 300, ShowActivated = false, ShowInTaskbar = false };
+        window.Show();
+        try
+        {
+            var asked = new List<IReadOnlyList<(string Title, int Page)>>();
+            var running = new PrintRunning("Réseau du lycée — dossier technique", "28/11/2026", parts =>
+            {
+                asked.Add(parts);
+                return SchemasPageViewModel.NumberedContents(Dossier(), parts) is { } numbered ? Reading(numbered) : null;
+            });
+            Assert.IsFalse(print.Renumber(Reading(Dossier())), "rien à renuméroter sans travail ouvert");
+            Assert.IsEmpty(new Reading.SheetDocumentViewer().HeadingPages(2), "sans feuilles, aucun titre n'a de page");
+            print.Open(Reading(Dossier()), new PageLayout(PageFormat.A4), running);
+            Assert.AreEqual(PrintText.RunningNumbers, print.NumbersLabel);
+            UiThread.Until(() => !print.IsPreparing && print.TotalPages > 0 && asked.Count > 0, TimeSpan.FromSeconds(30));
+            TestShell.Flush();
+
+            // Le sommaire a pris les pages, et le dossier n'a été remis en page qu'une fois : les numéros n'ont rien poussé.
+            var parts = view.Viewer.HeadingPages(2);
+            CollectionAssert.AreEqual(DossierParts, parts.Select(part => part.Title).ToArray());
+            Assert.AreEqual(2, parts[0].Page);
+            Assert.AreEqual(3, parts[1].Page);
+            Assert.IsGreaterThan(parts[1].Page + 1, parts[2].Page, "le plan d'adressage tient sur deux pages");
+            Assert.AreEqual(parts[2].Page + 1, parts[3].Page);
+            Assert.AreEqual(parts[3].Page, print.TotalPages);
+            Assert.HasCount(1, asked);
+            CollectionAssert.AreEqual(parts.ToArray(), asked[0].ToArray());
+            StringAssert.Contains(print.Reading!.Map.Text, SchemaText.DossierPart, StringComparison.Ordinal);
+
+            // L'aperçu : rien sur la page de garde ; ensuite, l'en-tête et le pied, sans le « 1/4 » du milieu.
+            Assert.AreEqual(Visibility.Collapsed, view.RunningImage.Visibility);
+            Assert.AreEqual(string.Empty, view.PageNumber.Text);
+            print.TurnCommand.Execute("+");
+            print.TurnCommand.Execute("+");
+            print.TurnCommand.Execute("+");
+            TestShell.Flush();
+            Assert.AreEqual(Visibility.Visible, view.RunningImage.Visibility);
+            Assert.AreEqual(string.Empty, view.PageNumber.Text);
+            host.Capture($"35a-dossier-imprime-{width}-{theme switch { KyfRev.DesignSystem.Tokens.ThemeKind.Dark => "sombre", KyfRev.DesignSystem.Tokens.ThemeKind.HighContrast => "contraste", _ => "clair" }}");
+
+            // Les pages envoyées : l'en-tête dans la marge du haut, le pied dans celle du bas ; la garde n'a ni l'un ni l'autre.
+            var layout = print.Layout;
+            var pages = view.Paginate([1, 4], numbers: true)!;
+            var cover = Pixels(pages.GetPage(0).Visual, pages.PageSize);
+            var fourth = Pixels(pages.GetPage(1).Visual, pages.PageSize);
+            var margin = (int)layout.MarginPixels;
+            if (theme == KyfRev.DesignSystem.Tokens.ThemeKind.Light && Environment.GetEnvironmentVariable("KYFREV_CAPTURES") is { Length: > 0 } captures)
+            {
+                // Les feuilles telles qu'elles partent : le sommaire numéroté, et une page du plan d'adressage.
+                var contents = view.Paginate([2], numbers: true)!;
+                Save(Pixels(contents.GetPage(0).Visual, contents.PageSize), Path.Combine(captures, "35a-dossier-feuille-sommaire.png"));
+                Save(fourth, Path.Combine(captures, "35a-dossier-feuille-4.png"));
+            }
+            Assert.AreEqual(0, Dark(cover, 0, margin - 4), "la garde : rien en haut");
+            Assert.AreEqual(0, Dark(cover, cover.PixelHeight - margin + 2, cover.PixelHeight), "ni en bas");
+            Assert.IsGreaterThan(50, Dark(fourth, 0, margin - 4), "l'en-tête, dans la marge du haut");
+            Assert.IsGreaterThan(50, Dark(fourth, fourth.PixelHeight - margin + 2, fourth.PixelHeight), "le pied, dans celle du bas");
+            // L'aperçu montrait la quatrième feuille : les pages envoyées n'en sont pas décalées (la suite du tableau est bien là).
+            Assert.IsGreaterThan(500, Dark(fourth, margin, fourth.PixelHeight - margin), "la suite du plan d'adressage, sur la quatrième feuille");
+            Assert.IsGreaterThan(500, Dark(cover, margin, cover.PixelHeight - margin), "la page de garde, sur la première");
+            Assert.IsNotNull(view.RunningPage(print, 4, print.TotalPages, parts));
+            Assert.IsNull(view.RunningPage(print, 1, print.TotalPages, parts), "la page de garde");
+
+            // Sans les numéros, ni en-tête ni pied ; et un autre travail n'en a pas.
+            print.ShowsNumbers = false;
+            TestShell.Flush();
+            Assert.AreEqual(Visibility.Collapsed, view.RunningImage.Visibility);
+            var bare = Pixels(view.Paginate([4], numbers: false)!.GetPage(0).Visual, pages.PageSize);
+            Assert.AreEqual(0, Dark(bare, 0, margin - 4));
+            print.Close();
+            Assert.IsNull(print.Running);
+            Assert.AreEqual(PrintText.Numbers, print.NumbersLabel);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    private static void Save(BitmapSource bitmap, string path)
+    {
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var file = File.Create(path);
+        encoder.Save(file);
     }
 
     private static SheetReading Reading(string body) => SheetReading.Of(

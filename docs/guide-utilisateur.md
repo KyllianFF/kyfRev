@@ -376,7 +376,9 @@ sombre, se met à jour au fil des cases ; un clic sur une vignette montre la feu
 l'aperçu passe sous les choix, une feuille à la fois, avec des flèches). Trois formats : PDF, par la fenêtre « Imprimer »
 (choisissez « Microsoft Print to PDF »), les pages du schéma tournées en paysage sur la feuille ou laissées droites ; page
 web, un seul fichier, images comprises ; Markdown, un dossier avec le texte et une image par page du schéma, à relire et
-compléter. Rien n'est envoyé : le fichier s'écrit là où vous le dites, sans en remplacer aucun.
+compléter. Rien n'est envoyé : le fichier s'écrit là où vous le dites, sans en remplacer aucun. Imprimé, chaque feuille
+après la page de garde porte en haut le titre du dossier et la partie en cours, en bas la date et « page 3 sur 14 », et
+le sommaire donne la page de chaque partie ; la case « En-tête et numéros de page » de la fenêtre « Imprimer » les retire.
 
 Le diagnostic (mode avancé) signale aussi un VLAN dont les deux côtés d'un trunk se servent mais que le trunk ne porte
 pas, un masque différent de celui de son réseau (celui de la passerelle, ou de la plupart des voisins) et une passerelle
@@ -426,14 +428,16 @@ comparaison se pose sous le schéma comme pour un trou du texte, et « Réponse 
 s'affiche, sans rien décider : Valider et « J'avais oublié » décident seuls du calendrier. Ctrl+Entrée ou « Tout
 dévoiler » dévoile tout le schéma. « Liste » ouvre la liste des champs sous le plan : Tab passe de l'un à l'autre, dans
 l'ordre du plan, et le lecteur d'écran dit « Adresse de SW-Étage2, masquée » ; « Taper la réponse » et « Dévoiler » y
-sont des boutons, pour le toucher. Les champs comptent dans « Texte à trous : 2 sur 14 affichés ». Une adresse se tape
+sont des boutons, pour le toucher. Dans une fenêtre étroite (moins de 600 px), la liste monte du bas en tiroir, au-dessus
+de la barre de révision : le plan reste en vue au-dessus, ses lignes défilent, « Tout dévoiler » est à côté de son titre,
+et Échap la referme. Les champs comptent dans « Texte à trous : 2 sur 14 affichés ». Une adresse se tape
 avec son masque (« 10.0.99.12/24 »). Au clic droit sur un schéma dans une fiche : « Modifier le schéma »,
 « S'entraîner au dépannage… » (les réglages du dépannage s'ouvrent ; les fermer revient à la fiche) et « Copier l'image ».
 
 Dans les fiches, en lecture, les noms d'équipements, les noms d'hôtes et les adresses des schémas du coffre se marquent
 d'un tiret vert, comme les mots définis d'un pointillé : noms exacts seulement, majuscules comprises (« le switch de
 l'étage 2 » n'est pas marqué), une adresse avec ou sans masque, à sa première apparition dans chaque partie, jamais dans
-un titre, du code ou un lien. Au survol, une carte dit son type, l'adresse que montre le schéma, ses VLAN (« VLAN 10, 20,
+un titre, du code ou un lien. Au survol, une carte montre son illustration, celle de l'éditeur, et dit son type, l'adresse que montre le schéma, ses VLAN (« VLAN 10, 20,
 30 · natif 99 · 26 ports ») et « Schéma › Page » ; un clic ouvre le schéma, l'équipement choisi, son volet ouvert en mode
 avancé. Au clavier, le clic droit (Maj+F10) donne « Montrer la carte » et « Ouvrir le schéma à cet équipement ». Un nom
 présent dans deux schémas montre les deux, chacun avec son bouton. En révision, les marques s'effacent. Chaque schéma
