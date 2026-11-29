@@ -412,6 +412,7 @@ public sealed class UseCaseTests
         _ when type == typeof(IReadOnlyList<SessionItem>) => Array.Empty<SessionItem>(),
         _ when type == typeof(IReadOnlyList<KyfRev.Application.Text.TodayCheck>) => Array.Empty<KyfRev.Application.Text.TodayCheck>(),
         _ when type == typeof(KyfRev.Domain.Reviews.ReviewConfidence?) => KyfRev.Domain.Reviews.ReviewConfidence.Sure,
+        _ when type == typeof(SheetConflict) => new SheetConflict("f_1", "Fiche", "fiches/Fiche.md", "fiches/Fiche (conflicted copy).md", null, null, null, "a", "b", "sha256:a", "sha256:b"),
         _ when type.IsEnum => Enum.GetValues(type).GetValue(0),
         _ => throw new InvalidOperationException($"Pas d'exemple pour {type}"),
     };

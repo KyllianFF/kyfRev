@@ -6,6 +6,7 @@ using KyfRev.Application;
 using KyfRev.Application.Model;
 using KyfRev.Application.Modules;
 using KyfRev.Application.UseCases;
+using KyfRev.DesignSystem.Controls;
 using KyfRev.Presentation.Wpf.Shell;
 
 namespace KyfRev.Presentation.Wpf.Pages;
@@ -71,11 +72,73 @@ public sealed class HealthRow
     /// <summary>Le nom du bouton : toutes les lignes ont le même, le titre les distingue.</summary>
     public string ActionName => HealthText.ActionOnOf(ActionLabel ?? string.Empty, Title);
 
+    /// <summary>L'icône dans sa vignette, à gauche (rangée 37A) ; rien pour une ligne de texte.</summary>
+    public string? Glyph { get; init; }
+
+    /// <summary>La ligne a une vignette.</summary>
+    public bool HasGlyph => Glyph is not null;
+
+    /// <summary>La réparation est l'action principale de la ligne (« Comparer et fusionner… »).</summary>
+    public bool IsPrimary { get; init; }
+
+    /// <summary>La réparation, en bouton principal.</summary>
+    public bool HasPrimaryRepair => HasRepair && IsPrimary;
+
+    /// <summary>La réparation, en bouton ordinaire.</summary>
+    public bool HasPlainRepair => HasRepair && !IsPrimary;
+
+    /// <summary>Une seconde action (« Garder la copie »).</summary>
+    public string? SecondLabel { get; init; }
+
+    /// <summary>Ce que fait le second bouton.</summary>
+    public IRelayCommand? SecondAction { get; init; }
+
+    /// <summary>La ligne a une seconde action.</summary>
+    public bool HasSecond => SecondAction is not null;
+
+    /// <summary>Le nom du second bouton.</summary>
+    public string SecondName => HealthText.ActionOnOf(SecondLabel ?? string.Empty, Title);
+
+    /// <summary>Les repères d'un suivi fusionné seul : ses révisions d'ici, celles de la copie, la prochaine étape.</summary>
+    public IReadOnlyList<HealthChip> Chips { get; init; } = [];
+
+    /// <summary>La ligne a des repères.</summary>
+    public bool HasChips => Chips.Count > 0;
+
+    /// <summary>Une note sous la ligne.</summary>
+    public string? Note { get; init; }
+
+    /// <summary>La ligne a une note.</summary>
+    public bool HasNote => Note is not null;
+
     /// <summary>Le nom lu par le lecteur d'écran.</summary>
     public string Spoken => Detail.Length == 0 ? Title : HealthText.ActionOnOf(Title, Detail);
 
     /// <inheritdoc/>
     public override string ToString() => Spoken;
+}
+
+/// <summary>Ce qu'est un repère d'un suivi fusionné.</summary>
+public enum HealthChipKind
+{
+    /// <summary>Un mot : « Ici », « PORTABLE », « → prochaine ».</summary>
+    Label,
+
+    /// <summary>Une révision de ce poste.</summary>
+    Here,
+
+    /// <summary>Une révision venue de la copie.</summary>
+    Copy,
+
+    /// <summary>La prochaine étape.</summary>
+    Next,
+}
+
+/// <summary>Un repère d'un suivi fusionné : « J0 12/11 », « J14, le 6/12 ».</summary>
+public sealed record HealthChip(string Text, HealthChipKind Kind)
+{
+    /// <summary>Un mot, pas une pastille.</summary>
+    public bool IsLabel => Kind == HealthChipKind.Label;
 }
 
 /// <summary>Une section de la santé du coffre : un type de problème, ses lignes, et ce qu'il faut en savoir.</summary>
@@ -207,10 +270,25 @@ public sealed partial class HealthPageViewModel : ObservableObject, INavigationA
     /// <summary>Le diagnostic a quelque chose à dire.</summary>
     public bool HasDiagnosticMessage => DiagnosticMessage is not null;
 
+    /// <summary>La fusion de deux copies de conflit, quand elle est ouverte : elle prend la place du rapport (rangée 37A).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasMerge), nameof(ShowsReport))]
+    public partial ConflictMergeViewModel? Merge { get; private set; }
+
+    /// <summary>La fusion est ouverte.</summary>
+    public bool HasMerge => Merge is not null;
+
+    /// <summary>Le rapport est montré.</summary>
+    public bool ShowsReport => Merge is null;
+
+    /// <summary>L'heure qu'il est, pour dire « ce matin à 08:12 ».</summary>
+    public Func<DateTimeOffset> Now { get; init; } = () => DateTimeOffset.Now;
+
     /// <inheritdoc/>
     public void OnNavigatedTo()
     {
         Message = null;
+        Merge = null;
         RefreshCommand.Execute(null);
     }
 
@@ -224,6 +302,7 @@ public sealed partial class HealthPageViewModel : ObservableObject, INavigationA
         _shown = false;
         Badge.Text = null;
         _backupList = [];
+        Merge = null;
         Summary = string.Empty;
         IsHealthy = false;
         Sections = [];
@@ -281,8 +360,24 @@ public sealed partial class HealthPageViewModel : ObservableObject, INavigationA
         var choices = _backupList.Select(backup => new BackupChoice(backup.Name, BackupLabel(backup))).ToList();
         Add(HealthText.MissingTitleOf, HealthText.MissingHelp, [.. report.Missing.Select(sheet => MissingRow(sheet, choices))]);
         Add(HealthText.DuplicatesTitleOf, HealthText.DuplicatesHelp, [.. report.Duplicates.SelectMany(DuplicateRows)]);
-        // Rien n'est fait à leur place : l'une des deux versions est la bonne, et seul l'utilisateur sait laquelle.
-        Add(HealthText.ConflictsTitleOf, HealthText.ConflictsHelp, [.. report.ConflictCopies.Select(path => new HealthRow(FileName(path), path))]);
+        // Rien n'est fait à leur place : une fiche se compare et se fusionne, d'un schéma ou d'une citation on garde l'une ou
+        // l'autre (rangée 37A) ; le reste est dit, sans action.
+        var keepable = report.KeepableConflicts.ToDictionary(conflict => conflict.CopyPath, StringComparer.Ordinal);
+        List<HealthRow> conflicts =
+        [
+            .. report.SheetConflicts.Select(conflict => new HealthRow(
+                conflict.Title,
+                MergeText.ConflictDetailOf(conflict.Source, conflict.CopyModifiedAt, conflict.Differences),
+                MergeText.Compare,
+                new AsyncRelayCommand(() => OpenMergeAsync(conflict.CopyPath)))
+            {
+                Glyph = Icons.Document,
+                IsPrimary = true,
+            }),
+            .. report.ConflictCopies.Select(path => keepable.TryGetValue(path, out var conflict) ? KeepableRow(conflict) : new HealthRow(FileName(path), path)),
+        ];
+        var onlySheets = report.SheetConflicts.Count > 0 && report.ConflictCopies.Count == 0;
+        Add(HealthText.ConflictsTitleOf, onlySheets ? MergeText.SheetsHelp : HealthText.ConflictsHelp, conflicts);
         // Un coffre chiffré : seul l'utilisateur sait si la version revenue est la bonne ; rien n'est gardé sans lui.
         Add(
             HealthText.OlderVersionsTitleOf,
@@ -338,6 +433,7 @@ public sealed partial class HealthPageViewModel : ObservableObject, INavigationA
 
         List<HealthRow> information =
         [
+            .. report.MergedTrackings.Select(TrackingRow),
             .. report.Moved.Select(moved => new HealthRow(moved.Title, HealthText.MovedOf(moved.To))),
             .. report.ModifiedOutside.Select(sheet => new HealthRow(sheet.Title, HealthText.ModifiedOutside)),
             .. notices.Select(notice => new HealthRow(notice.Path, notice.Message)),
@@ -363,6 +459,82 @@ public sealed partial class HealthPageViewModel : ObservableObject, INavigationA
             new AsyncRelayCommand(() => ActAsync(() => _maintenance.RestoreFromBackup(sheet.Id, row!.SelectedBackup!.Name).Error, HealthText.RestoredOf(sheet.Title))),
             backups: choices);
         return row;
+    }
+
+    /// <summary>Une copie de schéma ou de citation : « Garder l'original », « Garder la copie ».</summary>
+    private HealthRow KeepableRow(KeepableConflict conflict)
+    {
+        var name = FileName(conflict.CopyPath);
+        return new HealthRow(
+            name,
+            conflict.CopyPath,
+            MergeText.KeepOriginal,
+            new AsyncRelayCommand(() => ActAsync(() => _maintenance.KeepConflictSide(conflict.CopyPath, keepCopy: false).Error, MergeText.SideKept)))
+        {
+            SecondLabel = MergeText.KeepCopy,
+            SecondAction = new AsyncRelayCommand(() => ActAsync(() => _maintenance.KeepConflictSide(conflict.CopyPath, keepCopy: true).Error, MergeText.SideKept)),
+        };
+    }
+
+    /// <summary>Un suivi fusionné seul : ce qu'en dit la carte « Pour information », et « Défaire ».</summary>
+    private HealthRow TrackingRow(MergedTrackingNotice notice)
+    {
+        List<HealthChip> chips = [new(MergeText.HereChip, HealthChipKind.Label), .. notice.Here.Select(review => new HealthChip(MergeText.ReviewChipOf(review.Step, review.Day), HealthChipKind.Here))];
+        if (notice.Copy.Count > 0)
+        {
+            chips.Add(new HealthChip($"· {notice.Source ?? MergeText.OtherComputer}", HealthChipKind.Label));
+            chips.AddRange(notice.Copy.Select(review => new HealthChip(MergeText.ReviewChipOf(review.Step, review.Day), HealthChipKind.Copy)));
+        }
+        if (notice is { NextStep: { } step, NextDue: { } due })
+        {
+            chips.Add(new HealthChip(MergeText.NextChip, HealthChipKind.Label));
+            chips.Add(new HealthChip(MergeText.NextChipOf(step, due), HealthChipKind.Next));
+        }
+        return new HealthRow(
+            MergeText.TrackingTitleOf(notice.Title),
+            MergeText.TrackingDetailOf(notice.At, Now()),
+            MergeText.UndoShort,
+            new AsyncRelayCommand(() => ActAsync(() => _maintenance.UndoConflict(notice.Record).Error, MergeText.TrackingUndone)))
+        {
+            Glyph = Icons.Clock,
+            Chips = chips,
+            Note = MergeText.TrackingNote,
+        };
+    }
+
+    /// <summary>« Comparer et fusionner… » : les deux copies sont lues, la comparaison remplace le rapport.</summary>
+    private async Task OpenMergeAsync(string copyPath)
+    {
+        IsBusy = true;
+        Error = null;
+        Message = null;
+        try
+        {
+            var generation = _generation;
+            var conflict = await Task.Run(() => _maintenance.ReadConflict(copyPath)).ConfigureAwait(true);
+            if (generation != _generation)
+            {
+                return;
+            }
+            if (!conflict.Succeeded)
+            {
+                Error = conflict.Error;
+                return;
+            }
+            Merge = new ConflictMergeViewModel(conflict.Value, _maintenance.MergeConflict, _maintenance.UndoConflict, CloseMerge, _opener.OpenSheet, Now);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    /// <summary>La comparaison se ferme : le rapport revient, relu ; <paramref name="message"/> dit ce qui vient d'être fait.</summary>
+    private void CloseMerge(string? message)
+    {
+        Merge = null;
+        Message = message;
+        RefreshCommand.Execute(null);
     }
 
     private IEnumerable<HealthRow> DuplicateRows(DuplicateDetails duplicate) => duplicate.Paths.Select(path => new HealthRow(

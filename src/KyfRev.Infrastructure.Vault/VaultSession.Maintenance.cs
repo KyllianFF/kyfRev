@@ -33,6 +33,8 @@ public sealed partial class VaultSession
         var brokenLinks = BrokenLinks();
         var conflicts = ConflictCopyPaths();
         var older = OlderVersionPaths();
+        var sheetConflicts = SheetConflictSummaries();
+        var others = conflicts.Except(sheetConflicts.Select(conflict => conflict.CopyPath), StringComparer.Ordinal).ToList();
         return new HealthDetails(
             [.. health.Moved.Select(move => new MovedSheet(TitleOf(move.Id), move.From.Value, move.To.Value))],
             [.. health.ModifiedOutside.Select(Concerned)],
@@ -47,7 +49,10 @@ public sealed partial class VaultSession
             toCheck,
             health.Problems + toCheck.Count + brokenLinks.Count + conflicts.Count + older.Count)
         {
-            ConflictCopies = conflicts,
+            ConflictCopies = others,
+            SheetConflicts = sheetConflicts,
+            KeepableConflicts = KeepableConflicts(others),
+            MergedTrackings = MergedTrackingNotices(),
             OlderVersions = older,
         };
     }

@@ -608,8 +608,24 @@ révision ou la saisie d'un passage), une fiche en écriture où vous n'avez rie
 avis le dit ; si vous l'aviez changée, le conflit habituel s'affiche (comparer, garder ma version, recharger). Une révision
 faite ici n'est jamais perdue à la relecture du suivi, même si la synchronisation ramène une copie plus ancienne. Écrire
 des deux côtés à la fois reste à éviter : si deux postes modifient la même fiche sans se voir, l'outil de synchronisation
-garde deux fichiers. « Santé du coffre » les liste sous « Copies de conflit » : comparez-les dans l'Explorateur,
-reportez ce qui manque, puis supprimez la copie.
+garde deux fichiers. « Santé du coffre » les liste sous « Copies de conflit ».
+
+- **Une fiche** : « Comparer et fusionner… » ouvre les deux versions côte à côte, partie par partie (les parties sont les
+  titres de la fiche). Les parties identiques passent sans rien demander ; dans les autres, les mots qui changent sont
+  surlignés, barrés de votre côté et soulignés dans la copie. Pour chacune : « Garder ceci » (Alt+1), « Garder cela »
+  (Alt+2), « Les deux » (Alt+3, dans l'ordre choisi) ou « Écrire à la main… » ; une partie qui n'est que d'un côté est
+  reprise d'office, « Laisser » l'écarte. F8 passe à la différence suivante, « Résultat » montre la fiche telle qu'elle
+  sera écrite. « Fusionner » attend que tout soit réglé ; rien n'est écrit avant. La fiche garde son identifiant et son
+  suivi ; la copie et la fiche d'avant vont dans la corbeille, et « Défaire la fusion » les remet. Dans une fenêtre
+  étroite, les parties se choisissent dans une liste et les deux versions viennent l'une sous l'autre.
+- **Le suivi d'une fiche** (ses révisions) : il se fusionne seul, sans rien perdre. Chaque révision des deux postes est
+  gardée une fois, et l'étape attendue se recalcule. « Pour information » le dit, avec « Défaire » ; la copie du suivi est
+  dans la corbeille. Quand les deux histoires ne s'accordent pas (le même cycle fini sur les deux postes), rien n'est
+  fusionné, et la copie reste signalée.
+- **Un schéma ou une citation** : « Garder l'original » ou « Garder la copie » ; l'autre va dans la corbeille.
+
+Tout ce qu'un conflit réglé a mis de côté se remet depuis Paramètres › Données (« Restaurer »). Les autres copies (des
+annotations, des réglages) restent à comparer dans l'Explorateur.
 
 Le journal `kyfRev.log` garde la trace des derniers démarrages : dans `%LOCALAPPDATA%\kyfRev\v1` pour une version installée, à côté
 de `kyfRev.exe` pour la version portable. Il ne contient pas le texte de vos fiches.

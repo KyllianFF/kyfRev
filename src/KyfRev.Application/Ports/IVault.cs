@@ -369,6 +369,27 @@ public interface IHealthStore
 
     /// <summary>Recopie une fiche manquante depuis une sauvegarde ; rend le chemin où elle a été remise.</summary>
     string RestoreSheetFromBackup(string id, string backup, Moment now);
+
+    /// <summary>Lit une fiche et sa copie de conflit, située à <paramref name="copyPath"/>, pour les fusionner.</summary>
+    SheetConflict ReadSheetConflict(string copyPath);
+
+    /// <summary>
+    /// Écrit la fiche fusionnée <paramref name="merged"/>, si aucune des deux copies n'a changé depuis leur lecture ; la fiche
+    /// garde son identifiant et son suivi, la copie et la fiche d'avant vont dans la corbeille.
+    /// </summary>
+    SheetMergeDone MergeSheetConflict(string copyPath, string merged, string hereFingerprint, string copyFingerprint, Moment now);
+
+    /// <summary>Fusionne seuls les suivis en conflit qui peuvent l'être sans rien perdre ; rend ce qui a été fusionné.</summary>
+    IReadOnlyList<MergedTrackingNotice> MergeTrackingCopies(Moment now);
+
+    /// <summary>Garde la copie de conflit d'un schéma ou d'une citation (<paramref name="keepCopy"/>), ou l'original ; l'autre va dans la corbeille.</summary>
+    string KeepConflictSide(string copyPath, bool keepCopy, Moment now);
+
+    /// <summary>Défait un conflit réglé : ce qu'il avait mis dans la corbeille reprend sa place.</summary>
+    void UndoSettledConflict(string record, Moment now);
+
+    /// <summary>Les conflits réglés qui se défont encore, les plus récents d'abord.</summary>
+    IReadOnlyList<SettledConflict> SettledConflicts();
 }
 
 /// <summary>Sauvegarde du coffre ouvert.</summary>

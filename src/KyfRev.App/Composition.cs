@@ -206,6 +206,8 @@ internal static class Composition
                 VaultChanged,
                 () => provider.GetRequiredService<ActiveModules>().Find<QuoteUseCases>())
             {
+                // Les conflits réglés (rangée 37A) se défont depuis la corbeille.
+                Conflicts = provider.GetRequiredService<MaintenanceUseCases>(),
                 // Un coffre chiffré choisi d'ici attend sa clé : son écran la demande, l'actuel restant ouvert derrière.
                 Settle = (state, retry) => provider.GetRequiredService<ShellViewModel>().Computers?.SettleAsync(state, retry) ?? Task.FromResult<AppState?>(null),
                 VaultLocked = state => VaultStartup.ShowUnlock(

@@ -366,6 +366,25 @@ public sealed class VaultAdapter(VaultSession inner, IDisposable? owned = null) 
     public string RestoreSheetFromBackup(string id, string backup, Moment now) => inner.RestoreSheetFromBackup(id, backup, now).Value;
 
     /// <inheritdoc/>
+    public SheetConflict ReadSheetConflict(string copyPath) => inner.ReadSheetConflict(VaultPath.Create(copyPath));
+
+    /// <inheritdoc/>
+    public SheetMergeDone MergeSheetConflict(string copyPath, string merged, string hereFingerprint, string copyFingerprint, Moment now) =>
+        inner.MergeSheetConflict(VaultPath.Create(copyPath), merged, hereFingerprint, copyFingerprint, now);
+
+    /// <inheritdoc/>
+    public IReadOnlyList<MergedTrackingNotice> MergeTrackingCopies(Moment now) => inner.MergeTrackingCopies(now);
+
+    /// <inheritdoc/>
+    public string KeepConflictSide(string copyPath, bool keepCopy, Moment now) => inner.KeepConflictSide(VaultPath.Create(copyPath), keepCopy, now);
+
+    /// <inheritdoc/>
+    public void UndoSettledConflict(string record, Moment now) => inner.UndoSettledConflict(record, now);
+
+    /// <inheritdoc/>
+    public IReadOnlyList<SettledConflict> SettledConflicts() => inner.SettledConflicts();
+
+    /// <inheritdoc/>
     public BackupFile Backup(string folder, DateTime timestamp) => inner.Backup(folder, timestamp);
 
     /// <inheritdoc/>

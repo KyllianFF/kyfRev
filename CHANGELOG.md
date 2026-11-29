@@ -92,6 +92,25 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   réécrit tant que la question attend ; les révisions se valident au jour du fichier, puis il est réécrit pour aujourd'hui.
   Les copies de conflit d'une synchronisation sont relues aussi, sans perte, et jamais effacées. Un coffre chiffré refuse
   l'option : le fichier serait en clair, et le réglage le dit.
+- Fusionner deux copies de conflit (37A). Quand un outil de synchronisation a gardé deux versions d'une fiche, Santé du
+  coffre propose « Comparer et fusionner… » : les deux versions côte à côte, partie par partie (les titres de la fiche),
+  les parties identiques gardées sans rien demander, les mots qui changent surlignés (barrés ici, soulignés dans la copie).
+  Pour chaque différence : « Garder ceci » (Alt+1), « Garder cela » (Alt+2), « Les deux » (Alt+3, dans l'ordre choisi) ou
+  « Écrire à la main… » ; F8 passe à la suivante, « Résultat » montre la fiche telle qu'elle sera écrite. « Fusionner »
+  reste bloqué tant qu'une différence n'est pas réglée. La fiche garde son identifiant et son suivi ; la copie et la fiche
+  d'avant vont dans la corbeille, et « Défaire la fusion » les remet. Le lecteur d'écran lit la partie, puis les deux
+  versions. À 470 px, les parties dans une liste déroulante et les deux versions l'une sous l'autre (37D).
+- Le suivi d'une fiche en conflit se fusionne seul, à l'ouverture du coffre et à « Analyser à nouveau » : chaque révision
+  des deux postes gardée une fois, l'étape attendue recalculée. « Pour information » le dit (les révisions d'ici, celles de
+  l'autre poste, la prochaine étape), avec « Défaire ». Quand les deux histoires ne s'accordent pas, rien n'est fusionné.
+- D'un schéma ou d'une citation en conflit : « Garder l'original » ou « Garder la copie ».
+- Paramètres › Données : les conflits réglés sont dans la corbeille, et « Restaurer » les défait. Rien ne s'efface : ce
+  qui est mis de côté va dans `.suivi/corbeille/conflits/`.
+
+### Modifié
+- Une copie de conflit d'une fiche n'en fait plus un « fichier en double » : la fiche s'ouvre toujours, et la copie attend
+  d'être fusionnée. Une copie de conflit d'un suivi n'est plus dite en plus « illisible ». `kyfrev-coffre verifier` la
+  signale comme « copie-de-conflit ».
 
 ## [1.1.0-beta.6] - 2026-11-29
 
