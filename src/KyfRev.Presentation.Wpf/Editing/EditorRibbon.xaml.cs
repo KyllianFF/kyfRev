@@ -82,6 +82,25 @@ internal sealed partial class EditorRibbon : UserControl
         {
             Item(CodeMenu, language.Name, page => page.InsertCodeCommand.Execute(language.Id));
         }
+        foreach (var menu in new[] { CropRatioMenu, CompactCropRatioMenu })
+        {
+            foreach (var (ratio, label) in new (string Ratio, string Label)[]
+            {
+                ("libre", EditingText.CropRatioFree),
+                ("carre", EditingText.CropRatioSquare),
+                ("4:3", "4:3"),
+                ("16:9", "16:9"),
+                ("origine", EditingText.CropRatioOriginal),
+            })
+            {
+                Item(menu, label, page => page.SetCropRatioCommand.Execute(ratio));
+            }
+        }
+        DataContextChanged += (_, e) =>
+        {
+            (e.OldValue as SheetEditorViewModel)?.PropertyChanged -= OnEditorChanged;
+            (e.NewValue as SheetEditorViewModel)?.PropertyChanged += OnEditorChanged;
+        };
         _chooser.Chosen += OnTableChosen;
         _tablePopup = new Popup { Child = _chooser, StaysOpen = false, Placement = PlacementMode.Bottom, PlacementTarget = TableButton, AllowsTransparency = false };
         _colorPopup = new Popup { Child = _colors, StaysOpen = false, Placement = PlacementMode.Bottom, PlacementTarget = ColorButton, AllowsTransparency = false };
@@ -273,6 +292,35 @@ internal sealed partial class EditorRibbon : UserControl
 
     /// <summary>Demande les images à insérer ; fourni par la page.</summary>
     internal Action? ChooseImages { get; set; }
+
+    /// <summary>
+    /// Le rognage commence (rangée 36A) : l'onglet Image se montre, son groupe « Rognage » en tête ; dans la barre courte,
+    /// le volet se ferme et la barre « Rognage » prend la place des outils (rangée 36G).
+    /// </summary>
+    private void OnEditorChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(SheetEditorViewModel.IsCropping) || sender is not SheetEditorViewModel page)
+        {
+            return;
+        }
+        // Le groupe Rognage prend la place de « Réinitialiser » ; la description, qui attend, se resserre : tout tient sur une rangée.
+        ImageAltBox.Width = page.IsCropping ? CroppingAltWidth : AltWidth;
+        if (!page.IsCropping)
+        {
+            return;
+        }
+        IsPanelOpen = false;
+        if (ImageTab.Visibility == Visibility.Visible)
+        {
+            Select(ImagePanel);
+        }
+        Arrange();
+    }
+
+    /// <summary>La largeur du champ de la description d'une image, et pendant le rognage.</summary>
+    internal const double AltWidth = 240;
+
+    internal const double CroppingAltWidth = 140;
 
     /// <summary>La place manque : la barre courte remplace le ruban.</summary>
     internal bool IsCompact { get; private set; }

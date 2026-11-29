@@ -7,10 +7,23 @@
 // blocs qui gardent leur hauteur (tableau, image, code…) pour que la suite reprenne sur une ligne.
 
 import type { Node } from "prosemirror-model";
-import { type EditorState, Plugin, PluginKey } from "prosemirror-state";
+import { type EditorState, Plugin, PluginKey, Selection } from "prosemirror-state";
 import { Decoration, DecorationSet, type EditorView } from "prosemirror-view";
+import { glisserJusqua } from "./defilement";
 import { caler, GRAIN, leveeDeTitre, lignesDeTitre, phaseDuPapier } from "./lignes";
-import { type Boite, ECART, type Geometrie, type Genre, hauteurUtile, type Pagination, paginer } from "./pagination";
+import {
+  appliquer,
+  type Boite,
+  ECART,
+  type Geometrie,
+  type Genre,
+  hauteurUtile,
+  LIGNES_DE_GARDE,
+  lignesAttachees,
+  type Pagination,
+  paginer,
+  pasDePage,
+} from "./pagination";
 import { CLASSE_CACHE, memeRepli } from "./repli";
 
 /** La feuille demandée par l'application, en pixels CSS au zoom 1. */
@@ -34,14 +47,21 @@ const RELANCES = 3;
 /** Une mesure ramenée au grain du moteur, qui range la page au soixante-quatrième de pixel. */
 const auGrain = (mesure: number) => Math.floor(mesure * GRAIN) / GRAIN;
 
-/** La feuille tenue par l'éditeur : elle survit au chargement d'une autre fiche, et dit à l'hôte le nombre de pages. */
+/**
+ * La feuille tenue par l'éditeur : elle survit au chargement d'une autre fiche, et dit à l'hôte le nombre de pages et
+ * celle où l'on est (« Page 3 sur 7 », rangée 36B).
+ */
 export class MiseEnPage {
   feuille: Feuille | null = null;
   /** Le pas des lignes d'écriture du papier, en pixels ; 0 : le texte ne suit aucune ligne. */
   ligne = 0;
-  private annonce = -1;
+  /** Où commence chaque page dans le texte, d'après la dernière mise en pages : de quoi y aller. */
+  debuts: number[] = [];
+  /** Les feuilles dessinées, une par page. */
+  papiers: HTMLElement | null = null;
+  private annonce = "";
 
-  constructor(private readonly onpages: (pages: number) => void) {}
+  constructor(private readonly onpages: (pages: number, courante: number) => void) {}
 
   /** Vrai si la feuille change. Une largeur nulle : la feuille sans fin. */
   regler(large: number, haute: number, bord: number): boolean {
@@ -68,18 +88,36 @@ export class MiseEnPage {
     return true;
   }
 
-  /** Le nombre de pages n'est dit que lorsqu'il change. */
-  signaler(pages: number): void {
-    if (pages === this.annonce) return;
-    this.annonce = pages;
-    this.onpages(pages);
+  /** Le nombre de pages et la page où l'on est ne sont dits que lorsqu'ils changent. */
+  signaler(pages: number, courante = 0): void {
+    const annonce = `${pages}/${courante}`;
+    if (annonce === this.annonce) return;
+    this.annonce = annonce;
+    this.onpages(pages, courante);
   }
+}
+
+/** La page d'une hauteur comptée depuis le haut de la première feuille : de 1 au nombre de pages. */
+export function pageA(hauteur: number, feuille: Feuille, nombre: number): number {
+  const page = Math.floor(hauteur / (feuille.hauteur + ECART)) + 1;
+  return Math.min(Math.max(page, 1), Math.max(nombre, 1));
+}
+
+/**
+ * Où l'on est : la page du curseur s'il est à l'écran, sinon celle du milieu de l'écran. `haut` : le haut de la première
+ * feuille à l'écran ; `curseur` : le haut du curseur à l'écran, ou rien s'il n'est pas dans le texte.
+ */
+export function pageCourante(feuille: Feuille, nombre: number, haut: number, hauteurVue: number, curseur: number | null): number {
+  const ici = curseur !== null && curseur >= 0 && curseur <= hauteurVue ? curseur : hauteurVue / 2;
+  return pageA(ici - haut, feuille, nombre);
 }
 
 /** Ce que porte une décoration : de quoi la comparer à celle qu'il faudrait. */
 type Marque =
   | { genre: "saut"; position: number; hauteur: number }
   | { genre: "code"; position: number; hauteur: number }
+  /** Dans un paragraphe coupé entre deux pages : l'espace s'ouvre au début de la ligne qui passe. */
+  | { genre: "texte"; position: number; hauteur: number }
   | { genre: "ligne"; position: number; fin: number; hauteur: number }
   | { genre: "figure"; position: number; fin: number; haute: number; large: number }
   /** Sous un bloc, ce qu'il lui manque pour finir sur une ligne d'écriture ; `libre` : une image seule, sans ligne vide après elle. */
@@ -117,6 +155,18 @@ function decoration(marque: Marque): Decoration {
         },
         { side: -1, key: `saut-de-code-${marque.hauteur}`, ignoreSelection: true, marque },
       );
+    case "texte":
+      // Au début d'une ligne d'un paragraphe : les lignes d'avant restent où elles sont, la suite commence la page suivante.
+      return Decoration.widget(
+        marque.position,
+        () => {
+          const espace = document.createElement("span");
+          espace.className = "saut-de-texte";
+          espace.style.height = `${marque.hauteur}px`;
+          return espace;
+        },
+        { side: -1, key: `saut-de-texte-${marque.hauteur}`, ignoreSelection: true, marque },
+      );
     case "ligne":
       return Decoration.node(
         marque.position,
@@ -145,7 +195,7 @@ function decoration(marque: Marque): Decoration {
 function marquesEnPlace(etat: EditorState): Marque[] {
   return (cle.getState(etat) ?? DecorationSet.empty).find().map((trouvee) => {
     const marque = (trouvee.spec as { marque: Marque }).marque;
-    return marque.genre === "saut" || marque.genre === "code"
+    return marque.genre === "saut" || marque.genre === "code" || marque.genre === "texte"
       ? { ...marque, position: trouvee.from }
       : { ...marque, position: trouvee.from, fin: trouvee.to };
   });
@@ -177,8 +227,11 @@ type Mesuree = Boite & {
   position: number;
   fin: number;
   element: HTMLElement;
-  /** Comment la pousser : un espace avant son bloc, en haut des cases de sa ligne, ou au début de sa ligne de code. */
-  mode: "espace" | "ligne" | "code";
+  /**
+   * Comment la pousser : un espace avant son bloc, en haut des cases de sa ligne, au début de sa ligne de code, ou au
+   * début de sa ligne dans un paragraphe.
+   */
+  mode: "espace" | "ligne" | "code" | "texte";
   /** Où commence et où finit ce qu'elle montre, sur l'écran, au moment de la mesure. */
   hautReel: number;
   basReel: number;
@@ -243,6 +296,47 @@ function dessinDe(figure: HTMLElement): Element | null {
   return boite.querySelector("img") ?? boite;
 }
 
+/** Une ligne d'un paragraphe à l'écran : le haut et le bas de ses lettres, et son bord gauche. */
+type LigneVue = { haut: number; bas: number; gauche: number };
+
+/**
+ * Les lignes d'un paragraphe, de haut en bas, d'après les rectangles de son texte et de ce qu'il contient d'autre (une
+ * image, une formule) ; les espaces ouverts par la mise en pages n'en sont pas.
+ */
+function lignesDe(element: HTMLElement): LigneVue[] {
+  const rectangles: DOMRect[] = [];
+  const plage = document.createRange();
+  const marcheur = document.createTreeWalker(element, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
+    acceptNode: (noeud) => {
+      if (!(noeud instanceof Element)) return NodeFilter.FILTER_ACCEPT;
+      if (noeud.classList.contains("ProseMirror-widget") || noeud.classList.contains(CLASSE_CACHE)) return NodeFilter.FILTER_REJECT;
+      if (noeud.classList.contains("image") || noeud.classList.contains("formule")) {
+        rectangles.push(noeud.getBoundingClientRect());
+        return NodeFilter.FILTER_REJECT;
+      }
+      return NodeFilter.FILTER_SKIP;
+    },
+  });
+  for (let noeud = marcheur.nextNode(); noeud; noeud = marcheur.nextNode()) {
+    if (!noeud.textContent) continue;
+    plage.selectNodeContents(noeud);
+    rectangles.push(...plage.getClientRects());
+  }
+  const lignes: LigneVue[] = [];
+  for (const rectangle of rectangles.filter((r) => r.height > 0).sort((a, b) => a.top - b.top)) {
+    const derniere = lignes[lignes.length - 1];
+    // Ce qui commence avant le bas de la ligne en cours est sur elle : une image plus haute que le texte, une formule.
+    if (derniere && rectangle.top < derniere.bas - 1) {
+      derniere.haut = Math.min(derniere.haut, rectangle.top);
+      derniere.bas = Math.max(derniere.bas, rectangle.bottom);
+      derniere.gauche = Math.min(derniere.gauche, rectangle.left);
+    } else {
+      lignes.push({ haut: rectangle.top, bas: rectangle.bottom, gauche: rectangle.left });
+    }
+  }
+  return lignes;
+}
+
 /**
  * Les boîtes de la fiche, de haut en bas, à leur place naturelle : les espaces déjà ouverts et les cales déjà posées
  * sont retirés, pour que le calcul ne dépende pas de ce qu'il a produit la fois d'avant. `levees` : de combien chaque
@@ -252,7 +346,7 @@ function dessinDe(figure: HTMLElement): Element | null {
 function relever(vue: EditorView, marge: number, utile: number, levees: readonly number[] = []): Mesuree[] {
   const racine = vue.dom;
   const origine = racine.getBoundingClientRect().top + marge;
-  const espaces = [...racine.querySelectorAll<HTMLElement>(".saut-de-page, .saut-de-code, tr.saut-de-ligne")].filter(
+  const espaces = [...racine.querySelectorAll<HTMLElement>(".saut-de-page, .saut-de-code, .saut-de-texte, tr.saut-de-ligne")].filter(
     (espace) => !espace.closest(`.${CLASSE_CACHE}`),
   );
   let prochain = 0;
@@ -270,11 +364,18 @@ function relever(vue: EditorView, marge: number, utile: number, levees: readonly
   const decalageDe = (espace: HTMLElement) =>
     espace.tagName === "TR"
       ? sautDeLaLigne(espace)
-      : espace.classList.contains("saut-de-code")
+      : espace.classList.contains("saut-de-code") || espace.classList.contains("saut-de-texte")
         ? espace.getBoundingClientRect().height
         : decalageDeLEspace(espace).decalage;
 
   const boites: Mesuree[] = [];
+  /** Le bloc qui vient est le premier après un titre : sa première boîte ne s'en sépare pas. */
+  let apresTitre = false;
+  const ajouter = (boite: Mesuree) => {
+    if (apresTitre && !boite.saut) boite.attache = true;
+    apresTitre = false;
+    boites.push(boite);
+  };
   const poser = (
     genre: Genre,
     noeud: Node,
@@ -289,7 +390,7 @@ function relever(vue: EditorView, marge: number, utile: number, levees: readonly
     const levee = noeud.type.name === "heading" ? (levees[noeud.attrs.level as number] ?? 0) : 0;
     const haut = depuis.getBoundingClientRect().top - (depuis === element ? levee : 0);
     const bas = element.getBoundingClientRect().bottom - levee;
-    boites.push({
+    ajouter({
       genre,
       ...(noeud.type.name === "saut_de_page" ? { saut: noeud.attrs.blanche ? ("blanche" as const) : ("page" as const) } : {}),
       ...(entete ? { entete, rappel: Math.max(0, entete.getBoundingClientRect().height - sautDeLaLigne(entete)) } : {}),
@@ -307,21 +408,25 @@ function relever(vue: EditorView, marge: number, utile: number, levees: readonly
   };
 
   /**
-   * Un bloc de code plus haut qu'une page ne peut pas descendre entier : il se range ligne par ligne. Plus court, il
-   * reste un bloc, poussé d'une pièce.
+   * Un bloc de code se range ligne par ligne, comme un paragraphe : il se coupe entre deux lignes, avec au moins deux
+   * lignes de chaque côté. Trop court pour cela, il reste un bloc, poussé d'une pièce.
    */
   const poserCode = (noeud: Node, position: number, cible: number, element: HTMLElement, depuis: HTMLElement) => {
     const ouverts = [...element.querySelectorAll<HTMLElement>(".saut-de-code")];
     const dedans = ouverts.reduce((somme, espace) => somme + espace.getBoundingClientRect().height, 0);
     const cadre = element.getBoundingClientRect();
     const texte = noeud.textContent;
-    if (cadre.height - dedans <= utile + MEME || !texte.includes("\n")) {
+    const lignes = texte.split("\n");
+    // Plus haut qu'une page, il se range ligne par ligne quoi qu'il arrive : il ne tiendrait sur aucune.
+    if (lignes.length < 2 || (lignes.length < 2 * LIGNES_DE_GARDE && cadre.height - dedans <= utile + MEME)) {
       poser("bloc", noeud, position, cible, element, depuis, dedans);
       return;
     }
     retirerAvant(depuis);
     let debut = position + 1;
-    const lignes = texte.split("\n");
+    const attaches = lignesAttachees(lignes.length);
+    // Trop court pour être coupé selon la règle mais plus haut qu'une page : il se coupe où il faut.
+    const libre = lignes.length < 2 * LIGNES_DE_GARDE;
     lignes.forEach((ligne, rang) => {
       const fin = debut + ligne.length;
       let haut: number;
@@ -344,8 +449,9 @@ function relever(vue: EditorView, marge: number, utile: number, levees: readonly
         }
       }
       if (rang === lignes.length - 1) bas = Math.max(bas, cadre.bottom);
-      boites.push({
+      ajouter({
         genre: "bloc",
+        ...(attaches[rang] && !libre ? { attache: true } : {}),
         haut: haut - origine - retire,
         hauteur: Math.max(0, bas - haut),
         cible: rang === 0 ? cible : debut,
@@ -358,6 +464,67 @@ function relever(vue: EditorView, marge: number, utile: number, levees: readonly
       });
       debut = fin + 1;
     });
+  };
+  /**
+   * Un paragraphe se range ligne par ligne : il se coupe entre deux lignes, avec au moins deux lignes de chaque côté.
+   * Une ligne dont on ne trouve pas le début dans le texte reste avec celle d'avant. Rend faux pour un paragraphe trop
+   * court pour être coupé : il reste un bloc.
+   */
+  const poserTexte = (noeud: Node, position: number, cible: number, element: HTMLElement, depuis: HTMLElement): boolean => {
+    const vues = lignesDe(element);
+    if (vues.length < 2 * LIGNES_DE_GARDE) return false;
+    retirerAvant(depuis);
+    // Les espaces déjà ouverts dans ce paragraphe : chaque ligne est descendue de ceux qui sont au-dessus d'elle.
+    const dedans: { bas: number; hauteur: number }[] = [];
+    for (; prochain < espaces.length && element.contains(espaces[prochain] as HTMLElement); prochain++) {
+      const espace = (espaces[prochain] as HTMLElement).getBoundingClientRect();
+      dedans.push({ bas: espace.bottom, hauteur: espace.height });
+    }
+    const descente = (ligne: LigneVue) => dedans.filter((espace) => espace.bas <= ligne.haut + MEME).reduce((somme, espace) => somme + espace.hauteur, 0);
+    const lignes = vues.map((ligne) => {
+      const ouvert = descente(ligne);
+      return { ...ligne, ouvert, hautNaturel: ligne.haut - ouvert, basNaturel: ligne.bas - ouvert };
+    });
+    const total = dedans.reduce((somme, espace) => somme + espace.hauteur, 0);
+    const cadre = element.getBoundingClientRect();
+    const fin = position + noeud.nodeSize - 1;
+    const attaches = lignesAttachees(lignes.length);
+    lignes.forEach((ligne, rang) => {
+      const precedente = lignes[rang - 1];
+      const suivante = lignes[rang + 1];
+      // Entre deux lignes, la limite est au milieu de l'interligne : la place de chacune, sans rien laisser entre elles.
+      const haut = precedente ? (precedente.basNaturel + ligne.hautNaturel) / 2 : depuis.getBoundingClientRect().top;
+      const bas = suivante ? (ligne.basNaturel + suivante.hautNaturel) / 2 : cadre.bottom - total;
+      let debut = rang === 0 ? cible : null;
+      if (rang > 0) {
+        const trouve = vue.posAtCoords({ left: ligne.gauche + 1, top: (ligne.haut + ligne.bas) / 2 });
+        const ici = trouve?.pos;
+        // Le début de la ligne, dans ce paragraphe, et bien sur cette ligne : sinon, on ne coupe pas avant elle.
+        if (ici !== undefined && ici > position + 1 && ici < fin) {
+          try {
+            const tete = vue.coordsAtPos(ici, 1);
+            if (tete.top >= ligne.haut - 2 && tete.top < ligne.bas) debut = ici;
+          } catch {
+            debut = null;
+          }
+        }
+      }
+      ajouter({
+        genre: "bloc",
+        ...(attaches[rang] || debut === null ? { attache: true } : {}),
+        haut: haut - origine - retire,
+        hauteur: Math.max(0, bas - haut),
+        cible: debut ?? position,
+        position: debut ?? position,
+        fin: debut ?? position,
+        element,
+        mode: rang === 0 || debut === null ? "espace" : "texte",
+        hautReel: haut + ligne.ouvert,
+        basReel: bas + ligne.ouvert,
+      });
+    });
+    retire += total;
+    return true;
   };
   /** Le bas d'un contenant (son trait, son retrait) appartient à sa dernière boîte. */
   const finir = (premiere: number, contenant: HTMLElement) => {
@@ -391,6 +558,8 @@ function relever(vue: EditorView, marge: number, utile: number, levees: readonly
     // Un élément caché rend un rectangle nul : mesuré, il fausserait toute la suite.
     if (estCache(element)) return;
     const premiere = boites.length;
+    // Une liste se coupe entre deux puces, comme en lecture : ce que contient un point reste d'un seul tenant.
+    const dansUnPoint = vue.state.doc.resolve(position).parent.type.name === "list_item";
     if (CONTENANTS.has(noeud.type.name)) {
       noeud.forEach((enfant, decalage, rang) => {
         const ici = position + 1 + decalage;
@@ -416,15 +585,49 @@ function relever(vue: EditorView, marge: number, utile: number, levees: readonly
         else poser("ligne", ligne, ici, ici, rangee, rangee, propre, entete);
       });
       finir(premiere, element);
-    } else if (noeud.type.name === "code_block" && !estFigure(noeud, element)) {
+    } else if (noeud.type.name === "code_block" && !estFigure(noeud, element) && !dansUnPoint) {
       poserCode(noeud, position, cible, element, depuis);
-    } else {
+    } else if (noeud.type.name !== "paragraph" || estFigure(noeud, element) || dansUnPoint || !poserTexte(noeud, position, cible, element, depuis)) {
       poser(estFigure(noeud, element) ? "figure" : "bloc", noeud, position, cible, element, depuis);
     }
     terminer(premiere, noeud, position, element);
+    // Un titre ne reste pas seul en bas d'une page : il part avec le début de ce qui le suit.
+    if (noeud.type.name === "heading") apresTitre = true;
   };
   vue.state.doc.forEach((noeud, position) => visiter(noeud, position, position));
   return boites;
+}
+
+/** Où commence chaque page dans le texte : la place de la première boîte posée sur elle. */
+function debutsDesPages(boites: readonly Mesuree[], resultat: Pagination, geometrie: Geometrie): number[] {
+  const pas = pasDePage(geometrie);
+  const debuts: number[] = [];
+  appliquer(boites, resultat, geometrie).forEach((placee, indice) => {
+    const boite = boites[indice] as Mesuree;
+    // Une ligne de tableau poussée grandit par le haut : son texte est en bas de sa place.
+    const haut = boite.genre === "ligne" ? placee.haut + placee.hauteur - boite.hauteur : placee.haut;
+    const page = Math.max(0, Math.floor((haut + MEME) / pas));
+    if (debuts[page] === undefined) debuts[page] = boite.mode === "ligne" ? boite.position + 1 : boite.cible;
+  });
+  // Une page sans boîte qui commence sur elle (une page blanche, la suite d'un grand bloc) : celle d'avant.
+  for (let page = 0; page < resultat.pages; page++) debuts[page] ??= debuts[page - 1] ?? 0;
+  return debuts.slice(0, resultat.pages);
+}
+
+/**
+ * « Aller à la page » : la fiche glisse jusqu'au haut de cette page, et le curseur se pose au début de son texte. Rien
+ * sans pages, ou pour une page qui n'existe pas.
+ */
+export function allerALaPage(vue: EditorView, mise: MiseEnPage, page: number): boolean {
+  const papier = mise.papiers?.children[page - 1];
+  const debut = mise.debuts[page - 1];
+  if (!mise.feuille || !(papier instanceof HTMLElement) || debut === undefined) return false;
+  const { doc } = vue.state;
+  const ici = doc.resolve(Math.min(Math.max(debut, 0), doc.content.size));
+  vue.dispatch(vue.state.tr.setSelection(Selection.near(ici, 1)));
+  vue.focus();
+  glisserJusqua(papier);
+  return true;
 }
 
 /** Une image seule dans son paragraphe, ou un bloc qui montre son dessin : cela ne se coupe pas, et se réduit. */
@@ -502,6 +705,8 @@ function coupes(vue: EditorView, parent: HTMLElement, boites: Mesuree[], resulta
       citation = estElement(cible) && cible.parentElement?.closest("blockquote") != null && vue.dom.contains(cible.parentElement);
       if (!citation) continue;
     }
+    // Un paragraphe coupé n'a ni fond ni trait qui traverse la marge : rien à redessiner, sauf dans une citation.
+    if (boite.mode === "texte" && !boite.element.closest("blockquote")) continue;
     const pageDAvant = (saut.page - 1) * pas;
     const pageDApres = saut.page * pas;
     const finDuTexte = pageDAvant + feuille.hauteur - feuille.marge;
@@ -696,13 +901,17 @@ export function pages(mise: MiseEnPage): Plugin<DecorationSet> {
         coupures.replaceChildren();
         dessine = "";
         dernieresPieces = [];
+        mise.debuts = [];
         if (feuille) {
           parent.insertBefore(papiers, vue.dom);
           parent.append(coupures);
+          mise.papiers = papiers;
           dessiner(1, [], []);
         } else {
           papiers.remove();
           coupures.remove();
+          mise.papiers = null;
+          pagesDessinees = 0;
           parent.style.removeProperty("--pages");
           if (parent.getAttribute("style") === "") parent.removeAttribute("style");
           if (parent.getAttribute("class") === "") parent.removeAttribute("class");
@@ -789,6 +998,10 @@ export function pages(mise: MiseEnPage): Plugin<DecorationSet> {
               marques.push({ genre: "code", position: boite.cible, hauteur: saut.decalage });
               continue;
             }
+            if (boite.mode === "texte") {
+              marques.push({ genre: "texte", position: boite.cible, hauteur: saut.decalage });
+              continue;
+            }
             // Les marges des voisins s'ajoutent à l'espace : elles ne se mesurent qu'une fois l'espace en place.
             const cible = vue.nodeDOM(boite.cible);
             const espace = estElement(cible) ? espaceAvant(cible) : null;
@@ -812,15 +1025,45 @@ export function pages(mise: MiseEnPage): Plugin<DecorationSet> {
             if (marque) marques.push(marque);
           });
           accord = memesMarques(marques, marquesEnPlace(vue.state));
-          // La page est telle que mesurée : les coupes se dessinent d'après elle.
+          // La page est telle que mesurée : les coupes se dessinent d'après elle, et l'on sait où commence chaque page.
           if (accord && feuille) pieces = coupes(vue, parent, boites, resultat, feuille);
+          if (accord && geometrie) mise.debuts = debutsDesPages(boites, resultat, geometrie);
           if (accord) break;
           vue.dispatch(vue.state.tr.setMeta(cle, { marques } satisfies Meta).setMeta("addToHistory", false));
         }
         desaccords = accord ? 0 : desaccords + 1;
         if (!feuille || (!accord && desaccords > 2)) return;
         dessiner(nombre, coupees, pieces);
-        mise.signaler(nombre);
+        pagesDessinees = nombre;
+        mise.signaler(nombre, situer(nombre));
+      };
+
+      /** Le nombre de pages dessinées, pour dire où l'on est sans refaire la mesure. */
+      let pagesDessinees = 0;
+
+      /** La page où l'on est : celle du curseur s'il est à l'écran, sinon celle du milieu de l'écran. */
+      const situer = (nombre: number) => {
+        const feuille = mise.feuille;
+        if (!feuille || nombre <= 0) return 0;
+        let curseur: number | null = null;
+        if (vue.hasFocus()) {
+          try {
+            curseur = vue.coordsAtPos(vue.state.selection.head).top;
+          } catch {
+            curseur = null;
+          }
+        }
+        return pageCourante(feuille, nombre, parent.getBoundingClientRect().top, window.innerHeight, curseur);
+      };
+
+      /** Après un défilement ou un mouvement du curseur, la page où l'on est se redit, une fois par image au plus. */
+      let suivi = 0;
+      const suivre = () => {
+        if (suivi || detruit) return;
+        suivi = requestAnimationFrame(() => {
+          suivi = 0;
+          if (mise.feuille && pagesDessinees > 0) mise.signaler(pagesDessinees, situer(pagesDessinees));
+        });
       };
 
       // Une image qui arrive, un schéma dessiné, une police chargée : la page change sans que le document change.
@@ -853,6 +1096,8 @@ export function pages(mise: MiseEnPage): Plugin<DecorationSet> {
       document.addEventListener("theme", repartir);
       document.fonts.addEventListener("loadingdone", repartir);
       void document.fonts.ready.then(planifier);
+      // La page où l'on est change en défilant.
+      document.addEventListener("scroll", suivre, { capture: true, passive: true });
 
       poser();
       planifier();
@@ -860,6 +1105,7 @@ export function pages(mise: MiseEnPage): Plugin<DecorationSet> {
         update(_vue, avant) {
           const change = mise.feuille !== posee || mise.ligne !== lignePosee;
           if (change) poser();
+          if (!avant.selection.eq(vue.state.selection)) suivre();
           // Une section repliée ou dépliée : le texte est le même, mais plus aux mêmes places.
           if (!change && avant.doc === vue.state.doc && memeRepli(avant, vue.state)) return;
           desaccords = 0;
@@ -876,6 +1122,8 @@ export function pages(mise: MiseEnPage): Plugin<DecorationSet> {
           vue.dom.removeEventListener("compositionend", planifier);
           document.removeEventListener("theme", repartir);
           document.fonts.removeEventListener("loadingdone", repartir);
+          document.removeEventListener("scroll", suivre, { capture: true });
+          cancelAnimationFrame(suivi);
           sonde.remove();
           papiers.remove();
           coupures.remove();

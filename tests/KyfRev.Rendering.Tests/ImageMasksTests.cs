@@ -10,6 +10,22 @@ public sealed class ImageMasksTests
         string.Join(" | ", masks.Select(mask => FormattableString.Invariant($"{mask.X:0.###},{mask.Y:0.###},{mask.Width:0.###},{mask.Height:0.###}")));
 
     [TestMethod]
+    public void Another_frame_keeps_the_masks_left_inside_it_on_the_same_part_of_the_picture()
+    {
+        ImageMask[] masks = [new(0.2, 0.2, 0.2, 0.2), new(0, 0, 0.1, 0.1)];
+
+        var framed = ImageMasks.Reframe(masks, null, new ImageMask(0.1, 0.1, 0.8, 0.8));
+
+        Assert.AreEqual("kyfrev-masques:12.5,12.5,25,25", ImageMasks.ToTitle(framed), "le second sort du cadre et s'en va");
+        Assert.AreEqual("kyfrev-masques:20,20,20,20", ImageMasks.ToTitle(ImageMasks.Reframe(framed, new ImageMask(0.1, 0.1, 0.8, 0.8), null)));
+        Assert.IsEmpty(ImageMasks.Reframe([], null, new ImageMask(0.5, 0.5, 0.5, 0.5)));
+        // Les mêmes nombres que l'éditeur visuel (image.test.ts) : un titre écrit d'un côté se relit pareil de l'autre.
+        Assert.AreEqual(
+            "kyfrev-largeur:60 kyfrev-masques:10.8,5.9,4,4.5",
+            ImageLooks.Change("kyfrev-largeur:60 kyfrev-cadre:10,5,80,90 kyfrev-masques:1,1,5,5", look => look with { Crop = null, Masks = ImageMasks.Reframe(look.Masks, look.Crop, null) }).Title);
+    }
+
+    [TestMethod]
     public void Masks_are_written_in_percent_and_read_back_the_same()
     {
         var title = ImageMasks.ToTitle(Two);

@@ -203,6 +203,21 @@ internal sealed class TextLayer(Func<string, Brush?> findBrush)
         return true;
     }
 
+    /// <summary>
+    /// Coupe un morceau de texte en deux, à <paramref name="offset"/> caractères de son début : la mise en pages coupe un
+    /// paragraphe entre deux lignes (rangée 36B). Rend le second morceau ; rien si ce morceau n'est pas connu ici.
+    /// </summary>
+    public Run? Cut(Run run, int offset)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        if (!_byRun.TryGetValue(run, out var segment) || offset <= 0 || offset >= segment.Length)
+        {
+            return null;
+        }
+        SplitAt(segment.Start + offset);
+        return run.NextInline as Run;
+    }
+
     /// <summary>Coupe le morceau qui contient <paramref name="position"/>, s'il la contient en son milieu.</summary>
     private void SplitAt(int position)
     {

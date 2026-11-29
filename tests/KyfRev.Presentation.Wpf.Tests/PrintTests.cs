@@ -363,6 +363,8 @@ public sealed class PrintTests
             TestShell.Flush();
 
             var total = print.TotalPages;
+            // Les paragraphes se coupent entre deux lignes (rangée 36B), à l'aperçu comme à l'impression.
+            Assert.IsGreaterThan(0, view.Viewer.SplitParagraphs);
             Assert.IsGreaterThan(3, total);
             Assert.AreEqual(total, view.Viewer.PageCount);
             Assert.AreEqual(layout.WidthPixels, view.PageCanvas.Width);

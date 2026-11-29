@@ -147,7 +147,7 @@ const editeur: EditeurVisuel = new EditeurVisuel(parent, {
   },
   dessin: demanderDessin,
   ondessin: (language, code, position) => envoyer({ kind: "editDiagram", language, code, position }),
-  onpages: (count) => envoyer({ kind: "pages", count }),
+  onpages: (count, current) => envoyer({ kind: "pages", count, current }),
 });
 
 function demanderLien(): void {
@@ -287,6 +287,12 @@ function traiter(message: VersEditeur): void {
       break;
     case "page":
       editeur.page(message.width, message.height, message.margin);
+      break;
+    case "goToPage":
+      editeur.allerALaPage(message.page);
+      break;
+    case "crop":
+      editeur.rognage(message.action, message.value ?? null);
       break;
     case "listOpen":
       listeOuverte = message.open;

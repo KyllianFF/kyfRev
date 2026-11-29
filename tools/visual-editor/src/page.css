@@ -406,8 +406,8 @@ html.en-pages body {
   display: none !important;
 }
 
-/* L'espace ouvert au début d'une ligne, dans un bloc de code plus haut qu'une page. */
-.editeur-visuel .saut-de-code {
+/* L'espace ouvert au début d'une ligne, dans un bloc de code ou un paragraphe coupé entre deux pages. */
+.editeur-visuel :is(.saut-de-code, .saut-de-texte) {
   display: block;
   pointer-events: none;
   user-select: none;

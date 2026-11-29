@@ -729,7 +729,7 @@ public sealed partial class ReadingTests
     }
 
     [STATestMethod]
-    public void A_sheet_with_a_page_format_is_read_in_pages_without_cutting_a_block()
+    public void A_sheet_with_a_page_format_is_read_in_pages_cutting_paragraphs_between_two_lines()
     {
         var body = string.Join("\n\n", Enumerable.Range(1, 40).Select(index => $"Paragraphe {index} : " + string.Join(' ', Enumerable.Repeat("des mots qui font des lignes", 6))))
             + "\n\n| a | b |\n|---|---|\n" + string.Join("\n", Enumerable.Range(1, 30).Select(index => $"| ligne {index} | une case assez longue pour tenir sur plusieurs lignes dans une feuille étroite |")) + "\n";
@@ -744,6 +744,7 @@ public sealed partial class ReadingTests
             viewer.UpdateLayout();
             Assert.AreEqual(0, viewer.PageCount, "sans feuille, pas de pages");
             var endless = viewer.Document!.Blocks.Select(block => block.Margin.Top).ToList();
+            var natural = viewer.Document.Blocks.ToDictionary(block => block, block => block.Margin.Top);
 
             var counted = 0;
             viewer.PageCountChanged += (_, _) => counted++;
@@ -762,8 +763,12 @@ public sealed partial class ReadingTests
             Assert.AreEqual(layout.WidthPixels, viewer.PagePaper.SheetWidth);
             Assert.AreEqual(layout.HeightPixels, viewer.PagePaper.FirstSheetHeight, 0.5);
             Assert.AreEqual(layout.MarginPixels, viewer.Document.PagePadding.Left);
-            var pushed = viewer.Document.Blocks.Where((block, index) => block.Margin.Top > endless[index] + 1).ToList();
+            // Un paragraphe qui commence une page, ou la suite d'un paragraphe coupé entre deux lignes (rangée 36B).
+            var pushed = viewer.Document.Blocks.Where(block => block.Margin.Top > natural.GetValueOrDefault(block) + 1).ToList();
             Assert.IsGreaterThan(1, pushed.Count, "des paragraphes commencent une page");
+            Assert.IsGreaterThan(0, viewer.SplitParagraphs, "des paragraphes se coupent entre deux lignes");
+            var cut = pushed.OfType<Paragraph>().First(part => !natural.ContainsKey(part));
+            Assert.AreEqual(0, ((Paragraph)cut.PreviousBlock).Margin.Bottom, "les deux morceaux se touchent : rien ne s'ajoute entre eux");
             var table = viewer.Document.Blocks.OfType<Table>().Single();
             Assert.IsTrue(table.RowGroups.SelectMany(group => group.Rows).Any(row => row.Cells[0].Padding.Top > 40), "une ligne du tableau commence une page");
 
@@ -786,6 +791,9 @@ public sealed partial class ReadingTests
             Assert.AreEqual(0, viewer.PageCount);
             Assert.AreEqual(0, viewer.PageBands.Count);
             Assert.AreEqual(0, viewer.PagePaper.Count);
+            // Les paragraphes coupés se sont rejoints : les mêmes blocs qu'au départ, aux mêmes marges.
+            Assert.AreEqual(0, viewer.SplitParagraphs);
+            CollectionAssert.AreEqual(natural.Keys.ToList(), viewer.Document.Blocks.ToList());
             CollectionAssert.AreEqual(endless, viewer.Document.Blocks.Select(block => block.Margin.Top).ToList());
             Assert.IsTrue(table.RowGroups.SelectMany(group => group.Rows).All(row => row.Cells[0].Padding.Top < 40));
             Assert.AreEqual(0, viewer.Document.PagePadding.Left);
@@ -1340,7 +1348,7 @@ internal sealed class ReadingVault : IDisposable
 
     public FakeSpelling Spelling { get; } = new();
 
-    public SheetPageViewModel Page(bool markdown = true, bool revising = false, Func<bool>? activeRecall = null, ISpeech? speech = null, INetworkSchemas? schemas = null, bool words = false, SheetSharingViewModel? sharing = null, Func<ReadingColumn>? column = null, SheetActionsViewModel? actions = null, string? sheet = null) => new(App.Sheets, App.Annotations, Bar, sheet ?? SheetId, () => Backs++, OpenedSheets.Add, Links, sheet => new SheetEditorViewModel(sheet, App.Editing, App.Sheets, new EditorEnvironment(Spelling, FakeEnvironment.WebData, markdown, () => schemas)), revising, activeRecall) { ReadAloud = speech is null ? null : new ReadAloudViewModel(speech), MarksDefinedWords = words, OpenPassage = (sheet, passage) => OpenedPassages.Add((sheet, passage)), Sharing = sharing, Column = column, SheetActions = actions };
+    public SheetPageViewModel Page(bool markdown = true, bool revising = false, Func<bool>? activeRecall = null, ISpeech? speech = null, INetworkSchemas? schemas = null, bool words = false, SheetSharingViewModel? sharing = null, Func<ReadingColumn>? column = null, SheetActionsViewModel? actions = null, string? sheet = null, PageSetupViewModel? pageSetup = null) => new(App.Sheets, App.Annotations, Bar, sheet ?? SheetId, () => Backs++, OpenedSheets.Add, Links, sheet => new SheetEditorViewModel(sheet, App.Editing, App.Sheets, new EditorEnvironment(Spelling, FakeEnvironment.WebData, markdown, () => schemas)), revising, activeRecall) { ReadAloud = speech is null ? null : new ReadAloudViewModel(speech), MarksDefinedWords = words, OpenPassage = (sheet, passage) => OpenedPassages.Add((sheet, passage)), Sharing = sharing, Column = column, SheetActions = actions, PageSetup = pageSetup };
 
     /// <summary>Les fiches rouvertes sur un passage, avec ce passage.</summary>
     public List<(string Sheet, string Passage)> OpenedPassages { get; } = [];
