@@ -264,7 +264,9 @@ export class RognageEnCours {
     this.annonceur.className = "rognage-annonce";
     this.annonceur.setAttribute("aria-live", "polite");
     this.element.append(this.fond, this.contour, this.annonceur);
-    this.poser(boite);
+    // Rognée, la boîte a la taille de son cadre et cache le reste. Entière, l'image est à mesurer elle-même : sa boîte
+    // compte aussi le bas de la ligne, sous elle, et l'image entière du rognage en était étirée vers le bas.
+    this.poser(depart ? boite : image);
     hote.classList.add("en-rognage");
     hote.append(this.element);
     this.element.addEventListener("pointerdown", (appui) => this.saisir(appui));

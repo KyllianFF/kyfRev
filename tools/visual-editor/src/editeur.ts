@@ -1225,7 +1225,10 @@ export class EditeurVisuel {
     const element = this.vue.nodeDOM(selection.from);
     const image = element instanceof HTMLElement ? element.querySelector("img") : null;
     const cadre = apparence?.cadre;
-    const boite = element instanceof HTMLElement ? element.getBoundingClientRect() : null;
+    // La taille montrée : celle du cadre d'une image rognée (sa boîte), celle de l'image sinon ; sa boîte compte alors
+    // aussi le bas de la ligne, sous elle.
+    const montree = cadre ? element : (image ?? element);
+    const boite = montree instanceof HTMLElement ? montree.getBoundingClientRect() : null;
     return {
       position: selection.from,
       address: image?.getAttribute("src") ?? "",
