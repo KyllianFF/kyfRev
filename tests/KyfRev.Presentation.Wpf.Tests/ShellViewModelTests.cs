@@ -326,9 +326,9 @@ public sealed class ShellViewModelTests
     public void Help_and_search_never_overlap()
     {
         var shell = new TestShell().Shell;
-        Assert.HasCount(17, shell.Shortcuts);
+        Assert.HasCount(19, shell.Shortcuts);
         Assert.AreEqual("Ctrl+Maj+L", shell.Shortcuts[^1].Keys);
-        Assert.AreEqual("F11 | Ctrl+Entrée | Entrée, Espace | H | Ctrl+E | Ctrl+P | Ctrl+Maj+P | Ctrl+Maj+N | Ctrl+→", string.Join(" | ", shell.Shortcuts.Skip(3).Take(9).Select(shortcut => shortcut.Keys)));
+        Assert.AreEqual("F11 | Ctrl+Entrée | Entrée, Espace | H | Ctrl+E | Ctrl+Maj+O | Ctrl+Tab, Ctrl+Maj+Tab | Ctrl+P | Ctrl+Maj+P | Ctrl+Maj+N | Ctrl+→", string.Join(" | ", shell.Shortcuts.Skip(3).Take(11).Select(shortcut => shortcut.Keys)));
         shell.OpenPalette();
         shell.ShowHelp();
         Assert.IsTrue(shell.IsHelpOpen);

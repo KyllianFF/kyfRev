@@ -437,6 +437,8 @@ internal static class Composition
             provider.GetRequiredService<DefinitionsPageViewModel>().SheetActions = sheetActions;
             provider.GetRequiredService<ExtensionEngine>().Screen = new ExtensionScreen(shell, provider.GetRequiredService<ReviewNavigation>());
             provider.GetRequiredService<DashboardPageViewModel>().ExtensionCards = extensionPages.CardsAsync;
+            // Aujourd'hui compte les problèmes de santé à chaque visite : la pastille de « Santé du coffre » suit (comme la 0.x).
+            provider.GetRequiredService<DashboardPageViewModel>().HealthCounted = provider.GetRequiredService<HealthPageViewModel>().Count;
             shell.WorkspaceOpening += (_, _) =>
             {
                 extensionPages.VaultChanged();

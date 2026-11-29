@@ -345,7 +345,7 @@ public sealed class PaperAndShortcutsTests
 
             ShortcutMap.Use("aide=F2");
             shell.RefreshShortcuts();
-            Assert.AreEqual("F2", shell.Shortcuts.Single(shortcut => shortcut.Description == ShellText.ShortcutHelp).Keys);
+            Assert.AreEqual("F2, ?", shell.Shortcuts.Single(shortcut => shortcut.Description == ShellText.ShortcutHelp).Keys);
         }
         finally
         {

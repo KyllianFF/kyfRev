@@ -123,6 +123,15 @@
   <data name="ShortcutHelp" xml:space="preserve">
     <value>Afficher les raccourcis clavier</value>
   </data>
+  <data name="ShortcutHelpKeys" xml:space="preserve">
+    <value>{0}, ?</value>
+  </data>
+  <data name="ShortcutOutline" xml:space="preserve">
+    <value>Plan de la fiche : l'ouvrir ou le fermer</value>
+  </data>
+  <data name="ShortcutRibbonTab" xml:space="preserve">
+    <value>Onglet suivant du ruban, ou précédent avec Maj, en écriture</value>
+  </data>
   <data name="ShortcutNext" xml:space="preserve">
     <value>Élément suivant de la séance, ou le passer</value>
   </data>

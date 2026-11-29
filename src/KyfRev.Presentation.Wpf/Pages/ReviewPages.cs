@@ -712,6 +712,19 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
         }
     }
 
+    /// <summary>
+    /// Ctrl+Maj+O, comme dans la 0.x : le plan de la fiche s'ouvre, ou se referme, comme d'un clic sur son bouton. Rien
+    /// pour une fiche sans titre, ou dans la vue Markdown, où le bouton n'est pas.
+    /// </summary>
+    [RelayCommand]
+    private void ToggleOutline()
+    {
+        if (HasOutline && ShowsPanelToggles)
+        {
+            IsOutlineOn = !IsOutlineOn;
+        }
+    }
+
     /// <summary>Le bouton des passages : à côté du texte s'ils y tiennent, sinon par-dessus.</summary>
     public bool IsPassagesOn
     {

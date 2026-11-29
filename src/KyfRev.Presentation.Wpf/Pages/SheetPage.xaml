@@ -194,6 +194,7 @@
   <UserControl.InputBindings>
     <KeyBinding shell:ShortcutMap.Id="valider" Key="Enter" Modifiers="Control" Command="{Binding ValidateShortcut}" />
     <KeyBinding shell:ShortcutMap.Id="ecrire" Key="E" Modifiers="Control" Command="{Binding ToggleWritingCommand}" />
+    <KeyBinding shell:ShortcutMap.Id="plan" Key="O" Modifiers="Control+Shift" Command="{Binding ToggleOutlineCommand}" />
     <!-- Ctrl+P ouvre « Imprimer » ; Ctrl+Maj+P, « Partager », où la fiche sort en PDF ou en page web. Ces touches se changent dans les paramètres. -->
     <KeyBinding shell:ShortcutMap.Id="imprimer" Key="P" Modifiers="Control" Command="{Binding RequestPrintCommand}" />
     <KeyBinding shell:ShortcutMap.Id="partager" Key="P" Modifiers="Control+Shift" Command="{Binding RequestShareCommand}" />
@@ -285,6 +286,7 @@
               </Style>
             </StackPanel.Style>
             <ToggleButton x:Name="OutlineToggle" Content="{x:Static pages:ReadingText.Outline}" IsChecked="{Binding IsOutlineOn}" Margin="0,0,8,0"
+                          ToolTip="{shell:Shortcut plan, Format={x:Static pages:ReadingText.OutlineTip}}"
                           Visibility="{Binding HasOutline, Converter={StaticResource Visible}}" />
             <ToggleButton x:Name="PassagesToggle" Content="{Binding PassagesLabel}" IsChecked="{Binding IsPassagesOn}" Margin="0,0,8,0"
                           Visibility="{Binding HasPassages, Converter={StaticResource Visible}}" />
