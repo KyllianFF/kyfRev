@@ -322,7 +322,7 @@ public sealed partial class VisualEditorTests
         UiThread.Until(() => scene.Visual!.HasShownText);
         Assert.IsFalse(scene.Visual!.GaveUpWaiting, "c'est son texte qui a montré l'éditeur, pas l'attente");
         Assert.AreEqual(Visibility.Visible, scene.Visual.View.Visibility);
-        Assert.AreEqual(Visibility.Collapsed, page.SheetText.Visibility);
+        UiThread.Until(() => page.SheetText.Visibility == Visibility.Collapsed);
 
         // Retour à la lecture : le texte se lit et répond.
         scene.Page.ToggleWritingCommand.Execute(null);
@@ -353,7 +353,8 @@ public sealed partial class VisualEditorTests
         UiThread.Until(() => ReferenceEquals(System.Windows.Input.FocusManager.GetFocusedElement(scene.Window), second.View));
         Assert.AreSame(second.View, System.Windows.Input.FocusManager.GetFocusedElement(scene.Window));
         Assert.AreEqual(Visibility.Visible, second.View.Visibility);
-        Assert.AreEqual(Visibility.Collapsed, page.SheetText.Visibility);
+        // Elle part quelques images après que la fenêtre de l'éditeur s'est posée dessus, pas avant.
+        UiThread.Until(() => page.SheetText.Visibility == Visibility.Collapsed);
         Assert.IsTrue(page.SheetText.IsHitTestVisible);
     }
 
@@ -446,7 +447,8 @@ public sealed partial class VisualEditorTests
             UiThread.Until(() => visual.HasShownText, TimeSpan.FromMinutes(2));
             Assert.IsTrue(coveredWhenReady, "l'image de la lecture tient sa place, sans rien qui change dessous");
             Assert.IsTrue(waitedForAnchor, "l'éditeur s'est mis à l'endroit de la lecture avant de se montrer");
-            Assert.IsFalse(page.IsCovered, "montré, l'éditeur est par-dessus : l'image n'a plus lieu d'être");
+            // Montré, l'éditeur est par-dessus : l'image s'en va quelques images plus tard, sa fenêtre posée.
+            UiThread.Until(() => !page.IsCovered);
 
             // Le ruban a poussé la fiche : elle est partie de là où elle était, plus haut de la hauteur du ruban.
             Assert.IsNotEmpty(bodyMoves, "le corps de la fiche suit le ruban");

@@ -60,10 +60,12 @@ internal sealed partial class SheetPage : UserControl
             // L'éditeur prend la place : la fiche lue, alignée sur lui un instant plus tôt, n'a plus à l'être, et son image non plus.
             _moves = 0;
             _writingAnchor = null;
-            HideCover();
             Transitions.Rest(SheetArea);
             _shownEditor = EditorView.DataContext;
-            ShowReadingText(DataContext as SheetPageViewModel);
+            // La fenêtre de l'éditeur ne se pose à l'écran qu'au rendu suivant : la lecture et son image restent dessous
+            // quelques images de plus, sinon la fiche restait vide entre les deux (essai à l'écran).
+            var shown = EditorView.DataContext;
+            _ = HandOverToEditorAsync(shown);
         };
         // Le moindre geste dans la page (la molette, un clic dans le texte ou le plan, une touche) rend le texte à
         // l'utilisateur : la lecture ne le tient plus en place après une bascule.

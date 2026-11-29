@@ -143,12 +143,22 @@ internal sealed partial class SheetPage
             context.PushTransform(new ScaleTransform(scale, scale));
             context.PushTransform(new TranslateTransform(-row.X, -row.Y));
             context.DrawRectangle(Body.Background, null, row);
-            // Une image de la fiche couvre ce qu'elle dessine, pas sa place : posée sur ce qu'elle dessine, chaque chose est à la sienne.
-            var drawn = VisualTreeHelper.GetDescendantBounds(SheetArea);
-            if (!drawn.IsEmpty)
-            {
-                context.DrawRectangle(new VisualBrush(SheetArea), null, drawn);
-            }
+            // Seulement la zone du texte, à sa place exacte : une image de tout ce que la fiche dessine comprenait l'éditeur en
+            // attente, posé loin de l'écran, et WPF réduisait alors l'ensemble pour le faire tenir (essai à l'écran : la
+            // lecture disparaissait, et un rectangle sombre restait au milieu).
+            context.DrawRectangle(
+                new VisualBrush(SheetArea)
+                {
+                    Viewbox = row,
+                    ViewboxUnits = BrushMappingMode.Absolute,
+                    Viewport = row,
+                    ViewportUnits = BrushMappingMode.Absolute,
+                    Stretch = Stretch.None,
+                    AlignmentX = AlignmentX.Left,
+                    AlignmentY = AlignmentY.Top,
+                },
+                null,
+                row);
             if (engine is not null && engineArea.Width > 0 && engineArea.Height > 0)
             {
                 context.DrawImage(engine, engineArea);
@@ -416,6 +426,45 @@ internal sealed partial class SheetPage
         }
         _departure = new Departure(reading, RowTopInPage(), TopInPage(Body));
         Cover(PictureOfTextRow(engine, engineArea));
+        // L'image n'est à l'écran qu'au prochain rendu de WPF, alors que la fenêtre de l'éditeur, elle, se cache aussitôt :
+        // sans attendre, une image entière de la fiche restait blanche entre les deux (essai à l'écran).
+        if (IsCovered)
+        {
+            await FramesShownAsync(2).ConfigureAwait(true);
+        }
+    }
+
+    /// <summary>
+    /// L'éditeur se montre : la lecture et son image lui laissent la place une fois sa fenêtre posée et dessinée, quelques
+    /// images plus tard ; d'ici là, elle est au-dessus d'elles.
+    /// </summary>
+    private async Task HandOverToEditorAsync(object? shown)
+    {
+        await FramesShownAsync(3).ConfigureAwait(true);
+        if (!ReferenceEquals(EditorView.DataContext, shown) || DataContext is not SheetPageViewModel { IsWriting: true } page)
+        {
+            return;
+        }
+        HideCover();
+        ShowReadingText(page);
+    }
+
+    /// <summary>Attend que WPF ait rendu ce nombre d'images (au plus 200 ms, si rien ne se rend).</summary>
+    private static async Task FramesShownAsync(int count)
+    {
+        var shown = new TaskCompletionSource();
+        var left = count;
+        void OnRendering(object? sender, EventArgs e)
+        {
+            if (--left < 0)
+            {
+                CompositionTarget.Rendering -= OnRendering;
+                shown.TrySetResult();
+            }
+        }
+        CompositionTarget.Rendering += OnRendering;
+        await Task.WhenAny(shown.Task, Task.Delay(200)).ConfigureAwait(true);
+        CompositionTarget.Rendering -= OnRendering;
     }
 
     // --- Après la bascule ---------------------------------------------------------------------------------------

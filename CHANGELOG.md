@@ -39,6 +39,9 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   Archives et de la Charge, le bouton « Filtres » et le contour des champs changent de couleur en fondu.
 
 ### Corrigé
+- Bascule vers Écrire et retour : plus de fiche vide ni de rectangle sombre. L'image de la lecture ne comprend plus
+  l'éditeur en attente, posé hors de l'écran ; au retour, l'éditeur ne se cache qu'une fois son image à l'écran ; à l'entrée,
+  la lecture reste dessous jusqu'à ce que la fenêtre de l'éditeur soit posée et dessinée.
 - Lire, Réviser, Écrire : la fiche reste au même endroit d'un mode à l'autre. Le paragraphe en haut de l'écran se
   retrouve en haut de l'écran, au même haut, dans l'éditeur comme au retour en lecture (même relue parce que le texte a
   changé, et même en haut de la fiche, où le texte glisse jusqu'à sa place au lieu de sauter) ; l'éditeur ne s'ouvre plus
