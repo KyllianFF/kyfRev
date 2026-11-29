@@ -609,7 +609,7 @@ internal sealed partial class SheetDocumentViewer
     }
 
     /// <summary>Ajoute tout de suite ce qui reste du texte, sans attendre que la lecture y arrive.</summary>
-    internal void CompleteDocument() => _built?.Complete();
+    internal void CompleteDocument() => _built?.Complete(drawsFormulas: true);
 
     private void PageLayoutChanged()
     {
