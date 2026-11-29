@@ -7,6 +7,8 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 
 ## [Non publié]
 
+## [1.1.0-beta.6] - 2026-11-29
+
 ### Ajouté
 - Écrire, rogner une image à sa place (36A) : « Rogner » (onglet Image, clic droit) montre l'image entière là où elle est,
   ce qui est écarté sous un voile, avec huit poignées en L ; le texte ne bouge pas. Entrée ou un clic hors de l'image garde
@@ -1561,7 +1563,8 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 - Le texte d'un champ de plusieurs lignes ne colle plus au bord haut.
 - Le libellé long d'une case à cocher était coupé : il passe maintenant à la ligne, en face de sa case.
 
-[Non publié]: https://github.com/KyllianFF/kyfRev-dotnet/compare/v1.1.0-beta.5...HEAD
+[Non publié]: https://github.com/KyllianFF/kyfRev-dotnet/compare/v1.1.0-beta.6...HEAD
+[1.1.0-beta.6]: https://github.com/KyllianFF/kyfRev-dotnet/compare/v1.1.0-beta.5...v1.1.0-beta.6
 [1.1.0-beta.5]: https://github.com/KyllianFF/kyfRev-dotnet/compare/v1.1.0-beta.4...v1.1.0-beta.5
 [1.1.0-beta.4]: https://github.com/KyllianFF/kyfRev-dotnet/compare/v1.1.0-beta.3...v1.1.0-beta.4
 [1.1.0-beta.3]: https://github.com/KyllianFF/kyfRev-dotnet/compare/v1.1.0-beta.2...v1.1.0-beta.3
