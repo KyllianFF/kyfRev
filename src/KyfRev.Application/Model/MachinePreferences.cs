@@ -195,6 +195,15 @@ public sealed record MachinePreferences
     /// <summary>Après « J'avais oublié », l'élément revient en fin de séance (rangée 32C). Oui par défaut.</summary>
     public bool RelearnInSession { get; init; } = true;
 
+    /// <summary>
+    /// Avant de voir un passage, une définition ou une partie masquée, dire si l'on est sûr ou hésitant (rangée 32D). Coupé au
+    /// départ ; le calendrier n'en dépend pas.
+    /// </summary>
+    public bool AskConfidence { get; init; }
+
+    /// <summary>Un élément oublié alors qu'on s'était dit sûr est signalé à sa révision suivante, une fois. Oui au départ.</summary>
+    public bool SignalSureButForgotten { get; init; } = true;
+
     /// <summary>Retours en fin de séance par élément, au plus.</summary>
     public int RelearnReturns { get; init; } = RelearnRules.DefaultReturns;
 

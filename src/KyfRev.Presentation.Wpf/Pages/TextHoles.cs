@@ -79,6 +79,7 @@ public sealed partial class TextHoles : ObservableObject
 {
     private readonly HashSet<string> _revealed = new(StringComparer.Ordinal);
     private readonly Dictionary<string, HoleAnswer> _answers = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Domain.Reviews.ReviewConfidence> _said = new(StringComparer.Ordinal);
     private ImmutableArray<TextHole> _all = [];
 
     /// <summary>
@@ -89,6 +90,49 @@ public sealed partial class TextHoles : ObservableObject
 
     /// <summary>La table des abréviations du coffre, pour les lignes de commande ; vide tant qu'elle n'est pas lue ou s'il n'y en a pas.</summary>
     public CommandAbbreviations Abbreviations { get; set; } = CommandAbbreviations.Empty;
+
+    /// <summary>
+    /// Avant de voir un trou, on dit si l'on est sûr ou hésitant (rangée 32D) : la bulle le demande, 1 et 2 y répondent. Le
+    /// réglage de cet ordinateur.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Caption), nameof(HasCaption))]
+    public partial bool AsksConfidence { get; set; }
+
+    /// <summary>
+    /// Ce qui a été dit avant de voir, pour la révision de la fiche : hésitant dès qu'un trou l'a été, sûr si l'on n'a dit que
+    /// sûr ; rien si l'on n'a rien dit.
+    /// </summary>
+    public Domain.Reviews.ReviewConfidence? Confidence => _said.Count == 0 ? null
+        : _said.ContainsValue(Domain.Reviews.ReviewConfidence.Hesitant) ? Domain.Reviews.ReviewConfidence.Hesitant
+        : Domain.Reviews.ReviewConfidence.Sure;
+
+    /// <summary>Ce qui a été dit avant de voir un trou ; rien sinon.</summary>
+    public Domain.Reviews.ReviewConfidence? SaidOf(string key) => _said.TryGetValue(key, out var said) ? said : null;
+
+    /// <summary>« Sûr » ou « Hésitant » sur un trou encore masqué : c'est dit, et il s'affiche.</summary>
+    internal void Say(string key, Domain.Reviews.ReviewConfidence confidence)
+    {
+        if (!IsActive || _revealed.Contains(key) || !_all.Any(hole => hole.Key == key))
+        {
+            return;
+        }
+        _said[key] = confidence;
+        _revealed.Add(key);
+        Notify();
+    }
+
+    /// <summary>« Sûr » ou « Hésitant » au clavier : le premier trou encore masqué s'affiche, et c'est dit.</summary>
+    internal TextHole? RevealNext(Domain.Reviews.ReviewConfidence confidence)
+    {
+        var hidden = Hidden;
+        var next = hidden.Count > 0 ? hidden[0] : null;
+        if (next is not null)
+        {
+            Say(next.Key, confidence);
+        }
+        return next;
+    }
 
     /// <summary>Le coffre a une table des abréviations.</summary>
     [ObservableProperty]
@@ -114,6 +158,7 @@ public sealed partial class TextHoles : ObservableObject
         : IsTyping ? AnswerText.TypingHint
         : HasCommands ? (HasTable ? AnswerText.CommandsCaption : AnswerText.CommandsWithoutTable)
         : HasInOrder ? AnswerText.InOrderCaption
+        : AsksConfidence && CanRevealAll ? ConfidenceText.SheetCaption
         : null;
 
     /// <summary>La barre a quelque chose à dire sous le compte.</summary>
@@ -377,6 +422,7 @@ public sealed partial class TextHoles : ObservableObject
     {
         _revealed.Clear();
         _answers.Clear();
+        _said.Clear();
         Notify();
     }
 
@@ -396,6 +442,7 @@ public sealed partial class TextHoles : ObservableObject
     {
         _revealed.Clear();
         _answers.Clear();
+        _said.Clear();
         IsTyping = false;
         Notify();
     }

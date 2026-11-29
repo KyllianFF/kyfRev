@@ -142,6 +142,29 @@
                          Visibility="{Binding HasError, Converter={StaticResource Visible}}" AutomationProperties.LiveSetting="Assertive" />
             </StackPanel>
           </kyf:Card>
+          <!-- Sûr ou hésitant, avant de voir (rangée 32D) : retenu sur cet ordinateur dès qu'il change, hors de « Enregistrer ». -->
+          <kyf:Card x:Name="ConfidenceCard" Padding="16" Margin="0,0,8,8" DataContext="{Binding Confidence}"
+                    Visibility="{Binding DataContext.HasResistance, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource Visible}}">
+            <StackPanel>
+              <TextBlock Text="{x:Static pages:ConfidenceText.Title}" Style="{DynamicResource Kyf.Text.Subtitle}" AutomationProperties.HeadingLevel="Level2" Margin="0,0,0,4" />
+              <TextBlock Text="{x:Static pages:ConfidenceText.OnThisComputer}" Style="{StaticResource Hint}" Margin="0,0,0,12" />
+              <CheckBox x:Name="AskConfidenceBox" Style="{DynamicResource Kyf.Switch}" IsChecked="{Binding Ask}"
+                        AutomationProperties.Name="{x:Static pages:ConfidenceText.Ask}" AutomationProperties.HelpText="{x:Static pages:ConfidenceText.AskHelp}">
+                <StackPanel>
+                  <TextBlock Text="{x:Static pages:ConfidenceText.Ask}" Style="{DynamicResource Kyf.Text.BodyStrong}" TextWrapping="Wrap" />
+                  <TextBlock Text="{x:Static pages:ConfidenceText.AskHelp}" Style="{StaticResource Hint}" Margin="0,2,0,0" />
+                </StackPanel>
+              </CheckBox>
+              <Border Height="1" Background="{DynamicResource Kyf.Brush.Divider}" Margin="0,12" />
+              <CheckBox x:Name="SignalSureBox" Style="{DynamicResource Kyf.Switch}" IsChecked="{Binding Signal}"
+                        AutomationProperties.Name="{x:Static pages:ConfidenceText.Signal}" AutomationProperties.HelpText="{x:Static pages:ConfidenceText.SignalHelp}">
+                <StackPanel>
+                  <TextBlock Text="{x:Static pages:ConfidenceText.Signal}" Style="{DynamicResource Kyf.Text.BodyStrong}" TextWrapping="Wrap" />
+                  <TextBlock Text="{x:Static pages:ConfidenceText.SignalHelp}" Style="{StaticResource Hint}" Margin="0,2,0,0" />
+                </StackPanel>
+              </CheckBox>
+            </StackPanel>
+          </kyf:Card>
         </UniformGrid>
       </ScrollViewer>
     </Grid>

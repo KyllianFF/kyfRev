@@ -13,14 +13,16 @@ public sealed class ReviewUseCases(VaultHost host, TimeProvider time)
     /// Valide la révision attendue (une seule par élément et par jour). <paramref name="day"/> antidate la révision,
     /// entre le lendemain de la dernière révision et aujourd'hui ; rien : aujourd'hui. <paramref name="recall"/> dit
     /// si l'utilisateur s'en souvenait : après un oubli, la révision compte et l'étape recule d'un cran.
+    /// <paramref name="confidence"/> : sûr ou hésitant, dit avant de voir (rangée 32D) ; il s'inscrit sans rien changer au
+    /// calendrier.
     /// </summary>
     [ZeroXCommand("valider_revision")]
-    public Outcome<ReviewState> Validate(ItemKind kind, string id, DateOnly? day = null, ReviewRecall recall = ReviewRecall.Remembered)
+    public Outcome<ReviewState> Validate(ItemKind kind, string id, DateOnly? day = null, ReviewRecall recall = ReviewRecall.Remembered, ReviewConfidence? confidence = null)
     {
         var now = Present.Of(time).Now;
         return host.Use(vault =>
         {
-            vault.ValidateReview(kind, id, now, day, recall);
+            vault.ValidateReview(kind, id, now, day, recall, confidence);
             return vault.ReviewStateOf(kind, id, now.Day);
         });
     }

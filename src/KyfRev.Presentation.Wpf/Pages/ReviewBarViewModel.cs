@@ -365,6 +365,12 @@ public sealed partial class ReviewBarViewModel : ObservableObject
     /// <summary>Une réponse au moins a été tapée.</summary>
     public bool HasAnswers => !string.IsNullOrEmpty(Answers);
 
+    /// <summary>
+    /// Sûr ou hésitant, dit avant de voir (rangée 32D) ; rien tant qu'il ne l'a pas dit. La page le donne ; Valider et « J'avais
+    /// oublié » l'inscrivent avec la révision, sans rien changer au calendrier.
+    /// </summary>
+    public ReviewConfidence? Confidence { get; set; }
+
     /// <summary>Le message de la dernière action paraît en pastille ; celui d'une validation est déjà dans la bande.</summary>
     public bool ShowsToast => HasMessage && !JustValidated;
 
@@ -566,7 +572,7 @@ public sealed partial class ReviewBarViewModel : ObservableObject
         var step = State.Step ?? string.Empty;
         return ActAsync(
             ReviewAction.Validated,
-            () => _reviews.Validate(Kind, Id, null, ReviewRecall.Forgotten),
+            () => _reviews.Validate(Kind, Id, null, ReviewRecall.Forgotten, Confidence),
             next => ReviewText.ForgotDoneOf(step, next.Step ?? string.Empty, next.DueDate is { } due ? Dates.Long(due) : string.Empty),
             ReviewText.ForgottenTitleOf(step),
             forgotten: true);
@@ -828,7 +834,7 @@ public sealed partial class ReviewBarViewModel : ObservableObject
         var antedated = day is { } chosen && chosen != Today;
         return ActAsync(
             ReviewAction.Validated,
-            () => _reviews.Validate(Kind, Id, day),
+            () => _reviews.Validate(Kind, Id, day, ReviewRecall.Remembered, antedated ? null : Confidence),
             next => next.Status == ReviewStatus.Archived
                 ? IsSheet ? ReviewText.ValidatedLastSheetOf(step) : ReviewText.ValidatedLastPassageOf(step)
                 : antedated

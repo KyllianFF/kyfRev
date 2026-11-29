@@ -448,6 +448,15 @@
           </StackPanel>
         </DockPanel>
 
+        <!-- « Sûr mais oublié » la dernière fois (rangée 32D) : une ligne au-dessus du texte, une seule fois, sur un ton neutre. -->
+        <Border x:Name="SureButForgotten" Margin="16,0,16,8" Padding="12,8" Background="{DynamicResource Kyf.Brush.WarningBackground}" BorderBrush="{DynamicResource Kyf.Brush.Hairline}"
+                BorderThickness="1" CornerRadius="{DynamicResource Kyf.Radius.Control}" Visibility="{Binding HasSureButForgotten, Converter={StaticResource Visible}}">
+          <DockPanel>
+            <Ellipse DockPanel.Dock="Left" Width="7" Height="7" Fill="{DynamicResource Kyf.Brush.Warning}" VerticalAlignment="Top" Margin="0,7,10,0" />
+            <TextBlock x:Name="SureButForgottenText" Text="{Binding SureButForgottenNotice}" Style="{DynamicResource Kyf.Text.Body}" TextWrapping="Wrap" />
+          </DockPanel>
+        </Border>
+
         <!-- Un passage attend sa nouvelle place : on la sélectionne dans le texte, le reste de la page reste lisible. -->
         <DockPanel x:Name="RebindBar" Margin="16,0,16,8" Visibility="{Binding IsRebinding, Converter={StaticResource Visible}}">
           <StackPanel x:Name="RebindButtons" DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">

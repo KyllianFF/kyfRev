@@ -219,14 +219,14 @@ public sealed class VaultAdapter(VaultSession inner, IDisposable? owned = null) 
     public int PurgeFolder(string folder, Moment now) => inner.PurgeFolder(folder, now);
 
     /// <summary>Valide la révision attendue : avec les règles de rappel du coffre pour une fiche, aucune pour un passage.</summary>
-    public ReviewOutcome ValidateReview(ItemKind kind, string id, Moment now, DateOnly? reviewDate = null, ReviewRecall recall = ReviewRecall.Remembered)
+    public ReviewOutcome ValidateReview(ItemKind kind, string id, Moment now, DateOnly? reviewDate = null, ReviewRecall recall = ReviewRecall.Remembered, ReviewConfidence? confidence = null)
     {
         // La prochaine étape ne dépasse pas la veille d'un examen à venir, et se lisse si le coffre le demande.
         var eve = inner.ExamEve(kind, id, reviewDate ?? now.Day);
         var load = inner.SmoothingLoad();
         return kind == ItemKind.Sheet
-            ? inner.ApplyReview(id, tracking => tracking.ValidateReview(now, reviewDate, inner.Settings.Reminders, recall, load, eve))
-            : inner.ApplyAnnotationReview(id, tracking => tracking.ValidateReview(now, reviewDate, null, recall, load, eve));
+            ? inner.ApplyReview(id, tracking => tracking.ValidateReview(now, reviewDate, inner.Settings.Reminders, recall, load, eve, confidence))
+            : inner.ApplyAnnotationReview(id, tracking => tracking.ValidateReview(now, reviewDate, null, recall, load, eve, confidence));
     }
 
     /// <inheritdoc/>

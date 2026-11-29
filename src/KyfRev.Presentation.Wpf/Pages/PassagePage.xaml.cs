@@ -13,6 +13,35 @@ internal sealed partial class PassagePage : UserControl
     {
         InitializeComponent();
         DataContextChanged += OnDataContextChanged;
+        KeyDown += OnKeyDown;
+    }
+
+    /// <summary>
+    /// Avant de voir (rangée 32D) : 1 dit « Sûr », 2 « Hésitant », Entrée affiche sans rien dire. Dans le champ de la réponse,
+    /// les touches s'écrivent : Entrée y compare, comme avant.
+    /// </summary>
+    private void OnKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (DataContext is not PassagePageViewModel { ShowsConfidence: true } page || e.OriginalSource is System.Windows.Controls.Primitives.TextBoxBase
+            || System.Windows.Input.Keyboard.Modifiers != System.Windows.Input.ModifierKeys.None)
+        {
+            return;
+        }
+        switch (e.Key)
+        {
+            case System.Windows.Input.Key.D1 or System.Windows.Input.Key.NumPad1:
+                e.Handled = true;
+                page.SureCommand.Execute(null);
+                break;
+            case System.Windows.Input.Key.D2 or System.Windows.Input.Key.NumPad2:
+                e.Handled = true;
+                page.HesitantCommand.Execute(null);
+                break;
+            case System.Windows.Input.Key.Enter when e.OriginalSource is not System.Windows.Controls.Primitives.ButtonBase:
+                e.Handled = true;
+                page.RevealCommand.Execute(null);
+                break;
+        }
     }
 
     /// <summary>La réponse à la confirmation (révision en avance, J0, archivage) part vers la barre de révision.</summary>

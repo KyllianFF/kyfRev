@@ -72,7 +72,7 @@ public sealed partial class VaultSession
     [
         .. tracking.History.Select(historyEvent => historyEvent switch
         {
-            ReviewEvent { Origin: null } review => new RecallMark(review.Day, review.StepLabel, review.Forgotten),
+            ReviewEvent { Origin: null } review => new RecallMark(review.Day, review.StepLabel, review.Forgotten) { Confidence = review.Confidence },
             ReminderEvent reminder => new RecallMark(reminder.Day, null, reminder.Outcome != ReminderOutcome.Known),
             _ => null,
         }).OfType<RecallMark>(),

@@ -196,9 +196,10 @@ public interface IReviewStore
     /// <summary>
     /// Valide la révision attendue (une seule par élément et par jour). <paramref name="reviewDate"/> antidate la
     /// révision (« je l'ai révisée hier ») ; rien : aujourd'hui. Avec <see cref="ReviewRecall.Forgotten"/>, l'étape
-    /// recule d'un cran au lieu d'avancer.
+    /// recule d'un cran au lieu d'avancer. <paramref name="confidence"/>, dit avant de voir (rangée 32D), s'inscrit dans
+    /// la révision sans rien changer au calendrier.
     /// </summary>
-    ReviewOutcome ValidateReview(ItemKind kind, string id, Moment now, DateOnly? reviewDate = null, ReviewRecall recall = ReviewRecall.Remembered);
+    ReviewOutcome ValidateReview(ItemKind kind, string id, Moment now, DateOnly? reviewDate = null, ReviewRecall recall = ReviewRecall.Remembered, ReviewConfidence? confidence = null);
 
     /// <summary>Reporte l'échéance au jour <paramref name="newDueDate"/>.</summary>
     void Postpone(ItemKind kind, string id, Moment now, DateOnly newDueDate);
