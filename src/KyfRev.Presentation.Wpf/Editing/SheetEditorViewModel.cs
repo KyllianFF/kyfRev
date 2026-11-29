@@ -75,7 +75,8 @@ public sealed record EditorEnvironment(ISpelling Spelling, string WebDataFolder,
 /// <param name="Code">Du code dans le texte.</param>
 /// <param name="Quote">Une citation.</param>
 /// <param name="Image">L'image choisie, dans le texte mis en forme ; rien si la sélection n'en est pas une.</param>
-public sealed record EditorTools(bool Bold, bool Italic, bool Underline, bool Strike, bool Superscript, bool Subscript, int Heading, ListKind? List, bool CanUndo, bool CanRedo, string? Color = null, string? Size = null, TextAlign Align = TextAlign.Left, TableState? Table = null, bool Code = false, bool Quote = false, ImageState? Image = null);
+/// <param name="Network">Le schéma réseau choisi, ou celui où est le curseur, dans le texte mis en forme ; rien ailleurs.</param>
+public sealed record EditorTools(bool Bold, bool Italic, bool Underline, bool Strike, bool Superscript, bool Subscript, int Heading, ListKind? List, bool CanUndo, bool CanRedo, string? Color = null, string? Size = null, TextAlign Align = TextAlign.Left, TableState? Table = null, bool Code = false, bool Quote = false, ImageState? Image = null, NetworkState? Network = null);
 
 /// <summary>L'image choisie dans le texte mis en forme : ses réglages, écrits dans son titre Markdown.</summary>
 /// <param name="Position">Où elle se trouve.</param>
@@ -508,7 +509,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsTasks))]
     [NotifyPropertyChangedFor(nameof(IsInTable))]
     [NotifyPropertyChangedFor(nameof(IsOnImage), nameof(CanChangeImage), nameof(ShowsImageCaption), nameof(ImageAlt), nameof(ImageWidthCm), nameof(ImageHeightCm))]
-    [NotifyPropertyChangedFor(nameof(IsCropping), nameof(IsNotCropping), nameof(CanSetImage), nameof(CropRatioLabel), nameof(CropRatioShort))]
+    [NotifyPropertyChangedFor(nameof(IsCropping), nameof(IsNotCropping), nameof(CanSetImage), nameof(CropRatioLabel), nameof(CropRatioShort), nameof(IsOnNetwork), nameof(NetworkId), nameof(HidesAddresses), nameof(HidesVlans), nameof(HidesInterfaces), nameof(HidesNames))]
     public partial EditorTools? Tools { get; private set; }
 
     /// <summary>Une image est choisie dans le texte mis en forme : l'onglet Image se montre.</summary>

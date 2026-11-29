@@ -75,7 +75,7 @@ internal sealed class SchemaIsland : UserControl, IDisposable
     private readonly string _dataFolder;
     private readonly Dictionary<int, TaskCompletionSource<bool>> _finishing = [];
     private int _lastFinish;
-    private string? _toOpen;
+    private SchemaOpening? _toOpen;
     private bool _ready;
     private bool _covered;
     private bool _disposed;
@@ -169,9 +169,12 @@ internal sealed class SchemaIsland : UserControl, IDisposable
     }
 
     /// <summary>Ouvre l'éditeur sur ce schéma, dès que la page est prête.</summary>
-    internal void OpenSchema(string id)
+    internal void OpenSchema(string id) => OpenSchema(new SchemaOpening(id));
+
+    /// <summary>Ouvre l'éditeur comme demandé (un équipement choisi, ou les réglages du dépannage), dès que la page est prête.</summary>
+    internal void OpenSchema(SchemaOpening opening)
     {
-        _toOpen = id;
+        _toOpen = opening;
         SendPendingOpen();
     }
 
@@ -408,10 +411,10 @@ internal sealed class SchemaIsland : UserControl, IDisposable
 
     private void SendPendingOpen()
     {
-        if (_ready && !_disposed && _toOpen is { } id)
+        if (_ready && !_disposed && _toOpen is { } opening)
         {
             _toOpen = null;
-            Post(new JsonObject { ["kind"] = "open", ["id"] = id }.ToJsonString());
+            Post(opening.ToJson());
         }
     }
 

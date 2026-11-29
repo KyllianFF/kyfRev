@@ -15,6 +15,15 @@ export type OrigineConfig = "importee" | "collee" | "jointe";
 /** Une configuration jointe à un équipement : un fichier texte de schemas/configs/, daté (« le », heure du poste). */
 export type ConfigJointe = { nom: string; libelle: string; origine: OrigineConfig; le: string };
 
+/**
+ * Une fiche où un équipement est marqué (34D) : ce qui l'y nomme (« nom, adresse »), et son premier endroit dans le texte
+ * affiché de la fiche, où elle s'ouvre.
+ */
+export type FicheQuiEnParle = { id: string; titre: string; quoi: string; debut: number; fin: number };
+
+/** Ce que l'application demande en ouvrant un schéma : l'éditeur, un équipement choisi (34D), ou le dépannage (34B). */
+export type DemandeOuverture = { id: string; equipement?: string; page?: string; depannage?: boolean };
+
 type Attente = { resoudre: (valeur: never) => void; rejeter: (raison: unknown) => void };
 
 type Reponse = { kind: "answer"; id: number; ok: true; value: unknown } | { kind: "answer"; id: number; ok: false; error: string };
@@ -22,7 +31,7 @@ type Reponse = { kind: "answer"; id: number; ok: true; value: unknown } | { kind
 export type DepuisHote =
   | Reponse
   | { kind: "theme"; variables: Record<string, string> }
-  | { kind: "open"; id: string }
+  | ({ kind: "open" } & DemandeOuverture)
   | { kind: "finir"; numero: number }
   | { kind: "revenu" };
 
@@ -58,7 +67,8 @@ export function recevoir(message: DepuisHote): void {
     return;
   }
   if (message.kind === "open") {
-    document.dispatchEvent(new CustomEvent("ouvrir-schema", { detail: message.id }));
+    const { kind: _, ...demande } = message;
+    document.dispatchEvent(new CustomEvent<DemandeOuverture>("ouvrir-schema", { detail: demande }));
     return;
   }
   if (message.kind === "revenu") {
@@ -126,6 +136,10 @@ export const api = {
   choisirFichierSchema: () => appeler<string | null>("choisirFichierSchema"),
   lireImportSchema: (chemin: string) => appeler<string>("lireImportSchema", chemin),
   ouvrirFiche: (id: string) => appeler<null>("ouvrirFiche", id),
+  /** Ouvre une fiche sur un endroit de son texte affiché (34D : là où un équipement est cité). */
+  ouvrirFicheA: (id: string, debut: number, fin: number) => appeler<null>("ouvrirFicheA", id, debut, fin),
+  /** Les fiches où un équipement du coffre est marqué (34D), d'après le réglage de son schéma enregistré. */
+  fichesEquipement: (schema: string, equipement: string) => appeler<FicheQuiEnParle[]>("fichesEquipement", schema, equipement),
   editeurFerme: () => appeler<null>("editeurFerme"),
   etatSauvegarde: (numero: number, etat: EtatFin) => appeler<null>("etatSauvegarde", numero, etat),
   /** Les configurations jointes à un équipement d'un schéma du coffre, la plus récente d'abord. */

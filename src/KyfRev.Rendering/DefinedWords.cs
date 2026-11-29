@@ -107,7 +107,7 @@ public static class DefinedWords
     }
 
     /// <summary>Le texte visé n'est fait que de texte courant : ni titre, ni code, ni lien, ni formule.</summary>
-    private static bool IsPlainText(TextMap map, int start, int end)
+    internal static bool IsPlainText(TextMap map, int start, int end)
     {
         var any = false;
         foreach (var piece in map.Pieces)
@@ -138,7 +138,7 @@ public static class DefinedWords
     }
 
     /// <summary>Le début de chaque partie : le premier texte de chaque titre.</summary>
-    private static List<int> SectionStarts(TextMap map)
+    internal static List<int> SectionStarts(TextMap map)
     {
         var headings = map.Headings.ToHashSet();
         var starts = new List<int>();
@@ -155,7 +155,7 @@ public static class DefinedWords
         return starts;
     }
 
-    private static int SectionOf(List<int> starts, int position)
+    internal static int SectionOf(List<int> starts, int position)
     {
         var index = starts.BinarySearch(position);
         return index >= 0 ? index + 1 : ~index;

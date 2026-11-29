@@ -5,6 +5,7 @@
              xmlns:kyf="clr-namespace:KyfRev.DesignSystem.Controls;assembly=KyfRev.DesignSystem"
              xmlns:sys="clr-namespace:System;assembly=mscorlib"
              xmlns:editing="clr-namespace:KyfRev.Presentation.Wpf.Editing"
+             xmlns:schemas="clr-namespace:KyfRev.Presentation.Wpf.Schemas"
              x:Name="Root">
   <UserControl.Resources>
     <BooleanToVisibilityConverter x:Key="Visible" />
@@ -156,6 +157,9 @@
           <!-- L'onglet de l'image : il n'existe qu'une image choisie. -->
           <ToggleButton x:Name="ImageTab" Style="{DynamicResource Kyf.Button.Tab}" Height="{DynamicResource Kyf.Target.Tab}" VerticalAlignment="Bottom" Click="OnImageTab" AutomationProperties.Name="{x:Static editing:EditingText.ImageTab}"
                         Visibility="{Binding IsOnImage, Converter={StaticResource Visible}, FallbackValue=Collapsed}" Content="{x:Static editing:EditingText.ImageTab}" />
+          <!-- L'onglet du schéma (34A) : il n'existe qu'un schéma du coffre choisi, comme celui de l'image. -->
+          <ToggleButton x:Name="NetworkTab" Style="{DynamicResource Kyf.Button.Tab}" Height="{DynamicResource Kyf.Target.Tab}" VerticalAlignment="Bottom" Click="OnNetworkTab" AutomationProperties.Name="{x:Static schemas:NetworkText.RibbonTab}"
+                        Visibility="{Binding IsOnNetwork, Converter={StaticResource Visible}, FallbackValue=Collapsed}" Content="{x:Static schemas:NetworkText.RibbonTab}" />
         </StackPanel>
       </DockPanel>
 
@@ -777,6 +781,23 @@
           <HeaderedContentControl Style="{StaticResource Group}" Header="{x:Static editing:EditingText.ImageAltGroup}" IsEnabled="{Binding IsNotCropping}">
             <TextBox x:Name="ImageAltBox" Width="240" Text="{Binding ImageAlt, UpdateSourceTrigger=LostFocus}" ToolTip="{x:Static editing:EditingText.ImageAltHelp}"
                      AutomationProperties.Name="{x:Static editing:EditingText.ImageAltGroup}" AutomationProperties.HelpText="{x:Static editing:EditingText.ImageAltHelp}" />
+          </HeaderedContentControl>
+        </WrapPanel>
+
+        <!-- Le schéma choisi (34A) : ce que la révision en cache, écrit dans son bloc (ligne reviser-cache, sous schema:). -->
+        <WrapPanel x:Name="NetworkPanel" Visibility="Collapsed">
+          <HeaderedContentControl Style="{StaticResource Group}" Header="{x:Static schemas:NetworkText.HiddenGroup}">
+            <!-- Deux rangées de deux cases : la hauteur des groupes de l'Accueil. Ce que fait la ligne se lit au survol. -->
+            <UniformGrid x:Name="NetworkHiddenGrid" Columns="2" VerticalAlignment="Center" Margin="4,0,8,0" ToolTip="{x:Static schemas:NetworkText.HiddenHelp}">
+              <CheckBox x:Name="HideAddressesBox" Content="{x:Static schemas:NetworkText.HideAddresses}" IsChecked="{Binding HidesAddresses}" Margin="0,1,16,1" AutomationProperties.HelpText="{x:Static schemas:NetworkText.HiddenHelp}" />
+              <CheckBox x:Name="HideVlansBox" Content="{x:Static schemas:NetworkText.HideVlans}" IsChecked="{Binding HidesVlans}" Margin="0,1,16,1" AutomationProperties.HelpText="{x:Static schemas:NetworkText.HiddenHelp}" />
+              <CheckBox x:Name="HideInterfacesBox" Content="{x:Static schemas:NetworkText.HideInterfaces}" IsChecked="{Binding HidesInterfaces}" Margin="0,1,16,1" AutomationProperties.HelpText="{x:Static schemas:NetworkText.HiddenHelp}" />
+              <CheckBox x:Name="HideNamesBox" Content="{x:Static schemas:NetworkText.HideNames}" IsChecked="{Binding HidesNames}" Margin="0,1,16,1" AutomationProperties.HelpText="{x:Static schemas:NetworkText.HiddenHelp}" />
+            </UniformGrid>
+          </HeaderedContentControl>
+          <HeaderedContentControl Style="{StaticResource Group}" Header="{x:Static schemas:NetworkText.SchemaGroup}">
+            <Button x:Name="NetworkEditButton" Content="{x:Static schemas:NetworkText.Modify}" Click="OnNetworkEdit" VerticalAlignment="Center" Padding="14,0"
+                    AutomationProperties.Name="{x:Static schemas:NetworkText.EditSchema}" />
           </HeaderedContentControl>
         </WrapPanel>
 

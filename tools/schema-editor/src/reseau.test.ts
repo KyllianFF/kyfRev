@@ -1,8 +1,9 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
+import { LYCEE } from "./lib/topologie/lycee.exemple";
 
 vi.stubGlobal("window", {});
-const { dessinerReseau } = await import("./reseau");
+const { CLE_MASQUE, dessinerReseau, extraireMasque, ID_CHAMPS } = await import("./reseau");
 
 const SCHEMA = JSON.stringify({ format: 2, id: "s_x", titre: "Réseau", equipements: [], liens: [] });
 
@@ -15,5 +16,36 @@ describe("le dessin pour les fiches", () => {
 
   it("refuse ce qui n'est pas un schéma", () => {
     expect(() => dessinerReseau("{ cassé", {})).toThrow();
+  });
+});
+
+describe("le masque d'une révision (34A)", () => {
+  const masque = (genres: unknown, devoiles: unknown = []) => {
+    const brut = JSON.parse(LYCEE) as Record<string, unknown>;
+    brut[CLE_MASQUE] = { genres, devoiles };
+    return JSON.stringify(brut);
+  };
+
+  it("un texte sans masque passe tel quel", () => {
+    expect(extraireMasque(SCHEMA)).toEqual({ texte: SCHEMA });
+  });
+
+  it("retire la clé du masque et rend ce qu'elle demande", () => {
+    const lu = extraireMasque(masque(["vlan", "adresses", 3, "autre"], ["adresse:d_sw1", 4]));
+    expect(lu.texte).not.toContain(CLE_MASQUE);
+    expect(lu.masque).toEqual({ genres: ["adresses", "vlan"], devoiles: ["adresse:d_sw1"] });
+  });
+
+  it("un masque sans genre connu ne cache rien", () => {
+    expect(extraireMasque(masque(["couleurs"])).masque).toBeUndefined();
+  });
+
+  it("sans page pour mesurer, les champs sont dits sans leur place, et la valeur cachée n'est pas dessinée", () => {
+    const svg = dessinerReseau(masque(["adresses"]), {});
+    expect(svg).toContain(`<metadata id="${ID_CHAMPS}">`);
+    expect(svg).toContain("Adresse de SW-Étage2");
+    expect(svg).toContain("&quot;boite&quot;:null");
+    expect(svg.replace(/<metadata[\s\S]*<\/metadata>/, "")).not.toContain("10.0.99.12/24");
+    expect(svg.endsWith("</svg>")).toBe(true);
   });
 });

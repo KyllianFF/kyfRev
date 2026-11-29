@@ -18,7 +18,7 @@
   import Upload from "@lucide/svelte/icons/upload";
   import X from "@lucide/svelte/icons/x";
   import { onMount } from "svelte";
-  import { api, messageErreur, type SchemaRange } from "../../lib/api";
+  import { api, type DemandeOuverture, messageErreur, type SchemaRange } from "../../lib/api";
   import { momentCourt, pluriel } from "../../lib/format";
   import type { SchemaResume } from "../../lib/generes/SchemaResume";
   import { type Ancre, placerMenu } from "../../lib/placement";
@@ -344,12 +344,41 @@
     }
   }
 
+  /** Le schéma à dépanner depuis une fiche, lu tout de suite s'il ne l'est pas encore : ses réglages en ont besoin. */
+  async function chargerPourDepanner(id: string) {
+    if (details[id]?.schema) return;
+    try {
+      details[id] = { schema: lireSchema((await api.lireSchema(id)).texte).schema };
+    } catch (e) {
+      aDepanner = null;
+      erreur = messageErreur(e);
+    }
+  }
+
+  /** Les réglages du dépannage refermés sans commencer : venus d'une fiche, on y revient. */
+  function depannageFerme() {
+    aDepanner = null;
+    if (depuisFiche && !edite) {
+      depuisFiche = false;
+      void api.editeurFerme();
+    }
+  }
+
   onMount(() => {
     void charger();
-    // L'application ouvre un schéma depuis une fiche.
+    // L'application ouvre un schéma depuis une fiche : l'éditeur, sur un équipement choisi (34D), ou les réglages du
+    // dépannage (34B), qui ouvrent ensuite l'exercice ; « Fermer » ramène alors à la fiche.
     const ouvrir = (evenement: Event) => {
+      const demande = (evenement as CustomEvent<DemandeOuverture>).detail;
       depuisFiche = true;
-      edite = (evenement as CustomEvent<string>).detail;
+      if (demande.depannage) {
+        aDepanner = demande.id;
+        void chargerPourDepanner(demande.id);
+        return;
+      }
+      choisisAOuvrir = demande.equipement ? [demande.equipement] : [];
+      pageAOuvrir = demande.page ?? null;
+      edite = demande.id;
     };
     document.addEventListener("ouvrir-schema", ouvrir);
     // De retour sur la vue : un schéma a pu être importé, cité ou retiré entre-temps. L'éditeur ouvert, lui, reste tel quel.
@@ -1439,7 +1468,7 @@
       exerciceAOuvrir = reglages;
       edite = id;
     }}
-    onfermer={() => (aDepanner = null)}
+    onfermer={depannageFerme}
   />
 {/if}
 

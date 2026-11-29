@@ -33,6 +33,18 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   configurations jointes datées, et, si on les coche, les fiches liées en annexe et le diagnostic ; l'ordre se glisse (ou
   Alt+flèches). L'aperçu A4 reste sur papier blanc, même en sombre. En PDF par la fenêtre « Imprimer », en page web d'un
   seul fichier ou en Markdown (un dossier, le texte et une image par page du schéma), sans rien écraser ni envoyer.
+- Schémas dans les fiches : masquer en révision (34A). Une ligne `reviser-cache: adresses, vlan, interfaces, noms` sous
+  `schema:` dans le bloc ` ```reseau ` cache ces champs en révision : une barre de même largeur par genre, sur le vrai
+  dessin. Clic ou Entrée dévoile, R tape la réponse (comparée comme une réponse tapée, posée sous le schéma ; fausse,
+  « J'avais oublié » est proposé sans être imposé), Ctrl+Entrée dévoile tout ; « Liste » montre les champs sous le plan,
+  au clavier et au lecteur d'écran. Les champs sont des trous de la fiche. Sans la ligne, rien ne change. En écriture,
+  l'onglet « Schéma » du ruban écrit la ligne avec quatre cases. Au clic droit sur un schéma dans une fiche : « Modifier le
+  schéma », « S'entraîner au dépannage… » (34B) et « Copier l'image ».
+- Schémas dans les fiches : les équipements reliés aux fiches (34D). En lecture, les noms d'équipements, noms d'hôtes et
+  adresses des schémas du coffre se marquent d'un tiret vert (noms exacts seulement) ; leur carte (survol, ou Maj+F10) dit
+  le type, l'adresse, les VLAN et « Schéma › Page », et un clic ouvre le schéma sur l'équipement. Chaque schéma règle ce
+  qu'il marque (« Plus », « Marquer dans les fiches… » : noms et adresses, VLAN non par défaut ; seul un choix différent du
+  défaut s'écrit dans le schéma, clé `marquage`). L'onglet Général d'un équipement liste « Fiches qui en parlent ».
 - Schémas réseau : s'entraîner au dépannage (34B). Dans le Détail d'un schéma, « Plus », « S'entraîner au dépannage… »
   ouvre une copie en mémoire, jamais enregistrée, avec une à trois fautes (deux par défaut) : on clique un câble ou un
   équipement, le volet montre sa configuration, et l'on désigne ce qui ne va pas. La correction reprend les phrases du

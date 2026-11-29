@@ -29,6 +29,9 @@ public interface IReviewOpener
     /// <summary>Ouvre une fiche, sur un de ses passages.</summary>
     void OpenPassageInSheet(string sheetId, string passageId);
 
+    /// <summary>Ouvre une fiche, ce morceau de son texte affiché choisi (là où un équipement est cité, 34D).</summary>
+    void OpenSheetAt(string sheetId, int? start, int? finish) => OpenSheet(sheetId);
+
     /// <summary>Ouvre une fiche, pour la réviser.</summary>
     void ReviseSheet(string sheetId);
 
@@ -185,9 +188,9 @@ public sealed class ReviewNavigation : IReviewOpener
     /// <summary>Ouvre une fiche en lecture, et y sélectionne un texte s'il est donné : là où une extension la rouvre.</summary>
     /// <param name="sheetId">La fiche.</param>
     /// <param name="start">Le début du texte, dans le texte affiché.</param>
-    /// <param name="end">Sa fin.</param>
-    public void OpenSheetAt(string sheetId, int? start, int? end) =>
-        OpenSheet(sheetId, revising: false, range: start is { } from && end is { } to && to > from ? (from, to) : null);
+    /// <param name="finish">Sa fin.</param>
+    public void OpenSheetAt(string sheetId, int? start, int? finish) =>
+        OpenSheet(sheetId, revising: false, range: start is { } from && finish is { } to && to > from ? (from, to) : null);
 
     /// <inheritdoc/>
     public void WriteSheet(string sheetId) => OpenSheet(sheetId, revising: false, writes: true);

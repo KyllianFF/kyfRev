@@ -793,8 +793,11 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
 
     /// <summary>La fiche est en révision.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsReadOn), nameof(IsReviseOn))]
+    [NotifyPropertyChangedFor(nameof(IsReadOn), nameof(IsReviseOn), nameof(MarksDevices))]
     public partial bool IsRevising { get; private set; }
+
+    /// <summary>Les équipements des schémas se marquent dans le texte (rangée 34D) : jamais en révision, pour ne rien souffler.</summary>
+    public bool MarksDevices => !IsRevising;
 
     /// <summary>La mise en page de toutes les fiches du coffre (rangée 36E) ; rien : celle que le ruban avait à l'ouverture.</summary>
     public Func<PageLayout>? CommonPage { get; init; }

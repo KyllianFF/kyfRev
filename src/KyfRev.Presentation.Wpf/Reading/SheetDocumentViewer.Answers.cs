@@ -68,6 +68,10 @@ internal sealed partial class SheetDocumentViewer
         {
             return false;
         }
+        if (hole.IsNetwork)
+        {
+            return OpenNetworkAnswer(hole, typed);
+        }
         var box = NewField(hole, holes);
         box.Text = typed;
         var shrunk = new List<Run>();
@@ -254,12 +258,19 @@ internal sealed partial class SheetDocumentViewer
             ShowOrder();
             return;
         }
+        var placed = false;
         foreach (var hole in all.All.Where(hole => answers.ContainsKey(hole.Key) && !_results.ContainsKey(hole.Key)))
         {
             if (Place(built, hole, answers[hole.Key]) is { Count: > 0 } elements)
             {
                 _results[hole.Key] = (answers[hole.Key], elements);
+                placed = true;
             }
+        }
+        if (placed)
+        {
+            // Une comparaison posée sous un bloc large (un schéma) garde la colonne du texte, comme tout bloc arrivé.
+            FitBlocks();
         }
         Tighten();
         ShowOrder();
@@ -323,7 +334,9 @@ internal sealed partial class SheetDocumentViewer
             Loosen(inline);
             return [.. below];
         }
-        var anchor = hole.IsZone ? ZoneBlock(built, hole) : built.Layer.ElementAt(Math.Max(hole.Start, hole.End - 1)) is { } element ? BlockOf(element) : null;
+        var anchor = hole.IsZone ? ZoneBlock(built, hole)
+            : hole.IsNetwork ? NetworkBlockOf(hole)
+            : built.Layer.ElementAt(Math.Max(hole.Start, hole.End - 1)) is { } element ? BlockOf(element) : null;
         if (anchor is null)
         {
             return [];

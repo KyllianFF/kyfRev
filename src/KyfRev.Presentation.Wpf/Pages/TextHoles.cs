@@ -31,8 +31,14 @@ public sealed record TextHole(string Key, int Start, int End, string? PassageId)
     /// <summary>Le trou est une ligne de commande, comparée avec la table des abréviations du coffre.</summary>
     public bool IsCommand => Key.StartsWith(CommandPrefix, StringComparison.Ordinal);
 
+    /// <summary>Le début du nom d'un champ caché d'un schéma inséré (rangée 34A).</summary>
+    internal const string NetworkPrefix = "reseau:";
+
     /// <summary>Le trou est une zone d'une image : ce qu'elle cache ne se compare pas, la réponse se montre à côté.</summary>
     public bool IsZone => Key.StartsWith(ZonePrefix, StringComparison.Ordinal);
+
+    /// <summary>Le trou est un champ d'un schéma inséré : il se dévoile et se tape sur le schéma, la comparaison se pose dessous.</summary>
+    public bool IsNetwork => Key.StartsWith(NetworkPrefix, StringComparison.Ordinal);
 
     /// <summary>Ce qui se compare à la réponse tapée : le texte masqué, ou ce qui précède le tiret d'un élément de liste.</summary>
     public string Expected { get; init; } = string.Empty;
@@ -173,7 +179,7 @@ public sealed partial class TextHoles : ObservableObject
     public int RevealedCount => _all.Count(hole => _revealed.Contains(hole.Key));
 
     /// <summary>Les trous sont les parties de la fiche : elle n'a ni gras ni passage.</summary>
-    public bool IsBySection => !_all.IsEmpty && _all[0].IsSection;
+    public bool IsBySection => _all.Any(hole => hole.IsSection);
 
     /// <summary>Où l'on en est.</summary>
     public string Summary => IsSecondPass ? SummaryBefore + SummaryCount + SummaryAfter
@@ -321,6 +327,20 @@ public sealed partial class TextHoles : ObservableObject
     internal void Reveal(string key)
     {
         if (_revealed.Add(key))
+        {
+            Notify();
+        }
+    }
+
+    /// <summary>Affiche plusieurs trous d'un coup (« Tout dévoiler » d'un schéma) : un seul changement.</summary>
+    internal void Reveal(IEnumerable<string> keys)
+    {
+        var added = false;
+        foreach (var key in keys)
+        {
+            added |= _revealed.Add(key);
+        }
+        if (added)
         {
             Notify();
         }

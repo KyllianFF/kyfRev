@@ -517,7 +517,7 @@ public sealed class NetworkBlockTests
         schemas.Open(SchemaId);
 
         Assert.AreSame(page, shell.Current.Page);
-        Assert.AreEqual(SchemaId, page.ToOpen);
+        Assert.AreEqual(new SchemaOpening(SchemaId), page.ToOpen);
 
         var bridge = page.Bridge();
         var answer = bridge.ReceiveAsync("{\"kind\":\"call\",\"id\":1,\"method\":\"editeurFerme\"}");
@@ -528,6 +528,18 @@ public sealed class NetworkBlockTests
         var again = bridge.ReceiveAsync("{\"kind\":\"call\",\"id\":2,\"method\":\"editeurFerme\"}");
         UiThread.Until(() => again.IsCompleted);
         Assert.AreSame(from, shell.Current, "Sans fiche d'où revenir : il reste là.");
+
+        // Depuis une fiche : sur un équipement (34D), ou les réglages du dépannage (34B).
+        schemas.OpenAt(SchemaId, "d_sw2", "p_1");
+        Assert.AreEqual(new SchemaOpening(SchemaId, "d_sw2", "p_1"), page.ToOpen);
+        schemas.Troubleshoot(SchemaId);
+        Assert.AreEqual(new SchemaOpening(SchemaId, Troubleshoot: true), page.ToOpen);
+        var devices = schemas.DevicesAsync();
+        UiThread.Until(() => devices.IsCompleted);
+        Assert.IsEmpty(devices.Result, "un coffre sans schéma ne marque rien");
+        var none = new NetworkSchemas(() => null, () => shell).DevicesAsync();
+        UiThread.Until(() => none.IsCompleted);
+        Assert.IsEmpty(none.Result, "sans module, rien");
 
         new NetworkSchemas(() => useCases, () => null).Open(SchemaId);
     }

@@ -405,6 +405,7 @@ internal static class Composition
             {
                 IsEncrypted = () => provider.GetRequiredService<VaultUseCases>().State().Encrypted,
                 LinkedSheets = id => SchemasPageViewModel.SheetsCiting(schemas, provider.GetRequiredService<SheetUseCases>(), id),
+                Sheets = provider.GetRequiredService<SheetUseCases>(),
             }), .. extensionPages.Entries()]);
             modules.Changed += (_, _) => ShowEntries();
             void ShowExtensions()

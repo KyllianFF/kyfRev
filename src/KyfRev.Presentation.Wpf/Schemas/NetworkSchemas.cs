@@ -27,6 +27,15 @@ public interface INetworkSchemas
     /// <summary>Ouvre l'éditeur sur ce schéma ; le fermer revient à la vue d'où il a été ouvert.</summary>
     void Open(string id);
 
+    /// <summary>Ouvre l'éditeur sur un équipement du schéma (34D), choisi, sur sa page ; le fermer revient d'où l'on vient.</summary>
+    void OpenAt(string id, string device, string? page) => Open(id);
+
+    /// <summary>Ouvre les réglages de « S'entraîner au dépannage » (34B) sur ce schéma ; les fermer revient d'où l'on vient.</summary>
+    void Troubleshoot(string id) => Open(id);
+
+    /// <summary>Les équipements des schémas du coffre, pour les marquer dans les fiches (34D) ; aucun sans le module.</summary>
+    Task<IReadOnlyList<SchemaDevices>> DevicesAsync() => Task.FromResult<IReadOnlyList<SchemaDevices>>([]);
+
     /// <summary>La page choisie dans les fiches pour un schéma à plusieurs pages (elle s'imprime) ; rien : la première.</summary>
     string? ChosenPage(string id);
 
@@ -113,12 +122,63 @@ public static partial class NetworkBlock
     /// <summary>Le contenu du bloc qui cite ce schéma.</summary>
     public static string Reference(string id) => $"schema: {id}";
 
-    /// <summary>L'identifiant cité par un bloc ; rien si ce n'est pas une référence.</summary>
+    /// <summary>La ligne du bloc qui dit ce que la révision cache dans le schéma (34A), sous <c>schema:</c>.</summary>
+    public const string HiddenKey = "reviser-cache";
+
+    /// <summary>Ce que la révision peut cacher, dans l'ordre où la ligne l'écrit et où l'onglet « Schéma » le propose.</summary>
+    public static IReadOnlyList<string> HiddenKinds { get; } = ["adresses", "vlan", "interfaces", "noms"];
+
+    /// <summary>
+    /// L'identifiant cité par un bloc ; rien si ce n'est pas une référence. La première ligne cite le schéma ; les suivantes,
+    /// s'il y en a, sont des réglages <c>clé: valeur</c> (une ligne <c>reviser-cache:</c>, 34A).
+    /// </summary>
     public static string? ReferenceOf(string? source)
     {
-        var found = ReferencePattern().Match(source ?? string.Empty);
-        return found.Success ? found.Groups[1].Value : null;
+        var lines = LinesOf(source);
+        if (lines.Count == 0 || ReferencePattern().Match(lines[0]) is not { Success: true } found)
+        {
+            return null;
+        }
+        return lines.Skip(1).All(line => SettingPattern().IsMatch(line)) ? found.Groups[1].Value : null;
     }
+
+    /// <summary>Ce que la révision cache dans ce schéma (34A), dans l'ordre connu ; rien sans ligne <c>reviser-cache:</c>.</summary>
+    public static IReadOnlyList<string> HiddenOf(string? source)
+    {
+        if (ReferenceOf(source) is null)
+        {
+            return [];
+        }
+        var words = LinesOf(source).Skip(1)
+            .Select(line => SettingPattern().Match(line))
+            .Where(setting => setting.Groups[1].Value.Equals(HiddenKey, StringComparison.OrdinalIgnoreCase))
+            .SelectMany(setting => setting.Groups[2].Value.Split([',', ';', ' ', '\t'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                        .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return [.. HiddenKinds.Where(words.Contains)];
+    }
+
+    /// <summary>
+    /// Le bloc qui cache <paramref name="kinds"/> en révision : la ligne <c>reviser-cache:</c> se pose juste sous <c>schema:</c>,
+    /// ou s'en va si rien n'est caché ; le reste du bloc ne change pas. Un bloc qui ne cite pas de schéma reste tel quel.
+    /// </summary>
+    public static string WithHidden(string source, IEnumerable<string> kinds)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(kinds);
+        if (ReferenceOf(source) is null)
+        {
+            return source;
+        }
+        var wanted = kinds.ToHashSet(StringComparer.Ordinal);
+        var lines = LinesOf(source);
+        var kept = lines.Skip(1).Where(line => !SettingPattern().Match(line).Groups[1].Value.Equals(HiddenKey, StringComparison.OrdinalIgnoreCase));
+        var hidden = HiddenKinds.Where(wanted.Contains).ToList();
+        IEnumerable<string> written = hidden.Count > 0 ? [lines[0], $"{HiddenKey}: {string.Join(", ", hidden)}", .. kept] : [lines[0], .. kept];
+        return string.Join('\n', written);
+    }
+
+    private static List<string> LinesOf(string? source) =>
+        [.. (source ?? string.Empty).ReplaceLineEndings("\n").Split('\n').Select(line => line.Trim()).Where(line => line.Length > 0)];
 
     /// <summary>Le bloc contient le schéma lui-même : le format 1 de la 0.x.</summary>
     public static bool IsInline(string? source) => (source ?? string.Empty).TrimStart().StartsWith('{');
@@ -136,6 +196,9 @@ public static partial class NetworkBlock
 
     [GeneratedRegex(@"^\s*schema\s*:\s*(s_[0-9A-Za-z]{26})\s*$")]
     private static partial Regex ReferencePattern();
+
+    [GeneratedRegex(@"^([a-z][a-z-]*)\s*:\s*(.*)$", RegexOptions.IgnoreCase)]
+    private static partial Regex SettingPattern();
 }
 
 /// <summary>Le module tel qu'il est : ses cas d'usage changent avec le coffre, et il peut ne pas être actif.</summary>
@@ -202,12 +265,32 @@ public sealed class NetworkSchemas(Func<SchemaUseCases?> current, Func<ShellView
     public void ChoosePage(string id, string page) => _pages[id] = page;
 
     /// <inheritdoc/>
-    public void Open(string id)
+    public void Open(string id) => Open(new SchemaOpening(id));
+
+    /// <inheritdoc/>
+    public void OpenAt(string id, string device, string? page) => Open(new SchemaOpening(id, device, page));
+
+    /// <inheritdoc/>
+    public void Troubleshoot(string id) => Open(new SchemaOpening(id, Troubleshoot: true));
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyList<SchemaDevices>> DevicesAsync()
+    {
+        if (current() is not { } schemas)
+        {
+            return [];
+        }
+        return await Task.Run(() => _devices.Of(schemas)).ConfigureAwait(true);
+    }
+
+    private readonly SchemaDeviceIndex _devices = new();
+
+    private void Open(SchemaOpening opening)
     {
         if (shell() is { } view && view.AllNavigation.FirstOrDefault(item => item.Id == SchemasModule.ModuleId) is { Page: SchemasPageViewModel page } entry)
         {
             var from = view.Current;
-            page.OpenFrom(id, () => view.Navigate(from));
+            page.OpenFrom(opening, () => view.Navigate(from));
             view.Navigate(entry);
         }
     }
