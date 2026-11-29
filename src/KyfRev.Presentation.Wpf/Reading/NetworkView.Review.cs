@@ -384,7 +384,7 @@ internal sealed partial class NetworkView
     private Button Spot(NetworkField field)
     {
         var answer = _answers.GetValueOrDefault(field.Id);
-        var spot = new Button { Style = Bare.Value, Template = SpotTemplate.Value, Background = Brushes.Transparent, Tag = field.Id, Cursor = field.Revealed ? null : Cursors.Hand, FocusVisualStyle = null, MinWidth = 0, MinHeight = 0, Padding = new Thickness(0) };
+        var spot = new Button { Style = Bare.Value, Template = SpotTemplate.Value, Background = Clear, Tag = field.Id, Cursor = field.Revealed ? null : Cursors.Hand, FocusVisualStyle = null, MinWidth = 0, MinHeight = 0, Padding = new Thickness(0) };
         spot.BorderThickness = answer is null ? new Thickness(0) : new Thickness(2);
         if (answer is not null)
         {
@@ -493,7 +493,7 @@ internal sealed partial class NetworkView
                 Padding = new Thickness(12, 8, 12, 8),
                 BorderThickness = new Thickness(0, 1, 0, 0),
                 HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                Background = Brushes.Transparent,
+                Background = Clear,
             };
             row.SetResourceReference(Control.BorderBrushProperty, DividerBrush);
             row.SetResourceReference(Control.ForegroundProperty, "Kyf.Brush.Text");
@@ -549,6 +549,15 @@ internal sealed partial class NetworkView
     }
 
     /// <summary>Un style vide : le style des boutons de l'application (hauteur, marges) ne s'applique pas aux champs ni aux lignes.</summary>
+    /// <summary>Un fond sans couleur, qui garde le bouton cliquable sur toute sa surface (un fond vide ne le serait pas).</summary>
+    private static readonly Brush Clear = Frozen(new SolidColorBrush(Colors.Transparent));
+
+    private static Brush Frozen(Brush brush)
+    {
+        brush.Freeze();
+        return brush;
+    }
+
     private static readonly Lazy<Style> Bare = new(() =>
     {
         var style = new Style(typeof(Button));
