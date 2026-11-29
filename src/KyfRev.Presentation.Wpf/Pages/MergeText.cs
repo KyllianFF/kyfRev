@@ -238,6 +238,11 @@ public static class MergeText
     /// <summary>« Conflit défait : tout a repris sa place. ».</summary>
     public const string SettledUndone = "Conflit défait : tout a repris sa place.";
 
+    /// <summary>L'avis quand la synchronisation apporte un suivi révisé ailleurs en même temps qu'ici, et qu'il est réuni.</summary>
+    public static string TrackingRereadOf(int count) => count == 1
+        ? "Une fiche révisée ici et sur un autre poste : ses révisions sont réunies, aucune n'est perdue (Santé du coffre)."
+        : $"{count} fiches révisées ici et sur un autre poste : leurs révisions sont réunies, aucune n'est perdue (Santé du coffre).";
+
     /// <summary>« Fusionner deux copies de « La mitose » ».</summary>
     public static string TitleOf(string title) => $"Fusionner deux copies de « {title} »";
 

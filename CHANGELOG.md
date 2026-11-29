@@ -29,6 +29,13 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   Archives et de la Charge, le bouton « Filtres » et le contour des champs changent de couleur en fondu.
 
 ### Corrigé
+- Coffre synchronisé : quand les deux postes ont révisé la même fiche chacun de leur côté et que la synchronisation remplace
+  le fichier du suivi (sans copie de conflit), la relecture gardait le suivi d'ici, et la prochaine écriture d'ici effaçait
+  les révisions de l'autre poste. Les deux suivis se réunissent désormais sans perte, comme une copie de conflit (chaque
+  révision gardée une fois, l'étape attendue recalculée), à la relecture comme avant toute écriture, coffre chiffré compris ;
+  la réunion s'écrit (rien en lecture seule), un avis la dit, et « Pour information » dans Santé du coffre de quoi la
+  défaire. Si les deux histoires ne s'accordent pas, le suivi de l'autre poste est gardé en copie de conflit, que Santé du
+  coffre montre, au lieu d'être écrasé.
 - La jauge du téléchargement d'une mise à jour n'est plus prise pour une animation en boucle (le journal le signalait) :
   le téléchargement et la conversion d'un coffre disent où ils en sont au rythme de l'interface, et une jauge qui change
   encore pendant qu'elle avance repart de là où elle est.

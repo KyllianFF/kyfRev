@@ -301,6 +301,121 @@ public abstract class ConflictMergeTests(StorageKind storage)
         }
     }
 
+    /// <summary>
+    /// Une fiche révisée ici (J1 le 13/11) ; sur l'autre poste, sans la voir, son échéance avait été reportée. La
+    /// synchronisation remplace le fichier du suivi par celui de l'autre poste, sans copie de conflit.
+    /// </summary>
+    private (TemporaryVault Folder, VaultSession Vault, string Id, string Tracking, byte[] Theirs) WithDivergedTracking(bool archiveBoth = false)
+    {
+        var folder = TemporaryVault.Empty(storage);
+        var vault = folder.Initialize(Now);
+        var id = vault.CreateSheet("Biologie", "La mitose", Body, Now);
+        var tracking = $".suivi/fiches/{id}.json";
+        var start = TrackedSheetFile.Read(folder.ReadBytes(tracking));
+        TrackedSheetFile theirs;
+        if (archiveBoth)
+        {
+            vault.ApplyToTracking(id, current => current.ArchiveManually(Day(11, 16), vault.Settings.Reminders));
+            theirs = start with { Tracking = start.Tracking.ArchiveManually(Day(11, 17), vault.Settings.Reminders).Tracking! };
+        }
+        else
+        {
+            vault.ApplyReview(id, current => current.ValidateReview(Day(11, 13), null, vault.Settings.Reminders));
+            theirs = start with { Tracking = start.Tracking.Postpone(Day(11, 12, 20), new DateOnly(2026, 11, 14)).Tracking! };
+        }
+        var bytes = theirs.Write();
+        folder.WriteBytes(tracking, bytes);
+        return (folder, vault, id, tracking, bytes);
+    }
+
+    [TestMethod]
+    public void Two_histories_written_on_both_computers_are_merged_when_the_synchronisation_brings_the_other()
+    {
+        var (folder, vault, id, tracking, theirs) = WithDivergedTracking();
+        using (folder)
+        using (vault)
+        {
+            var changes = vault.Reread([KyfRev.Application.Ports.IDiskWatcher.Everything]);
+
+            Assert.AreEqual(id, changes.Merged.Single());
+            CollectionAssert.Contains(changes.Tracking.ToList(), id);
+            var merged = vault.Sheet(id).Sheet.Tracking;
+            Assert.HasCount(3, merged.History, "le J0, le report de là-bas, le J1 d'ici");
+            Assert.AreEqual(("J3", new DateOnly(2026, 11, 16)), (merged.Cycle!.StepLabel, merged.Cycle.DueDate));
+            Assert.HasCount(3, TrackedSheetFile.Read(folder.ReadBytes(tracking)).Tracking.History, "la réunion est écrite");
+            var notice = vault.HealthDetails().MergedTrackings.Single();
+            Assert.AreEqual(("La mitose", "J3"), (notice.Title, notice.NextStep));
+            Assert.IsTrue(vault.Reread([KyfRev.Application.Ports.IDiskWatcher.Everything]).Merged.Count == 0, "relue, elle ne se refait pas");
+
+            // « Défaire » : le suivi d'ici reprend sa place, celui de l'autre poste devient une copie de conflit.
+            vault.UndoSettledConflict(notice.Record, Day(11, 13, 9));
+            Assert.HasCount(2, vault.Sheet(id).Sheet.Tracking.History);
+            var copy = vault.HealthDetails().ConflictCopies.Single();
+            StringAssert.StartsWith(copy, $".suivi/fiches/{id} (copie en conflit du ", StringComparison.Ordinal);
+            CollectionAssert.AreEqual(theirs, folder.ReadBytes(copy));
+            Assert.IsEmpty(vault.MergeTrackingCopies(Day(11, 13, 10)), "défaite, elle ne se refait pas seule");
+        }
+    }
+
+    [TestMethod]
+    public void A_review_written_here_after_a_divergence_keeps_the_other_computer_history()
+    {
+        var (folder, vault, id, tracking, _) = WithDivergedTracking();
+        using (folder)
+        using (vault)
+        {
+            // Sans relecture (la surveillance a manqué le changement), la révision suivante d'ici relit d'abord le disque.
+            vault.ApplyReview(id, current => current.ValidateReview(Day(11, 16), null, vault.Settings.Reminders));
+
+            var onDisk = TrackedSheetFile.Read(folder.ReadBytes(tracking)).Tracking;
+            Assert.HasCount(4, onDisk.History, "le report de là-bas n'est pas effacé");
+            Assert.IsTrue(onDisk.History.OfType<KyfRev.Domain.Reviews.PostponementEvent>().Any());
+        }
+    }
+
+    [TestMethod]
+    public void Histories_that_do_not_hold_together_are_both_kept()
+    {
+        var (folder, vault, id, tracking, theirs) = WithDivergedTracking(archiveBoth: true);
+        using (folder)
+        using (vault)
+        {
+            var changes = vault.Reread([KyfRev.Application.Ports.IDiskWatcher.Everything]);
+
+            Assert.IsEmpty(changes.Merged);
+            var here = TrackedSheetFile.Read(folder.ReadBytes(tracking)).Tracking;
+            Assert.AreEqual(new DateOnly(2026, 11, 16), here.Archive!.ArchivedOn, "celui d'ici reprend sa place");
+            var copy = vault.HealthDetails().ConflictCopies.Single();
+            CollectionAssert.AreEqual(theirs, folder.ReadBytes(copy), "celui de là-bas est gardé en copie de conflit");
+            Assert.IsEmpty(vault.SettledConflicts());
+        }
+    }
+
+    [TestMethod]
+    public void A_read_only_session_merges_in_memory_and_writes_nothing()
+    {
+        using var folder = TemporaryVault.Empty(storage);
+        string id;
+        byte[] start;
+        using (var vault = folder.Initialize(Now))
+        {
+            id = vault.CreateSheet("Biologie", "La mitose", Body, Now);
+            start = folder.ReadBytes($".suivi/fiches/{id}.json");
+            vault.ApplyReview(id, current => current.ValidateReview(Day(11, 13), null, vault.Settings.Reminders));
+        }
+        using var reader = VaultSession.Open(folder.Root, Day(11, 13, 9), storage: folder.Storage, readOnly: true);
+        var first = TrackedSheetFile.Read(start);
+        var theirs = (first with { Tracking = first.Tracking.Postpone(Day(11, 12, 20), new DateOnly(2026, 11, 14)).Tracking! }).Write();
+        folder.WriteBytes($".suivi/fiches/{id}.json", theirs);
+
+        var changes = reader.Reread([KyfRev.Application.Ports.IDiskWatcher.Everything]);
+
+        Assert.AreEqual(id, changes.Merged.Single());
+        Assert.HasCount(3, reader.Sheet(id).Sheet.Tracking.History);
+        CollectionAssert.AreEqual(theirs, folder.ReadBytes($".suivi/fiches/{id}.json"), "rien ne s'écrit");
+        Assert.IsFalse(folder.DirectoryExists(".suivi/corbeille/conflits"));
+    }
+
     [TestMethod]
     public void A_read_only_vault_merges_nothing()
     {

@@ -11,6 +11,12 @@ namespace KyfRev.Application.Model;
 /// </param>
 public sealed record DiskChanges(IReadOnlyList<string> Sheets, IReadOnlyList<string> Tracking, bool Everything = false)
 {
+    /// <summary>
+    /// Les fiches dont le suivi, révisé sur les deux postes sans qu'ils se voient, a été réuni sans perte (rangée 37A) ; elles
+    /// sont aussi dans <see cref="Tracking"/>.
+    /// </summary>
+    public IReadOnlyList<string> Merged { get; init; } = [];
+
     /// <summary>Rien n'a changé.</summary>
     public static DiskChanges None { get; } = new([], []);
 

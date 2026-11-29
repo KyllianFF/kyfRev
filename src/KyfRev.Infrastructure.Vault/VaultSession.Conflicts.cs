@@ -278,24 +278,38 @@ public sealed partial class VaultSession
         {
             return null;
         }
-        var trackingPath = VaultPath.Create($"{VaultLayout.SheetTracking}/{id}.json");
-        var before = ReadAllBytes(Confine(trackingPath));
+        var before = ReadAllBytes(Confine(TrackingPathOf(id)));
+        return RecordTrackingMerge(id, here, copy.Tracking, merged, before, copyFingerprint, copyPath, now.Instant, folder =>
+            MoveUnderJournal($"fusion du suivi {copyPath}", [new PlannedMove(copyPath, folder.Join("copie.json"))]));
+    }
+
+    /// <summary>
+    /// Écrit le suivi réuni et le compte rendu de la fusion : le suivi d'avant de ce poste (<paramref name="before"/>) va dans
+    /// la corbeille des conflits, et <paramref name="placeCopy"/> y met l'autre. La défaire les remet : celui d'ici en place,
+    /// l'autre en copie de conflit à <paramref name="copyPath"/>.
+    /// </summary>
+    private MergedTrackingNotice RecordTrackingMerge(string id, Tracking here, Tracking theirs, Tracking merged, byte[] before, string copyFingerprint, VaultPath copyPath, DateTimeOffset at, Action<VaultPath> placeCopy)
+    {
+        var trackingPath = TrackingPathOf(id);
         var folder = NewConflictFolder();
         CreateFile(Confine(folder.Join("avant.json")), before);
-        if (!ReferenceEquals(merged, here))
+        placeCopy(folder);
+        // Le suivi réuni s'écrit, sauf s'il est déjà, tel quel, sur le disque.
+        if (!ReferenceEquals(merged, here) || Fingerprint.Of(ReadAllBytes(Confine(trackingPath))) != Fingerprint.Of(before))
         {
             StoreTracking(id, merged);
         }
         var after = Fingerprint.Of(ReadAllBytes(Confine(trackingPath)));
-        MoveUnderJournal($"fusion du suivi {copyPath}", [new PlannedMove(copyPath, folder.Join("copie.json"))]);
         var cycle = here.Cycle?.Number;
         ImmutableArray<RecordedReview> mine = [.. here.History.OfType<ReviewEvent>().Where(review => review.CycleNumber == cycle).TakeLast(HereReviewsShown).Select(review => new RecordedReview(review.StepLabel, review.Day))];
         var known = here.History.ToHashSet();
-        ImmutableArray<RecordedReview> theirs = [.. copy.Tracking.History.OfType<ReviewEvent>().Where(review => !known.Contains(review)).Select(review => new RecordedReview(review.StepLabel, review.Day))];
-        var record = new ConflictRecordFile(1, ConflictRecordKind.Tracking, Sheet(id).Sheet.Title, id, trackingPath, copyPath, SourceOf(copyPath), now.Instant, after, copyFingerprint, false, null, mine, theirs, merged.Cycle?.StepLabel, merged.Cycle?.DueDate, UnknownProperties.None);
+        ImmutableArray<RecordedReview> other = [.. theirs.History.OfType<ReviewEvent>().Where(review => !known.Contains(review)).Select(review => new RecordedReview(review.StepLabel, review.Day))];
+        var record = new ConflictRecordFile(1, ConflictRecordKind.Tracking, Sheet(id).Sheet.Title, id, trackingPath, copyPath, SourceOf(copyPath), at, after, copyFingerprint, false, null, mine, other, merged.Cycle?.StepLabel, merged.Cycle?.DueDate, UnknownProperties.None);
         WriteRecord(folder, record);
-        return new MergedTrackingNotice(folder.Name, id, record.Title, now.Instant, record.Source, [.. mine.Select(review => new ReviewMark(review.Step, review.Day))], [.. theirs.Select(review => new ReviewMark(review.Step, review.Day))], record.NextStep, record.NextDue);
+        return new MergedTrackingNotice(folder.Name, id, record.Title, at, record.Source, [.. mine.Select(review => new ReviewMark(review.Step, review.Day))], [.. other.Select(review => new ReviewMark(review.Step, review.Day))], record.NextStep, record.NextDue);
     }
+
+    private static VaultPath TrackingPathOf(string id) => VaultPath.Create($"{VaultLayout.SheetTracking}/{id}.json");
 
     private void UndoSheet(VaultPath folder, ConflictRecordFile file, Moment now)
     {

@@ -606,7 +606,11 @@ propose « Passer en écriture ». Pendant que vous travaillez, un avis paraît 
 synchronisation apporte d'un autre poste se relit aussitôt : une fiche ouverte en lecture se met à jour (sauf pendant une
 révision ou la saisie d'un passage), une fiche en écriture où vous n'avez rien changé reprend le texte de l'autre poste, et un
 avis le dit ; si vous l'aviez changée, le conflit habituel s'affiche (comparer, garder ma version, recharger). Une révision
-faite ici n'est jamais perdue à la relecture du suivi, même si la synchronisation ramène une copie plus ancienne. Écrire
+faite ici n'est jamais perdue à la relecture du suivi, même si la synchronisation ramène une copie plus ancienne. Si les
+deux postes ont révisé la même fiche chacun de leur côté, les deux suivis se réunissent sans rien perdre (chaque révision
+gardée une fois, l'étape attendue recalculée) ; un avis le dit, et « Santé du coffre » le montre sous « Pour information »,
+avec « Défaire ». Si les deux histoires ne s'accordent pas, aucune n'est écrasée : celle de l'autre poste est gardée en
+copie de conflit, listée dans « Santé du coffre ». Écrire
 des deux côtés à la fois reste à éviter : si deux postes modifient la même fiche sans se voir, l'outil de synchronisation
 garde deux fichiers. « Santé du coffre » les liste sous « Copies de conflit ».
 

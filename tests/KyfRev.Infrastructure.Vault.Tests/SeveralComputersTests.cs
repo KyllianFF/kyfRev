@@ -159,13 +159,13 @@ public sealed class SeveralComputersTests
         Assert.AreEqual(2, here.Sheet(id).Sheet.Tracking.History.Length);
         Assert.HasCount(2, TrackedSheetFile.Read(pair.Here.ReadBytes(tracking)).Tracking.History, "et la révision faite ici revient sur le disque");
 
-        // L'autre poste a révisé de son côté, sans voir celle d'ici : chacun garde la sienne jusqu'à la prochaine écriture d'ici.
+        // L'autre poste a changé le suivi de son côté, sans voir la révision d'ici : les deux se réunissent, rien n'est perdu.
         pair.OnTheOther(vault => vault.ApplyToTracking(id, review => review.Postpone(Morning, new DateOnly(2026, 11, 5))));
         pair.Sync(tracking);
-        var diverged = pair.Here.ReadBytes(tracking);
-        Assert.IsTrue(here.Reread([tracking]).IsEmpty);
-        Assert.AreEqual(2, here.Sheet(id).Sheet.Tracking.History.Length, "la révision d'ici reste");
-        CollectionAssert.AreEqual(diverged, pair.Here.ReadBytes(tracking), "le fichier venu d'ailleurs n'est pas écrasé par la relecture");
+        var reunited = here.Reread([tracking]);
+        CollectionAssert.AreEqual(new[] { id }, reunited.Merged.ToArray());
+        Assert.AreEqual(3, here.Sheet(id).Sheet.Tracking.History.Length, "la révision d'ici et le report de là-bas");
+        Assert.HasCount(3, TrackedSheetFile.Read(pair.Here.ReadBytes(tracking)).Tracking.History, "et la réunion est écrite");
     }
 
     [TestMethod]

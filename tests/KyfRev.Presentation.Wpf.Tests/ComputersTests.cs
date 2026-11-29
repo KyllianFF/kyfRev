@@ -111,6 +111,22 @@ public sealed class ComputersTests
     }
 
     [STATestMethod]
+    public void Reviews_merged_from_another_computer_are_told_by_a_notice()
+    {
+        using var ui = new UiThread();
+        var test = new TestShell();
+
+        KyfRev.App.Composition.RereadShownSheetAsync(test.Shell, new DiskChanges([], ["f_1"]) { Merged = ["f_1"] }).GetAwaiter().GetResult();
+        Assert.AreEqual(KyfRev.Presentation.Wpf.Pages.MergeText.TrackingRereadOf(1), test.Shell.Notice);
+        StringAssert.Contains(test.Shell.Notice, "aucune n'est perdue", StringComparison.Ordinal);
+
+        test.Shell.Notice = null;
+        KyfRev.App.Composition.RereadShownSheetAsync(test.Shell, new DiskChanges([], ["f_1"])).GetAwaiter().GetResult();
+        Assert.IsNull(test.Shell.Notice, "un suivi seulement repris ne se dit pas");
+        StringAssert.StartsWith(KyfRev.Presentation.Wpf.Pages.MergeText.TrackingRereadOf(2), "2 fiches révisées", StringComparison.Ordinal);
+    }
+
+    [STATestMethod]
     public void Answering_cancel_opens_nothing_and_without_a_vault_nothing_beats()
     {
         using var ui = new UiThread();

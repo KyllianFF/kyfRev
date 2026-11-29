@@ -612,6 +612,12 @@ internal static class Composition
     /// </summary>
     internal static async Task RereadShownSheetAsync(ShellViewModel shell, DiskChanges changes)
     {
+        // Des révisions faites ici et sur un autre poste, sans qu'ils se voient, viennent d'être réunies : l'avis le dit, et
+        // Santé du coffre de quoi le défaire.
+        if (changes.Merged.Count > 0)
+        {
+            shell.Notice = MergeText.TrackingRereadOf(changes.Merged.Count);
+        }
         if (shell.Current.Page is SheetPageViewModel page
             && await page.OnDiskChangedAsync(changes).ConfigureAwait(true) == SyncedSheet.Reloaded
             && changes.ChangesText(page.SheetId)
