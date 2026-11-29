@@ -74,11 +74,12 @@ main. Paramètres › Coffre et chiffrement permet d'en ouvrir ou d'en créer un
 - En révision, le texte surligné et les mots en gras peuvent être masqués, pour vous forcer à les retrouver. Validez une fois la
   fiche relue, ou reportez-la.
 - Une fiche sans gras ni passage ne montre d'abord que ses titres : rappelez-vous chaque partie, puis affichez-la (Entrée,
-  Espace ou un clic, puis « Non, montrer »). « Tout afficher » sert à relire seulement.
-- **Un clic sur un trou** encore masqué (ou Entrée, Espace pour le trou suivant) pose une petite bulle : « Vous le
-  savez ? ». **Oui, je l'écris** (ou O) ouvre le champ dans ce trou-là, le curseur dedans ; **Non, montrer** (ou N)
-  l'affiche. Échap ou un clic ailleurs referme la bulle sans rien afficher. Les trous se prennent ainsi dans l'ordre que
-  vous voulez : texte, case cachée d'un tableau, passage, définition, zone d'une image.
+  Espace, ou un clic puis « Non, montrer »). « Tout afficher » sert à relire seulement.
+- **Un clic sur un trou** encore masqué pose une petite bulle : « Vous le savez ? ». **Oui, je l'écris** (ou O) ouvre le
+  champ dans ce trou-là, le curseur dedans ; **Non, montrer** (ou N) l'affiche. Échap ou un clic ailleurs referme la
+  bulle sans rien afficher. Les trous se prennent ainsi dans l'ordre que vous voulez : texte, case cachée d'un tableau,
+  passage, définition, zone d'une image. Au clavier, rien ne change : Entrée et Espace affichent directement le trou
+  suivant.
 - **Tapez votre réponse avant de la voir** : en révision, il suffit de taper ; le trou suivant devient un champ. Entrée
   compare et affiche (Entrée seule affiche, comme avant ; Échap referme le champ). Sous le trou, kyfRev dit **identique**,
   **presque** (une lettre en trop, en moins ou changée dans un mot d'au moins cinq lettres, jamais dans un nombre) ou
@@ -520,7 +521,7 @@ Ctrl+Alt+N, qui fait la même chose depuis une autre application tant que kyfRev
 | Ctrl+P | Imprimer la fiche : aperçu feuille par feuille, recto verso, copies |
 | Ctrl+Maj+P | Partager la fiche : PDF, page web à imprimer |
 | Ctrl+Maj+N | Noter une idée dans la boîte de réception |
-| Entrée, Espace | En révision, « Vous le savez ? » sur le trou ou la partie suivante (O : l'écrire, N : l'afficher) |
+| Entrée, Espace | En révision, afficher le trou ou la partie suivante |
 | Ctrl+Maj+F | Mode concentration : masquer ou rendre le menu |
 | Ctrl+Maj+L | Verrouiller un coffre chiffré |
 | F1 | Aide |

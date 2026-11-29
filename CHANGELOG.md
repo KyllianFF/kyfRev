@@ -214,13 +214,14 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   des ports diffèrent (« 1/0/1 » et « Gi1/0/1 »), il propose de les reprendre par leur place : même membre, même numéro.
 
 ### Modifié
-- Réviser, réponse tapée : un clic sur un trou encore masqué (ou Entrée, Espace pour le trou suivant) pose sur lui une
-  petite bulle, « Vous le savez ? ». « Oui, je l'écris » (O) ouvre le champ dans ce trou-là, le curseur dedans, prêt à
+- Réviser, réponse tapée : un clic sur un trou encore masqué pose sur lui une petite bulle, « Vous le savez ? ».
+  « Oui, je l'écris » (O) ouvre le champ dans ce trou-là, le curseur dedans, prêt à
   taper ; Entrée compare et Échap referme sans rien afficher, comme avant. « Non, montrer » (N) l'affiche. Échap ou un
   clic ailleurs referme la bulle ; le lecteur d'écran dit « Trou 3 sur 9 : vous le savez ? ». Les trous se prennent ainsi
   dans l'ordre voulu : texte, case cachée d'un tableau, passage, définition, zone d'une image. Jusqu'ici, il fallait taper
-  une lettre pour ouvrir le premier trou, puis cliquer le suivant. Taper une lettre sans avoir cliqué ouvre toujours le
-  premier trou encore masqué ; les champs d'un schéma gardent leur clic et leur touche R.
+  une lettre pour ouvrir le premier trou, puis cliquer le suivant. Au clavier, rien ne change : Entrée et Espace
+  affichent directement le trou suivant, et taper une lettre ouvre le premier trou encore masqué ; les champs d'un
+  schéma gardent leur clic et leur touche R.
 - Image rognée : changer son cadre (ou « Rétablir ») garde les zones masquées qui y tiennent encore, sur la même partie de
   l'image ; jusqu'ici, un autre cadre les retirait toutes (fenêtre) ou les laissait se décaler (éditeur).
 - La ligne d'état sous la fiche ne répète plus le nombre de pages quand « Page 3 sur 7 » le dit ; à l'étroit, elle ne

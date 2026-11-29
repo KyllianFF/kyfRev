@@ -393,7 +393,7 @@ internal sealed partial class SheetPage : UserControl
         }
         if (e.PropertyName is nameof(SheetPageViewModel.Reading) or nameof(SheetPageViewModel.IsRevising) && sender is SheetPageViewModel { IsReading: true, Holes.IsActive: true })
         {
-            // Entrée et Espace posent la bulle sur le trou suivant : ils doivent aller au texte, et non au bouton « Réviser ».
+            // Entrée et Espace affichent le trou suivant : ils doivent aller au texte, et non au bouton « Réviser ».
             Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () => SheetText.Focus());
         }
         if (e.PropertyName is nameof(SheetPageViewModel.IsWriting) or nameof(SheetPageViewModel.IsReading) or nameof(SheetPageViewModel.IsRevising))
@@ -752,8 +752,8 @@ internal sealed partial class SheetPage : UserControl
         {
             return;
         }
-        // Entrée ou Espace : la bulle « Vous le savez ? » se pose sur le trou qui a la main.
-        if (e.Key is Key.Enter or Key.Space && Keyboard.Modifiers == ModifierKeys.None && SheetText.AskNextHole())
+        // Entrée ou Espace affichent le trou suivant, sans bulle : c'est le geste le plus fréquent d'une séance.
+        if (e.Key is Key.Enter or Key.Space && Keyboard.Modifiers == ModifierKeys.None && SheetText.RevealNextHole())
         {
             e.Handled = true;
             return;

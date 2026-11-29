@@ -137,7 +137,6 @@ public sealed class AnswerClickTests
             Assert.IsFalse(viewer.AskHoleAt("autre chose"));
             holes.IsActive = false;
             Assert.IsFalse(viewer.AskHoleAt(Run(viewer, "l'ADN")), "hors révision, pas de bulle");
-            Assert.IsFalse(viewer.AskNextHole());
         }
         finally
         {
@@ -185,14 +184,19 @@ public sealed class AnswerClickTests
         var holes = scene.Page.Holes;
         var target = holes.Hidden.Single(hole => hole.Expected == "Eau 100");
 
-        // Au clavier : Entrée sur le texte pose la bulle sur le trou qui a la main.
+        // Au clavier, sans trou choisi : Entrée, puis Espace, affichent directement le trou suivant, comme avant, sans bulle.
+        var (first, second) = (holes.Hidden[0], holes.Hidden[1]);
         text.Focus();
         Press(text, Key.Enter);
-        Assert.AreEqual(holes.Hidden[0], text.AskedHole, "Entrée : la bulle sur le trou qui a la main");
-        text.CloseAsk(refocus: true);
+        Assert.IsNull(text.AskBubble, "Entrée : pas de bulle");
+        Assert.DoesNotContain(first, holes.Hidden.ToList(), "Entrée affiche le trou qui a la main");
+        Assert.AreEqual(1, holes.RevealedCount);
         Press(text, Key.Space);
-        Assert.AreEqual(holes.Hidden[0], text.AskedHole, "Espace aussi");
-        text.CloseAsk(refocus: true);
+        Assert.IsNull(text.AskBubble, "Espace : pas de bulle non plus");
+        Assert.DoesNotContain(second, holes.Hidden.ToList(), "Espace affiche le suivant");
+        Assert.AreEqual(2, holes.RevealedCount);
+        holes.HideAllCommand.Execute(null);
+        TestShell.Flush();
 
         // Un clic dans une case cachée : la bulle sur cette case, pas sur le trou qui a la main.
         scene.View.TextReleased(Run(text, "Eau 100"));

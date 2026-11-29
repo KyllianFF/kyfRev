@@ -11,10 +11,10 @@ using KyfRev.Presentation.Wpf.Pages;
 namespace KyfRev.Presentation.Wpf.Reading;
 
 /// <remarks>
-/// Un clic sur un trou encore masqué (ou Entrée, Espace pour celui qui a la main) pose sur lui une petite bulle : « Vous le
-/// savez ? ». Oui : le champ s'ouvre dans ce trou-là, prêt à taper ; Non : le trou s'affiche, comme avant. La bulle se ferme
-/// par Échap ou un clic ailleurs ; O et N y répondent. Taper une lettre sans avoir cliqué ouvre toujours le champ du trou qui
-/// a la main. Les champs des schémas gardent leur façon de faire : on les dévoile et on y tape sur le schéma.
+/// Un clic sur un trou encore masqué pose sur lui une petite bulle : « Vous le savez ? ». Oui : le champ s'ouvre dans ce
+/// trou-là, prêt à taper ; Non : le trou s'affiche, comme avant. La bulle se ferme par Échap ou un clic ailleurs ; O et N y
+/// répondent. Au clavier, rien ne change : Entrée et Espace affichent le trou suivant, et taper une lettre ouvre le champ du
+/// trou qui a la main. Les champs des schémas gardent leur façon de faire : on les dévoile et on y tape sur le schéma.
 /// </remarks>
 internal sealed partial class SheetDocumentViewer
 {
@@ -54,24 +54,6 @@ internal sealed partial class SheetDocumentViewer
         var key = ImageMaskOverlay.KeyOf(overlay.ImageIndex, mask);
         var zone = holes.Hidden.FirstOrDefault(hole => hole.Key == key);
         return zone is not null && Ask(zone, () => overlay.IsVisible && overlay.IsDescendantOf(this) ? overlay.TransformToAncestor(this).TransformBounds(overlay.RectOf(overlay.Masks[mask])) : null);
-    }
-
-    /// <summary>
-    /// Entrée ou Espace dans le texte : la bulle se pose sur le trou qui a la main, amené à l'écran ; rend faux s'il n'y en a
-    /// pas. Un champ de schéma se dévoile, comme avant : il se tape sur le schéma.
-    /// </summary>
-    internal bool AskNextHole()
-    {
-        if (Holes is not { IsActive: true, Hidden: [var hole, ..] })
-        {
-            return false;
-        }
-        if (hole.IsNetwork)
-        {
-            return RevealNextHole();
-        }
-        BringNear(hole);
-        return Ask(hole);
     }
 
     /// <summary>Pose la bulle sur un trou encore masqué ; rend faux s'il est affiché, ou s'il est sur un schéma.</summary>
@@ -257,23 +239,6 @@ internal sealed partial class SheetDocumentViewer
         }
         var origin = scope.TranslatePoint(start.TopLeft, this);
         return new Rect(origin.X, origin.Y, width, start.Height);
-    }
-
-    /// <summary>Amène tout de suite un trou à l'écran, au tiers de la vue, s'il n'y est pas : la bulle se pose ensuite sur lui.</summary>
-    private void BringNear(TextHole hole)
-    {
-        if (_scroller is not { ViewportHeight: > 0 } scroller || _built?.Layer.ElementAt(hole.Start) is not { } element)
-        {
-            return;
-        }
-        UpdateLayout();
-        var top = element.ContentStart.GetCharacterRect(LogicalDirection.Forward).Top;
-        if (top < HoleEdge || top > scroller.ViewportHeight - HoleEdge)
-        {
-            StopGliding();
-            scroller.ScrollToVerticalOffset(scroller.VerticalOffset + top - (scroller.ViewportHeight / 3));
-            UpdateLayout();
-        }
     }
 
     /// <summary>La bulle : la question, les deux réponses et leurs touches, sur une carte flottante aux couleurs du thème.</summary>
