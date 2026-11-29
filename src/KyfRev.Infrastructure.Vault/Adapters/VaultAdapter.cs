@@ -33,6 +33,9 @@ public sealed class VaultAdapter(VaultSession inner, IDisposable? owned = null) 
     /// <inheritdoc/>
     public IReadOnlyList<OtherComputer> Heartbeat(DateTimeOffset now) => inner.Heartbeat(now);
 
+    /// <inheritdoc/>
+    public DiskChanges Reread(IReadOnlyList<string> paths) => inner.Reread(paths);
+
     /// <summary>Ferme la session (son verrou est libéré), puis libère ce qu'elle avait pris : le stockage chiffré et sa clé.</summary>
     public void Dispose()
     {
@@ -352,6 +355,9 @@ public sealed class VaultAdapter(VaultSession inner, IDisposable? owned = null) 
 
     /// <inheritdoc/>
     public string RecreateTracking(string path, Moment now) => inner.RecreateTracking(VaultPath.Create(path), now);
+
+    /// <inheritdoc/>
+    public void KeepCurrentVersion(string path) => inner.KeepCurrentVersion(VaultPath.Create(path));
 
     /// <inheritdoc/>
     public IReadOnlyList<string> KeepOriginal(string id, string original, Moment now) => inner.KeepOriginal(id, VaultPath.Create(original), now);

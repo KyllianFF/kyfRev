@@ -238,6 +238,48 @@ public sealed class EncryptedStorage : VaultStorage, IDisposable
     }
 
     /// <summary>
+    /// Les fichiers derrière des chemins changés sur le disque : l'index, s'il a changé, est repris dans celui de ce poste
+    /// (<see cref="EncryptedVault.Refresh"/>), puis chaque objet donne son chemin ; l'en-tête, le verrou et la présence ne
+    /// sont pas des fichiers du coffre.
+    /// </summary>
+    public override IReadOnlyList<string> VaultPathsOf(IReadOnlyList<string> changed)
+    {
+        ArgumentNullException.ThrowIfNull(changed);
+        if (changed.Contains(IDiskWatcher.Everything))
+        {
+            _vault.Refresh();
+            return [IDiskWatcher.Everything];
+        }
+        if (changed.Contains(EncryptedVault.IndexFile, StringComparer.OrdinalIgnoreCase))
+        {
+            _vault.Refresh();
+        }
+        var prefix = EncryptedVault.Objects + "/";
+        var objects = changed
+            .Where(path => path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && path.EndsWith(EncryptedVault.ObjectExtension, StringComparison.OrdinalIgnoreCase))
+            .Select(path => path[prefix.Length..^EncryptedVault.ObjectExtension.Length])
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return _vault.PathsOfObjects(objects);
+    }
+
+    /// <summary>Les fichiers dont l'objet n'est pas la dernière version que l'index connaît (<see cref="EncryptedVault.OlderObjects"/>).</summary>
+    public override IReadOnlyList<string> OlderVersions() => _vault.OlderObjects();
+
+    /// <summary>Garde comme dernière version d'un fichier celle qui est sur le disque (<see cref="EncryptedVault.KeepCurrentVersion"/>).</summary>
+    /// <exception cref="IOException">Le fichier n'est pas dans le coffre, son objet ne s'ouvre pas, ou l'index ne s'écrit pas.</exception>
+    public override void KeepCurrentVersion(string path)
+    {
+        try
+        {
+            _vault.KeepCurrentVersion(ExistingFile(path));
+        }
+        catch (VaultCryptoException exception)
+        {
+            throw new IOException(exception.Message, exception);
+        }
+    }
+
+    /// <summary>
     /// L'en-tête, l'index, et parmi les objets ceux que l'index nomme, un seul par objet : un objet qu'un effacement n'a pas
     /// pu retirer n'est plus du coffre, et ne part pas dans ses sauvegardes. Dans un dossier sensible à la casse (copié
     /// depuis WSL), un objet peut avoir un jumeau qui ne diffère que par elle, dans son nom, son extension ou son dossier :
@@ -292,7 +334,7 @@ public sealed class EncryptedStorage : VaultStorage, IDisposable
         {
             throw new IOException("sauvegarde chiffrée sans index");
         }
-        IReadOnlyList<(string Path, string Object)> files;
+        IReadOnlyList<EncryptedVault.Entry> files;
         try
         {
             files = _vault.OpenIndex(index.Read(), out _);
@@ -302,7 +344,7 @@ public sealed class EncryptedStorage : VaultStorage, IDisposable
             throw new IOException($"sauvegarde d'un autre coffre, ou altérée ({exception.Message})", exception);
         }
         var found = new List<StoredFile>();
-        foreach (var (path, objectId) in files)
+        foreach (var (path, objectId, _) in files)
         {
             if (Find($"{EncryptedVault.Objects}/{objectId}{EncryptedVault.ObjectExtension}") is { } sealedEntry)
             {

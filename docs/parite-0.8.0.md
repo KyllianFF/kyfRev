@@ -101,7 +101,7 @@ celui de la 0.x.
 | Fonction de la 0.8.0 | État | Preuve (fichier : essai ou type) | Remarque |
 |---|---|---|---|
 | Rendu Markdown | présente | `Wpf.Tests/ReadingTests.cs : Every_construction_gets_its_native_form` ; `tests/KyfRev.Rendering.Tests/SheetRendererTests.cs` ; `Accept.Tests/Scenarios.cs : A_sheet_reads_as_a_document_and_no_longer_as_markdown` ; `Wpf/Reading/DocumentBuilder.cs` | Rendu natif (plan §2.6). |
-| KaTeX (formules en lecture) | partielle | `Wpf.Tests/ReadingTests.cs : A_formula_is_drawn_and_one_the_engine_does_not_know_stays_readable` ; `Wpf/Reading/DocumentBuilder.cs : FormulaOrText` (WpfMath) | Moteur remplacé par décision (plan l. 371 : « XAML-Math en natif, avec repli sur le moteur web caché pour les commandes qu'il ne couvre pas »). Le repli annoncé n'a pas été trouvé : une commande inconnue de WpfMath reste affichée en source TeX (`FormulaAsText`). Seules `\tfrac`, `\dfrac` et `\ce{…}` sont traduites. La couverture de KaTeX n'est donc pas égalée. |
+| KaTeX (formules en lecture) | présente | `Wpf.Tests/ReadingTests.cs : A_formula_is_drawn_and_one_the_engine_does_not_know_stays_readable` ; `Wpf.Tests/WebFormulaTests.cs : The_hidden_page_draws_a_formula_at_the_size_and_in_the_color_asked`, `The_reading_draws_what_wpfmath_does_not_know_in_the_color_of_the_text`, `A_printed_sheet_waits_for_the_formulas_of_the_hidden_page_and_prints_them_in_the_light_theme` ; `Wpf/Reading/DocumentBuilder.cs : FormulaOrPicture` (WpfMath), `Wpf/Reading/WebFormula.cs` (repli) | Moteur remplacé par décision (plan l. 371 : « XAML-Math en natif, avec repli sur le moteur web caché pour les commandes qu'il ne couvre pas »). Repli fait le 29 novembre 2026 : ce que WpfMath ne connaît pas est composé par KaTeX 0.18 (celui de l'éditeur, livré dans `diagrammes.js` avec ses polices) dans la page cachée des schémas, puis montré en image, à la taille et dans la couleur du texte, redessiné au changement de thème et attendu par l'impression. Une formule que KaTeX refuse aussi reste en source TeX, avec son avis. Sans moteur web (WebView2 absent), le repli n'a pas lieu. |
 | Mermaid isolé | présente | `Wpf.Tests/VisualEditorTests.cs : The_reading_shows_the_picture_of_a_schema`, `The_engine_is_closed_to_the_outside`, `A_drawing_that_never_ends_stops_the_page_and_the_next_one_starts_it_again` ; `Wpf/Editing/MermaidEngine.cs`, `Wpf/Reading/MermaidView.cs` | Dessiné dans une page WebView2 cachée, rendu en image. |
 | Plan | présente | `Wpf.Tests/ReadingTests.cs : The_outline_and_the_passages_describe_the_sheet`, `Clicking_the_outline_brings_the_part_to_the_top_and_marks_it` ; `Wpf/Pages/SheetReading.cs : OutlineEntry` | |
 | Rétroliens | présente | `Vault.Tests/BacklinksTests.cs : A_sheet_is_led_to_by_those_that_link_to_it` ; `Wpf.Tests/BacklinksTests.cs : The_sheets_that_lead_here_are_listed_with_the_text_around_their_link` ; `SheetUseCases.Backlinks` | |
@@ -199,17 +199,15 @@ la CI les lance (`.github/workflows/verification.yml`, `npm test`).
 
 | État | Nombre |
 |---|---|
-| présente | 87 |
+| présente | 88 |
 | présente, sans essai trouvé | 1 |
-| partielle | 1 |
+| partielle | 0 |
 | absente | 0 |
 | abandonnée par décision | 3 |
 | **Total** | **92** |
 
 ### Ce qui n'est pas « présente »
 
-- **KaTeX (formules en lecture)** : partielle. Le moteur est WpfMath, par décision (plan l. 371), mais le repli sur le moteur
-  web caché, annoncé à la même ligne, n'a pas été trouvé : une commande que WpfMath ne connaît pas s'affiche en source TeX.
 - **Signature de code facultative** : présente, sans essai trouvé. Le crochet existe pour l'installateur seulement.
 - **Corbeille jamais purgée** : abandonnée par décision (amendement du 4 novembre 2026, plan l. 172). Aucune purge
   automatique ; suppression définitive confirmée.

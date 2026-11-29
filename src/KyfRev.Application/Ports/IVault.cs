@@ -44,6 +44,13 @@ public interface IVault :
     /// ouvert, dans un dossier synchronisé.
     /// </summary>
     IReadOnlyList<OtherComputer> Heartbeat(DateTimeOffset now);
+
+    /// <summary>
+    /// Relit ce que la synchronisation vient de changer sur le disque (<paramref name="paths"/>, relatifs au dossier du
+    /// coffre, ou <see cref="IDiskWatcher.Everything"/>) : le suivi changé ailleurs est repris sans perdre une révision faite
+    /// ici, et les fiches dont le texte a changé sont nommées pour que la vue qui les montre les relise.
+    /// </summary>
+    DiskChanges Reread(IReadOnlyList<string> paths);
 }
 
 /// <summary>Fiches : création, lecture, titre, étiquettes, rangement, adoption, import et partage.</summary>
@@ -233,7 +240,10 @@ public interface IReviewStore
     /// </summary>
     Dashboard Dashboard(DateOnly day, bool countsDisk);
 
-    /// <summary>Les problèmes de santé qu'il faut chercher sur le disque : liens cassés, copies en conflit.</summary>
+    /// <summary>
+    /// Les problèmes de santé qu'il faut chercher sur le disque : liens cassés, copies en conflit, fichiers d'un coffre chiffré
+    /// revenus à une version plus ancienne.
+    /// </summary>
     int DiskProblems();
 
     /// <summary>Statistiques de régularité au jour donné.</summary>
@@ -345,6 +355,12 @@ public interface IHealthStore
 
     /// <summary>Recrée le suivi d'un fichier qui porte un identifiant sans fichier de suivi ; rend l'identifiant.</summary>
     string RecreateTracking(string path, Moment now);
+
+    /// <summary>
+    /// Garde comme dernière version d'un fichier revenu à une version plus ancienne (voir
+    /// <see cref="HealthDetails.OlderVersions"/>) celle qui est sur le disque : le coffre chiffré cesse de le signaler.
+    /// </summary>
+    void KeepCurrentVersion(string path);
 
     /// <summary>Doublon : <paramref name="original"/> garde l'identifiant, les copies en reçoivent un neuf ; rend ceux-ci.</summary>
     IReadOnlyList<string> KeepOriginal(string id, string original, Moment now);

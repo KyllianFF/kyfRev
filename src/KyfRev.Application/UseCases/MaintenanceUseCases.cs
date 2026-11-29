@@ -33,6 +33,16 @@ public sealed class MaintenanceUseCases(VaultHost host, IBackupFiles backups, Ti
         return host.Use(vault => vault.RecreateTracking(path, now));
     }
 
+    /// <summary>
+    /// Un fichier d'un coffre chiffré revenu à une version plus ancienne : celle qui est sur le disque devient sa dernière
+    /// version, à la demande. Rien ne change dans le fichier ; rend son chemin.
+    /// </summary>
+    public Outcome<string> KeepCurrentVersion(string path) => host.Use(vault =>
+    {
+        vault.KeepCurrentVersion(path);
+        return path;
+    });
+
     /// <summary>Doublon d'identifiant : <paramref name="original"/> le garde, les copies en reçoivent un neuf ; rend ceux-ci.</summary>
     [ZeroXCommand("garder_original")]
     public Outcome<IReadOnlyList<string>> KeepOriginal(string id, string original)

@@ -105,6 +105,88 @@ public sealed class SeveralComputersTests
         Assert.HasCount(1, VaultSettingsFile.Read(pair.Here.ReadBytes(VaultLayout.SettingsFile)).Exams);
     }
 
+    [TestMethod]
+    public void What_the_synchronisation_brings_is_reread_and_named()
+    {
+        using var pair = new Pair();
+        var id = pair.Before(vault => vault.CreateSheet("Biologie", "Mitose", "# Mitose\n", Morning));
+        using var here = pair.OpenHere();
+        var tracking = $"{VaultLayout.SheetTracking}/{id}.json";
+        var sheet = here.Sheet(id).Sheet.Path.Value;
+
+        // Rien n'a changé ailleurs : ce que ce poste a écrit lui-même ne se relit pas.
+        Assert.IsTrue(here.Reread([tracking, sheet, ".suivi/postes/PC-BUREAU.json"]).Tracking.Count == 0);
+
+        // L'autre poste révise la fiche et en change le texte ; la synchronisation apporte les deux fichiers.
+        var nextDay = On(new DateOnly(2026, 11, 3));
+        pair.OnTheOther(vault =>
+        {
+            vault.ApplyReview(id, review => review.ValidateReview(nextDay, null, vault.Settings.Reminders));
+            var read = vault.ReadSheet(id);
+            vault.SaveSheet(id, read.Text + "Écrit là-bas.\n", read.Fingerprint, 7, nextDay);
+        });
+        pair.Sync(tracking);
+        pair.Sync(sheet);
+
+        var changes = here.Reread([tracking, sheet, "fiches/Biologie/Autre.md", "objets/inconnu.kyf"]);
+        CollectionAssert.AreEqual(new[] { id }, changes.Sheets.ToArray(), "le texte de la fiche a changé sur le disque");
+        CollectionAssert.AreEqual(new[] { id }, changes.Tracking.ToArray());
+        Assert.AreEqual(2, here.Sheet(id).Sheet.Tracking.History.Length, "la révision de là-bas est reprise");
+        Assert.IsTrue(here.Reread([tracking]).IsEmpty, "relu, il ne change plus rien");
+
+        // Tout a pu changer (le système a perdu le compte) : chaque fiche est nommée.
+        var all = here.Reread([KyfRev.Application.Ports.IDiskWatcher.Everything]);
+        Assert.IsTrue(all.Everything);
+        CollectionAssert.Contains(all.Sheets.ToList(), id);
+    }
+
+    [TestMethod]
+    public void A_reread_never_loses_a_review_done_here()
+    {
+        using var pair = new Pair();
+        var id = pair.Before(vault => vault.CreateSheet("Biologie", "Mitose", "# Mitose\n", Morning));
+        using var here = pair.OpenHere();
+        var tracking = $"{VaultLayout.SheetTracking}/{id}.json";
+        var before = pair.Here.ReadBytes(tracking);
+
+        // Une révision ici ; puis la synchronisation ramène une copie d'avant, qui ne l'a pas.
+        var nextDay = On(new DateOnly(2026, 11, 3));
+        here.ApplyReview(id, review => review.ValidateReview(nextDay, null, here.Settings.Reminders));
+        pair.Here.WriteBytes(tracking, before);
+
+        var changes = here.Reread([tracking]);
+        Assert.IsTrue(changes.IsEmpty, "rien n'est repris d'une copie plus ancienne");
+        Assert.AreEqual(2, here.Sheet(id).Sheet.Tracking.History.Length);
+        Assert.HasCount(2, TrackedSheetFile.Read(pair.Here.ReadBytes(tracking)).Tracking.History, "et la révision faite ici revient sur le disque");
+
+        // L'autre poste a révisé de son côté, sans voir celle d'ici : chacun garde la sienne jusqu'à la prochaine écriture d'ici.
+        pair.OnTheOther(vault => vault.ApplyToTracking(id, review => review.Postpone(Morning, new DateOnly(2026, 11, 5))));
+        pair.Sync(tracking);
+        var diverged = pair.Here.ReadBytes(tracking);
+        Assert.IsTrue(here.Reread([tracking]).IsEmpty);
+        Assert.AreEqual(2, here.Sheet(id).Sheet.Tracking.History.Length, "la révision d'ici reste");
+        CollectionAssert.AreEqual(diverged, pair.Here.ReadBytes(tracking), "le fichier venu d'ailleurs n'est pas écrasé par la relecture");
+    }
+
+    [TestMethod]
+    public void A_read_only_session_rereads_without_writing_anything()
+    {
+        using var pair = new Pair();
+        var id = pair.Before(vault => vault.CreateSheet("Biologie", "Mitose", "# Mitose\n", Morning));
+        var tracking = $"{VaultLayout.SheetTracking}/{id}.json";
+        var original = pair.Here.ReadBytes(tracking);
+        var nextDay = On(new DateOnly(2026, 11, 3));
+        pair.OnTheOther(vault => vault.ApplyReview(id, review => review.ValidateReview(nextDay, null, vault.Settings.Reminders)));
+        pair.Sync(tracking);
+        using var here = VaultSession.Open(pair.Here.Root, Morning, readOnly: true);
+
+        // La session a lu la révision de là-bas à l'ouverture ; une copie d'avant revient : rien n'est repris, rien n'est écrit.
+        pair.Here.WriteBytes(tracking, original);
+        Assert.IsTrue(here.Reread([tracking]).IsEmpty);
+        Assert.AreEqual(2, here.Sheet(id).Sheet.Tracking.History.Length);
+        CollectionAssert.AreEqual(original, pair.Here.ReadBytes(tracking));
+    }
+
     private static Moment On(DateOnly day) => new(day, new DateTimeOffset(day, new TimeOnly(8, 0), TimeSpan.Zero));
 
     private static StoredAnchor Anchor(string exact) =>

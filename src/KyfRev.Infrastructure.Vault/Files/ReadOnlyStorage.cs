@@ -108,4 +108,13 @@ public sealed class ReadOnlyStorage(VaultStorage inner) : VaultStorage
 
     /// <inheritdoc/>
     public override void Reload() => inner.Reload();
+
+    /// <inheritdoc/>
+    public override IReadOnlyList<string> OlderVersions() => inner.OlderVersions();
+
+    /// <inheritdoc/>
+    public override IReadOnlyList<string> VaultPathsOf(IReadOnlyList<string> changed) => inner.VaultPathsOf(changed);
+
+    /// <inheritdoc/>
+    public override void KeepCurrentVersion(string path) => throw new ReadOnlyVaultException();
 }

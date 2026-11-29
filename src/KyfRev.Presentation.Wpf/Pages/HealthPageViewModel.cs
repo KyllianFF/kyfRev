@@ -283,6 +283,17 @@ public sealed partial class HealthPageViewModel : ObservableObject, INavigationA
         Add(HealthText.DuplicatesTitleOf, HealthText.DuplicatesHelp, [.. report.Duplicates.SelectMany(DuplicateRows)]);
         // Rien n'est fait à leur place : l'une des deux versions est la bonne, et seul l'utilisateur sait laquelle.
         Add(HealthText.ConflictsTitleOf, HealthText.ConflictsHelp, [.. report.ConflictCopies.Select(path => new HealthRow(FileName(path), path))]);
+        // Un coffre chiffré : seul l'utilisateur sait si la version revenue est la bonne ; rien n'est gardé sans lui.
+        Add(
+            HealthText.OlderVersionsTitleOf,
+            HealthText.OlderVersionsHelp,
+            [
+                .. report.OlderVersions.Select(path => new HealthRow(
+                    FileName(path),
+                    path,
+                    HealthText.KeepThisVersion,
+                    new AsyncRelayCommand(() => ActAsync(() => _maintenance.KeepCurrentVersion(path).Error, HealthText.VersionKeptOf(FileName(path)))))),
+            ]);
         Add(
             HealthText.UntrackedTitleOf,
             HealthText.UntrackedHelp,

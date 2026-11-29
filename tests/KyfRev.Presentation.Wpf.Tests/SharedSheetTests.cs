@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Windows;
 using KyfRev.Application.Model;
+using KyfRev.DesignSystem.Tokens;
 using KyfRev.Presentation.Wpf.Editing;
 using KyfRev.Presentation.Wpf.Pages;
 using KyfRev.Presentation.Wpf.Reading;
@@ -250,6 +251,28 @@ public sealed class SharedSheetTests
     }
 
     [STATestMethod]
+    public void A_formula_wpfmath_does_not_know_is_drawn_by_the_hidden_page_in_the_text_color_of_the_light_theme()
+    {
+        using var ui = new UiThread();
+        var engine = new DrawingEngine();
+        var root = SheetRenderer.Render("$\\boxed{x}$ et $\\frac{1}{$\n\n$$\n\\boxed{y}\n$$\n", "Mitose");
+
+        var running = new SharedSheetPictures(engine, () => null).DrawAsync(root, drawing: true, CancellationToken.None);
+        UiThread.Until(() => running.IsCompleted);
+
+        var light = ThemeColors.For(ThemeKind.Light)[ColorRole.Text].ToColor();
+        var text = string.Create(CultureInfo.InvariantCulture, $"#{light.R:x2}{light.G:x2}{light.B:x2}");
+        CollectionAssert.AreEqual(new[] { $"\\boxed{{x}} 16 {text}", $"\\frac{{1}}{{ 16 {text}", $"\\boxed{{y}} 19.2 {text}" }, engine.Formulas);
+        var pictures = running.Result!.Pictures.Values.ToList();
+        Assert.HasCount(2, pictures, "la fausse reste en texte");
+        StringAssert.Contains(pictures[0], "alt=\"\\boxed{x}\" style=\"width:30px;height:12px\"", StringComparison.Ordinal);
+
+        var alone = new SharedSheetPictures(null).DrawAsync(root, drawing: true, CancellationToken.None);
+        UiThread.Until(() => alone.IsCompleted);
+        Assert.IsEmpty(alone.Result!.Pictures, "sans moteur, elles restent lisibles en TeX");
+    }
+
+    [STATestMethod]
     public void For_the_text_only_the_titles_of_the_schemas_are_read()
     {
         using var ui = new UiThread();
@@ -391,6 +414,14 @@ public sealed class SharedSheetTests
         {
             Drawn.Add(schema);
             return Task.FromResult<MermaidPicture?>(new MermaidPicture(Png, "image", 80, 40));
+        }
+
+        public List<string> Formulas { get; } = [];
+
+        public Task<MermaidPicture?> DrawFormulaAsync(string tex, bool block, double size, string color)
+        {
+            Formulas.Add(string.Create(CultureInfo.InvariantCulture, $"{tex} {size} {color}"));
+            return Task.FromResult(tex.Contains("boxed", StringComparison.Ordinal) ? new MermaidPicture(Png, "image", 30, 12) : null);
         }
     }
 }
