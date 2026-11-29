@@ -205,20 +205,54 @@ public sealed partial class SchemasPageTests
         // Large : « Exporter… › Dossier technique… » ; étroit : sous « Plus ».
         if (width > 780)
         {
-            scene.Script("[...document.querySelectorAll('.entete-lecture button')].find((b) => b.textContent.includes('Exporter')).click()");
-            scene.WaitFor("document.querySelector('.menu[role=menu]') !== null");
-            Assert.AreEqual("Le schéma… PNG, SVG, draw.io, modèle|Dossier technique… PDF, page web, Markdown",
-                JsonSerializer.Deserialize<string>(scene.Script("[...document.querySelectorAll('.menu [role=menuitem]')].map((e) => e.textContent.trim().replace(/\\s+/g, ' ')).join('|')")));
+            // Le Détail referme son menu quand sa vue se réarrange juste après l'ouverture (CI) : il se rouvre jusqu'à se lire.
+            const string entrees = "[...document.querySelectorAll('.menu [role=menuitem]')].map((e) => e.textContent.trim().replace(/\\s+/g, ' ')).join('|')";
+            const string attendu = "Le schéma… PNG, SVG, draw.io, modèle|Dossier technique… PDF, page web, Markdown";
+            UiThread.Until(() =>
+            {
+                if (scene.Script("document.querySelector('.menu[role=menu]') === null") == "true")
+                {
+                    scene.Script("[...document.querySelectorAll('.entete-lecture button')].find((b) => b.textContent.includes('Exporter')).click()");
+                }
+                var patience = DateTime.UtcNow.AddSeconds(2);
+                while (DateTime.UtcNow < patience && JsonSerializer.Deserialize<string>(scene.Script(entrees)) != attendu)
+                {
+                    TestShell.Flush();
+                }
+                return JsonSerializer.Deserialize<string>(scene.Script(entrees)) == attendu;
+            }, TimeSpan.FromSeconds(30));
         }
         else
         {
             scene.Script("[...document.querySelectorAll('.entete-lecture button')].find((b) => b.textContent.includes('Plus')).click()");
             scene.WaitFor("document.querySelector('.menu[role=menu]') !== null");
         }
-        // L'entrée attend que la vue ait fini ce qu'elle faisait (la lecture du schéma).
-        scene.WaitFor("[...document.querySelectorAll('.menu [role=menuitem]')].find((e) => e.textContent.includes('Dossier technique'))?.disabled === false");
-        scene.Script("[...document.querySelectorAll('.menu [role=menuitem]')].find((e) => e.textContent.includes('Dossier technique')).click()");
-        scene.WaitFor("document.querySelector('dialog[open] .parties') !== null");
+        // L'entrée attend que la vue ait fini ce qu'elle faisait (la lecture du schéma). La vue, en se mettant à jour, peut
+        // refermer le menu ou avaler le clic (la CI est plus lente) : menu, entrée et fenêtre se redonnent jusqu'à ce qu'elle s'ouvre.
+        var bouton = width > 780 ? "Exporter" : "Plus";
+        const string entree = "[...document.querySelectorAll('.menu [role=menuitem]')].find((e) => e.textContent.includes('Dossier technique'))";
+        const string ouverte = "document.querySelector('dialog[open] .parties') !== null";
+        UiThread.Until(() =>
+        {
+            if (scene.Script(ouverte) == "true")
+            {
+                return true;
+            }
+            if (scene.Script("document.querySelector('.menu[role=menu]') === null") == "true")
+            {
+                scene.Script("[...document.querySelectorAll('.entete-lecture button')].find((b) => b.textContent.includes('" + bouton + "')).click()");
+            }
+            else if (scene.Script(entree + "?.disabled === false") == "true")
+            {
+                scene.Script(entree + ".click()");
+            }
+            var patience = DateTime.UtcNow.AddSeconds(2);
+            while (DateTime.UtcNow < patience && scene.Script(ouverte) != "true")
+            {
+                TestShell.Flush();
+            }
+            return scene.Script(ouverte) == "true";
+        }, TimeSpan.FromSeconds(40));
         scene.WaitFor("document.querySelector('dialog[open] .grande .papier') !== null");
 
         // Le contenu de la planche, dans son ordre, coché par défaut sauf les fiches liées et le diagnostic, chacun compté.
@@ -261,8 +295,10 @@ public sealed partial class SchemasPageTests
         scene.Script("document.getElementById('partie-vlan').focus()");
         scene.Script("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true, cancelable: true }))");
         scene.WaitFor("[...document.querySelectorAll('dialog[open] .partie .nom')].map((n) => n.textContent).join('|').startsWith(\"Page de garde et sommaire|Pages du schéma|Plan d'adressage|Inventaire|VLAN\")");
-        scene.Script("document.getElementById('partie-schema').focus()");
-        scene.Script("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', altKey: true, bubbles: true, cancelable: true }))");
+        // La fenêtre redonne la main à la ligne déplacée un instant après : on attend qu'elle l'ait, puis la touche va droit à
+        // la ligne voulue (sur la CI, plus lente, un focus donné trop tôt revenait aux VLAN, qui remontaient).
+        scene.WaitFor("document.activeElement?.id === 'partie-vlan' && document.getAnimations().length === 0");
+        scene.Script("(() => { const ligne = document.getElementById('partie-schema'); ligne.focus(); ligne.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', altKey: true, bubbles: true, cancelable: true })); })()");
         Assert.AreEqual("\"Page de garde et sommaire\"", scene.Script("document.querySelector('dialog[open] .partie .nom').textContent"));
 
         StringAssert.StartsWith(
