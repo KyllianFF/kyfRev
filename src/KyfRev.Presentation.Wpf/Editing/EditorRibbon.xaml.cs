@@ -519,6 +519,34 @@ internal sealed partial class EditorRibbon : UserControl
         }
         ShowTab(ExercisePanel);
         Dispatcher.BeginInvoke(FocusExerciseType, System.Windows.Threading.DispatcherPriority.Loaded);
+        // Le menu qui finit de se fermer, ou l'éditeur qui se montre, peut reprendre le clavier juste après : au repos, il
+        // revient au type s'il est parti dans l'éditeur (essai de la CI). Ailleurs (un clic de l'utilisateur), il y reste.
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (ExercisePanel.IsVisible && !ExerciseTypes.IsKeyboardFocusWithin && FocusInEditor())
+            {
+                FocusExerciseType();
+            }
+        }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+    }
+
+    /// <summary>Le clavier est dans l'éditeur de la fiche (son texte, ou son menu), ou nulle part dans la fenêtre.</summary>
+    private bool FocusInEditor()
+    {
+        var focused = Keyboard.FocusedElement as DependencyObject ?? (Window.GetWindow(this) is { } window ? FocusManager.GetFocusedElement(window) as DependencyObject : null);
+        while (focused is not null)
+        {
+            if (focused is VisualEditor or System.Windows.Controls.ContextMenu)
+            {
+                return true;
+            }
+            if (ReferenceEquals(focused, this))
+            {
+                return false;
+            }
+            focused = (focused is System.Windows.Media.Visual ? System.Windows.Media.VisualTreeHelper.GetParent(focused) : null) ?? LogicalTreeHelper.GetParent(focused);
+        }
+        return Keyboard.FocusedElement is null;
     }
 
     /// <summary>Le focus va au type en cours ; un type inconnu : au premier.</summary>

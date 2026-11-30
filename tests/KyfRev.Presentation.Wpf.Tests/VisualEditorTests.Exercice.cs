@@ -33,6 +33,10 @@ public sealed partial class VisualEditorTests
         JsonSerializer.Deserialize<string>(scene.Script($"document.querySelector({JsonSerializer.Serialize(selector)})?.textContent ?? ''"))!;
 
     /// <summary>Un clic droit sur la carte : elle est choisie, et le menu de l'exercice est prêt ; il se referme.</summary>
+    /// <summary>Ce qu'est un élément, pour dire dans un échec où est le focus : son type et son nom.</summary>
+    private static string Named(object? element) =>
+        element is FrameworkElement { Name.Length: > 0 } named ? $"{named.GetType().Name} « {named.Name} »" : element?.GetType().Name ?? "rien";
+
     private static List<MenuItem> RightClickCard(Scene scene)
     {
         scene.Script("document.querySelector('.ProseMirror .exercice').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }))");
@@ -173,7 +177,18 @@ public sealed partial class VisualEditorTests
             menu.Select(item => (string)item.Header).ToArray());
         menu[0].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         UiThread.Until(() => ribbon.ExercisePanel.IsVisible);
-        UiThread.Until(() => ribbon.ExerciseTypes.Children.OfType<RadioButton>().First().IsFocused);
+        var type = ribbon.ExerciseTypes.Children.OfType<RadioButton>().First();
+        var patience = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+        UiThread.Until(() => type.IsFocused || DateTime.UtcNow > patience, TimeSpan.FromSeconds(15));
+        Assert.IsTrue(type.IsFocused, $"le type d'exercice a le focus ; le clavier est sur {Named(Keyboard.FocusedElement)}, le focus de sa portée ({Named(FocusManager.GetFocusScope(type))}) sur {Named(FocusManager.GetFocusedElement(FocusManager.GetFocusScope(type)))}");
+        // Le menu qui finit de se fermer après coup (en fondu, ou sur une machine lente) ne reprend pas le clavier au type :
+        // il ne revient au texte que si personne ne l'a pris (essai de la CI).
+        var late = (ContextMenu)menu[0].Parent;
+        late.IsOpen = true;
+        TestShell.Flush();
+        late.IsOpen = false;
+        TestShell.Flush();
+        Assert.IsTrue(ribbon.ExerciseTypes.Children.OfType<RadioButton>().First().IsFocused, "le type garde le clavier");
         var statement = CardText(scene, ".exercice-enonce");
         menu[1].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         UiThread.Until(() => CardText(scene, ".exercice-enonce") != statement);

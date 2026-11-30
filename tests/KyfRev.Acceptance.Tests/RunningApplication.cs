@@ -45,7 +45,27 @@ internal sealed class RunningApplication : IDisposable
         }
         _process = Process.Start(information)!;
         _application = FlauiApplication.Attach(_process.Id);
-        _window = _application.GetMainWindow(_automation, Patience) ?? throw new InvalidOperationException("La fenêtre de l'application ne s'est pas ouverte.");
+        _window = MainWindow() ?? throw new InvalidOperationException("La fenêtre de l'application ne s'est pas ouverte.");
+    }
+
+    /// <summary>
+    /// La fenêtre de l'application. L'automatisation de Windows dépasse parfois son délai pendant que la fenêtre naît (la CI,
+    /// chargée) : elle est redemandée, jusqu'à la même patience.
+    /// </summary>
+    private Window? MainWindow()
+    {
+        var until = DateTime.UtcNow + Patience;
+        while (true)
+        {
+            try
+            {
+                return _application.GetMainWindow(_automation, until - DateTime.UtcNow is { Ticks: > 0 } left ? left : TimeSpan.Zero);
+            }
+            catch (TimeoutException) when (DateTime.UtcNow < until)
+            {
+                Thread.Sleep(Interval);
+            }
+        }
     }
 
     /// <summary>Les lignes d'un groupe de la liste d'« Aujourd'hui », une fois le tableau de bord lu.</summary>

@@ -1134,6 +1134,29 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
         return item;
     }
 
+    /// <summary>
+    /// Le focus de la fenêtre est sur autre chose que le menu ou l'éditeur : une action du menu l'y a mis. Le focus logique
+    /// compte aussi, pour une fenêtre qui n'est pas au premier plan.
+    /// </summary>
+    private bool FocusTakenElsewhere(ContextMenu menu)
+    {
+        var focused = Keyboard.FocusedElement as DependencyObject ?? FocusManager.GetFocusedElement(FocusManager.GetFocusScope(this)) as DependencyObject;
+        if (focused is null || ReferenceEquals(focused, menu) || ReferenceEquals(focused, this))
+        {
+            return false;
+        }
+        var element = (focused is Visual ? VisualTreeHelper.GetParent(focused) : null) ?? LogicalTreeHelper.GetParent(focused);
+        while (element is not null)
+        {
+            if (ReferenceEquals(element, menu) || ReferenceEquals(element, this))
+            {
+                return false;
+            }
+            element = (element is Visual ? VisualTreeHelper.GetParent(element) : null) ?? LogicalTreeHelper.GetParent(element);
+        }
+        return true;
+    }
+
     private async Task OpenMenuAsync(MenuEvent menu)
     {
         // Le menu attend la réponse du correcteur, qui vit sur les fils de travail ; l'interface, elle, ne l'attend pas.
@@ -1148,7 +1171,15 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
         {
             context.Items.Add(item);
         }
-        context.Closed += (_, _) => _view.Focus();
+        context.Closed += (_, _) =>
+        {
+            // Le clavier revient au texte, sauf si une action du menu l'a donné ailleurs (« Régler l'exercice… » : le type de
+            // l'onglet Exercice). Les menus se ferment en fondu : sans cela, il le reprenait après coup.
+            if (!FocusTakenElsewhere(context))
+            {
+                _view.Focus();
+            }
+        };
         context.IsOpen = true;
     }
 
