@@ -55,17 +55,21 @@ internal sealed class RunningApplication : IDisposable
     private Window? MainWindow()
     {
         var until = DateTime.UtcNow + Patience;
-        while (true)
+        TimeoutException? missed = null;
+        while (until - DateTime.UtcNow is { Ticks: > 0 } left)
         {
             try
             {
-                return _application.GetMainWindow(_automation, until - DateTime.UtcNow is { Ticks: > 0 } left ? left : TimeSpan.Zero);
+                return _application.GetMainWindow(_automation, left);
             }
-            catch (TimeoutException) when (DateTime.UtcNow < until)
+            catch (TimeoutException timeout)
             {
-                Thread.Sleep(Interval);
+                // L'automatisation a déjà attendu son délai : la demande suivante part tout de suite ; la dernière erreur
+                // reste, pour dire pourquoi si la patience s'épuise.
+                missed = timeout;
             }
         }
+        throw new TimeoutException("La fenêtre de l'application ne répond pas à l'automatisation de Windows.", missed);
     }
 
     /// <summary>Les lignes d'un groupe de la liste d'« Aujourd'hui », une fois le tableau de bord lu.</summary>
