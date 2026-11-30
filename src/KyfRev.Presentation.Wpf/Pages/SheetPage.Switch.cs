@@ -396,6 +396,94 @@ internal sealed partial class SheetPage
         UpdateLayout();
         _departure = new Departure(ReadingAnchor(), RowTopInPage(), TopInPage(Body));
         Cover(PictureOfTextRow());
+        if (sender is SheetPageViewModel { IsRevising: true })
+        {
+            CaptureBars();
+        }
+    }
+
+    // --- Les barres de la révision qui partent -----------------------------------------------------------------
+
+    /// <summary>La hauteur des barres de la lecture quand leur image a été prise.</summary>
+    private double _barsHeight;
+
+    /// <summary>L'image des barres de la révision est posée à leur place (pour les essais).</summary>
+    internal bool AreBarsCovered => BarCoverHost.Visibility == Visibility.Visible;
+
+    /// <summary>
+    /// La révision va s'arrêter : l'image de ses barres (le texte à trous, « sûr mais oublié ») est prise telle qu'elle est,
+    /// et posée à leur place. Les barres cèdent ensuite leur place d'un coup (leur contenu change dès que la révision
+    /// s'arrête : il ne se voit pas), et c'est leur image qui part (<see cref="LeaveBars"/>).
+    /// </summary>
+    private void CaptureBars()
+    {
+        HideBarCover();
+        if (!ReadingBars.IsVisible || ReadingBars.ActualHeight < 1 || ReadingBars.Parent is not System.Windows.Controls.Grid grid)
+        {
+            return;
+        }
+        var size = ReadingBars.RenderSize;
+        var scale = VisualTreeHelper.GetDpi(this).DpiScaleY * InterfaceScale();
+        // La brosse compte depuis le parent des barres (voir PictureOfTextRow) ; le fond de la page dessous, pour qu'en partant
+        // l'image ne laisse pas voir le texte entre ses lettres.
+        var offset = VisualTreeHelper.GetOffset(ReadingBars);
+        var drawing = new DrawingVisual();
+        using (var context = drawing.RenderOpen())
+        {
+            context.PushTransform(new ScaleTransform(scale, scale));
+            context.DrawRectangle(Body.Background, null, new Rect(size));
+            context.DrawRectangle(
+                new VisualBrush(ReadingBars)
+                {
+                    Viewbox = new Rect(offset.X, offset.Y, size.Width, size.Height),
+                    ViewboxUnits = BrushMappingMode.Absolute,
+                    Viewport = new Rect(size),
+                    ViewportUnits = BrushMappingMode.Absolute,
+                    Stretch = Stretch.None,
+                    AlignmentX = AlignmentX.Left,
+                    AlignmentY = AlignmentY.Top,
+                },
+                null,
+                new Rect(size));
+        }
+        var picture = new RenderTargetBitmap(Math.Max(1, (int)Math.Ceiling(size.Width * scale)), Math.Max(1, (int)Math.Ceiling(size.Height * scale)), 96, 96, PixelFormats.Pbgra32);
+        picture.Render(drawing);
+        picture.Freeze();
+        var at = ReadingBars.TranslatePoint(default, grid);
+        System.Windows.Controls.Canvas.SetLeft(BarCoverHost, at.X);
+        System.Windows.Controls.Canvas.SetTop(BarCoverHost, at.Y - grid.RowDefinitions[1].Offset);
+        BarCoverHost.Width = BarCover.Width = size.Width;
+        BarCoverHost.Height = BarCover.Height = size.Height;
+        BarCover.Source = picture;
+        BarCoverHost.Visibility = Visibility.Visible;
+        _barsHeight = size.Height;
+    }
+
+    /// <summary>
+    /// Les barres ont cédé leur place, la mise en page est faite : leur image glisse vers le haut en s'effaçant, au même
+    /// instant, sur la même durée et la même courbe que la fiche et le plan qui remontent (<see cref="KeepPinned"/>).
+    /// </summary>
+    private void LeaveBars()
+    {
+        if (!AreBarsCovered)
+        {
+            return;
+        }
+        var gone = _barsHeight - (ReadingBars.IsVisible ? ReadingBars.ActualHeight : 0);
+        if (gone < 0.5 || !Transitions.FadeAwayOnceShown(BarCover, -gone, done: HideBarCover))
+        {
+            HideBarCover();
+        }
+    }
+
+    /// <summary>Retire l'image des barres.</summary>
+    private void HideBarCover()
+    {
+        BarCover.BeginAnimation(OpacityProperty, null);
+        BarCover.ClearValue(OpacityProperty);
+        Transitions.Rest(BarCover);
+        BarCover.Source = null;
+        BarCoverHost.Visibility = Visibility.Collapsed;
     }
 
     /// <summary>
@@ -512,6 +600,7 @@ internal sealed partial class SheetPage
             {
                 StartPin(anchor, departure.RowTop + anchor.Offset, departure.RowTop, page);
             }
+            LeaveBars();
             UncoverWhenSettled(() => true);
         });
         return true;
@@ -638,5 +727,6 @@ internal sealed partial class SheetPage
         ReleasePin();
         _coverRun++;
         HideCover();
+        HideBarCover();
     }
 }

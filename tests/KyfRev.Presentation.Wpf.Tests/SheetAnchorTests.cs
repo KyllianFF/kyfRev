@@ -186,11 +186,16 @@ public sealed class SheetAnchorTests
         try
         {
             scene.Page.IsReadOn = true;
+            // La barre des trous cède sa place d'un coup : c'est son image, prise avant, qui part. Son contenu change dès que
+            // la révision s'arrête ; il ne se voit pas (essai à l'écran : la barre rapetissait d'un coup, puis glissait).
+            Assert.AreEqual(Visibility.Collapsed, page.HolesBar.Visibility);
+            Assert.IsTrue(page.AreBarsCovered, "l'image des barres est à leur place");
             TestShell.Flush();
             Assert.IsTrue(page.IsPinned);
-            // La barre des trous partie (elle glisse d'abord, puis rend sa place), la lecture ne peut pas remonter plus haut
-            // que le début : le texte part de sa place d'avant et glisse jusqu'à la sienne.
+            // La lecture ne peut pas remonter plus haut que le début : le texte part de sa place d'avant et glisse jusqu'à la
+            // sienne, en même temps que l'image de la barre monte (et non plus après elle).
             UiThread.Until(() => page.SheetArea.RenderTransform is TranslateTransform);
+            Assert.IsInstanceOfType<TranslateTransform>(page.BarCover.RenderTransform, "l'image de la barre part en même temps");
             // L'image de la bascule glisse avec le texte : le bloc y est toujours là où il est dans la lecture, sans quoi le
             // fondu montre le texte deux fois (essai à l'écran).
             for (var look = 0; look < 5 && page.IsCovered; look++)
@@ -198,7 +203,7 @@ public sealed class SheetAnchorTests
                 Assert.AreEqual(anchor.Offset, scene.WindowTopOf(anchor) - page.ModeCover.TranslatePoint(default, page).Y, 1, "le bloc, dans l'image et dans la lecture");
                 TestShell.Flush();
             }
-            UiThread.Until(() => !page.IsCovered && page.SheetArea.RenderTransform == Transform.Identity);
+            UiThread.Until(() => !page.IsCovered && !page.AreBarsCovered && page.SheetArea.RenderTransform == Transform.Identity);
             Assert.IsLessThan(before - 10, scene.WindowTopOf(anchor), "arrivé à la place que la barre a laissée");
         }
         finally

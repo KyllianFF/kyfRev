@@ -394,6 +394,44 @@ public sealed class FluidityTests
     }
 
     [STATestMethod]
+    public void A_bar_that_leaves_at_once_lets_its_picture_fade_away_with_what_rises()
+    {
+        var design = new DesignResources(ThemeKind.Light, reducedMotion: false);
+        var bar = new Border { Width = 200, Height = 30 };
+        var picture = new Border { Width = 200, Height = 30 };
+        var host = Host.Of(design, new StackPanel { Children = { bar, picture } });
+        using var source = new HwndSource(new HwndSourceParameters("kyfRev essai") { Width = 480, Height = 320 }) { RootVisual = host };
+        Host.Layout(host);
+        Host.Flush();
+
+        // Montrée, la barre glisse en paraissant ; cachée, elle cède sa place d'un coup, sans glisser.
+        Transitions.SetLeavesAtOnce(bar, true);
+        Assert.IsTrue(Transitions.GetLeavesAtOnce(bar));
+        Transitions.SetShown(bar, true);
+        Host.Flush();
+        Transitions.SetShown(bar, false);
+        Assert.AreEqual(Visibility.Collapsed, bar.Visibility, "d'un coup");
+
+        // Son image part en même temps que ce qui remonte : vers le haut, en s'effaçant, puis elle le dit.
+        var gone = false;
+        Assert.IsTrue(Transitions.FadeAwayOnceShown(picture, -30, done: () => gone = true));
+        var move = (TranslateTransform)picture.RenderTransform;
+        Assert.AreEqual(0, move.Y, "elle n'a pas encore bougé à l'écran");
+        Wait(() => gone);
+        Assert.AreEqual(-30, move.Y, 0.01);
+        Assert.AreEqual(0, picture.Opacity, 0.01);
+
+        // Animations réduites : elle part d'un coup.
+        design.ReducedMotion = true;
+        var now = false;
+        Assert.IsFalse(Transitions.FadeAwayOnceShown(picture, -30, done: () => now = true));
+        Assert.IsTrue(now);
+        Assert.ThrowsExactly<ArgumentNullException>(() => Transitions.FadeAwayOnceShown(null!, 1));
+        Assert.ThrowsExactly<ArgumentNullException>(() => Transitions.GetLeavesAtOnce(null!));
+        Assert.ThrowsExactly<ArgumentNullException>(() => Transitions.SetLeavesAtOnce(null!, true));
+    }
+
+    [STATestMethod]
     public void A_gauge_told_again_and_again_keeps_one_course_and_is_never_taken_for_a_loop()
     {
         // Le journal du 22/11 : « Animation relancée en boucle : ProgressBar « UpdateDialogBar » (Kyf.Duration.Normal,

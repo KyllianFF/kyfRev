@@ -52,6 +52,10 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   Entre Réviser et Écrire, la fiche passe par Lire : les trous s'effacent sur place, puis l'éditeur vient (et l'inverse au
   retour, Ctrl+E compris) ; la fiche à trous ne se fond plus directement dans l'éditeur. La fiche se garde à l'endroit où
   l'on regarde, au tiers de l'écran, plutôt que sur le premier bloc en haut : ce qui diffère bouge loin de l'œil.
+- Lire ↔ Réviser en haut de la fiche : la barre du texte à trous ne rapetisse plus d'un coup ni ne part en deux temps. Quand
+  la révision s'arrête, l'image de ses barres monte en s'effaçant pendant que la fiche et le plan remontent, au même
+  instant, sur la même durée et la même courbe ; la mise en page ne change qu'une fois. Le plan n'est plus coupé en haut
+  après la bascule ; « Sûr mais oublié » paraît en glissant au lieu de surgir.
 - Juste après une bascule, « Aller à la page » ou un titre du plan n'est plus ramené en arrière : un saut demandé rend la
   main tout de suite.
 - Insertion d'exercice : le type d'exercice reçoit le focus même quand la fenêtre n'est pas au premier plan (il l'a en

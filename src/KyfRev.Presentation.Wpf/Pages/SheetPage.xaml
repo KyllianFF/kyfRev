@@ -423,9 +423,11 @@
       </DockPanel>
 
       <!-- Les barres de la lecture s'empilent : on peut écouter en changeant la place d'un passage. -->
-      <StackPanel Grid.Row="1" Visibility="{Binding IsReading, Converter={StaticResource Visible}}">
+      <!-- Quand la révision s'arrête, ses barres cèdent leur place d'un coup (LeavesAtOnce) : leur image, prise avant, part en
+           glissant pendant que la fiche et le plan remontent, au même rythme (SheetPage.Switch.cs). -->
+      <StackPanel x:Name="ReadingBars" Grid.Row="1" Visibility="{Binding IsReading, Converter={StaticResource Visible}}">
         <!-- Texte à trous : où l'on en est, et de quoi tout afficher ou tout remasquer. -->
-        <DockPanel x:Name="HolesBar" Margin="16,0,16,8" DataContext="{Binding Holes}" Visibility="Collapsed" kyf:Transitions.Shown="{Binding HasHoles, FallbackValue=False}" kyf:Transitions.ShownFrom="Top">
+        <DockPanel x:Name="HolesBar" Margin="16,0,16,8" DataContext="{Binding Holes}" Visibility="Collapsed" kyf:Transitions.Shown="{Binding HasHoles, FallbackValue=False}" kyf:Transitions.ShownFrom="Top" kyf:Transitions.LeavesAtOnce="True">
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
             <Button x:Name="RevealAllButton" Style="{DynamicResource Kyf.Button.Subtle}" Content="{x:Static pages:ReadingText.RevealAllHoles}" Command="{Binding RevealAllCommand}" IsEnabled="{Binding CanRevealAll}" />
             <Button x:Name="HideAllButton" Style="{DynamicResource Kyf.Button.Subtle}" Content="{x:Static pages:ReadingText.HideAllHoles}" Command="{Binding HideAllCommand}" IsEnabled="{Binding CanHideAll}" Margin="4,0,0,0" />
@@ -453,7 +455,8 @@
 
         <!-- « Sûr mais oublié » la dernière fois (rangée 32D) : une ligne au-dessus du texte, une seule fois, sur un ton neutre. -->
         <Border x:Name="SureButForgotten" Margin="16,0,16,8" Padding="12,8" Background="{DynamicResource Kyf.Brush.WarningBackground}" BorderBrush="{DynamicResource Kyf.Brush.Hairline}"
-                BorderThickness="1" CornerRadius="{DynamicResource Kyf.Radius.Control}" Visibility="{Binding HasSureButForgotten, Converter={StaticResource Visible}}">
+                BorderThickness="1" CornerRadius="{DynamicResource Kyf.Radius.Control}" Visibility="Collapsed"
+                kyf:Transitions.Shown="{Binding HasSureButForgotten}" kyf:Transitions.ShownFrom="Top" kyf:Transitions.LeavesAtOnce="True">
           <DockPanel>
             <Ellipse DockPanel.Dock="Left" Width="7" Height="7" Fill="{DynamicResource Kyf.Brush.Warning}" VerticalAlignment="Top" Margin="0,7,10,0" />
             <TextBlock x:Name="SureButForgottenText" Text="{Binding SureButForgottenNotice}" Style="{DynamicResource Kyf.Text.Body}" TextWrapping="Wrap" />
@@ -621,6 +624,14 @@
                         Content="{Binding}" ContentTemplate="{StaticResource BacklinksPanel}" kyf:Transitions.Shown="{Binding ShowsBacklinksOverlay}" kyf:Transitions.ShownFrom="Right" />
       </Grid>
       </Grid>
+
+      <!-- L'image des barres de la révision qui partent, à leur place, découpée à leur hauteur : elle glisse vers le haut en
+           s'effaçant pendant que ce qui était dessous remonte. Elle ne prend ni la souris ni le clavier. -->
+      <Canvas Grid.Row="1" Grid.RowSpan="2" IsHitTestVisible="False">
+        <Border x:Name="BarCoverHost" ClipToBounds="True" Visibility="Collapsed">
+          <Image x:Name="BarCover" Stretch="Fill" />
+        </Border>
+      </Canvas>
 
       <!-- À l'étroit, la liste des champs cachés d'un schéma (34E) monte ici, en tiroir, sur toute la largeur, juste au-dessus
            de la bande de révision ; le plan reste en vue au-dessus. Vide, la place ne prend rien. -->
