@@ -392,7 +392,8 @@ public sealed partial class VisualEditorTests
         UiThread.Until(() => spare.HasShownText, TimeSpan.FromMinutes(2));
         Assert.IsFalse(spare.GaveUpWaiting);
         UiThread.Until(() => scene.Shown.Contains("Un premier paragraphe.", StringComparison.Ordinal));
-        Assert.AreEqual(Visibility.Collapsed, page.SheetText.Visibility);
+        // La lecture laisse la place quelques images après que la fenêtre du moteur est posée et dessinée.
+        UiThread.Until(() => page.SheetText.Visibility == Visibility.Collapsed);
 
         // De retour en lecture : une réserve que personne ne prend rend sa mémoire.
         scene.Page.ToggleWritingCommand.Execute(null);

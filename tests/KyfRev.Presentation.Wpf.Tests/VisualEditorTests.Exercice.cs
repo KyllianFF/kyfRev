@@ -160,6 +160,9 @@ public sealed partial class VisualEditorTests
     {
         using var scene = new Scene(WithExercise, 1280);
         UiThread.Until(() => scene.Script("document.querySelectorAll('.ProseMirror .exercice').length") == "1");
+        // L'éditeur se montre d'abord, et prend le clavier en se montrant : on ne fait pas de clic droit sur un texte encore
+        // caché. Sans attendre, sur une machine lente (la CI), il le reprenait au type d'exercice qui venait de l'avoir.
+        UiThread.Until(() => scene.Visual is { HasShownText: true }, TimeSpan.FromMinutes(2));
         var ribbon = scene.SheetPage.Ribbon;
         Assert.AreEqual("0", scene.Script("document.querySelectorAll('.ProseMirror .exercice.choisie').length"), "une carte n'est choisie qu'au clic");
 
