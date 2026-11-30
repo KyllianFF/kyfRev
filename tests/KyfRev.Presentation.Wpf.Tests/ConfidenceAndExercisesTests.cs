@@ -187,6 +187,9 @@ public sealed class ConfidenceAndExercisesTests
             view.SheetText.CloseField(refocus: false);
             Assert.IsTrue(view.SheetText.Ask(third));
             view.SheetText.AskBubble!.Child.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(view)!, 0, Key.D2) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+            // Hésitant dans la bulle : l'indice s'ouvre (rangée 39) ; Échap affiche le trou, dit hésitant.
+            Assert.AreEqual(1, view.SheetText.HintTier);
+            view.SheetText.AskBubble!.Child.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(view)!, 0, Key.Escape) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
             Assert.AreEqual(ReviewConfidence.Hesitant, page.Holes.SaidOf(third.Key));
             Type(view.SheetText, "1");
             Assert.IsFalse(page.Holes.CanRevealAll, "tout est affiché");

@@ -65,7 +65,8 @@ public readonly record struct ReviewRange(int Start, int End, OrderedPlace? Orde
 /// <param name="Expected">Ce qui était masqué.</param>
 /// <param name="Check">La comparaison ; rien pour une zone d'image, qui ne se compare pas.</param>
 /// <param name="Accepted">« Je l'avais quand même » : l'écart compte comme retrouvé, pour cette fois.</param>
-public sealed record HoleAnswer(string Key, string Typed, string Expected, AnswerCheck? Check, bool Accepted = false)
+/// <param name="WithHint">Tapée avec l'indice, après « Hésitant » (rangée 39).</param>
+public sealed record HoleAnswer(string Key, string Typed, string Expected, AnswerCheck? Check, bool Accepted = false, bool WithHint = false)
 {
     /// <summary>Retrouvé : identique, accepté, presque, ou compté par l'utilisateur.</summary>
     public bool IsFound => Accepted || Check?.IsFound == true;
@@ -197,14 +198,19 @@ public sealed partial class TextHoles : ObservableObject
     }
 
     /// <summary>Répond dans un trou : la réponse est comparée, et le trou s'affiche. Rien de tapé : il s'affiche, comme avant.</summary>
-    internal HoleAnswer? Answer(TextHole hole, string typed)
+    internal HoleAnswer? Answer(TextHole hole, string typed, bool withHint = false)
     {
         ArgumentNullException.ThrowIfNull(hole);
         var shown = typed.Trim();
         HoleAnswer? answer = null;
+        if (withHint)
+        {
+            // Tapée avec l'indice : c'est « hésitant », quoi qu'il arrive ; l'indice aide à retrouver, il ne change pas ce qui est dit.
+            _said[hole.Key] = Domain.Reviews.ReviewConfidence.Hesitant;
+        }
         if (shown.Length > 0)
         {
-            answer = new HoleAnswer(hole.Key, shown, hole.Expected, Compare(hole, shown));
+            answer = new HoleAnswer(hole.Key, shown, hole.Expected, Compare(hole, shown), WithHint: withHint);
             _answers[hole.Key] = answer;
         }
         _revealed.Add(hole.Key);

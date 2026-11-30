@@ -35,6 +35,9 @@ public static class AnswerText
     /// <summary>Ce que dit la barre une fois la table créée.</summary>
     public const string TableCreated = "Table des abréviations créée : « Abréviations des commandes », une simple note du coffre à compléter.";
 
+    /// <summary>Après le libellé d'une réponse tapée avec l'indice (rangée 39).</summary>
+    public const string WithHint = ", avec l'indice";
+
     /// <summary>« ✓ juste avant » : l'élément d'une liste qui précède celui qui est demandé.</summary>
     public const string JustBefore = "juste avant";
 
@@ -104,7 +107,7 @@ public static class AnswerText
     public static string Spoken(HoleAnswer answer, string expected)
     {
         ArgumentNullException.ThrowIfNull(answer);
-        var label = Label(answer);
+        var label = Label(answer) + (answer.WithHint ? WithHint : string.Empty);
         if (answer.Check is not { } check || answer.Accepted)
         {
             return $"{label}. Tapé : {answer.Typed}.";

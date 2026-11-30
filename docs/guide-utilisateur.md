@@ -79,9 +79,13 @@ main. Paramètres › Coffre et chiffrement permet d'en ouvrir ou d'en créer un
   fiche relue, ou reportez-la.
 - Une fiche sans gras ni passage ne montre d'abord que ses titres : rappelez-vous chaque partie, puis affichez-la (Entrée,
   Espace, ou un clic puis « Sûr » ou « Hésitant »). « Tout afficher » sert à relire seulement.
-- **Un clic sur un trou** encore masqué pose une petite bulle : « Avant de voir, vous êtes : ». **Sûr** (ou 1) et
-  **Hésitant** (ou 2) l'affichent en le disant pour la révision ; **L'écrire** (ou O) ouvre le champ dans ce trou-là, le
-  curseur dedans. Échap ou un clic ailleurs referme la bulle sans rien afficher. Les trous se prennent ainsi dans l'ordre que vous voulez : texte, case cachée d'un tableau,
+- **Un clic sur un trou** encore masqué pose une petite bulle : « Avant de voir, vous êtes : ». **Sûr** (ou 1) l'affiche
+  en le disant pour la révision ; **L'écrire** (ou O) ouvre le champ dans ce trou-là, le curseur dedans. **Hésitant** (ou 2)
+  laisse la bulle ouverte et y ajoute un **indice** : environ 30 % des lettres de chaque mot, tirées au hasard, à leur place
+  (un mot d'une ou deux lettres reste caché), et un champ pour tenter votre réponse. **Plus d'indice** (ou ↓) montre 50 %
+  puis 70 % des lettres, sans changer celles déjà montrées ; au dernier palier, **Voir** affiche le trou. Entrée compare
+  votre réponse comme « L'écrire », Échap affiche le trou. C'est noté « hésitant » quoi qu'il arrive, et le même trou garde
+  le même indice dans la journée. Une zone d'image n'a pas d'indice : « Hésitant » l'affiche. Échap ou un clic ailleurs referme la bulle sans rien afficher. Les trous se prennent ainsi dans l'ordre que vous voulez : texte, case cachée d'un tableau,
   passage, définition, zone d'une image. Au clavier, rien ne change : Entrée et Espace affichent directement le trou
   suivant.
 - **Tapez votre réponse avant de la voir** : en révision, il suffit de taper ; le trou suivant devient un champ. Entrée

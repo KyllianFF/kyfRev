@@ -40,6 +40,41 @@ public static class ConfidenceText
     /// <summary>Les touches de la bulle d'un trou, quand on dit si l'on est sûr.</summary>
     public const string BubbleKeys = "1 : sûr · 2 : hésitant · O : l'écrire";
 
+    /// <summary>Au-dessus de l'indice, dans la bulle, après « Hésitant » (rangée 39).</summary>
+    public const string HintTitle = "Indice :";
+
+    /// <summary>Le bouton qui montre plus de lettres de l'indice.</summary>
+    public const string MoreHint = "Plus d'indice";
+
+    /// <summary>« Plus d'indice » lu au lecteur d'écran, avec sa touche.</summary>
+    public const string MoreHintName = "Plus d'indice, flèche bas";
+
+    /// <summary>Au dernier palier, le bouton affiche la réponse.</summary>
+    public const string HintSee = "Voir";
+
+    /// <summary>« Voir » lu au lecteur d'écran, avec sa touche.</summary>
+    public const string SeeName = "Voir la réponse, Échap";
+
+    /// <summary>Le nom du champ de la bulle.</summary>
+    public const string HintField = "Votre réponse, avec l'indice";
+
+    /// <summary>Les touches de la bulle avec l'indice.</summary>
+    public const string HintKeys = "Entrée : vérifier · ↓ : plus d'indice · Échap : voir";
+
+    /// <summary>Les touches de la bulle au dernier palier.</summary>
+    public const string LastHintKeys = "Entrée : vérifier · Échap : voir";
+
+    /// <summary>Sous la comparaison d'une réponse tapée avec l'indice.</summary>
+    public const string NotedHesitant = "noté : hésitant";
+
+    /// <summary>« 1 / 3 », ou, au dernier palier, « 3 / 3 : dernier indice ».</summary>
+    public static string HintCountOf(int tier, int tiers) =>
+        tier >= tiers ? string.Create(French, $"{tier} / {tiers} : dernier indice") : string.Create(French, $"{tier} / {tiers}");
+
+    /// <summary>L'indice lu au lecteur d'écran : « Indice 1 sur 3 : l_ m_m_r__e, un trait par lettre cachée ».</summary>
+    public static string HintSpokenOf(int tier, int tiers, string written) =>
+        string.Create(French, $"Indice {tier} sur {tiers} : {written}, un trait par lettre cachée");
+
     /// <summary>« L'écrire » : le champ s'ouvre dans le trou, sans rien dire de sa confiance.</summary>
     public const string Write = "L'écrire";
 

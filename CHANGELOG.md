@@ -8,6 +8,11 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 ## [Non publié]
 
 ### Ajouté
+- Révision : l'indice quand on hésite (39C avec les paliers de la 39B). Sur un trou, « Hésitant » (ou 2) laisse la bulle
+  ouverte et y montre environ 30 % des lettres de chaque mot, tirées au hasard, à leur place, avec un champ pour tenter sa
+  réponse. « Plus d'indice » (ou ↓) passe à 50 % puis 70 % sans changer les lettres déjà montrées ; au dernier palier,
+  « Voir » affiche le trou. Entrée compare comme « L'écrire » (« Identique, avec l'indice », « noté : hésitant »), Échap
+  affiche. Toujours noté « hésitant ». Le même trou garde le même indice dans la journée ; une zone d'image n'en a pas.
 - Exercices dans Écrire (38A) : Insertion › Exercice (groupe Révision) propose les quatre types, chacun avec ce qu'il
   demande, et en insère un au curseur sans réglage écrit. Dans la feuille, l'exercice paraît en carte, comme en lecture (son
   type, ses réglages en clair, un exemple d'énoncé, les champs grisés) ; il ne se tape pas, un clic le choisit. Choisi,
