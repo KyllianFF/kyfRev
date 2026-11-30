@@ -455,6 +455,24 @@ internal sealed partial class SheetPage
         EditorView.Visual?.Unveil();
     }
 
+    /// <summary>Le plus long qu'une étape de bascule attend la fin de la précédente.</summary>
+    internal static readonly TimeSpan SettlePatience = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// Attend la fin de la bascule en cours : plus d'image posée, la fiche et son corps à leur place, sans glissement. Entre
+    /// Réviser et Écrire, la fiche passe par Lire, et l'étape suivante attend celle-ci (au plus <see cref="SettlePatience"/>).
+    /// </summary>
+    internal async Task SettledAsync()
+    {
+        var until = DateTime.UtcNow + SettlePatience;
+        // Une image rendue d'abord : ce qui vient d'être demandé a commencé.
+        await FramesShownAsync(1).ConfigureAwait(true);
+        while (DateTime.UtcNow < until && IsLoaded && (IsCovered || Body.RenderTransform is TranslateTransform || SheetArea.RenderTransform is TranslateTransform))
+        {
+            await FramesShownAsync(1).ConfigureAwait(true);
+        }
+    }
+
     /// <summary>Attend que WPF ait rendu ce nombre d'images (au plus 200 ms, si rien ne se rend).</summary>
     private static async Task FramesShownAsync(int count)
     {

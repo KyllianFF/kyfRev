@@ -41,12 +41,15 @@ public sealed class SheetAnchorTests
     }
 
     [TestMethod]
-    public void The_anchor_is_the_first_text_block_whose_top_is_in_view()
+    public void The_anchor_is_the_text_block_whose_top_is_nearest_the_reading_line()
     {
         (string, double)[] blocks = [("titre", -300), (string.Empty, -120), ("premier", -40), ("repete", 30), ("repete", 90), ("fin", 700)];
 
-        Assert.AreEqual(new SheetAnchor("repete", 0, 2, 30), SheetAnchor.Pick(blocks, 600));
-        Assert.AreEqual(new SheetAnchor("a", 0, 0, -0.5), SheetAnchor.Pick([("a", -0.5), ("b", 20)], 600), "tout juste au-dessus compte comme dans la vue");
+        Assert.AreEqual(new SheetAnchor("repete", 1, 3, 90), SheetAnchor.Pick(blocks, 600), "le plus près du tiers de la vue (200)");
+        Assert.AreEqual(new SheetAnchor("milieu", 0, 1, 230), SheetAnchor.Pick([("haut", 10), ("milieu", 230), ("bas", 500)], 600), "pas le premier : celui où l'on regarde");
+        Assert.AreEqual(new SheetAnchor("a", 0, 0, 150), SheetAnchor.Pick([("a", 150), ("b", 250)], 600), "à égalité, le premier");
+        Assert.AreEqual(new SheetAnchor("a", 0, 0, -0.5), SheetAnchor.Pick([("a", -0.5), ("b", 700)], 600), "tout juste au-dessus compte comme dans la vue");
+        Assert.AreEqual(new SheetAnchor("a", 0, 0, 800), SheetAnchor.Pick([("a", 800), ("b", 900)], 600), "tous dessous : le premier");
         Assert.AreEqual(new SheetAnchor("long", 0, 0, -900), SheetAnchor.Pick([("long", -900), ("suite", 900)], 600), "le suivant commence sous la vue");
         Assert.AreEqual(new SheetAnchor("a", 1, 1, -400), SheetAnchor.Pick([("a", -900), ("a", -400)], 600), "tous au-dessus : le dernier");
         Assert.AreEqual(new SheetAnchor("vu", 0, 1, 10), SheetAnchor.Pick([("replie", double.NaN), ("vu", 10)], 600), "pas encore mis en page, il garde son rang");
@@ -106,7 +109,9 @@ public sealed class SheetAnchorTests
         var anchor = viewer.AnchorAt();
         Assert.IsNotNull(anchor);
         Assert.IsGreaterThanOrEqualTo(-1, anchor.Offset);
-        Assert.IsLessThanOrEqualTo(120.5, anchor.Offset, "le bloc du haut est celui-ci, ou un autre au-dessus de lui");
+        // Le bloc relevé est celui qui est le plus près du tiers de la vue : au moins aussi près que celui qu'on a amené.
+        var line = viewer.ActualHeight * SheetAnchor.ReadingLine;
+        Assert.IsLessThanOrEqualTo(Math.Abs(120 - line) + 0.5, Math.Abs(anchor.Offset - line), "le bloc où l'on regarde");
 
         // Un texte qui ne se retrouve pas : son rang.
         Assert.IsNotNull(viewer.GoToAnchor(new SheetAnchor("introuvable", 0, 3, 0)));

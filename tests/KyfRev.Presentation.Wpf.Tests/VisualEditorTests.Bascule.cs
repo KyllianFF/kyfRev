@@ -53,7 +53,7 @@ public sealed partial class VisualEditorTests
         // Le texte inséré par le script fait défiler aussi la racine de la page, que l'utilisateur ne fait jamais défiler.
         scene.Script("document.documentElement.scrollTop = 0");
         // Un tour de molette rend la fiche à l'utilisateur : l'éditeur ne la tient plus à la place de la lecture.
-        scene.Script("(() => { document.dispatchEvent(new WheelEvent('wheel')); const bloc = [...document.querySelectorAll('.ProseMirror p')].find((p) => p.textContent.startsWith('Paragraphe 26 ')); document.body.scrollTop += bloc.getBoundingClientRect().top - 3; })()");
+        scene.Script("(() => { document.dispatchEvent(new WheelEvent('wheel')); const bloc = [...document.querySelectorAll('.ProseMirror p')].find((p) => p.textContent.startsWith('Paragraphe 26 ')); document.body.scrollTop += bloc.getBoundingClientRect().top - innerHeight / 3; })()");
         Pump(TimeSpan.FromMilliseconds(100));
         var leaving = EditorAnchor(scene);
         // Le moteur donne l'image de son texte, que le retour pose sur la fiche.

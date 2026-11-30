@@ -1081,20 +1081,20 @@ public sealed class WritingTests
             }
         };
 
-        // « Réviser » depuis Écrire : la révision prend effet avec le départ de l'éditeur, la lecture paraît en révision.
+        // « Réviser » depuis Écrire : l'éditeur s'efface d'abord sur la lecture, en Lire, puis la révision s'y pose. Fondre
+        // l'éditeur directement dans la fiche à trous montrait deux mises en page qui ne se ressemblent pas.
         scene.Page.IsReviseOn = true;
-        UiThread.Until(() => scene.Page.IsReading);
-        TestShell.Flush();
-        Assert.IsTrue(scene.Page.IsRevising);
-        Assert.AreEqual((true, true), modes[0], "la révision est choisie pendant que l'éditeur est encore là");
-        Assert.AreEqual((false, true), modes[1], "et la lecture paraît directement en révision");
+        UiThread.Until(() => scene.Page.IsReading && scene.Page.IsRevising);
+        Assert.AreEqual((false, false), modes[0], "l'éditeur s'en va sur la lecture, en Lire");
+        Assert.AreEqual((false, true), modes[^1], "puis la révision s'y pose");
+        CollectionAssert.DoesNotContain(modes, (true, true), "jamais la révision sous l'éditeur");
         Assert.IsTrue(scene.Page.IsReviseOn);
 
         // « Réviser » puis « Lire » pendant l'enregistrement : la lecture paraît en Lire, sans passer par Réviser, et relue.
         scene.Page.ToggleWritingCommand.Execute(null);
         UiThread.Until(() => scene.Page.IsWriting && scene.Page.Editor?.Preview is not null);
         TestShell.Flush();
-        Assert.IsTrue(scene.Page.IsRevising, "Ctrl+E garde la révision pour le retour");
+        Assert.IsFalse(scene.Page.IsRevising, "de Réviser, l'écriture passe par Lire");
         scene.Type("\n\nUne suite.");
         modes.Clear();
         scene.Page.IsReviseOn = true;
@@ -1106,6 +1106,15 @@ public sealed class WritingTests
         CollectionAssert.DoesNotContain(modes, (false, true), "jamais en révision à l'écran");
         Assert.Contains("Une suite.", scene.OnDisk);
         Assert.IsFalse(scene.Page.ShowsOpening, "relue au retour, la fiche ne dit pas qu'elle s'ouvre");
+
+        // Ctrl+E depuis Réviser, puis Ctrl+E : le retour se fait en Réviser, par Lire.
+        scene.Page.IsReviseOn = true;
+        UiThread.Until(() => scene.Page.IsRevising);
+        scene.Page.ToggleWritingCommand.Execute(null);
+        UiThread.Until(() => scene.Page.IsWriting && scene.Page.Editor?.Preview is not null);
+        Assert.IsFalse(scene.Page.IsRevising);
+        scene.Page.ToggleWritingCommand.Execute(null);
+        UiThread.Until(() => scene.Page.IsReading && scene.Page.IsRevising);
     }
 
     [STATestMethod]

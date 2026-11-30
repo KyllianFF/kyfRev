@@ -72,6 +72,8 @@ internal sealed partial class SheetPage : UserControl
         PreviewMouseWheel += (_, _) => ReleasePin();
         PreviewMouseDown += (_, _) => ReleasePin();
         PreviewKeyDown += (_, _) => ReleasePin();
+        // Un saut demandé (une page, un titre du plan, depuis une bulle ou un volet hors de la page) aussi.
+        SheetText.Navigating += (_, _) => ReleasePin();
         SheetText.PageCountChanged += (_, _) => ShowPageCount();
         SheetText.CurrentPageChanged += (_, _) => ShowPageCount();
         SheetZoomBar.SizeChanged += (_, _) => FitCropStatus();
@@ -102,6 +104,7 @@ internal sealed partial class SheetPage : UserControl
                 previous.PropertyChanged -= OnPageChanged;
                 previous.ModeChanging -= OnModeChanging;
                 previous.LeavingWriting = null;
+                previous.ModeSettled = null;
                 previous.PageSetup?.PageWanted -= OnPageWanted;
                 previous.Sharing?.PropertyChanged -= OnSharingChanged;
                 previous.Masks?.PropertyChanged -= OnMasksChanged;
@@ -117,6 +120,7 @@ internal sealed partial class SheetPage : UserControl
                 page.PropertyChanged += OnPageChanged;
                 page.ModeChanging += OnModeChanging;
                 page.LeavingWriting = CaptureWritingAsync;
+                page.ModeSettled = SettledAsync;
                 page.PageSetup?.PageWanted += OnPageWanted;
                 FitFooter(ActualWidth);
                 // Une autre fiche : son mode est le point de départ, il ne s'anime pas.

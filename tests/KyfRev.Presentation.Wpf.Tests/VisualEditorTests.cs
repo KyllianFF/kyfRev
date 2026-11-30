@@ -278,7 +278,8 @@ public sealed partial class VisualEditorTests
 
             // La page connaît la durée du défilement de l'application.
             Assert.AreNotEqual("\"0ms\"", scene.Script("getComputedStyle(document.documentElement).getPropertyValue('--duree-defilement').trim()"));
-            Assert.AreEqual("0", scene.Script("Math.round(document.body.scrollTop)"));
+            // Ouverte en haut de la fiche : l'éditeur se met au bloc que la lecture avait au tiers de l'écran, à quelques pixels du haut.
+            Assert.IsLessThanOrEqualTo(40, double.Parse(scene.Script("Math.round(document.body.scrollTop)"), CultureInfo.InvariantCulture));
 
             // Le plan demande le titre : la fiche (c'est le corps de la page qui défile) part d'où elle est et glisse ; elle ne saute pas.
             // Le titre d'abord mis en page par l'éditeur : sans lui, sa position se lirait « null ».

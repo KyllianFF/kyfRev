@@ -892,6 +892,15 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
     /// </summary>
     public Func<Task>? LeavingWriting { get; set; }
 
+    /// <summary>
+    /// Ce que la vue rend pour attendre la fin d'une bascule (son fondu fini, la fiche à sa place) : entre Réviser et Écrire,
+    /// la fiche passe par Lire, et l'étape suivante attend que la première soit finie. Rien : pas d'étape, d'un coup.
+    /// </summary>
+    public Func<Task>? ModeSettled { get; set; }
+
+    /// <summary>L'écriture a été ouverte depuis Réviser par Ctrl+E : elle y revient (en passant par Lire).</summary>
+    private bool _returnsToRevising;
+
     /// <summary>La fiche est en révision.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsReadOn), nameof(IsReviseOn), nameof(MarksDevices), nameof(SureButForgottenNotice), nameof(HasSureButForgotten))]
@@ -1344,7 +1353,17 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
             {
                 CloseOverlay();
                 CancelRebinding();
-                var opened = await Task.Run(() => _sheets.Open(SheetId)).ConfigureAwait(true);
+                var opening = Task.Run(() => _sheets.Open(SheetId));
+                if (IsRevising && ModeSettled is { } settled)
+                {
+                    // De Réviser, la fiche passe d'abord par Lire : les trous s'effacent sur place, puis l'éditeur vient
+                    // comme depuis Lire. Fondre la fiche à trous directement dans l'éditeur montrait deux mises en page
+                    // qui ne se ressemblent pas. Par Ctrl+E, le retour se fera en Réviser, par le même chemin.
+                    _returnsToRevising = !leavesRevision;
+                    SetRevising(false);
+                    await settled().ConfigureAwait(true);
+                }
+                var opened = await opening.ConfigureAwait(true);
                 if (!opened.Succeeded)
                 {
                     Problem = opened.Error;
@@ -1410,15 +1429,29 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
             }
             if (ReferenceEquals(Editor, editor))
             {
-                if (_wantedRevising is { } revising)
+                // Vers Réviser, la fiche passe d'abord par Lire : l'éditeur s'efface sur la lecture, puis les trous s'y
+                // posent, chaque étape en fondu sur une mise en page qui ne change pas.
+                var revising = _wantedRevising ?? (IsRevising || _returnsToRevising);
+                var throughReading = revising && ModeSettled is not null;
+                _returnsToRevising = false;
+                if (throughReading || _wantedRevising is not null)
                 {
-                    Holes.IsActive = revising && _activeRecall();
-                    IsRevising = revising;
+                    Holes.IsActive = revising && !throughReading && _activeRecall();
+                    IsRevising = revising && !throughReading;
                 }
                 Editor = null;
                 if (editor.HasChanged)
                 {
                     await ReadSheetAsync(rereading: true).ConfigureAwait(true);
+                }
+                if (throughReading && ModeSettled is { } settled && IsReading)
+                {
+                    await settled().ConfigureAwait(true);
+                    // « Lire » demandé entre-temps : la fiche reste en Lire.
+                    if (IsReading && _wantedRevising is not false)
+                    {
+                        SetRevising(true);
+                    }
                 }
             }
         }

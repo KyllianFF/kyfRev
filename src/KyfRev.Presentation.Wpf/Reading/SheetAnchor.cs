@@ -18,6 +18,9 @@ internal sealed record SheetAnchor(string Key, int Occurrence, int Rank, double 
     /// <summary>Le nombre de caractères gardés du texte d'un bloc.</summary>
     public const int KeyLength = 40;
 
+    /// <summary>Où l'œil est dans la vue, de haut en bas : au tiers. L'ancre est le bloc le plus près de cette ligne.</summary>
+    public const double ReadingLine = 1.0 / 3;
+
     /// <summary>Un haut de bloc à moins de cela au-dessus de la vue compte encore comme dans la vue.</summary>
     private const double Tolerance = 1;
 
@@ -49,9 +52,11 @@ internal sealed record SheetAnchor(string Key, int Occurrence, int Rank, double 
     }
 
     /// <summary>
-    /// Relève l'ancre parmi les blocs, dans l'ordre du texte : le premier dont le haut est dans la vue (ou le dernier parti
-    /// au-dessus, si le suivant commence plus bas que la vue). Les blocs sans clé ne comptent pas ; un haut qui n'est pas un
-    /// nombre (un bloc pas encore mis en page) ne peut pas être choisi, mais garde son rang.
+    /// Relève l'ancre parmi les blocs, dans l'ordre du texte : parmi ceux dont le haut est dans la vue, celui dont le haut est
+    /// le plus près du tiers de la vue, là où l'on regarde (le premier s'ils sont à égalité) ; aucun dans la vue : le dernier
+    /// parti au-dessus. D'un mode à l'autre, ce qui diffère (un exercice, une coupure de page) bouge loin de l'œil plutôt que
+    /// sous lui. Les blocs sans clé ne comptent pas ; un haut qui n'est pas un nombre (un bloc pas encore mis en page) ne peut
+    /// pas être choisi, mais garde son rang.
     /// </summary>
     /// <returns>L'ancre ; rien sans bloc de texte à l'écran.</returns>
     public static SheetAnchor? Pick(IReadOnlyList<(string Key, double Top)> blocks, double viewHeight)
@@ -63,14 +68,20 @@ internal sealed record SheetAnchor(string Key, int Occurrence, int Rank, double 
         {
             return null;
         }
-        var chosen = placed.FindIndex(entry => entry.block.Top >= -Tolerance);
+        var line = viewHeight * ReadingLine;
+        var chosen = -1;
+        for (var index = 0; index < placed.Count; index++)
+        {
+            var top = placed[index].block.Top;
+            if (top >= -Tolerance && top <= viewHeight && (chosen < 0 || Math.Abs(top - line) < Math.Abs(placed[chosen].block.Top - line)))
+            {
+                chosen = index;
+            }
+        }
         if (chosen < 0)
         {
-            chosen = placed.Count - 1;
-        }
-        else if (chosen > 0 && placed[chosen].block.Top > viewHeight)
-        {
-            chosen--;
+            // Aucun haut dans la vue : le dernier parti au-dessus (un long bloc qui la remplit), ou le premier s'ils sont tous dessous.
+            chosen = Math.Max(0, placed.Count(entry => entry.block.Top < -Tolerance) - 1);
         }
         var (picked, at) = placed[chosen];
         var occurrence = texts.Take(at).Count(block => string.Equals(block.Key, picked.Key, StringComparison.Ordinal));

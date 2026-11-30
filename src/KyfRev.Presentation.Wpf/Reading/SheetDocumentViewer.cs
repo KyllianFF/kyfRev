@@ -375,8 +375,21 @@ internal sealed partial class SheetDocumentViewer : FlowDocumentScrollViewer
     /// en glissant (rangée 20D) ; d'un coup si les animations sont coupées.
     /// </summary>
     /// <returns>Vrai si la vue glisse.</returns>
-    internal bool GlideTo(double top, double wanted, Action? done = null) =>
-        _scroller is { } scroller && KyfRev.DesignSystem.Controls.Transitions.ScrollTo(scroller, scroller.VerticalOffset + top - wanted, done);
+    internal bool GlideTo(double top, double wanted, Action? done = null)
+    {
+        if (_scroller is not { } scroller)
+        {
+            return false;
+        }
+        Navigating?.Invoke(this, EventArgs.Empty);
+        return KyfRev.DesignSystem.Controls.Transitions.ScrollTo(scroller, scroller.VerticalOffset + top - wanted, done);
+    }
+
+    /// <summary>
+    /// La vue va ailleurs à la demande (un titre du plan, une page, un passage, un trou) : ce qui tenait le texte en place
+    /// après une bascule le lâche.
+    /// </summary>
+    internal event EventHandler? Navigating;
 
     /// <summary>Échap referme l'aperçu d'abord.</summary>
     protected override void OnPreviewKeyDown(KeyEventArgs e)

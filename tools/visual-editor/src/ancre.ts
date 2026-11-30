@@ -41,17 +41,31 @@ export function cleDuTexte(texte: string): string {
   return cle;
 }
 
+/** Où l'œil est dans la vue, de haut en bas : au tiers. L'ancre est le bloc le plus près de cette ligne. */
+export const LIGNE_DE_LECTURE = 1 / 3;
+
 /**
- * Relève l'ancre parmi les blocs, dans l'ordre du texte : le premier dont le haut est dans la vue (ou le dernier parti
- * au-dessus, si le suivant commence plus bas que la vue). Les blocs sans clé (vides, une image seule) ne comptent pas.
+ * Relève l'ancre parmi les blocs, dans l'ordre du texte : parmi ceux dont le haut est dans la vue, celui dont le haut est
+ * le plus près du tiers de la vue, là où l'on regarde (le premier s'ils sont à égalité). Aucun dans la vue : le dernier
+ * parti au-dessus. D'un mode à l'autre, ce qui diffère (un exercice, une coupure de page) bouge loin de l'œil plutôt que
+ * sous lui. Les blocs sans clé (vides, une image seule) ne comptent pas.
  */
 export function releverAncre(blocs: readonly BlocMesure[], hauteurVue: number): Ancre | null {
   const textes = blocs.filter((bloc) => bloc.cle.length > 0);
   const places = textes.map((bloc, rang) => ({ bloc, rang })).filter(({ bloc }) => Number.isFinite(bloc.haut));
   if (places.length === 0) return null;
-  let choisi = places.findIndex(({ bloc }) => bloc.haut >= -TOLERANCE);
-  if (choisi < 0) choisi = places.length - 1;
-  else if (choisi > 0 && (places[choisi]?.bloc.haut ?? 0) > hauteurVue) choisi--;
+  const ligne = hauteurVue * LIGNE_DE_LECTURE;
+  let choisi = -1;
+  places.forEach(({ bloc }, indice) => {
+    if (bloc.haut < -TOLERANCE || bloc.haut > hauteurVue) return;
+    const meilleur = places[choisi]?.bloc.haut ?? 0;
+    if (choisi < 0 || Math.abs(bloc.haut - ligne) < Math.abs(meilleur - ligne)) choisi = indice;
+  });
+  if (choisi < 0) {
+    // Aucun haut dans la vue : le dernier parti au-dessus (un long bloc qui la remplit), ou le premier s'ils sont tous dessous.
+    const dessus = places.filter(({ bloc }) => bloc.haut < -TOLERANCE).length;
+    choisi = Math.max(0, dessus - 1);
+  }
   const { bloc, rang } = places[choisi] as { bloc: BlocMesure; rang: number };
   let occurrence = 0;
   for (let avant = 0; avant < rang; avant++) if (textes[avant]?.cle === bloc.cle) occurrence++;

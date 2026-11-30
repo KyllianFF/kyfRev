@@ -44,6 +44,11 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   quand il glisse. L'éditeur ne se montre plus un instant à un autre endroit de la fiche avant de sauter au bon : il
   attend d'avoir dessiné son texte à sa place. Vers Écrire, sa page reçoit l'image de la lecture qu'il remplace et l'efface
   en fondu sur son texte : ce qui diffère d'un mode à l'autre (un exercice, une coupure de page) ne saute plus d'un coup.
+  Entre Réviser et Écrire, la fiche passe par Lire : les trous s'effacent sur place, puis l'éditeur vient (et l'inverse au
+  retour, Ctrl+E compris) ; la fiche à trous ne se fond plus directement dans l'éditeur. La fiche se garde à l'endroit où
+  l'on regarde, au tiers de l'écran, plutôt que sur le premier bloc en haut : ce qui diffère bouge loin de l'œil.
+- Juste après une bascule, « Aller à la page » ou un titre du plan n'est plus ramené en arrière : un saut demandé rend la
+  main tout de suite.
 - Insertion d'exercice : le type d'exercice reçoit le focus même quand la fenêtre n'est pas au premier plan (il l'a en
   revenant).
 - Bascule vers Écrire et retour : plus de fiche vide ni de rectangle sombre. L'image de la lecture ne comprend plus

@@ -1489,6 +1489,7 @@ internal sealed partial class SheetDocumentViewer
         {
             return false;
         }
+        Navigating?.Invoke(this, EventArgs.Empty);
         scroller.ScrollToVerticalOffset(Math.Max(0, scroller.VerticalOffset + rects[page - 1].Sheet.Top - HeaderGap));
         return true;
     }

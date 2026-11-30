@@ -26,12 +26,18 @@ describe("relever l'ancre", () => {
     { cle: "fin", haut: 700 },
   ];
 
-  it("prend le premier bloc de texte dont le haut est dans la vue", () => {
-    expect(releverAncre(blocs, 600)).toEqual({ key: "repete", occurrence: 0, rank: 2, offset: 30 });
+  it("prend le bloc de texte dont le haut est le plus près du tiers de la vue, là où l'on regarde", () => {
+    expect(releverAncre(blocs, 600)).toEqual({ key: "repete", occurrence: 1, rank: 3, offset: 90 });
+    expect(releverAncre([{ cle: "haut", haut: 10 }, { cle: "milieu", haut: 230 }, { cle: "bas", haut: 500 }], 600)).toEqual({ key: "milieu", occurrence: 0, rank: 1, offset: 230 });
+    expect(releverAncre([{ cle: "a", haut: 150 }, { cle: "b", haut: 250 }], 600)).toEqual({ key: "a", occurrence: 0, rank: 0, offset: 150 });
   });
 
   it("compte un bloc tout juste au-dessus comme dans la vue", () => {
-    expect(releverAncre([{ cle: "a", haut: -0.5 }, { cle: "b", haut: 20 }], 600)).toEqual({ key: "a", occurrence: 0, rank: 0, offset: -0.5 });
+    expect(releverAncre([{ cle: "a", haut: -0.5 }, { cle: "b", haut: 700 }], 600)).toEqual({ key: "a", occurrence: 0, rank: 0, offset: -0.5 });
+  });
+
+  it("prend le premier quand tous sont sous la vue", () => {
+    expect(releverAncre([{ cle: "a", haut: 800 }, { cle: "b", haut: 900 }], 600)).toEqual({ key: "a", occurrence: 0, rank: 0, offset: 800 });
   });
 
   it("prend le dernier parti au-dessus quand le suivant commence sous la vue", () => {
