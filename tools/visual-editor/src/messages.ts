@@ -34,6 +34,8 @@ export type VersEditeur =
   | { kind: "goToHeading"; title: string; occurrence: number }
   | { kind: "goToAnchor"; key: string; occurrence: number; rank: number; offset: number }
   | { kind: "askAnchor"; id: number }
+  | { kind: "veil"; image: string; duration: number }
+  | { kind: "unveil" }
   | { kind: "clipboard"; action: string }
   | { kind: "listOpen"; open: boolean }
   | { kind: "insertDiagram"; language: string; code: string; position: number | null }

@@ -40,6 +40,8 @@ namespace KyfRev.Presentation.Wpf.Editing;
 [JsonDerivedType(typeof(GoToHeadingRequest), "goToHeading")]
 [JsonDerivedType(typeof(GoToAnchorRequest), "goToAnchor")]
 [JsonDerivedType(typeof(AskAnchorRequest), "askAnchor")]
+[JsonDerivedType(typeof(VeilRequest), "veil")]
+[JsonDerivedType(typeof(UnveilRequest), "unveil")]
 [JsonDerivedType(typeof(ClipboardRequest), "clipboard")]
 [JsonDerivedType(typeof(ListOpenRequest), "listOpen")]
 [JsonDerivedType(typeof(InsertDiagramRequest), "insertDiagram")]
@@ -166,6 +168,16 @@ internal sealed record GoToAnchorRequest(string Key, int Occurrence, int Rank, d
 
 /// <summary>Demande l'ancre de la vue : le bloc de texte en haut, et son haut. La page répond <see cref="AnchorEvent"/>.</summary>
 internal sealed record AskAnchorRequest(int Id) : EditorRequest;
+
+/// <summary>
+/// Pose par-dessus le texte cette image (une adresse <c>data:</c>) de la lecture qu'on quitte, à la taille de la vue, avant
+/// que la page ne se montre ; elle s'effacera en <paramref name="Duration"/> millisecondes à <see cref="UnveilRequest"/>.
+/// La page ne répond à <see cref="GoToAnchorRequest"/> qu'une fois l'image prête.
+/// </summary>
+internal sealed record VeilRequest(string Image, int Duration) : EditorRequest;
+
+/// <summary>La page est à l'écran : l'image posée par <see cref="VeilRequest"/> s'efface en fondu enchaîné sur elle.</summary>
+internal sealed record UnveilRequest : EditorRequest;
 
 /// <summary>Couper, copier, coller, coller sans mise en forme.</summary>
 internal sealed record ClipboardRequest(string Action) : EditorRequest;

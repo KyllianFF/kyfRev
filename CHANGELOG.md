@@ -39,6 +39,13 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   Archives et de la Charge, le bouton « Filtres » et le contour des champs changent de couleur en fondu.
 
 ### Corrigé
+- Toutes les bascules entre Lire, Réviser et Écrire se font en fondu enchaîné, sans saut ni texte en double. L'image de la
+  fiche posée pendant la bascule n'est plus décalée vers la droite de la largeur du plan ; elle reste calée sur le texte
+  quand il glisse. L'éditeur ne se montre plus un instant à un autre endroit de la fiche avant de sauter au bon : il
+  attend d'avoir dessiné son texte à sa place. Vers Écrire, sa page reçoit l'image de la lecture qu'il remplace et l'efface
+  en fondu sur son texte : ce qui diffère d'un mode à l'autre (un exercice, une coupure de page) ne saute plus d'un coup.
+- Insertion d'exercice : le type d'exercice reçoit le focus même quand la fenêtre n'est pas au premier plan (il l'a en
+  revenant).
 - Bascule vers Écrire et retour : plus de fiche vide ni de rectangle sombre. L'image de la lecture ne comprend plus
   l'éditeur en attente, posé hors de l'écran ; au retour, l'éditeur ne se cache qu'une fois son image à l'écran ; à l'entrée,
   la lecture reste dessous jusqu'à ce que la fenêtre de l'éditeur soit posée et dessinée.

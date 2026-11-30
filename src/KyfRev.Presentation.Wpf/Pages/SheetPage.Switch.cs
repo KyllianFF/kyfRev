@@ -145,11 +145,13 @@ internal sealed partial class SheetPage
             context.DrawRectangle(Body.Background, null, row);
             // Seulement la zone du texte, à sa place exacte : une image de tout ce que la fiche dessine comprenait l'éditeur en
             // attente, posé loin de l'écran, et WPF réduisait alors l'ensemble pour le faire tenir (essai à l'écran : la
-            // lecture disparaissait, et un rectangle sombre restait au milieu).
+            // lecture disparaissait, et un rectangle sombre restait au milieu). La brosse compte depuis le parent de la fiche :
+            // sans son décalage, l'image était poussée à droite de la largeur du plan (essai à l'écran).
+            var offset = VisualTreeHelper.GetOffset(SheetArea);
             context.DrawRectangle(
                 new VisualBrush(SheetArea)
                 {
-                    Viewbox = row,
+                    Viewbox = new Rect(row.X + offset.X, row.Y + offset.Y, row.Width, row.Height),
                     ViewboxUnits = BrushMappingMode.Absolute,
                     Viewport = row,
                     ViewportUnits = BrushMappingMode.Absolute,
@@ -367,7 +369,9 @@ internal sealed partial class SheetPage
                 Transitions.FollowOnceShown(SheetArea, pin.Residual - residual + GlideOf(SheetArea));
             }
             pin.Residual = residual;
-            ShiftCover(pin.CoverTop - rowTop - GlideOf(SheetArea));
+            // L'image reste calée sur le texte : là où était la zone du texte, plus ce que la lecture n'a pas rattrapé. Elle
+            // glisse ainsi avec lui, d'un glissement ou de plusieurs à la suite, et le fondu ne montre jamais le texte deux fois.
+            ShiftCover(pin.CoverTop - rowTop + residual);
         }
         finally
         {
@@ -447,6 +451,8 @@ internal sealed partial class SheetPage
         }
         HideCover();
         ShowReadingText(page);
+        // La page de l'éditeur, à l'écran, a l'image de la lecture par-dessus son texte : elle s'efface en fondu enchaîné.
+        EditorView.Visual?.Unveil();
     }
 
     /// <summary>Attend que WPF ait rendu ce nombre d'images (au plus 200 ms, si rien ne se rend).</summary>
@@ -527,7 +533,53 @@ internal sealed partial class SheetPage
             return;
         }
         var top = visual.TranslatePoint(default, SheetArea).Y - TextRowTop;
-        EditorView.GoToAnchor(anchor.At((anchor.Offset - top) * InterfaceScale() / Math.Max(visual.ZoomFactor, 0.01)));
+        _ = PlaceEditorAsync(visual, anchor.At((anchor.Offset - top) * InterfaceScale() / Math.Max(visual.ZoomFactor, 0.01)));
+    }
+
+    /// <summary>
+    /// Pose d'abord sur la page de l'éditeur l'image de la lecture qu'il remplace, là où elle est à l'écran : il se montrera
+    /// dessous sans que rien ne change, puis elle s'effacera en fondu enchaîné sur lui (<see cref="HandOverToEditorAsync"/>),
+    /// comme entre Lire et Réviser. Sans elle, ce qui diffère d'un mode à l'autre (un exercice, une coupure de page) sautait
+    /// d'un coup (essai à l'écran). Puis l'éditeur se met à l'ancre.
+    /// </summary>
+    private async Task PlaceEditorAsync(Editing.VisualEditor visual, SheetAnchor anchor)
+    {
+        if (CoverOver(visual) is { } picture)
+        {
+            await visual.VeilAsync(picture, Transitions.DurationOf(ModeCover, DesignKeys.NormalDuration)).ConfigureAwait(true);
+        }
+        if (ReferenceEquals(EditorView.Visual, visual))
+        {
+            EditorView.GoToAnchor(anchor);
+        }
+    }
+
+    /// <summary>
+    /// La part de l'image de bascule qui est sous cet élément, à sa taille ; rien sans image, sans fondu (animations réduites
+    /// ou coupées), ou si l'élément déborde de l'image.
+    /// </summary>
+    internal BitmapSource? CoverOver(FrameworkElement element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        if (!IsCovered || ModeCover.Source is not BitmapSource cover || ModeCover.Width is not > 0 || !element.IsDescendantOf(SheetArea)
+            || Transitions.DurationOf(ModeCover, DesignKeys.NormalDuration) <= TimeSpan.Zero)
+        {
+            return null;
+        }
+        var area = element.TransformToAncestor(SheetArea).TransformBounds(new Rect(element.RenderSize));
+        var scale = cover.PixelWidth / ModeCover.Width;
+        var crop = new Rect(area.X * scale, (area.Y - TextRowTop - GlideOf(ModeCover)) * scale, area.Width * scale, area.Height * scale);
+        // Une image étirée à la taille de la vue ne serait pas à sa place : à un pixel près, ou rien.
+        var whole = new Rect(-1, -1, cover.PixelWidth + 2, cover.PixelHeight + 2);
+        if (crop.Width < 1 || crop.Height < 1 || !whole.Contains(crop))
+        {
+            return null;
+        }
+        var x = Math.Clamp((int)Math.Round(crop.X), 0, cover.PixelWidth - 1);
+        var y = Math.Clamp((int)Math.Round(crop.Y), 0, cover.PixelHeight - 1);
+        var part = new CroppedBitmap(cover, new Int32Rect(x, y, Math.Min((int)Math.Round(crop.Width), cover.PixelWidth - x), Math.Min((int)Math.Round(crop.Height), cover.PixelHeight - y)));
+        part.Freeze();
+        return part;
     }
 
     /// <summary>De combien la fiche lue s'est décalée la dernière fois pour s'aligner sur l'éditeur (pour les essais).</summary>

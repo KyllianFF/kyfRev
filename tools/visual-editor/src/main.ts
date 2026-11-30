@@ -4,11 +4,12 @@
 import type { Ancre } from "./ancre";
 import type { ActionTableau, Dessin, EtatOutils, NomMarque } from "./editeur";
 import { EditeurVisuel } from "./editeur";
-import { hautDuTexte, paraitre } from "./entree";
+import { apresDessin, hautDuTexte, paraitre } from "./entree";
 import type { Casse } from "./casse";
 import type { DepuisEditeur, VersEditeur } from "./messages";
 import { pasDEcriture } from "./lignes";
 import { poserPapier } from "./papier";
+import { type ImageDuVoile, Voile } from "./voile";
 
 declare const chrome: {
   webview: {
@@ -55,6 +56,14 @@ const CASSES: Record<string, Casse> = {
 };
 
 const envoyer = (message: DepuisEditeur) => chrome.webview.postMessage(message);
+
+/** L'image de la lecture, par-dessus le texte, le temps de la bascule vers Écrire (voile.ts). */
+const voile = new Voile({
+  creerImage: () => document.createElement("img") as unknown as ImageDuVoile,
+  poser: (image) => document.body.appendChild(image as unknown as HTMLImageElement),
+});
+// Le moindre geste rend la page tout de suite : le voile ne cache jamais ce qu'on touche.
+for (const geste of GESTES) document.addEventListener(geste, () => voile.retirer(), { capture: true, passive: true });
 
 let listeOuverte = false;
 let minuterie: ReturnType<typeof setTimeout> | undefined;
@@ -201,6 +210,7 @@ function traiter(message: VersEditeur): void {
   switch (message.kind) {
     case "load":
       lacherAncre();
+      voile.retirer();
       editeur.remplacer(message.text, message.folder, message.drawn);
       // Un texte arrive : la feuille paraît en fondu, au lieu de surgir.
       paraitre(parent);
@@ -318,10 +328,22 @@ function traiter(message: VersEditeur): void {
     case "goToAnchor": {
       // La lecture que l'éditeur remplace avait ce bloc à ce haut : il s'y met avant de se montrer, et le garde un instant.
       const ancre: Ancre = { key: message.key, occurrence: message.occurrence, rank: message.rank, offset: message.offset };
-      envoyer({ kind: "anchored", top: editeur.allerAlAncre(ancre) });
+      const haut = editeur.allerAlAncre(ancre);
       tenirAncre(ancre);
+      // En haut de la fiche, le texte n'a pas pu aller tout à fait à l'ancre : la lecture glisse jusqu'à lui, le voile aussi.
+      voile.decaler(haut === null ? 0 : haut - ancre.offset);
+      // L'application montre la page sur cette réponse : le voile décodé et le texte dessiné à sa nouvelle place, pas avant.
+      void voile.quandPret().then(() => apresDessin(() => envoyer({ kind: "anchored", top: haut })));
       break;
     }
+    case "veil":
+      // La lecture qu'on quitte, posée par-dessus le texte avant que la page ne se montre.
+      voile.poser(message.image, message.duration);
+      break;
+    case "unveil":
+      // La page est à l'écran, sous le voile : il s'efface en fondu enchaîné sur elle.
+      voile.lever();
+      break;
     case "askAnchor": {
       const ancre = editeur.ancre();
       envoyer({ kind: "anchor", id: message.id, key: ancre?.key ?? null, occurrence: ancre?.occurrence ?? 0, rank: ancre?.rank ?? 0, offset: ancre?.offset ?? 0 });

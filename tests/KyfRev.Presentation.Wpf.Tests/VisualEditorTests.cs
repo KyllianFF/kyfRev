@@ -449,6 +449,10 @@ public sealed partial class VisualEditorTests
             Assert.IsTrue(waitedForAnchor, "l'éditeur s'est mis à l'endroit de la lecture avant de se montrer");
             // Montré, l'éditeur est par-dessus : l'image s'en va quelques images plus tard, sa fenêtre posée.
             UiThread.Until(() => !page.IsCovered);
+            // Sa page, elle, a reçu l'image de la lecture avant de se montrer, par-dessus son texte : elle s'efface en fondu
+            // enchaîné sur lui, puis s'en va.
+            Assert.AreEqual(1, visual.VeilCount, "la page a l'image de la lecture qu'elle remplace");
+            UiThread.Until(() => scene.Script("document.querySelectorAll('.voile-bascule').length") == "0");
 
             // Le ruban a poussé la fiche : elle est partie de là où elle était, plus haut de la hauteur du ruban.
             Assert.IsNotEmpty(bodyMoves, "le corps de la fiche suit le ruban");

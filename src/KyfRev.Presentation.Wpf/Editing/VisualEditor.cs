@@ -310,6 +310,50 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
         Post(new GoToAnchorRequest(anchor.Key, anchor.Occurrence, anchor.Rank, anchor.Offset));
     }
 
+    /// <summary>Le nombre d'images de lecture posées sur la page, le temps d'une bascule (pour les essais).</summary>
+    internal int VeilCount { get; private set; }
+
+    /// <summary>
+    /// Pose cette image de la lecture qu'on quitte par-dessus le texte de la page, encore cachée : à la taille de sa vue,
+    /// elle y sera à la même place qu'à l'écran. Une fois la page montrée, <see cref="Unveil"/> l'efface en fondu enchaîné
+    /// sur <paramref name="duration"/> : sa fenêtre, elle, ne peut ni s'estomper ni se recouvrir. À envoyer avant
+    /// <see cref="GoToAnchor"/> : la page n'y répond qu'une fois l'image prête.
+    /// </summary>
+    internal async Task VeilAsync(BitmapSource picture, TimeSpan duration)
+    {
+        ArgumentNullException.ThrowIfNull(picture);
+        if (_disposed || _textShown)
+        {
+            return;
+        }
+        // Encodée à côté : une image de toute la vue prend quelques dizaines de millisecondes.
+        var address = await Task.Run(() => JpegAddress(picture)).ConfigureAwait(true);
+        if (_disposed || _textShown)
+        {
+            return;
+        }
+        VeilCount++;
+        Post(new VeilRequest(address, (int)Math.Round(duration.TotalMilliseconds)));
+    }
+
+    /// <summary>La page est à l'écran : l'image de la lecture s'efface en fondu enchaîné sur elle.</summary>
+    internal void Unveil()
+    {
+        if (!_disposed)
+        {
+            Post(new UnveilRequest());
+        }
+    }
+
+    private static string JpegAddress(BitmapSource picture)
+    {
+        var encoder = new JpegBitmapEncoder { QualityLevel = 92 };
+        encoder.Frames.Add(BitmapFrame.Create(picture));
+        using var stream = new MemoryStream();
+        encoder.Save(stream);
+        return "data:image/jpeg;base64," + Convert.ToBase64String(stream.GetBuffer(), 0, (int)stream.Length);
+    }
+
     /// <summary>Le moteur n'attend plus d'ancre : il se montre dès que rien d'autre ne le retient.</summary>
     private void ForgetAnchor()
     {

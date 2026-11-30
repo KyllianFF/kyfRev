@@ -186,6 +186,13 @@ public sealed class SheetAnchorTests
             // La barre des trous partie (elle glisse d'abord, puis rend sa place), la lecture ne peut pas remonter plus haut
             // que le début : le texte part de sa place d'avant et glisse jusqu'à la sienne.
             UiThread.Until(() => page.SheetArea.RenderTransform is TranslateTransform);
+            // L'image de la bascule glisse avec le texte : le bloc y est toujours là où il est dans la lecture, sans quoi le
+            // fondu montre le texte deux fois (essai à l'écran).
+            for (var look = 0; look < 5 && page.IsCovered; look++)
+            {
+                Assert.AreEqual(anchor.Offset, scene.WindowTopOf(anchor) - page.ModeCover.TranslatePoint(default, page).Y, 1, "le bloc, dans l'image et dans la lecture");
+                TestShell.Flush();
+            }
             UiThread.Until(() => !page.IsCovered && page.SheetArea.RenderTransform == Transform.Identity);
             Assert.IsLessThan(before - 10, scene.WindowTopOf(anchor), "arrivé à la place que la barre a laissée");
         }
@@ -232,10 +239,15 @@ public sealed class SheetAnchorTests
     }
 
     [STATestMethod]
-    public void A_picture_of_the_text_row_has_its_size_and_the_page_background()
+    [DataRow(800)]
+    [DataRow(1280)]
+    public void A_picture_of_the_text_row_has_its_size_and_the_page_background(int width)
     {
-        using var scene = new ReadingScene("Un texte court.", 800, ThemeKind.Dark);
+        using var scene = new ReadingScene("## Un\n\nUn texte court.\n\n## Deux\n\nUn autre.", width, ThemeKind.Dark);
         var page = scene.SheetPage;
+        // À 1280, le plan est à gauche de la fiche : la zone du texte ne commence pas au bord de la page (essai à l'écran :
+        // l'image de bascule était décalée d'autant vers la droite).
+        Assert.AreEqual(width > 1000, VisualTreeHelper.GetOffset(page.SheetArea).X > 0);
         // Une marque à un endroit connu de la zone du texte : l'image la montre au même endroit.
         var mark = new System.Windows.Shapes.Rectangle { Fill = Brushes.Lime, Width = 10, Height = 10, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(300, 60, 0, 0) };
         Grid.SetRow(mark, 1);
