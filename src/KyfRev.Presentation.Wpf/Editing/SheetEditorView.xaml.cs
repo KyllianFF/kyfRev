@@ -450,11 +450,7 @@ internal sealed partial class SheetEditorView : UserControl
         }
     }
 
-    private void FocusDrawerType()
-    {
-        var choices = DrawerExerciseTypes.Children.OfType<RadioButton>().ToList();
-        (choices.Find(choice => choice.IsChecked == true) ?? choices[0]).Focus();
-    }
+    private void FocusDrawerType() => EditorRibbon.FocusTypeIn(DrawerExerciseTypes);
 
     /// <summary>Échap, dans le tiroir : il se referme, comme « Fait ».</summary>
     private void OnExerciseDrawerKey(object sender, KeyEventArgs e)

@@ -522,10 +522,21 @@ internal sealed partial class EditorRibbon : UserControl
     }
 
     /// <summary>Le focus va au type en cours ; un type inconnu : au premier.</summary>
-    internal void FocusExerciseType()
+    internal void FocusExerciseType() => FocusTypeIn(ExerciseTypes);
+
+    /// <summary>
+    /// Le focus va au type en cours du groupe. Fenêtre pas au premier plan, le clavier est refusé :
+    /// le type devient alors le focus logique de sa portée, et le reçoit au retour de la fenêtre.
+    /// </summary>
+    internal static void FocusTypeIn(Panel panel)
     {
-        var choices = ExerciseTypes.Children.OfType<RadioButton>().ToList();
-        (choices.Find(choice => choice.IsChecked == true) ?? choices[0]).Focus();
+        ArgumentNullException.ThrowIfNull(panel);
+        var choices = panel.Children.OfType<RadioButton>().ToList();
+        var choice = choices.Find(item => item.IsChecked == true) ?? choices[0];
+        if (!choice.Focus() && FocusManager.GetFocusScope(choice) is { } scope)
+        {
+            FocusManager.SetFocusedElement(scope, choice);
+        }
     }
 
     /// <summary>« Exercice ▾ » : la liste des quatre types, sous le bouton.</summary>
