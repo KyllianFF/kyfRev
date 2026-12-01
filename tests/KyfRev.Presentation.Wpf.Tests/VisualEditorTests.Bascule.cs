@@ -50,8 +50,10 @@ public sealed partial class VisualEditorTests
 
         // Ailleurs dans l'éditeur, une modification, puis Lire : relue, la lecture se met là.
         scene.Type(" Fin.");
-        // Le texte inséré par le script fait défiler aussi la racine de la page, que l'utilisateur ne fait jamais défiler.
-        scene.Script("document.documentElement.scrollTop = 0");
+        // Seul le corps défile : la racine n'a pas de barre, et le texte inséré ne la déplace pas (avant, la page avait deux
+        // barres de défilement, et cet essai devait la remettre à zéro).
+        Assert.AreEqual("\"hidden\"", scene.Script("getComputedStyle(document.documentElement).overflowY"));
+        UiThread.Until(() => scene.Script("document.documentElement.scrollTop") == "0");
         // Un tour de molette rend la fiche à l'utilisateur : l'éditeur ne la tient plus à la place de la lecture.
         scene.Script("(() => { document.dispatchEvent(new WheelEvent('wheel')); const bloc = [...document.querySelectorAll('.ProseMirror p')].find((p) => p.textContent.startsWith('Paragraphe 26 ')); document.body.scrollTop += bloc.getBoundingClientRect().top - innerHeight / 3; })()");
         Pump(TimeSpan.FromMilliseconds(100));

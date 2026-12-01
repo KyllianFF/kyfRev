@@ -64,6 +64,12 @@ const voile = new Voile({
 });
 // Le moindre geste rend la page tout de suite : le voile ne cache jamais ce qu'on touche.
 for (const geste of GESTES) document.addEventListener(geste, () => voile.retirer(), { capture: true, passive: true });
+// La racine ne défile jamais (page.css) : un défilement programmé qui la déplacerait quand même (un élément amené en vue)
+// est défait aussitôt. Seul le corps défile, avec sa barre au bord droit.
+window.addEventListener("scroll", () => {
+  const racine = document.documentElement;
+  if (racine.scrollTop !== 0 || racine.scrollLeft !== 0) racine.scrollTo(0, 0);
+});
 
 let listeOuverte = false;
 let minuterie: ReturnType<typeof setTimeout> | undefined;

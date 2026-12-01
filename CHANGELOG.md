@@ -56,6 +56,8 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   la révision s'arrête, l'image de ses barres monte en s'effaçant pendant que la fiche et le plan remontent, au même
   instant, sur la même durée et la même courbe ; la mise en page ne change qu'une fois. Le plan n'est plus coupé en haut
   après la bascule ; « Sûr mais oublié » paraît en glissant au lieu de surgir.
+- Écrire : une seule barre de défilement, au bord droit. La racine de la page ne défile plus (un menu ou une bulle qui
+  dépassait en bas la faisait déborder, et deux barres paraissaient côte à côte) ; seul le corps défile.
 - Juste après une bascule, « Aller à la page » ou un titre du plan n'est plus ramené en arrière : un saut demandé rend la
   main tout de suite.
 - Insertion d'exercice : le type d'exercice reçoit le focus même quand la fenêtre n'est pas au premier plan (il l'a en

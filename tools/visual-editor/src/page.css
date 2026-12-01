@@ -81,6 +81,19 @@ body {
   overflow-x: hidden;
 }
 
+/*
+ * Seul le corps défile. La racine ne montre jamais de barre : un élément flottant qui dépassait en bas (un menu, une
+ * bulle) la faisait déborder, et la page avait deux barres de défilement côte à côte (main.ts la ramène aussi à zéro si
+ * un défilement programmé la déplace).
+ */
+html {
+  overflow: hidden;
+}
+
+body {
+  overflow-y: auto;
+}
+
 /* La feuille : elle se détache du fond, comme dans un traitement de texte. « --marge-repli » : ce qu'il y a de place à
    gauche du texte, du bord de la feuille au texte, pour la flèche qui replie une section. */
 #fiche {
