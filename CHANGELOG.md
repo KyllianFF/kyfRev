@@ -44,6 +44,14 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   Archives et de la Charge, le bouton « Filtres » et le contour des champs changent de couleur en fondu.
 
 ### Corrigé
+- Fiche en pages : du texte disparaissait en bas et en haut des feuilles, sous l'écart entre deux feuilles, et ne revenait
+  qu'en changeant la taille de la fenêtre ou le zoom. La mise en pages ne se stabilisait pas : elle se refaisait jusqu'à
+  sa limite, puis ne suivait plus le texte. Quatre causes, toutes corrigées : l'espace posé sur le premier élément d'une
+  liste ou le premier paragraphe d'une citation se fondait dans leur marge, et grandissait à chaque passe ; un bloc de
+  code coupé entre deux feuilles gardait son retour à la ligne, donc une ligne vide de plus ; l'en-tête d'un tableau répété
+  sur une autre feuille emportait l'espace ouvert au-dessus de l'original ; sur papier réglé, le haut d'une ligne se
+  mesurait sur sa première lettre (du gras le décalait). Si elle ne se stabilise toujours pas, elle reprend d'elle-même
+  une seconde plus tard.
 - Toutes les bascules entre Lire, Réviser et Écrire se font en fondu enchaîné, sans saut ni texte en double. L'image de la
   fiche posée pendant la bascule n'est plus décalée vers la droite de la largeur du plan ; elle reste calée sur le texte
   quand il glisse. L'éditeur ne se montre plus un instant à un autre endroit de la fiche avant de sauter au bon : il

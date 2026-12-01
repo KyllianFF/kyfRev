@@ -51,6 +51,10 @@ internal sealed partial class SheetDocumentViewer
     /// <summary>Ce qui a été ajouté à la marge du haut de chaque bloc poussé, pour le retirer tel quel.</summary>
     private readonly Dictionary<Block, double> _blockMargins = [];
     private int _passes;
+
+    /// <summary>Le nombre de fois où la mise en pages s'en est tenue à ce qu'elle avait, faute de se stabiliser (pour les essais).</summary>
+    internal int GaveUpPages { get; private set; }
+
     private readonly Dictionary<TableRow, double> _rowSpacers = [];
     private readonly Dictionary<TableRow, TableRow> _repeats = [];
     private readonly Dictionary<FrameworkElement, double> _shrunk = [];
@@ -86,6 +90,9 @@ internal sealed partial class SheetDocumentViewer
 
     /// <summary>Les morceaux d'un paragraphe coupé entre deux pages, et celui qu'ils continuent.</summary>
     private readonly Dictionary<Paragraph, Paragraph> _splits = [];
+
+    /// <summary>Le retour à la ligne vidé au bout du morceau que chaque suite continue (voir <see cref="HideTrailingBreak"/>).</summary>
+    private readonly Dictionary<Paragraph, Run> _hiddenBreaks = [];
 
     /// <summary>Pendant le relevé : le bloc qui vient suit un titre, et reste avec lui.</summary>
     private bool _afterHeading;
@@ -693,6 +700,7 @@ internal sealed partial class SheetDocumentViewer
     private void ForgetPages()
     {
         _splits.Clear();
+        _hiddenBreaks.Clear();
         _blockSpacers.Clear();
         _blockMargins.Clear();
         _passes = 0;
@@ -838,12 +846,44 @@ internal sealed partial class SheetDocumentViewer
             // Ce qui vient d'être ajouté déplace le texte : une seconde mesure confirme, et ne change plus rien. Si des
             // mesures se contredisaient encore après bien des passes, on s'en tiendrait à la dernière.
             _passes++;
+            if (_passes > MaximumPasses)
+            {
+                GaveUpPages++;
+                RetryPagesLater();
+            }
             SchedulePages();
         }
         else
         {
             _passes = 0;
+            _retriesLeft = MaximumRetries;
         }
+    }
+
+    /// <summary>Le nombre de reprises de la mise en pages qui ne s'est pas posée, avant de s'en tenir à ce qu'elle a.</summary>
+    private const int MaximumRetries = 2;
+
+    private int _retriesLeft = MaximumRetries;
+
+    /// <summary>
+    /// La mise en pages ne s'est pas posée : elle reprend un peu plus tard, une fois ce qui arrivait encore arrivé (une
+    /// image, un schéma). Sans cela, elle ne suivait plus le texte jusqu'au prochain changement de taille de la fenêtre, et
+    /// les écarts entre les feuilles cachaient des lignes.
+    /// </summary>
+    private void RetryPagesLater()
+    {
+        if (_retriesLeft <= 0)
+        {
+            return;
+        }
+        _retriesLeft--;
+        var timer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = TimeSpan.FromSeconds(1) };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            RestartPages();
+        };
+        timer.Start();
     }
 
     /// <summary>
@@ -984,9 +1024,14 @@ internal sealed partial class SheetDocumentViewer
             ? first
             : null;
 
-    /// <summary>Une copie de la ligne d'en-tête, pour la répéter : même texte, mêmes couleurs, mêmes traits.</summary>
-    private static TableRow Repeated(TableRow header)
+    /// <summary>
+    /// Une copie de la ligne d'en-tête, pour la répéter : même texte, mêmes couleurs, mêmes traits ; sans l'espace que la
+    /// mise en pages a ouvert en haut de ses cases quand le tableau a commencé une page. La copie l'emportait : la ligne
+    /// répétée descendait d'autant, l'en-tête n'avait plus lieu d'être répété, et la mise en pages ne se posait jamais.
+    /// </summary>
+    private TableRow Repeated(TableRow header)
     {
+        var opened = _rowSpacers.GetValueOrDefault(header);
         var copy = new TableRow { Tag = RepeatedRowMark };
         foreach (var cell in header.Cells)
         {
@@ -1003,7 +1048,7 @@ internal sealed partial class SheetDocumentViewer
             copy.Cells.Add(new TableCell(text)
             {
                 ColumnSpan = cell.ColumnSpan,
-                Padding = cell.Padding,
+                Padding = new Thickness(cell.Padding.Left, Math.Max(0, cell.Padding.Top - opened), cell.Padding.Right, cell.Padding.Bottom),
                 BorderThickness = cell.BorderThickness,
                 BorderBrush = cell.BorderBrush,
                 Background = cell.Background,
@@ -1022,7 +1067,17 @@ internal sealed partial class SheetDocumentViewer
     {
         Table table => Math.Max(table.Margin.Bottom, Math.Max(table.Margin.Top, BottomMarginBefore(table))),
         { } before => before.Margin.Bottom,
-        null => block.Parent is ListItem { PreviousListItem.Blocks.LastBlock: { } last } ? last.Margin.Bottom : 0,
+        null => block.Parent switch
+        {
+            ListItem { PreviousListItem.Blocks.LastBlock: { } last } => last.Margin.Bottom,
+            // Le premier élément d'une liste : sa marge se confond avec celles de la liste et du bloc d'avant elle. Sans cela,
+            // l'espace posé sur son premier bloc disparaissait dans la marge de la liste, et la mise en pages le redemandait,
+            // un peu plus grand, à chaque passe, jusqu'à s'arrêter sur des feuilles qui ne tombaient plus sur le texte.
+            ListItem { Parent: List list } item => Math.Max(item.Margin.Top, Math.Max(list.Margin.Top, BottomMarginBefore(list))),
+            // De même pour le premier bloc d'une citation : sans trait ni retrait en haut, sa marge se confond avec la sienne.
+            Section section when section.Padding.Top <= 0 && section.BorderThickness.Top <= 0 => Math.Max(section.Margin.Top, BottomMarginBefore(section)),
+            _ => 0,
+        },
     };
 
     private static void Remember<T>(Dictionary<T, double> spacers, T element, double spacer)
@@ -1192,12 +1247,17 @@ internal sealed partial class SheetDocumentViewer
         var rootSpacer = _blockSpacers.GetValueOrDefault(root);
         var last = parts[^1];
         var end = Measure(last.ContentStart, last.ContentEnd, offset) is (var lastTop, var lastHeight) ? lastTop + lastHeight - opened : lines[^1].Bottom;
+        // Des lignes de hauteur fixée se suivent d'un pas exact : leur place se compte depuis la première. Mesurées sur leurs
+        // lettres, elles bougeaient de quelques points selon la police de la première (du gras, une autre fonte) : la mise en
+        // pages croyait une ligne hors de la réglure, coupait le paragraphe pour l'y remettre, puis le rejoignait.
+        var pitch = root.LineStackingStrategy == LineStackingStrategy.BlockLineHeight && root.LineHeight is > 0 and < double.PositiveInfinity ? root.LineHeight : 0;
+        var firstTop = rootTop - lead;
         for (var index = 0; index < lines.Count; index++)
         {
             var line = lines[index];
             // Entre deux lignes, la limite est au milieu de l'interligne : la place de chacune, sans rien laisser entre elles.
-            var top = index == 0 ? rootTop - lead : (lines[index - 1].Bottom + line.Top) / 2;
-            var bottom = index == lines.Count - 1 ? end : (line.Bottom + lines[index + 1].Top) / 2;
+            var top = index == 0 ? firstTop : pitch > 0 ? firstTop + (index * pitch) : (lines[index - 1].Bottom + line.Top) / 2;
+            var bottom = index == lines.Count - 1 ? end : pitch > 0 ? firstTop + ((index + 1) * pitch) : (line.Bottom + lines[index + 1].Top) / 2;
             var element = index == 0 ? root : (object)new TextLine(line.Part, line.First ? null : line.Start);
             var added = index == 0 ? rootSpacer : line.First ? _blockSpacers.GetValueOrDefault(line.Part) : 0;
             var unit = new Unit(element, top + line.Opened, Math.Max(0, bottom - top), PageBoxKind.Block, added, added, continues || (index > 0 && code))
@@ -1278,6 +1338,7 @@ internal sealed partial class SheetDocumentViewer
         second.Margin = new Thickness(margin.Left, 0, margin.Right, margin.Bottom);
         second.Padding = new Thickness(padding.Left, 0, padding.Right, padding.Bottom);
         second.TextIndent = 0;
+        HideTrailingBreak(part, second);
         _built?.SpeakLike(part, second);
         // Un morceau qui avait déjà sa suite la passe au nouveau.
         foreach (var (next, before) in _splits.Where(pair => ReferenceEquals(pair.Value, part)).ToList())
@@ -1288,12 +1349,45 @@ internal sealed partial class SheetDocumentViewer
         return second;
     }
 
+    /// <summary>
+    /// Un bloc de code passe à la ligne par un retour dans son texte : coupé avant une ligne, son premier morceau finissait
+    /// par ce retour, et prenait une ligne vide de plus. Tout ce qui suivait descendait d'une ligne, la coupe n'avait plus
+    /// lieu d'être, le paragraphe se rejoignait, et ainsi de suite : la mise en pages ne se posait jamais. Le retour est vidé
+    /// tant que le paragraphe est coupé (sa place dans le texte affiché ne change pas), et rendu quand il se rejoint.
+    /// </summary>
+    private void HideTrailingBreak(Paragraph part, Paragraph second)
+    {
+        var last = part.Inlines.LastInline;
+        while (last is Span span)
+        {
+            last = span.Inlines.LastInline;
+        }
+        if (last is not Run { Text: { Length: > 0 } text } run || text[^1] != '\n')
+        {
+            return;
+        }
+        var alone = text.Length == 1 ? run : _built?.Layer.Cut(run, text.Length - 1);
+        if (alone is null)
+        {
+            // Hors du lien avec le texte affiché : le retour devient un morceau à lui seul.
+            run.Text = text[..^1];
+            alone = new Run("\n");
+            run.SiblingInlines.InsertAfter(run, alone);
+        }
+        alone.Text = string.Empty;
+        _hiddenBreaks[second] = alone;
+    }
+
     /// <summary>Rejoint un morceau de paragraphe à celui qu'il continue ; vrai s'il en était un.</summary>
     private bool Merge(Paragraph second)
     {
         if (!_splits.Remove(second, out var first))
         {
             return false;
+        }
+        if (_hiddenBreaks.Remove(second, out var hidden))
+        {
+            hidden.Text = "\n";
         }
         foreach (var inline in second.Inlines.ToList())
         {

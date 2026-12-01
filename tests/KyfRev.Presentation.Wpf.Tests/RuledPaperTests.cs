@@ -394,6 +394,124 @@ public sealed class RuledPaperTests
         }
     }
 
+    [STATestMethod]
+    [DataRow(ReadingFont.Marker)]
+    [DataRow(ReadingFont.Handwriting)]
+    [DataRow(ReadingFont.Sans)]
+    public void Every_line_of_text_and_code_stays_in_the_text_zone_of_its_sheet(ReadingFont font)
+    {
+        // Un bloc de code coupé entre deux feuilles finissait par une ligne vide (son retour à la ligne), qui débordait dans la
+        // marge du bas et faisait osciller la mise en pages.
+        var code = "```\n" + string.Join("\n", Enumerable.Range(1, 6).Select(index => $"R1(config-if)# description {index} fibre 10")) + "\n```\n\n";
+        var page = new PageLayout(PageFormat.A4);
+        for (var lines = 0; lines <= 30; lines += 2)
+        {
+            var body = string.Concat(Enumerable.Repeat("Une ligne de plus avant le code, assez longue pour se couper en deux sur la feuille, voire en trois.\n\n", lines))
+                + "Voici les réglages à recopier sur le routeur avant de passer à la suite :\n\n" + code + "FIN.\n\n" + code;
+            using var shown = new Shown(PaperStyle.Lines, page, font, body);
+            Assert.AreEqual(0, shown.Viewer.GaveUpPages, $"{lines} lignes : la mise en pages se pose");
+            var sheets = shown.Viewer.PagePaper.Sheets;
+            foreach (var paragraph in shown.Viewer.Document!.Blocks.OfType<Paragraph>())
+            {
+                foreach (var (top, bottom, _, _) in shown.LineBoxes(paragraph))
+                {
+                    Assert.IsTrue(sheets.Any(sheet => top >= sheet.Top + page.MarginPixels - 2 && bottom <= sheet.Bottom - page.MarginPixels + 2), $"{lines} lignes : une ligne de {top:0} à {bottom:0} est hors de la zone de texte des feuilles");
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Des fiches tirées au hasard (titres, paragraphes avec du gras, listes, citations, tableaux, blocs de code et de
+    /// commandes), sur tous les papiers, formats et polices : la mise en pages se pose à chaque fois. Faute de se poser, elle
+    /// s'en tenait à sa dernière passe, ne suivait plus le texte, et ses écarts entre les feuilles en cachaient des lignes.
+    /// </summary>
+    [STATestMethod]
+    [DataRow(1, 60)]
+    public void Pagination_settles_on_sheets_drawn_at_random(int from, int to)
+    {
+        var report = new System.Text.StringBuilder();
+        var fonts = Enum.GetValues<ReadingFont>();
+        PaperStyle[] styles = [PaperStyle.Lines, PaperStyle.LargeSquares, PaperStyle.Plain, PaperStyle.SmallSquares];
+        PageFormat[] formats = [PageFormat.A4, PageFormat.A5, PageFormat.A6];
+        for (var seed = from; seed <= to; seed++)
+        {
+            var random = new Draw((uint)(seed * 2654435761));
+            var body = new System.Text.StringBuilder();
+            for (var piece = 0; piece < 14 + random.Next(14); piece++)
+            {
+                switch (random.Next(8))
+                {
+                    case 0:
+                        body.Append("## Titre ").Append(piece).Append("\n\n");
+                        break;
+                    case 1:
+                        body.Append("```ios\n").Append(string.Join("\n", Enumerable.Range(1, 2 + random.Next(9)).Select(index => $"R1(config-if)# description cables {100 + index}"))).Append("\n```\n\n");
+                        break;
+                    case 2:
+                        body.Append("```\n").Append(string.Join("\n", Enumerable.Range(1, 2 + random.Next(14)).Select(index => $"ligne {index} du code"))).Append("\n```\n\n");
+                        break;
+                    case 3:
+                        body.Append(string.Concat(Enumerable.Range(1, 2 + random.Next(5)).Select(index => $"- Point {index} : {string.Concat(Enumerable.Repeat("des mots de plus ", random.Next(12)))}\n"))).Append('\n');
+                        break;
+                    case 4:
+                        body.Append("| A | B |\n|---|---|\n").Append(string.Concat(Enumerable.Range(1, 1 + random.Next(6)).Select(index => $"| case {index} | {string.Concat(Enumerable.Repeat("texte ", random.Next(10)))} |\n"))).Append('\n');
+                        break;
+                    case 5:
+                        body.Append("> Citation : ").Append(string.Concat(Enumerable.Repeat("une phrase citée. ", 1 + random.Next(10)))).Append("\n\n");
+                        break;
+                    default:
+                        body.Append(string.Concat(Enumerable.Repeat("Un paragraphe avec **un mot gras** et du texte. ", 1 + random.Next(14)))).Append("\n\n");
+                        break;
+                }
+            }
+            var font = fonts[random.Next(fonts.Length)];
+            var style = styles[random.Next(styles.Length)];
+            var format = formats[random.Next(formats.Length)];
+            var above = random.Next(2) == 0;
+            using var shown = new Shown(style, new PageLayout(format), font, body.ToString(), headerAbove: above);
+            if (shown.Viewer.GaveUpPages > 0)
+            {
+                report.Append(CultureInfo.InvariantCulture, $"tirage {seed} : {font}, {style}, {format}, en-tête au-dessus : {above}\n");
+            }
+        }
+        Assert.AreEqual(string.Empty, report.ToString(), "la mise en pages ne s'est pas posée");
+    }
+
+    [STATestMethod]
+    public void Pagination_that_did_not_settle_tries_again_by_itself()
+    {
+        var body = string.Concat(Enumerable.Repeat("Un paragraphe assez long pour remplir des feuilles, encore et encore, jusqu'au bas de la page.\n\n", 60));
+        using var shown = new Shown(PaperStyle.Lines, new PageLayout(PageFormat.A5), ReadingFont.Sans, body);
+        var viewer = shown.Viewer;
+        var passes = typeof(SheetDocumentViewer).GetField("_passes", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+
+        // Comme après bien des passes qui se contredisaient : la suivante qui change le texte la fait s'en tenir là.
+        passes.SetValue(viewer, 12);
+        var first = viewer.Document!.Blocks.OfType<Paragraph>().First(paragraph => paragraph.Tag is null && !paragraph.KeepWithNext);
+        first.Inlines.OfType<Run>().First().Text += " Et une phrase de plus, assez longue pour lui donner une ligne entière de plus sur la feuille.";
+        shown.Settle();
+        Assert.AreEqual(1, viewer.GaveUpPages, "la mise en pages s'en est tenue à ce qu'elle avait");
+
+        // Elle reprend d'elle-même, sans changement de taille, et se pose.
+        UiThread.Until(() => (int)passes.GetValue(viewer)! == 0, TimeSpan.FromSeconds(10));
+        Assert.AreEqual(1, viewer.GaveUpPages);
+    }
+
+    /// <summary>Un tirage reproductible, d'un essai à l'autre.</summary>
+    private sealed class Draw(uint seed)
+    {
+        private uint _state = seed == 0 ? 1 : seed;
+
+        public int Next(int max)
+        {
+            _state ^= _state << 13;
+            _state ^= _state >> 17;
+            _state ^= _state << 5;
+            return (int)(_state % (uint)max);
+        }
+    }
+
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
     {
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
