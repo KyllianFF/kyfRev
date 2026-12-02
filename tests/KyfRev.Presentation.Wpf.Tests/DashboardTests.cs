@@ -396,12 +396,12 @@ public sealed class DashboardTests
         page.PageWidth = DashboardPageViewModel.SideColumnMinimum - 1;
         Assert.IsFalse(page.CanFoldSide);
         Assert.IsFalse(page.ShowsSide);
-        Assert.IsFalse(page.ShowsSideStrip);
+        Assert.AreEqual(332d, page.SideBreadth);
 
         page.PageWidth = DashboardPageViewModel.SideColumnMinimum;
         Assert.IsTrue(page.CanFoldSide);
         Assert.IsTrue(page.ShowsSide);
-        Assert.IsFalse(page.ShowsSideStrip);
+        Assert.AreEqual(DashboardPageViewModel.SideColumnWidth + DashboardPageViewModel.SideGap, page.SideBreadth);
         Assert.AreEqual("Replier la colonne", page.SideToggleLabel);
         Assert.IsTrue(page.HasSideReminders);
 
@@ -410,14 +410,14 @@ public sealed class DashboardTests
         page.ToggleSideCommand.Execute(null);
         Assert.IsTrue(page.IsSideFolded);
         Assert.IsFalse(page.ShowsSide);
-        Assert.IsTrue(page.ShowsSideStrip, "il reste la bande du bouton");
+        Assert.AreEqual(DashboardPageViewModel.SideStripBreadth, page.SideBreadth, "il reste la bande du bouton");
         Assert.AreEqual("Afficher la colonne", page.SideToggleLabel);
         Assert.AreEqual(TodayLayout.WithSide, page.Layout);
         Assert.IsFalse(page.HasSideReminders);
         Assert.IsTrue(page.Rows.OfType<ReminderRow>().Any(), "les rappels reviennent dans la liste");
         Assert.IsFalse(page.Rows.OfType<DashboardExtras>().Any(), "repliée, la colonne ne passe pas sous la liste");
         Assert.AreEqual(5, page.ReviewCount, "les rappels comptent, où qu'ils soient");
-        foreach (var name in new[] { nameof(page.ShowsSide), nameof(page.ShowsSideStrip), nameof(page.SideToggleLabel), nameof(page.Layout), nameof(page.HasPreview) })
+        foreach (var name in new[] { nameof(page.ShowsSide), nameof(page.SideBreadth), nameof(page.SideToggleLabel), nameof(page.Layout), nameof(page.HasPreview) })
         {
             CollectionAssert.Contains(changed, name);
         }
@@ -442,7 +442,7 @@ public sealed class DashboardTests
         var bare = Page();
         bare.IsSideFolded = true;
         Assert.IsTrue(bare.IsSideFolded);
-        Assert.IsFalse(bare.ShowsSideStrip, "aucune largeur encore");
+        Assert.AreEqual(52d, bare.SideBreadth);
     }
 
     /// <summary>Deux avertissements tiennent en une ligne qui se déplie (rangée 40B) ; un seul reste écrit en entier.</summary>
@@ -960,7 +960,7 @@ public sealed class DashboardTests
             var side = Named<DockPanel>(window, "Side");
             if (page.Layout == TodayLayout.OneColumn)
             {
-                Assert.AreEqual(Visibility.Collapsed, side.Visibility, "étroite : la colonne passe sous la liste");
+                Assert.IsFalse(side.IsVisible, "étroite : la colonne passe sous la liste");
             }
             else
             {
@@ -987,7 +987,7 @@ public sealed class DashboardTests
             if (page.Layout == TodayLayout.OneColumn)
             {
                 Assert.IsFalse(toggle.IsVisible);
-                Assert.IsFalse(Named<Border>(window, "SideStrip").IsVisible);
+                Assert.IsFalse(Named<Border>(window, "SideHost").IsVisible);
                 return;
             }
             Assert.IsTrue(toggle.IsVisible);
@@ -1001,8 +1001,8 @@ public sealed class DashboardTests
             TestShell.Flush();
             ((FrameworkElement)window.Content).Capture($"aujourdhui-{width}-{(dark ? "sombre" : "clair")}-repliee");
             Assert.IsTrue(page.IsSideFolded);
-            Assert.AreEqual(Visibility.Collapsed, side.Visibility);
-            Assert.IsTrue(Named<Border>(window, "SideStrip").IsVisible);
+            Assert.AreEqual(Visibility.Hidden, side.Visibility, "ni visible ni atteinte");
+            Assert.AreEqual(DashboardPageViewModel.SideStripBreadth, Named<Border>(window, "SideHost").ActualWidth);
             Assert.IsTrue(toggle.IsVisible, "le bouton reste pour rouvrir");
             Assert.AreEqual(place, toggle.TranslatePoint(default, view), "au même endroit");
             Assert.AreEqual(DashboardText.ShowSide, AutomationProperties.GetName(toggle));
@@ -1080,7 +1080,7 @@ public sealed class DashboardTests
             window.UpdateLayout();
             TestShell.Flush();
             Assert.AreEqual(TodayLayout.OneColumn, page.Layout);
-            Assert.AreEqual(Visibility.Collapsed, side.Visibility);
+            Assert.IsFalse(side.IsVisible);
             var list = Named<ListBox>(window, "Items");
             Assert.AreEqual(0, Descendants(list).OfType<ScrollViewer>().First().ScrollableWidth);
             var hero = Named<Border>(window, "Hero");

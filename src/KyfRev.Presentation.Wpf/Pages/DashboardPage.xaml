@@ -741,11 +741,12 @@
 
     <Grid Grid.Row="3" Grid.ColumnSpan="2" Margin="0,16,0,0">
     <DockPanel>
-      <!-- Repliée (rangée 40A), la colonne ne laisse que la place de son bouton, qui ne bouge pas. -->
-      <Border x:Name="SideStrip" DockPanel.Dock="Right" Width="36" Margin="16,0,0,0" Visibility="{Binding ShowsSideStrip, Converter={StaticResource Visible}}" />
-      <!-- La colonne latérale : les encarts en bas, le reste défile au besoin. Elle vient de son bord et y retourne. -->
-      <DockPanel x:Name="Side" DockPanel.Dock="Right" Width="300" Margin="32,0,0,0" Visibility="Collapsed"
-                 kyf:Transitions.Shown="{Binding ShowsSide}" kyf:Transitions.ShownFrom="Right">
+      <!-- La place de la colonne latérale (rangée 40A) : repliée, il n'en reste que la bande de son bouton, qui ne bouge pas.
+           Sa largeur glisse de l'une à l'autre, et la liste, qui prend le reste, grandit ou rétrécit avec elle. -->
+      <Border x:Name="SideHost" DockPanel.Dock="Right" ClipToBounds="True" kyf:Transitions.Breadth="{Binding SideBreadth}"
+              Visibility="{Binding CanFoldSide, Converter={StaticResource Visible}}">
+      <!-- La colonne latérale : les encarts en bas, le reste défile au besoin. Elle garde sa largeur, et s'efface en se repliant. -->
+      <DockPanel x:Name="Side" Width="300" Margin="32,0,0,0" HorizontalAlignment="Left" kyf:Transitions.Veiled="{Binding IsSideFolded}">
         <ItemsControl x:Name="Cards" DockPanel.Dock="Bottom" ItemsSource="{Binding Cards}" Focusable="False" Margin="8,0"
                       Visibility="{Binding HasCards, Converter={StaticResource Visible}}" />
         <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
@@ -783,6 +784,7 @@
           </StackPanel>
         </ScrollViewer>
       </DockPanel>
+      </Border>
 
       <!-- L'aperçu de la ligne choisie, sur les grands écrans. -->
       <ContentControl Style="{StaticResource PreviewPane}" Visibility="{Binding ShowsPreview, Converter={StaticResource Visible}}">

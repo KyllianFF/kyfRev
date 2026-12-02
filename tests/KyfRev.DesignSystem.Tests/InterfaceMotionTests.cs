@@ -663,6 +663,114 @@ public sealed class InterfaceMotionTests
         Assert.ThrowsExactly<ArgumentNullException>(() => Transitions.Resize(panel, null!, page, 0, 1));
     }
 
+    [STATestMethod]
+    public void A_column_glides_to_its_new_width_both_ways_and_its_neighbour_takes_the_rest()
+    {
+        var design = new DesignResources(ThemeKind.Light, reducedMotion: false);
+        var content = new Border { Width = 300 };
+        var column = new Border { ClipToBounds = true, Child = content };
+        var list = new Border();
+        DockPanel.SetDock(column, Dock.Right);
+        Assert.IsTrue(double.IsNaN(Transitions.GetBreadth(column)));
+        Assert.IsNull(Transitions.GetVeiled(content));
+
+        // Avant d'être à l'écran : la largeur et le voile sont pris d'un coup.
+        Transitions.SetBreadth(column, 332);
+        Assert.AreEqual(332d, column.Width);
+        Assert.AreEqual(332d, Transitions.GetBreadth(column));
+        Transitions.SetVeiled(content, false);
+        Assert.AreEqual(Visibility.Visible, content.Visibility);
+        Assert.IsFalse(Transitions.GetVeiled(content));
+        Assert.AreEqual(0, Transitions.BreadthGlidesOf(column) + Transitions.BreadthGlidesOf(content));
+
+        var host = Host.Of(design, new DockPanel { Children = { column, list } });
+        using var source = new HwndSource(new HwndSourceParameters("kyfRev essai") { Width = 800, Height = 320 }) { RootVisual = host };
+        Host.Layout(host);
+        Host.Flush();
+        var wide = list.ActualWidth;
+        Assert.AreEqual(332d, column.ActualWidth);
+
+        // Repliée : la largeur glisse vers la bande, son contenu s'efface, et la liste grandit peu à peu.
+        Transitions.SetBreadth(column, 52);
+        Transitions.SetVeiled(content, true);
+        Assert.AreEqual(52d, column.Width, "la valeur d'arrivée est posée");
+        Assert.IsTrue(column.HasAnimatedProperties);
+        Assert.AreEqual(Visibility.Visible, content.Visibility, "il reste à l'écran le temps de s'effacer");
+        Assert.IsTrue(content.HasAnimatedProperties);
+        Assert.AreEqual(1, Transitions.BreadthGlidesOf(column));
+        Assert.AreEqual(1, Transitions.BreadthGlidesOf(content));
+        var seen = new List<double>();
+        Wait(() =>
+        {
+            seen.Add(column.ActualWidth);
+            return !column.HasAnimatedProperties && content.Visibility == Visibility.Hidden;
+        });
+        Host.Layout(host);
+        Assert.IsTrue(seen.Any(width => width is > 53 and < 331), "des largeurs entre les deux : pas de saut");
+        Assert.AreEqual(52d, column.ActualWidth);
+        Assert.AreEqual(Visibility.Hidden, content.Visibility, "voilé : ni visible ni atteint, sa place gardée");
+        Assert.AreEqual(1d, content.Opacity);
+        Assert.AreEqual(wide + 280, list.ActualWidth, 0.5, "la liste a pris la place rendue");
+
+        // Rouverte : le même chemin dans l'autre sens.
+        Transitions.SetBreadth(column, 332);
+        Transitions.SetVeiled(content, false);
+        Assert.AreEqual(Visibility.Visible, content.Visibility);
+        Assert.AreEqual(2, Transitions.BreadthGlidesOf(column));
+        Assert.AreEqual(2, Transitions.BreadthGlidesOf(content));
+        seen.Clear();
+        Wait(() =>
+        {
+            seen.Add(column.ActualWidth);
+            return !column.HasAnimatedProperties && !content.HasAnimatedProperties;
+        });
+        Host.Layout(host);
+        Assert.IsTrue(seen.Any(width => width is > 53 and < 331));
+        Assert.AreEqual(332d, column.ActualWidth);
+        Assert.AreEqual(wide, list.ActualWidth, 0.5);
+
+        // Replié puis rouvert avant la fin : le fondu d'avant ne cache plus rien en finissant.
+        Transitions.SetVeiled(content, true);
+        Transitions.SetVeiled(content, false);
+        Wait(() => !content.HasAnimatedProperties);
+        Assert.AreEqual(Visibility.Visible, content.Visibility);
+
+        // La même largeur, une colonne cachée, la famille des volets coupée, les animations réduites : d'un coup.
+        var glides = Transitions.BreadthGlidesOf(column) + Transitions.BreadthGlidesOf(content);
+        Transitions.SetBreadth(column, 332.2);
+        column.Visibility = Visibility.Collapsed;
+        Transitions.SetBreadth(column, 52);
+        column.Visibility = Visibility.Visible;
+        Host.Layout(host);
+        design.MotionOff = MotionKinds.Panels;
+        Transitions.SetBreadth(column, 332);
+        Transitions.SetVeiled(content, true);
+        Assert.AreEqual(Visibility.Hidden, content.Visibility);
+        design.MotionOff = MotionKinds.None;
+        design.ReducedMotion = true;
+        Transitions.SetBreadth(column, 52);
+        Transitions.SetVeiled(content, false);
+        Assert.AreEqual(Visibility.Visible, content.Visibility);
+        Assert.IsFalse(column.HasAnimatedProperties);
+        Assert.IsFalse(content.HasAnimatedProperties);
+        Assert.AreEqual(glides, Transitions.BreadthGlidesOf(column) + Transitions.BreadthGlidesOf(content));
+        Host.Layout(host);
+        Assert.AreEqual(52d, column.ActualWidth);
+
+        // Sans largeur, l'élément reprend la sienne ; ailleurs que sur un élément d'interface, rien.
+        Transitions.SetBreadth(column, double.NaN);
+        Assert.IsTrue(double.IsNaN(column.Width));
+        Transitions.SetVeiled(content, null);
+        Assert.AreEqual(Visibility.Visible, content.Visibility, "sans valeur, rien n'est décidé");
+        var probe = new TextElementProbe();
+        Transitions.SetBreadth(probe, 10);
+        Transitions.SetVeiled(probe, true);
+        Assert.ThrowsExactly<ArgumentNullException>(() => Transitions.SetBreadth(null!, 1));
+        Assert.ThrowsExactly<ArgumentNullException>(() => Transitions.GetBreadth(null!));
+        Assert.ThrowsExactly<ArgumentNullException>(() => Transitions.SetVeiled(null!, true));
+        Assert.ThrowsExactly<ArgumentNullException>(() => Transitions.GetVeiled(null!));
+    }
+
     private sealed record Sheet(string Id);
 
     private sealed record Row(Sheet Card);

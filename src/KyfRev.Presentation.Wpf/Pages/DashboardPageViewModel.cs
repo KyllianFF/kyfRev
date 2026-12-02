@@ -385,7 +385,7 @@ public sealed partial class DashboardPageViewModel : ObservableObject, INavigati
 
     /// <summary>Largeur de la page, en pixels indépendants, zoom déjà compté.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Layout), nameof(HasRoom), nameof(HasPreview), nameof(CanFoldSide), nameof(ShowsSide), nameof(ShowsSideStrip))]
+    [NotifyPropertyChangedFor(nameof(Layout), nameof(HasRoom), nameof(HasPreview), nameof(CanFoldSide), nameof(ShowsSide))]
     public partial double PageWidth { get; set; }
 
     /// <summary>Disposition de la vue.</summary>
@@ -399,7 +399,7 @@ public sealed partial class DashboardPageViewModel : ObservableObject, INavigati
     /// les encarts ne se voient plus. Gardé d'un lancement à l'autre par <see cref="SideFoldedChanged"/>.
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Layout), nameof(HasPreview), nameof(ShowsSide), nameof(ShowsSideStrip), nameof(SideToggleLabel))]
+    [NotifyPropertyChangedFor(nameof(Layout), nameof(HasPreview), nameof(ShowsSide), nameof(SideBreadth), nameof(SideToggleLabel))]
     public partial bool IsSideFolded { get; set; }
 
     /// <summary>Ce qui retient le repli de la colonne ; rien dans un essai qui ne le garde pas.</summary>
@@ -411,8 +411,14 @@ public sealed partial class DashboardPageViewModel : ObservableObject, INavigati
     /// <summary>La colonne latérale est à l'écran.</summary>
     public bool ShowsSide => CanFoldSide && !IsSideFolded;
 
-    /// <summary>La colonne est repliée : il n'en reste que la bande de son bouton, à la même place.</summary>
-    public bool ShowsSideStrip => CanFoldSide && IsSideFolded;
+    /// <summary>La place de la colonne, sa marge comprise ; repliée, il n'en reste que la bande de son bouton, qui ne bouge pas.</summary>
+    public double SideBreadth => IsSideFolded ? SideStripBreadth : SideColumnWidth + SideGap;
+
+    /// <summary>La bande du bouton quand la colonne est repliée : ses 36 pixels et 16 de marge.</summary>
+    public const double SideStripBreadth = 52;
+
+    /// <summary>L'espace entre la liste et la colonne.</summary>
+    public const double SideGap = 32;
 
     /// <summary>« Replier la colonne » ou « Afficher la colonne ».</summary>
     public string SideToggleLabel => IsSideFolded ? DashboardText.ShowSide : DashboardText.FoldSide;

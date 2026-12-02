@@ -181,7 +181,8 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   retirées : les tuiles de la liste le disent déjà. Deux avertissements (coffre à vérifier, rappels en souffrance) tiennent
   en une ligne, « 2 points d'attention », qui se déplie sur place et se replie à chaque visite ; un seul reste écrit en
   entier. « Voir dans Santé du coffre » est suivi d'un chevron. Dès que la colonne de droite tient (880 pixels), un bouton
-  en haut à droite la replie et la rouvre : repliée, ses rappels reviennent dans la liste, la liste prend sa place, et
+  en haut à droite la replie et la rouvre, la liste grandissant ou rétrécissant avec elle en 220 ms (d'un coup en
+  animations réduites, ou les volets coupés) : repliée, ses rappels reviennent dans la liste, la liste prend sa place, et
   l'aperçu puis la seconde carte viennent 300 pixels plus tôt. Le choix est gardé sur cet ordinateur.
 - Une copie de conflit d'une fiche n'en fait plus un « fichier en double » : la fiche s'ouvre toujours, et la copie attend
   d'être fusionnée. Une copie de conflit d'un suivi n'est plus dite en plus « illisible ». `kyfrev-coffre verifier` la
