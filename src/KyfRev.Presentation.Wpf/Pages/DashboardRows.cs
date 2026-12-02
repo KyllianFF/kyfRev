@@ -3,7 +3,6 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using KyfRev.Application.Model;
-using KyfRev.DesignSystem.Controls;
 
 namespace KyfRev.Presentation.Wpf.Pages;
 
@@ -304,11 +303,6 @@ public sealed record EmptyDashboardRow(string Description)
     /// <summary>Le nom lu par le lecteur d'écran.</summary>
     public override string ToString() => $"{Title}. {Description}";
 }
-
-/// <summary>Une pastille du résumé du jour (« 2 en retard »).</summary>
-/// <param name="Kind">Ce qu'elle signale.</param>
-/// <param name="Text">Son libellé.</param>
-public sealed record HeroChip(PillKind Kind, string Text);
 
 /// <summary>Combien d'éléments tombent un jour à venir : le remplissage de sa pastille.</summary>
 public enum ForecastLevel

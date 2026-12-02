@@ -243,6 +243,7 @@ public sealed class MachinePreferencesFile : IMachinePreferencesStore
             writer.WriteString("police", Name(Fonts, preferences.Font));
             writer.WriteBoolean("concentration", preferences.FocusMode);
             writer.WriteBoolean("rubanReduit", preferences.RibbonReduced);
+            writer.WriteBoolean("aujourdhuiColonneRepliee", preferences.TodaySideFolded);
             writer.WriteBoolean("motsDefinis", preferences.MarkDefinedWords);
             writer.WriteBoolean("captureGlobale", preferences.GlobalCapture);
             writer.WriteBoolean("fermerDansBarre", preferences.CloseToTray);
@@ -288,6 +289,7 @@ public sealed class MachinePreferencesFile : IMachinePreferencesStore
             Font = Choice(root, "police", Fonts, defaults.Font),
             FocusMode = Flag(root, "concentration", defaults.FocusMode),
             RibbonReduced = Flag(root, "rubanReduit", defaults.RibbonReduced),
+            TodaySideFolded = Flag(root, "aujourdhuiColonneRepliee", defaults.TodaySideFolded),
             MarkDefinedWords = Flag(root, "motsDefinis", defaults.MarkDefinedWords),
             GlobalCapture = Flag(root, "captureGlobale", defaults.GlobalCapture),
             CloseToTray = Flag(root, "fermerDansBarre", defaults.CloseToTray),

@@ -138,6 +138,12 @@ public sealed record MachinePreferences
     /// </summary>
     public bool RibbonReduced { get; init; }
 
+    /// <summary>
+    /// La colonne de droite d'« Aujourd'hui » (rappels, jours à venir, semaine, encarts) est repliée : la liste et l'aperçu
+    /// prennent sa place. Ouverte au départ.
+    /// </summary>
+    public bool TodaySideFolded { get; init; }
+
     /// <summary>Taille du texte des fiches.</summary>
     public ReadingTextSize TextSize { get; init; } = ReadingTextSize.Normal;
 

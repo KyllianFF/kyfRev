@@ -47,7 +47,6 @@ public sealed class DashboardForgetTests
         Assert.AreEqual(0, page.ReviewCount);
         Assert.IsFalse(page.HasReviews);
         Assert.AreEqual(string.Empty, page.ReviewNoun);
-        Assert.IsEmpty(page.Chips);
         Assert.IsEmpty(page.SideReminders);
         Assert.IsFalse(page.HasSideReminders);
         Assert.IsEmpty(page.Forecast);

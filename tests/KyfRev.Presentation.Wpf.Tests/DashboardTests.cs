@@ -114,7 +114,7 @@ public sealed class DashboardTests
         Assert.AreEqual("Dimanche 4 octobre", page.DayLabel);
         Assert.AreEqual(5, page.ReviewCount);
         Assert.AreEqual("éléments à réviser", page.ReviewNoun);
-        Same("3 en retard | 2 aujourd'hui", page.Chips.Select(chip => chip.Text));
+        Same("En retard 3 | Aujourd'hui 2 | Rappels 0", page.Tiles.Select(tile => $"{tile.Title} {tile.Count}"));
         Assert.IsFalse(page.HasWeek, "créer une fiche n'est pas la réviser");
         Assert.IsFalse(page.HasForecast);
 
@@ -140,7 +140,7 @@ public sealed class DashboardTests
         Assert.AreEqual(0, page.ReviewCount);
         Assert.IsFalse(page.HasReviews);
         Assert.AreEqual("Rien à réviser aujourd'hui", page.ReviewNoun);
-        Assert.IsEmpty(page.Chips);
+        Assert.IsFalse(page.HasTiles);
         var upcoming = (DashboardGroup)page.Rows[1];
         Assert.AreEqual("À venir — 7 jours, 5", upcoming.ToString());
         Assert.IsTrue(upcoming.IsExpanded);
@@ -322,7 +322,10 @@ public sealed class DashboardTests
             Same("En retard | Aujourd'hui", headers.Select(AutomationProperties.GetName));
             Assert.AreEqual(AutomationHeadingLevel.Level2, AutomationProperties.GetHeadingLevel(headers[0]));
             Assert.IsGreaterThanOrEqualTo(4, Descendants(list).OfType<TextBlock>().Count(text => text.Name == "Meta"));
-            Same("2 en retard | 2 aujourd'hui | 1 rappel", Descendants(Named<ItemsControl>(window, "Chips")).OfType<Pill>().Select(pill => pill.Text));
+            // Le détail se lit sur les tuiles : les pastilles qui le redisaient sous le nombre sont retirées (rangée 40).
+            Assert.IsFalse(Descendants(window).OfType<ItemsControl>().Any(control => control.Name == "Chips"));
+            Assert.IsFalse(Descendants(Named<Border>(window, "Hero")).OfType<Pill>().Any());
+            Same("En retard 2 | Aujourd'hui 2 | Rappels 1", page.Tiles.Select(tile => $"{tile.Title} {tile.Count}"));
 
             // Entrée sur l'en-tête replie le groupe, Espace le déplie, le focus restant sur l'en-tête ;
             // une autre touche ne fait rien.
@@ -354,7 +357,7 @@ public sealed class DashboardTests
         Assert.IsFalse(page.HasSideReminders);
         Assert.IsTrue(page.Rows.OfType<ReminderRow>().Any());
         Assert.IsInstanceOfType<DashboardExtras>(page.Rows[^1]);
-        Same("2 en retard | 2 aujourd'hui | 2 rappels", page.Chips.Select(chip => chip.Text));
+        Same("En retard 2 | Aujourd'hui 2 | Rappels 2", page.Tiles.Select(tile => $"{tile.Title} {tile.Count}"));
         var row = page.Rows.OfType<ReminderRow>().First();
         Assert.AreEqual("Biologie · 1er rappel · Archivée le mar. 1 sept.", row.Meta);
         Assert.AreEqual(row.ToString(), row.Spoken);
@@ -374,10 +377,111 @@ public sealed class DashboardTests
 
         page.SelectedFilter = page.Filters[2];
         Assert.IsFalse(page.HasSideReminders, "les rappels portent sur des fiches");
-        Same("1 en retard | 1 aujourd'hui", page.Chips.Select(chip => chip.Text));
+        Same("En retard 1 | Aujourd'hui 1 | Rappels 0", page.Tiles.Select(tile => $"{tile.Title} {tile.Count}"));
         Assert.AreEqual("Trier par échéance", page.SortName);
         page.SelectedSort = page.Sorts[4];
         Assert.AreEqual("Trier par titre", page.SortName);
+    }
+
+    /// <summary>La colonne de droite se replie (rangée 40A) : ses rappels reviennent dans la liste, et la place rendue avance l'aperçu et la seconde carte.</summary>
+    [TestMethod]
+    public void The_side_column_folds_and_gives_its_room_to_the_list()
+    {
+        var page = Page();
+        List<bool> kept = [];
+        page.SideFoldedChanged = kept.Add;
+        page.Show(Sample(reminders: [Reminder("Cellule", previous: 0)]));
+
+        // Trop étroite pour une colonne : rien à replier, rien à rouvrir.
+        page.PageWidth = DashboardPageViewModel.SideColumnMinimum - 1;
+        Assert.IsFalse(page.CanFoldSide);
+        Assert.IsFalse(page.ShowsSide);
+        Assert.IsFalse(page.ShowsSideStrip);
+
+        page.PageWidth = DashboardPageViewModel.SideColumnMinimum;
+        Assert.IsTrue(page.CanFoldSide);
+        Assert.IsTrue(page.ShowsSide);
+        Assert.IsFalse(page.ShowsSideStrip);
+        Assert.AreEqual("Replier la colonne", page.SideToggleLabel);
+        Assert.IsTrue(page.HasSideReminders);
+
+        List<string?> changed = [];
+        page.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        page.ToggleSideCommand.Execute(null);
+        Assert.IsTrue(page.IsSideFolded);
+        Assert.IsFalse(page.ShowsSide);
+        Assert.IsTrue(page.ShowsSideStrip, "il reste la bande du bouton");
+        Assert.AreEqual("Afficher la colonne", page.SideToggleLabel);
+        Assert.AreEqual(TodayLayout.WithSide, page.Layout);
+        Assert.IsFalse(page.HasSideReminders);
+        Assert.IsTrue(page.Rows.OfType<ReminderRow>().Any(), "les rappels reviennent dans la liste");
+        Assert.IsFalse(page.Rows.OfType<DashboardExtras>().Any(), "repliée, la colonne ne passe pas sous la liste");
+        Assert.AreEqual(5, page.ReviewCount, "les rappels comptent, où qu'ils soient");
+        foreach (var name in new[] { nameof(page.ShowsSide), nameof(page.ShowsSideStrip), nameof(page.SideToggleLabel), nameof(page.Layout), nameof(page.HasPreview) })
+        {
+            CollectionAssert.Contains(changed, name);
+        }
+
+        // Repliée, la colonne rend ses 300 pixels : l'aperçu puis la seconde carte viennent d'autant plus tôt.
+        page.PageWidth = DashboardPageViewModel.PreviewMinimum - DashboardPageViewModel.SideColumnWidth - 1;
+        Assert.AreEqual(TodayLayout.WithSide, page.Layout);
+        page.PageWidth = DashboardPageViewModel.PreviewMinimum - DashboardPageViewModel.SideColumnWidth;
+        Assert.AreEqual(TodayLayout.WithPreview, page.Layout);
+        Assert.IsTrue(page.HasPreview);
+        Assert.IsTrue(page.Rows.OfType<ReminderRow>().Any());
+        page.PageWidth = DashboardPageViewModel.SplitMinimum - DashboardPageViewModel.SideColumnWidth;
+        Assert.AreEqual(TodayLayout.WithSplit, page.Layout);
+        page.IsSideFolded = false;
+        Assert.AreEqual(TodayLayout.WithPreview, page.Layout, "rouverte, elle reprend sa place");
+        Assert.IsTrue(page.HasSideReminders);
+
+        // Le choix est gardé à chaque fois, pour le lancement suivant.
+        Same("True | False", kept.Select(folded => folded.ToString()));
+
+        // Sans rien pour le garder, et avant tout tableau de bord : le repli ne casse rien.
+        var bare = Page();
+        bare.IsSideFolded = true;
+        Assert.IsTrue(bare.IsSideFolded);
+        Assert.IsFalse(bare.ShowsSideStrip, "aucune largeur encore");
+    }
+
+    /// <summary>Deux avertissements tiennent en une ligne qui se déplie (rangée 40B) ; un seul reste écrit en entier.</summary>
+    [TestMethod]
+    public void Several_warnings_fold_into_one_line_and_one_alone_stays_written()
+    {
+        var page = Page();
+        page.Show(Sample() with { HealthProblems = 2 });
+        Assert.IsFalse(page.HasManyWarnings);
+        Assert.IsTrue(page.ShowsHealthLine, "seul, il se lit sans rien ouvrir");
+        Assert.IsFalse(page.ShowsPriorityLine);
+
+        page.Show(Sample() with { UnservedPriorities = 3 });
+        Assert.IsFalse(page.HasManyWarnings);
+        Assert.IsFalse(page.ShowsHealthLine);
+        Assert.IsTrue(page.ShowsPriorityLine);
+
+        page.Show(Sample() with { HealthProblems = 2, UnservedPriorities = 3 });
+        Assert.IsTrue(page.HasManyWarnings);
+        Assert.AreEqual("2 points d'attention", page.WarningsTitle);
+        Assert.IsFalse(page.AreWarningsOpen);
+        Assert.IsFalse(page.ShowsHealthLine);
+        Assert.IsFalse(page.ShowsPriorityLine);
+        page.ToggleWarningsCommand.Execute(null);
+        Assert.IsTrue(page.AreWarningsOpen);
+        Assert.IsTrue(page.ShowsHealthLine);
+        Assert.IsTrue(page.ShowsPriorityLine);
+        page.ToggleWarningsCommand.Execute(null);
+        Assert.IsFalse(page.ShowsHealthLine);
+
+        // Dépliée puis quittée : repliée à la visite suivante.
+        page.ToggleWarningsCommand.Execute(null);
+        page.OnNavigatedTo();
+        Assert.IsFalse(page.AreWarningsOpen);
+
+        page.Show(Sample());
+        Assert.IsFalse(page.HasManyWarnings);
+        Assert.IsFalse(page.ShowsHealthLine);
+        Assert.IsFalse(page.ShowsPriorityLine);
     }
 
     [TestMethod]
@@ -802,19 +906,41 @@ public sealed class DashboardTests
                 Assert.AreEqual((new Thickness(0, 1, 0, 0), divider), (line.BorderThickness, line.BorderBrush));
             }
 
-            // L'avertissement du coffre : une ligne dans sa couleur, un point devant, le lien en bouton qui mène à « Santé du coffre ».
+            // Deux avertissements tiennent en une ligne (rangée 40B), qui se déplie sur place ; le lecteur d'écran sait son état.
             var health = Named<Grid>(window, "HealthWarning");
-            Assert.IsTrue(health.IsVisible);
             var warning = view.FindResource("Kyf.Brush.Warning");
+            var header = Named<ToggleButton>(window, "WarningsHeader");
+            Assert.IsTrue(header.IsVisible);
+            Assert.AreEqual("2 points d'attention", AutomationProperties.GetName(header));
+            Assert.AreEqual("2 points d'attention", Named<TextBlock>(window, "WarningsTitle").Text);
+            Assert.AreSame(warning, Named<TextBlock>(window, "WarningsTitle").Foreground);
+            Assert.IsGreaterThanOrEqualTo(44d, header.ActualHeight, "une cible de 44 pixels");
+            Assert.IsFalse(header.IsChecked);
+            Assert.IsFalse(health.IsVisible);
+            Assert.IsFalse(Named<Grid>(window, "PriorityWarning").IsVisible);
+            header.Command.Execute(null);
+            TestShell.Flush();
+            Assert.IsTrue(header.IsChecked);
+            ((FrameworkElement)window.Content).Capture($"aujourdhui-{width}-{(dark ? "sombre" : "clair")}-deplie");
+
+            // L'avertissement du coffre : une ligne dans sa couleur, le lien en bouton qui mène à « Santé du coffre ».
+            Assert.IsTrue(health.IsVisible);
+            Assert.IsTrue(Named<Grid>(window, "PriorityWarning").IsVisible);
             var text = Named<TextBlock>(window, "HealthText");
             Assert.AreEqual(page.HealthWarning, text.Text);
             Assert.AreSame(warning, text.Foreground, "dans la couleur des avertissements");
-            Assert.AreSame(warning, health.Children.OfType<System.Windows.Shapes.Ellipse>().Single().Fill, "un point devant");
+            var dot = health.Children.OfType<System.Windows.Shapes.Ellipse>().Single();
+            Assert.AreSame(warning, dot.Fill);
+            Assert.IsFalse(dot.IsVisible, "le point est celui de la ligne qui les réunit");
             Assert.IsLessThanOrEqualTo(view.ActualWidth, text.TranslatePoint(new Point(text.ActualWidth, 0), view).X, "la ligne passe à la ligne plutôt que de dépasser");
             var link = Named<Button>(window, "HealthLink");
             Assert.AreEqual(DashboardText.SeeHealth, AutomationProperties.GetName(link));
-            Assert.AreEqual("Voir dans Santé du coffre", link.Content);
+            // Le lien se reconnaît sans sa couleur : un chevron le suit (rangée 40, ajustement).
+            Assert.AreEqual("Voir dans Santé du coffre", Descendants(link).OfType<TextBlock>().First().Text);
             Assert.AreSame(view.FindResource("Kyf.Brush.Primary"), link.Foreground);
+            var chevron = Named<Icon>(link, "HealthLinkChevron");
+            Assert.IsTrue(chevron.IsVisible);
+            Assert.AreSame(link.Foreground, chevron.Foreground);
             Assert.IsGreaterThanOrEqualTo(44d, link.ActualHeight, "une cible de 44 pixels");
             Assert.IsLessThanOrEqualTo(view.ActualWidth + 0.5, link.TranslatePoint(new Point(link.ActualWidth, 0), view).X, "le lien tient dans la vue");
             if (page.HasRoom)
@@ -854,6 +980,44 @@ public sealed class DashboardTests
                 var titles = Descendants(side).OfType<TextBlock>().Where(block => AutomationProperties.GetHeadingLevel(block) == AutomationHeadingLevel.Level2).Select(block => block.Text);
                 Same($"{DashboardText.Reminders} | {DashboardText.Forecast} | {DashboardText.ThisWeek}", titles);
             }
+
+            // Le bouton de la colonne (rangée 40A) : là où elle tient, et seulement là ; repliée, la liste prend sa place
+            // et le bouton reste au même endroit pour la rouvrir.
+            var toggle = Named<Button>(window, "SideToggle");
+            if (page.Layout == TodayLayout.OneColumn)
+            {
+                Assert.IsFalse(toggle.IsVisible);
+                Assert.IsFalse(Named<Border>(window, "SideStrip").IsVisible);
+                return;
+            }
+            Assert.IsTrue(toggle.IsVisible);
+            Assert.AreEqual(DashboardText.FoldSide, AutomationProperties.GetName(toggle));
+            Assert.AreEqual(DashboardText.FoldSide, toggle.ToolTip);
+            var place = toggle.TranslatePoint(default, view);
+            var listWidth = Named<Card>(window, "ListCard").ActualWidth;
+            var layout = page.Layout;
+            toggle.Command.Execute(null);
+            window.UpdateLayout();
+            TestShell.Flush();
+            ((FrameworkElement)window.Content).Capture($"aujourdhui-{width}-{(dark ? "sombre" : "clair")}-repliee");
+            Assert.IsTrue(page.IsSideFolded);
+            Assert.AreEqual(Visibility.Collapsed, side.Visibility);
+            Assert.IsTrue(Named<Border>(window, "SideStrip").IsVisible);
+            Assert.IsTrue(toggle.IsVisible, "le bouton reste pour rouvrir");
+            Assert.AreEqual(place, toggle.TranslatePoint(default, view), "au même endroit");
+            Assert.AreEqual(DashboardText.ShowSide, AutomationProperties.GetName(toggle));
+            Assert.IsLessThanOrEqualTo(view.ActualWidth + 0.5, toggle.TranslatePoint(new Point(toggle.ActualWidth, 0), view).X);
+            if (page.Layout == layout)
+            {
+                Assert.IsGreaterThan(listWidth, Named<Card>(window, "ListCard").ActualWidth, "la liste prend la place rendue");
+            }
+            Assert.IsTrue(page.Rows.OfType<ReminderRow>().Any(), "les rappels reviennent dans la liste");
+            Assert.HasCount(1, Descendants(view).OfType<Card>().Where(card => card.IsVisible).ToList());
+            toggle.Command.Execute(null);
+            window.UpdateLayout();
+            TestShell.Flush();
+            Assert.AreEqual(Visibility.Visible, side.Visibility);
+            Assert.AreEqual(layout, page.Layout);
         }
         finally
         {

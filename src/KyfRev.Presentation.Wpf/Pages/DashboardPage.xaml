@@ -525,6 +525,12 @@
     <!-- Un avertissement du jour : une ligne dans sa couleur, un point devant, et le lien qui mène où le régler. -->
     <Style x:Key="WarningLine" TargetType="Grid">
       <Setter Property="Margin" Value="0,10,0,0" />
+      <Style.Triggers>
+        <!-- Sous « 2 points d'attention » : en retrait, à l'aplomb de son texte. -->
+        <DataTrigger Binding="{Binding HasManyWarnings}" Value="True">
+          <Setter Property="Margin" Value="18,0,0,0" />
+        </DataTrigger>
+      </Style.Triggers>
     </Style>
 
     <Style x:Key="WarningDot" TargetType="Ellipse">
@@ -533,6 +539,12 @@
       <Setter Property="Fill" Value="{DynamicResource Kyf.Brush.Warning}" />
       <Setter Property="VerticalAlignment" Value="Center" />
       <Setter Property="Margin" Value="0,0,10,0" />
+      <Style.Triggers>
+        <!-- Le point est celui de la ligne qui les réunit. -->
+        <DataTrigger Binding="{Binding HasManyWarnings}" Value="True">
+          <Setter Property="Visibility" Value="Collapsed" />
+        </DataTrigger>
+      </Style.Triggers>
     </Style>
 
     <!-- Le lien de l'avertissement : à la suite du texte, ou sous lui quand la place manque. -->
@@ -545,14 +557,6 @@
           <Setter Property="Grid.Column" Value="1" />
           <Setter Property="Grid.Row" Value="1" />
           <Setter Property="Margin" Value="-8,0,0,0" />
-        </DataTrigger>
-      </Style.Triggers>
-    </Style>
-
-    <Style x:Key="SideColumn" TargetType="DockPanel">
-      <Style.Triggers>
-        <DataTrigger Binding="{Binding Layout}" Value="OneColumn">
-          <Setter Property="Visibility" Value="Collapsed" />
         </DataTrigger>
       </Style.Triggers>
     </Style>
@@ -637,19 +641,8 @@
                      FontSize="{DynamicResource Kyf.FontSize.Display}" VerticalAlignment="Center" Margin="0,0,16,0"
                      Visibility="{Binding HasReviews, Converter={StaticResource Visible}}" />
           <StackPanel VerticalAlignment="Center">
+            <!-- Le détail (en retard, aujourd'hui, rappels) se lit sur les tuiles de la liste (rangée 40) : il n'est plus redit ici. -->
             <TextBlock x:Name="HeroLabel" Text="{Binding ReviewNoun}" Style="{DynamicResource Kyf.Text.BodyLarge}" FontWeight="SemiBold" TextWrapping="Wrap" />
-            <ItemsControl x:Name="Chips" ItemsSource="{Binding Chips}" Focusable="False" Visibility="{Binding HasReviews, Converter={StaticResource Visible}}">
-              <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate>
-                  <WrapPanel />
-                </ItemsPanelTemplate>
-              </ItemsControl.ItemsPanel>
-              <ItemsControl.ItemTemplate>
-                <DataTemplate DataType="{x:Type pages:HeroChip}">
-                  <kyf:Pill Kind="{Binding Kind}" Text="{Binding Text}" Margin="0,4,8,0" />
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
           </StackPanel>
         </DockPanel>
       </Border>
@@ -658,8 +651,19 @@
     <StackPanel Grid.Row="2" Grid.ColumnSpan="2">
       <kyf:Notification x:Name="ErrorMessage" Severity="Critical" Message="{Binding Error}" IsOpen="{Binding HasError, Mode=OneWay}"
                         IsClosable="False" Margin="0,12,0,0" />
+      <!-- Plusieurs avertissements (rangée 40B) : une ligne qui se déplie sur place ; la liste passe avant. -->
+      <ToggleButton x:Name="WarningsHeader" Style="{DynamicResource Kyf.Button.Subtle}" HorizontalAlignment="Left" Padding="8,0" Margin="-8,0,0,-6" MinHeight="44"
+                    Command="{Binding ToggleWarningsCommand}" IsChecked="{Binding AreWarningsOpen, Mode=OneWay}" AutomationProperties.Name="{Binding WarningsTitle}"
+                    Visibility="{Binding HasManyWarnings, Converter={StaticResource Visible}}">
+        <StackPanel Orientation="Horizontal">
+          <Ellipse Width="8" Height="8" Fill="{DynamicResource Kyf.Brush.Warning}" VerticalAlignment="Center" Margin="0,0,10,0" />
+          <TextBlock x:Name="WarningsTitle" Text="{Binding WarningsTitle}" Style="{DynamicResource Kyf.Text.BodyStrong}" Foreground="{DynamicResource Kyf.Brush.Warning}" VerticalAlignment="Center" />
+          <kyf:Icon x:Name="WarningsChevron" Text="{x:Static kyf:Icons.ChevronDown}" FontSize="12" Margin="8,0,0,0" Foreground="{DynamicResource Kyf.Brush.Warning}"
+                    kyf:Transitions.Opens="{Binding AreWarningsOpen}" />
+        </StackPanel>
+      </ToggleButton>
       <!-- Le compte de la visite d'avant, en plus pâle, le temps de lire le disque : la ligne ne saute pas (rangée 28B). -->
-      <Grid x:Name="HealthWarning" Visibility="{Binding HasHealthWarning, Converter={StaticResource Visible}}">
+      <Grid x:Name="HealthWarning" Visibility="{Binding ShowsHealthLine, Converter={StaticResource Visible}}">
         <Grid.Style>
           <Style TargetType="Grid" BasedOn="{StaticResource WarningLine}">
             <Style.Triggers>
@@ -683,10 +687,16 @@
                    TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="HealthWarning" />
         <Border Style="{StaticResource WarningLink}">
           <Button x:Name="HealthLink" Style="{DynamicResource Kyf.Button.Subtle}" Foreground="{DynamicResource Kyf.Brush.Primary}" FontWeight="SemiBold" MinHeight="44" Padding="8,0"
-                  Command="{Binding OpenHealthCommand}" Content="{x:Static pages:DashboardText.SeeHealth}" AutomationProperties.Name="{x:Static pages:DashboardText.SeeHealth}" />
+                  Command="{Binding OpenHealthCommand}" AutomationProperties.Name="{x:Static pages:DashboardText.SeeHealth}">
+            <!-- Le chevron dit que le lien mène ailleurs, comme ceux de la colonne. -->
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="{x:Static pages:DashboardText.SeeHealth}" VerticalAlignment="Center" />
+              <kyf:Icon x:Name="HealthLinkChevron" Text="&#xE76C;" FontSize="10" Margin="6,0,0,0" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
         </Border>
       </Grid>
-      <Grid x:Name="PriorityWarning" Style="{StaticResource WarningLine}" Visibility="{Binding HasPriorityWarning, Converter={StaticResource Visible}}">
+      <Grid x:Name="PriorityWarning" Style="{StaticResource WarningLine}" Visibility="{Binding ShowsPriorityLine, Converter={StaticResource Visible}}">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="Auto" />
           <ColumnDefinition Width="*" />
@@ -729,9 +739,13 @@
                         IsClosable="False" Margin="0,12,0,0" />
     </StackPanel>
 
-    <DockPanel Grid.Row="3" Grid.ColumnSpan="2" Margin="0,16,0,0">
-      <!-- La colonne latérale : les encarts en bas, le reste défile au besoin. -->
-      <DockPanel x:Name="Side" DockPanel.Dock="Right" Width="300" Margin="32,0,0,0" Style="{StaticResource SideColumn}">
+    <Grid Grid.Row="3" Grid.ColumnSpan="2" Margin="0,16,0,0">
+    <DockPanel>
+      <!-- Repliée (rangée 40A), la colonne ne laisse que la place de son bouton, qui ne bouge pas. -->
+      <Border x:Name="SideStrip" DockPanel.Dock="Right" Width="36" Margin="16,0,0,0" Visibility="{Binding ShowsSideStrip, Converter={StaticResource Visible}}" />
+      <!-- La colonne latérale : les encarts en bas, le reste défile au besoin. Elle vient de son bord et y retourne. -->
+      <DockPanel x:Name="Side" DockPanel.Dock="Right" Width="300" Margin="32,0,0,0" Visibility="Collapsed"
+                 kyf:Transitions.Shown="{Binding ShowsSide}" kyf:Transitions.ShownFrom="Right">
         <ItemsControl x:Name="Cards" DockPanel.Dock="Bottom" ItemsSource="{Binding Cards}" Focusable="False" Margin="8,0"
                       Visibility="{Binding HasCards, Converter={StaticResource Visible}}" />
         <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
@@ -859,6 +873,11 @@
       </UniformGrid>
       </kyf:Card>
     </DockPanel>
+    <!-- Replier la colonne, la rouvrir : au même endroit dans les deux états, dès que la page a la place d'une colonne. -->
+    <Button x:Name="SideToggle" Style="{DynamicResource Kyf.Button.Icon}" Content="&#xE90D;" Width="36" Height="36" HorizontalAlignment="Right" VerticalAlignment="Top"
+            Command="{Binding ToggleSideCommand}" ToolTip="{Binding SideToggleLabel}" AutomationProperties.Name="{Binding SideToggleLabel}"
+            Visibility="{Binding CanFoldSide, Converter={StaticResource Visible}}" />
+    </Grid>
 
     <kyf:Dialog x:Name="ArchiveConfirmation" Grid.RowSpan="9" Grid.ColumnSpan="9" Title="{x:Static pages:ReviewText.ArchiveTitle}" IsOpen="{Binding IsConfirmingArchive, Mode=OneWay}"
                 PrimaryButtonText="{x:Static pages:ReviewText.ArchiveConfirm}" Closed="OnArchiveClosed">
