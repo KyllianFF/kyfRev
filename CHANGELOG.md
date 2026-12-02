@@ -177,6 +177,17 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   qui est mis de côté va dans `.suivi/corbeille/conflits/`.
 
 ### Modifié
+- Fenêtre étroite (rangée 41C) : une fiche qui a une feuille (A4, A5, A6) la montre entière, à l'échelle qui tient dans la
+  place, en Lire, en Réviser et en Écrire, au lieu de ranger son texte autrement (ses sauts de page changeaient) ou de se
+  faire défiler de côté. À 470 points, une A4 est montrée vers 53 % ; l'étiquette du zoom le dit. Le zoom choisi n'est pas
+  touché : la fenêtre élargie, on le retrouve. Choisi à la main dans une fenêtre trop étroite pour lui (« + », « − », le
+  curseur, le retour à 100 %), il est tenu, et la feuille se fait défiler de côté, en lecture comme en écriture ;
+  « Ajuster à la largeur » rend la main à l'ajustement. Une fiche « Sans fin » ne change pas.
+- Sous 600 points de large, « Retour » n'est plus que sa flèche (son nom reste dans l'infobulle et pour le lecteur
+  d'écran). Dans la bande de révision étroite, l'étape et son échéance tiennent sur une ligne avec les boutons
+  (« J1 · 2 j de retard », « Valider J1 ») ; un appui sur l'étape déplie la frise J0 à J30 au-dessus, un autre la replie.
+  Une fois validée, « Révisée » prend la place du bouton, sans rien déplacer. En séance, la bande étroite garde ses deux
+  rangées : « Fiche suivante… » est plus large que « Valider J1 ».
 - Ouvrir une fiche ne laisse plus la fenêtre vide (rangée 41). La page restait invisible un tiers de seconde, le temps de
   se mettre en page. Son cadre est maintenant à l'écran dès la première image, avec une feuille en attente (des traits
   gris, une ligne de texte en contraste élevé), et le texte paraît en fondu par-dessus dès qu'il est prêt. La fiche ne
