@@ -32,6 +32,39 @@ public static partial class Transitions
     }
 
     /// <summary>
+    /// Fait apparaître <paramref name="element"/> en fondu dès qu'il est mis en place, sans attendre que l'application soit
+    /// libre comme <see cref="EnterOnceShown"/> : un texte prêt, que sa mise en pages occupe encore un quart de seconde, ne
+    /// reste pas caché tout ce temps. Il n'est pas montré avant d'être à sa place : sa première mise en place peut le ranger
+    /// autrement pendant une image.
+    /// </summary>
+    /// <param name="element">Ce qui paraît.</param>
+    /// <param name="started">Appelé dans la même image que le début du fondu : ce qui tenait sa place s'en va avec lui.</param>
+    /// <param name="durationKey">La durée du fondu.</param>
+    /// <param name="kind">La famille d'animations, que les réglages peuvent couper.</param>
+    /// <returns>Vrai si une transition est prévue ; faux si l'élément est montré tel quel, et <paramref name="started"/> déjà appelé.</returns>
+    public static bool EnterOnceLaidOut(FrameworkElement element, Action started, string durationKey = DesignKeys.NormalDuration, MotionKinds kind = MotionKinds.Views)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(started);
+        if (!Moves(element, durationKey, out _, kind))
+        {
+            Enter(element, durationKey, kind: kind);
+            started();
+            return false;
+        }
+        element.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 0, TimeSpan.Zero) { FillBehavior = FillBehavior.HoldEnd });
+        // Deux tours : le premier laisse passer ce que l'élément a demandé en recevant son contenu (une fiche y calcule ses
+        // pages, ce qui déplace son texte), le second vient après la mise en place qui s'ensuit.
+        const System.Windows.Threading.DispatcherPriority placed = System.Windows.Threading.DispatcherPriority.Loaded;
+        element.Dispatcher.BeginInvoke(placed, () => element.Dispatcher.BeginInvoke(placed, () =>
+        {
+            Enter(element, durationKey, kind: kind);
+            started();
+        }));
+        return true;
+    }
+
+    /// <summary>
     /// Fait suivre un élément que la mise en page vient de déplacer de haut en bas (un bloc paru au-dessus de lui l'a poussé,
     /// ou parti, l'a laissé remonter) : il part de là où il était, <paramref name="fromY"/> pixels plus loin, et rejoint sa
     /// place. Comme <see cref="EnterOnceShown"/>, le trajet ne commence qu'une fois la nouvelle vue affichée ; d'ici là,

@@ -1109,6 +1109,49 @@ public sealed class ShellWindowTests
         }
     }
 
+    [STATestMethod]
+    public void A_sheet_is_there_from_the_first_frame_instead_of_arriving()
+    {
+        using var ui = new UiThread();
+        using var vault = new ReadingVault("# Mitose" + Environment.NewLine + Environment.NewLine + "Un paragraphe.", passage: false);
+        var test = new TestShell();
+        var window = Open(test);
+        // Les essais coupent les transitions ; celui-ci les rend, le temps de les voir.
+        Transitions.Skip = false;
+        try
+        {
+            var page = (FrameworkElement)window.FindName("Page");
+            var menu = test.Shell.MainNavigation;
+            // Une vue ordinaire arrive, tenue invisible le temps de se mettre en page.
+            test.Shell.Navigate(menu[1]);
+            Assert.IsTrue(Transitions.GetIsArriving(page));
+            Assert.IsTrue(page.HasAnimatedProperties);
+
+            // Une fiche, même ouverte pendant cette arrivée : son cadre est à l'écran tout de suite (rangée 41A).
+            var sheet = vault.Page();
+            test.Shell.Navigate(new NavigationItem("fiche", "Fiche", Icons.Document, int.MaxValue, sheet));
+            Assert.AreSame(sheet, test.Shell.Current.Page);
+            Assert.IsFalse(Transitions.GetIsArriving(page), "elle n'arrive pas en montant");
+            Assert.IsFalse(page.HasAnimatedProperties, "rien ne la cache");
+            Assert.AreEqual(1.0, page.Opacity);
+            Assert.AreEqual(Transform.Identity, page.RenderTransform);
+            Assert.IsFalse(window.ArrivePage(), "redemandée, toujours telle quelle");
+            TestShell.Flush();
+            Assert.AreEqual(1.0, page.Opacity, "l'arrivée d'avant ne reprend pas la main");
+
+            // La vue suivante arrive de nouveau comme les autres.
+            test.Shell.Navigate(menu[0]);
+            Assert.IsTrue(Transitions.GetIsArriving(page));
+            Wait(() => !Transitions.GetIsArriving(page));
+            Assert.AreEqual(1.0, page.Opacity);
+        }
+        finally
+        {
+            Transitions.Skip = true;
+            window.Close();
+        }
+    }
+
     private static ShellWindow Open(TestShell test)
     {
         var window = new ShellWindow(test.Shell) { ShowActivated = true, Left = -10000, Top = -10000, WindowStartupLocation = WindowStartupLocation.Manual };

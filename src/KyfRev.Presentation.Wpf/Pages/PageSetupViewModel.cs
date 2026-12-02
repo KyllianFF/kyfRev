@@ -126,11 +126,24 @@ public sealed partial class PageSetupViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(HasPagePosition), nameof(Status))]
     public partial bool ShowsPagePosition { get; set; } = true;
 
+    /// <summary>
+    /// Le nombre de pages change encore : la fiche se construit ou se met en pages. Il s'écrit « … », à la même place, et se
+    /// pose une seule fois (rangée 41B).
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PagePosition), nameof(PagePositionShort), nameof(PagePositionHelp), nameof(Status))]
+    public partial bool IsCounting { get; set; }
+
+    /// <summary>Ce qui tient la place d'un compte qui change encore.</summary>
+    public const string Counting = "…";
+
+    private string PagesText => IsCounting ? Counting : Pages.ToString(French);
+
     /// <summary>« Page 3 sur 7 ».</summary>
-    public string PagePosition => string.Format(French, PagePositionFormat, Math.Clamp(CurrentPage, 1, Math.Max(1, Pages)), Pages);
+    public string PagePosition => string.Format(French, PagePositionFormat, Math.Clamp(CurrentPage, 1, Math.Max(1, Pages)), PagesText);
 
     /// <summary>« 3/7 », quand la place manque.</summary>
-    public string PagePositionShort => string.Format(French, "{0}/{1}", Math.Clamp(CurrentPage, 1, Math.Max(1, Pages)), Pages);
+    public string PagePositionShort => string.Format(French, "{0}/{1}", Math.Clamp(CurrentPage, 1, Math.Max(1, Pages)), PagesText);
 
     /// <summary>Ce que dit le bouton du numéro de page à qui le survole, ou au lecteur d'écran.</summary>
     public string PagePositionHelp => string.Format(French, PagePositionHelpFormat, PagePosition);

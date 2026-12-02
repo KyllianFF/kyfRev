@@ -578,6 +578,30 @@ public sealed class InterfaceMotionTests
     }
 
     [STATestMethod]
+    public void What_is_ready_fades_in_once_laid_out_and_takes_its_stand_in_away_with_it()
+    {
+        var design = new DesignResources(ThemeKind.Light, reducedMotion: false);
+        var text = new Border { Width = 200, Height = 40 };
+        Host.Of(design, text);
+        var started = 0;
+
+        Assert.IsTrue(Transitions.EnterOnceLaidOut(text, () => started++));
+        Assert.IsTrue(text.HasAnimatedProperties, "tenu invisible le temps d'être mis en place");
+        Assert.AreEqual(0, started, "ce qui tenait sa place reste jusque-là");
+        Host.Flush();
+        Assert.AreEqual(1, started, "le fondu parti, ce qui tenait sa place s'en va avec lui");
+        Assert.AreEqual(1d, (double)text.GetAnimationBaseValue(UIElement.OpacityProperty));
+
+        // Animations réduites : montré tel quel, et ce qui tenait sa place prévenu tout de suite.
+        design.ReducedMotion = true;
+        Assert.IsFalse(Transitions.EnterOnceLaidOut(text, () => started++));
+        Assert.AreEqual(2, started);
+        Assert.AreEqual(1d, text.Opacity);
+        Assert.ThrowsExactly<ArgumentNullException>(() => Transitions.EnterOnceLaidOut(null!, () => { }));
+        Assert.ThrowsExactly<ArgumentNullException>(() => Transitions.EnterOnceLaidOut(text, null!));
+    }
+
+    [STATestMethod]
     public void A_family_switched_off_does_not_move_and_leaves_the_others_alone()
     {
         var design = new DesignResources(ThemeKind.Light, reducedMotion: false);
@@ -661,6 +685,66 @@ public sealed class InterfaceMotionTests
         Assert.IsNull(panel.Clip);
         Assert.ThrowsExactly<ArgumentNullException>(() => Transitions.Resize(null!, curtain, page, 0, 1));
         Assert.ThrowsExactly<ArgumentNullException>(() => Transitions.Resize(panel, null!, page, 0, 1));
+    }
+
+    [STATestMethod]
+    public void A_view_that_settles_is_shown_at_once_and_its_panes_take_their_place_without_sliding()
+    {
+        var design = new DesignResources(ThemeKind.Light, reducedMotion: false);
+        var pane = new Border { Width = 120, Visibility = Visibility.Collapsed };
+        Transitions.SetShownFrom(pane, Dock.Left);
+        var text = new Border();
+        DockPanel.SetDock(pane, Dock.Left);
+        var page = new ContentControl { Content = new DockPanel { Children = { pane, text } } };
+        var host = Host.Of(design, page);
+        using var source = new HwndSource(new HwndSourceParameters("kyfRev essai") { Width = 480, Height = 320 }) { RootVisual = host };
+        Host.Layout(host);
+        Host.Flush();
+        Transitions.SetShown(pane, false);
+        Assert.IsFalse(Transitions.GetSettling(page));
+
+        // La vue se pose : tout ce qu'elle contient le sait, et un volet trouvé ouvert est à sa place d'un coup.
+        Transitions.SetSettling(page, true);
+        Assert.IsTrue(Transitions.GetSettling(pane), "ce qu'elle contient le sait");
+        Transitions.SetShown(pane, true);
+        Assert.AreEqual(Visibility.Visible, pane.Visibility);
+        Assert.IsFalse(pane.HasAnimatedProperties, "ni tenu invisible, ni en train de glisser");
+        Host.Layout(host);
+        Host.Flush();
+        Assert.AreEqual(0, Transitions.SlidesOf(pane));
+        Assert.AreEqual(120d, text.TranslatePoint(default, host).X, "le texte est tout de suite à côté de lui");
+        // Caché pendant qu'elle se pose : d'un coup aussi.
+        Transitions.SetShown(pane, false);
+        Assert.AreEqual(Visibility.Collapsed, pane.Visibility);
+        Assert.AreEqual(0, Transitions.SlidesOf(pane));
+
+        // Posée : le même volet, ouvert à la main, glisse.
+        Transitions.SetSettling(page, false);
+        Assert.IsFalse(Transitions.GetSettling(pane));
+        Transitions.SetShown(pane, true);
+        Host.Layout(host);
+        Wait(() => Transitions.SlidesOf(pane) == 1 && pane.Clip is null);
+        Assert.AreEqual(1, Transitions.SlidesOf(pane));
+
+        // Une vue longue à se mettre en page n'arrive pas en montant : elle est montrée telle quelle, dès la première image.
+        Assert.IsTrue(Transitions.Arrive(page));
+        Assert.IsTrue(page.HasAnimatedProperties, "une arrivée la tient invisible");
+        var rises = Transitions.RisesOf(page);
+        Transitions.ArriveInPlace(page);
+        Assert.IsFalse(Transitions.GetIsArriving(page));
+        Assert.IsFalse(page.HasAnimatedProperties, "plus rien ne la cache");
+        Assert.AreEqual(1.0, page.Opacity);
+        Assert.AreEqual(Transform.Identity, page.RenderTransform);
+        Host.Flush();
+        Assert.AreEqual(rises, Transitions.RisesOf(page), "l'arrivée arrêtée ne reprend pas");
+        Assert.AreEqual(1.0, page.Opacity);
+        // Sans arrivée en cours, rien à arrêter.
+        Transitions.ArriveInPlace(page);
+        Assert.AreEqual(1.0, page.Opacity);
+
+        Assert.ThrowsExactly<ArgumentNullException>(() => Transitions.ArriveInPlace(null!));
+        Assert.ThrowsExactly<ArgumentNullException>(() => Transitions.GetSettling(null!));
+        Assert.ThrowsExactly<ArgumentNullException>(() => Transitions.SetSettling(null!, true));
     }
 
     [STATestMethod]

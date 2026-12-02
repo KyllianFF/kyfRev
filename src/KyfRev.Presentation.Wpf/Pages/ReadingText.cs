@@ -271,15 +271,19 @@ public static class ReadingText
     /// Ce qui entoure le compte des trous affichés dans <see cref="HolesSummary"/> : seul ce compte change quand on en
     /// affiche un, et lui seul s'anime.
     /// </summary>
-    public static (string Before, string After) HolesSummaryAround(int total) =>
-        ("Texte à trous : ", string.Create(System.Globalization.CultureInfo.InvariantCulture, $" sur {total} affichés."));
+    public static (string Before, string After) HolesSummaryAround(int total) => HolesSummaryAround(total.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+    /// <summary>Comme <see cref="HolesSummaryAround(int)"/>, avec le total tel qu'il s'écrit : « … » tant qu'il change encore.</summary>
+    public static (string Before, string After) HolesSummaryAround(string total) => ("Texte à trous : ", $" sur {total} affichés.");
 
     /// <summary>Où l'on en est dans le rappel des parties d'une fiche.</summary>
     public static string SectionsSummary(int revealed, int total) => Whole(SectionsSummaryAround(total), revealed);
 
     /// <summary>Ce qui entoure le compte des parties affichées dans <see cref="SectionsSummary"/>.</summary>
-    public static (string Before, string After) SectionsSummaryAround(int total) =>
-        ("Rappelez-vous chaque partie avant de l'afficher (Entrée) : ", string.Create(System.Globalization.CultureInfo.InvariantCulture, $" sur {total} affichées."));
+    public static (string Before, string After) SectionsSummaryAround(int total) => SectionsSummaryAround(total.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+    /// <summary>Comme <see cref="SectionsSummaryAround(int)"/>, avec le total tel qu'il s'écrit.</summary>
+    public static (string Before, string After) SectionsSummaryAround(string total) => ("Rappelez-vous chaque partie avant de l'afficher (Entrée) : ", $" sur {total} affichées.");
 
     private static string Whole((string Before, string After) around, int count) =>
         string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{around.Before}{count}{around.After}");

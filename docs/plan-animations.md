@@ -101,6 +101,9 @@ Priorité 1 : vu à chaque séance. Priorité 2 : vu chaque jour. Priorité 3 : 
 | Élément | Aujourd'hui | Proposé | Priorité |
 | --- | --- | --- | --- |
 | Menu réduit, élargi, masqué | d'un coup | le bord glisse, la page suit | fait |
+| Fiche qui s'ouvre | invisible le temps de sa mise en page (fenêtre vide 310 à 420 ms), puis montée de 28 px | son cadre et une feuille en attente dès la première image (`Transitions.ArriveInPlace`) ; le texte paraît en fondu une fois mis en place et la feuille en attente s'efface dans la même image (`Transitions.EnterOnceLaidOut`) ; pas de montée | fait |
+| Volet trouvé ouvert à l'ouverture d'une fiche | glissait et poussait le texte | posé d'un coup tant que la fiche se pose (`Transitions.Settling`) | fait |
+| Nombre de pages et de trous pendant la construction | changeait à chaque morceau | « … » puis le compte, une fois | fait |
 | Volets Plan, Passages, Liens (en colonne et par-dessus le texte) | d'un coup | glissent depuis leur bord et y retournent ; le texte se recentre une fois | fait |
 | Barre de révision en passant à Écrire, et au retour | d'un coup | descend pour se cacher, remonte pour revenir | fait |
 | Groupes d'Aujourd'hui, dossiers du Carnet | le chevron tourne ; les lignes d'un dossier qu'on ouvre arrivent en cascade, celles d'un dossier qu'on referme s'effacent et la suite remonte (`Transitions.Folds`, 40 lignes au plus). Aujourd'hui est virtualisé : seul un groupe dont toutes les lignes sont à l'écran s'anime, sinon tout change d'un coup | | fait (Aujourd'hui : s'il tient à l'écran) |

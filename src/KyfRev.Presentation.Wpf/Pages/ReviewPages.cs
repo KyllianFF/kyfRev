@@ -431,6 +431,7 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
         PageWidth = double.PositiveInfinity;
         IsLoading = true;
         ShowsOpening = true;
+        IsSettling = true;
     }
 
     /// <summary>La fiche.</summary>
@@ -468,6 +469,13 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
     /// <summary>« Ouverture de la fiche… » tient la place du texte : pendant une lecture, sauf la relecture au retour de l'écriture.</summary>
     [ObservableProperty]
     public partial bool ShowsOpening { get; private set; }
+
+    /// <summary>
+    /// La fiche se pose : de son ouverture à la fin de sa première lecture, rétroliens compris. Ce qu'elle apprend d'ici là
+    /// (elle a un plan, des passages) prend sa place d'un coup, sans glisser ni pousser le texte.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool IsSettling { get; private set; }
 
     /// <summary>La fiche n'a pas pu être ouverte.</summary>
     [ObservableProperty]
@@ -1566,7 +1574,14 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
             ShowsOpening = false;
             IsLoading = false;
         }
-        await ReadBacklinksAsync().ConfigureAwait(true);
+        try
+        {
+            await ReadBacklinksAsync().ConfigureAwait(true);
+        }
+        finally
+        {
+            IsSettling = false;
+        }
     }
 
     /// <summary>Surligne une position du texte, sans commentaire.</summary>

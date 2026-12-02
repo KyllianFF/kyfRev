@@ -727,6 +727,9 @@ internal sealed partial class SheetDocumentViewer
         SchedulePages();
     }
 
+    /// <summary>Une passe de mise en pages est demandée, ou la précédente en appelle une autre : le compte n'est pas posé.</summary>
+    private bool PagesPending => _paginates || _passes > 0;
+
     /// <summary>La mise en pages se refait une fois le texte mesuré, et une seule fois pour plusieurs demandes.</summary>
     private void SchedulePages()
     {
@@ -739,6 +742,7 @@ internal sealed partial class SheetDocumentViewer
         {
             _paginates = false;
             Paginate();
+            AnnounceCounting();
         });
     }
 

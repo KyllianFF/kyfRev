@@ -75,8 +75,16 @@ internal sealed partial class SheetPage : UserControl
         // Un saut demandé (une page, un titre du plan, depuis une bulle ou un volet hors de la page) aussi.
         SheetText.Navigating += (_, _) => ReleasePin();
         SheetText.PageCountChanged += (_, _) => ShowPageCount();
+        SheetText.CountingChanged += (_, _) => ShowPageCount();
         SheetText.CurrentPageChanged += (_, _) => ShowPageCount();
         SheetZoomBar.SizeChanged += (_, _) => FitCropStatus();
+        Loading.SizeChanged += (_, _) =>
+        {
+            if (DataContext is SheetPageViewModel { ShowsOpening: true } opening)
+            {
+                ShowOpening(opening);
+            }
+        };
         EditorView.VisualPagesChanged += (_, _) => ShowPageCount();
         EditorView.MaskImage = (picture, question, apply) => (DataContext as SheetPageViewModel)?.EditMasksWhileWriting(picture, question.Title, apply, question.Crop);
         SizeChanged += (_, e) =>
@@ -132,6 +140,7 @@ internal sealed partial class SheetPage : UserControl
                 _paneLeaves = false;
                 ShowMode(page);
                 ShowReadingText(page);
+                ShowOpening(page);
                 page.Sharing?.PropertyChanged += OnSharingChanged;
                 page.Masks?.PropertyChanged += OnMasksChanged;
                 page.Print?.PropertyChanged += OnPrintChanged;
@@ -141,6 +150,66 @@ internal sealed partial class SheetPage : UserControl
                 ShowWantedPassage(page);
             }
         };
+    }
+
+    /// <summary>
+    /// Donne à la feuille en attente (rangée 41A) la forme de la fiche qui vient : une feuille de papier avec ses marges si la
+    /// mise en page en a, des traits sur le fond sinon. Dans une vue très étroite, les marges laissent aux traits les trois
+    /// cinquièmes de la largeur.
+    /// </summary>
+    /// <returns>La marge donnée aux traits, de chaque côté.</returns>
+    internal double ShowOpening(SheetPageViewModel page)
+    {
+        Loading.BeginAnimation(OpacityProperty, null);
+        Loading.Visibility = page.ShowsOpening ? Visibility.Visible : Visibility.Collapsed;
+        var contrast = TryFindResource(KyfRev.DesignSystem.DesignKeys.IsHighContrast) is true;
+        OpeningColumn.Visibility = contrast ? Visibility.Collapsed : Visibility.Visible;
+        OpeningText.Visibility = contrast ? Visibility.Visible : Visibility.Collapsed;
+        var paged = page.PageSetup is { IsPaged: true };
+        var margin = paged ? page.PageSetup!.Layout.MarginPixels * page.SheetZoom : 0;
+        var inset = Math.Round(Loading.ActualWidth > 0 ? Math.Min(margin, Loading.ActualWidth / 5) : margin);
+        OpeningHead.Margin = new Thickness(inset, 0, inset, 0);
+        OpeningPaper.Padding = new Thickness(inset, inset, inset, 0);
+        if (paged)
+        {
+            OpeningPaper.SetResourceReference(Border.BackgroundProperty, KyfRev.DesignSystem.DesignKeys.Brush(KyfRev.DesignSystem.Tokens.ColorRole.Surface));
+            OpeningPaper.SetResourceReference(Border.BorderBrushProperty, KyfRev.DesignSystem.DesignKeys.Brush(KyfRev.DesignSystem.Tokens.ColorRole.Hairline));
+            OpeningPaper.BorderThickness = new Thickness(1, 1, 1, 0);
+        }
+        else
+        {
+            OpeningPaper.ClearValue(Border.BackgroundProperty);
+            OpeningPaper.ClearValue(Border.BorderBrushProperty);
+            OpeningPaper.BorderThickness = default;
+        }
+        return inset;
+    }
+
+    /// <summary>
+    /// La fiche est lue : la feuille en attente rend sa place. Quand le texte paraît en fondu, elle s'efface en même temps que
+    /// lui, dans la même image, pour ne jamais laisser la page vide entre les deux (film de contrôle de la rangée 41).
+    /// </summary>
+    /// <param name="fades">Le texte paraît en fondu ; sinon, ou si les animations sont coupées, elle s'en va d'un coup.</param>
+    /// <returns>Vrai si elle s'efface en fondu.</returns>
+    internal bool LeaveOpening(bool fades)
+    {
+        if (!fades || Loading.Visibility != Visibility.Visible)
+        {
+            CloseOpening();
+            return false;
+        }
+        return Transitions.Exit(Loading, CloseOpening, KyfRev.DesignSystem.DesignKeys.NormalDuration, kind: MotionKinds.Views);
+    }
+
+    /// <summary>La feuille en attente est partie, sauf si la fiche s'ouvre de nouveau entre-temps.</summary>
+    private void CloseOpening()
+    {
+        if (DataContext is SheetPageViewModel { ShowsOpening: true })
+        {
+            return;
+        }
+        Loading.Visibility = Visibility.Collapsed;
+        Loading.BeginAnimation(OpacityProperty, null);
     }
 
     /// <summary>De combien le ruban descend en paraissant, quand on passe à Écrire.</summary>
@@ -238,7 +307,8 @@ internal sealed partial class SheetPage : UserControl
         // Le modèle annonce ses volets à chaque changement de largeur : seul un volet qui a vraiment changé compte.
         var before = _panes;
         _panes = (page.ShowsOutline, page.ShowsPassages || page.ShowsBacklinks);
-        if (before == _panes || page.IsWriting || !IsLoaded || !SheetArea.IsVisible)
+        // Une fiche qui se pose (rangée 41B) : le volet trouvé ouvert est mis à sa place d'un coup, le texte aussi.
+        if (before == _panes || page.IsWriting || page.IsSettling || !IsLoaded || !SheetArea.IsVisible)
         {
             return false;
         }
@@ -371,9 +441,23 @@ internal sealed partial class SheetPage : UserControl
     {
         // « Ouverture de la fiche… » fini : le texte paraît en fondu au lieu de remplacer la ligne d'un coup (rangée 19). Pas
         // pendant que la page arrive : elle est alors seule à bouger.
-        if (e.PropertyName == nameof(SheetPageViewModel.ShowsOpening) && sender is SheetPageViewModel { ShowsOpening: false, IsWriting: false } && SheetText.IsLoaded && !Transitions.GetIsArriving(this))
+        if (e.PropertyName == nameof(SheetPageViewModel.ShowsOpening) && sender is SheetPageViewModel settled)
         {
-            Transitions.EnterOnceShown(SheetText);
+            if (settled.ShowsOpening)
+            {
+                ShowOpening(settled);
+            }
+            else
+            {
+                if (settled.IsWriting || !SheetText.IsLoaded || Transitions.GetIsArriving(this))
+                {
+                    LeaveOpening(fades: false);
+                }
+                else
+                {
+                    Transitions.EnterOnceLaidOut(SheetText, () => LeaveOpening(fades: true));
+                }
+            }
         }
         if (e.PropertyName is nameof(SheetPageViewModel.ShowsOutline) or nameof(SheetPageViewModel.ShowsPassages) or nameof(SheetPageViewModel.ShowsBacklinks)
             && sender is SheetPageViewModel beside)
@@ -464,6 +548,8 @@ internal sealed partial class SheetPage : UserControl
     {
         if (DataContext is SheetPageViewModel { PageSetup: { } setup } page)
         {
+            // Le compte de la lecture attend que la fiche soit construite et mise en pages : il se pose une fois (rangée 41B).
+            setup.IsCounting = !page.IsWriting && SheetText.IsCounting;
             setup.Pages = page.IsWriting ? EditorView.VisualPages : SheetText.PageCount;
             setup.CurrentPage = page.IsWriting ? EditorView.VisualCurrentPage : SheetText.CurrentPage;
             setup.ShowsPagePosition = page.IsWriting || page is { IsReading: true, IsRevising: false };
