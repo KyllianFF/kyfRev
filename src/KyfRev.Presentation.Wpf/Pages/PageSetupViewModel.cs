@@ -249,12 +249,12 @@ public sealed partial class PageSetupViewModel : ObservableObject
         : string.Empty;
 
     /// <summary>
-    /// La ligne d'état sous la fiche : la feuille, puis le nombre de pages dès qu'il est connu, sauf quand le numéro de
+    /// La ligne d'état sous la fiche : la feuille, puis le nombre de pages dès qu'il est connu et ne change plus, sauf quand le numéro de
     /// page le dit déjà (« Page 3 sur 7 »).
     /// </summary>
     public string Status => !IsPaged
         ? string.Empty
-        : Pages <= 0 || HasPagePosition ? Summary : string.Format(French, Pages == 1 ? OnePageFormat : ManyPagesFormat, Summary, Pages);
+        : Pages <= 0 || IsCounting || HasPagePosition ? Summary : string.Format(French, Pages == 1 ? OnePageFormat : ManyPagesFormat, Summary, Pages);
 
     /// <summary>Il y a une ligne d'état à montrer.</summary>
     public bool HasStatus => IsPaged;

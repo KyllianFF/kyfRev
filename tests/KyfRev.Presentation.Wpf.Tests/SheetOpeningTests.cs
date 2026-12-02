@@ -249,6 +249,14 @@ public sealed class SheetOpeningTests
         Assert.AreEqual("Page 2 sur 12", setup.PagePosition);
         Assert.AreEqual("2/12", setup.PagePositionShort);
 
+        // En révision le numéro de page ne se montre pas : la ligne d'état dit le nombre de pages, une seule fois.
+        setup.ShowsPagePosition = false;
+        Assert.EndsWith("12 pages", setup.Status);
+        setup.IsCounting = true;
+        Assert.AreEqual(setup.Summary, setup.Status, "pas de nombre tant qu'il change");
+        setup.IsCounting = false;
+        Assert.EndsWith("12 pages", setup.Status);
+
         Assert.AreEqual(("Texte à trous : ", " sur 3 affichés."), ReadingText.HolesSummaryAround(3));
         Assert.AreEqual(" sur … affichés.", ReadingText.HolesSummaryAround(PageSetupViewModel.Counting).After);
         Assert.AreEqual(" sur 4 affichées.", ReadingText.SectionsSummaryAround(4).After);
