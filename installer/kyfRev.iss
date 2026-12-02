@@ -540,8 +540,10 @@ begin
       Log('Réglages : ' + Own + ' est un coffre, rien n''y est retiré.');
       Exit;
     end;
-    { config-locale.json (dernier coffre), preferences.json, seance.json, cles-retenues.json ; le journal. }
+    { config-locale.json (dernier coffre), preferences.json, seance.json, cles-retenues.json ; le journal. Une écriture que
+      kyfRev n'a pas finie (fermé net pendant qu'il enregistrait) laisse son fichier « .ecriture » à côté : il s'en va aussi. }
     RemoveOwnedFiles(Own + '\*.json');
+    RemoveOwnedFiles(Own + '\*.ecriture');
     RemoveOwnedFiles(Own + '\*.log');
     RemoveOwnedFolder(Own + '\WebView2');
     RemoveOwnedFolder(Own + '\WebView2-extensions');
