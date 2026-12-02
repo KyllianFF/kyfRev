@@ -128,11 +128,12 @@
     </Border>
 
     <!-- L'élément en cours : sa fiche ou son passage, avec sa barre de révision. -->
-    <ContentControl x:Name="Item" Grid.Row="1" Content="{Binding Current}" Focusable="False" IsTabStop="False" />
+    <!-- L'élément suivant arrive en fondu ; la vue quittée part d'un coup (plan des animations, rang 3). -->
+    <ContentControl x:Name="Item" Grid.Row="1" Content="{Binding Current}" kyf:Transitions.SwapKey="{Binding Current}" Focusable="False" IsTabStop="False" />
 
     <!-- Le bilan de fin. -->
     <StackPanel x:Name="SummaryPanel" Grid.Row="0" Grid.RowSpan="2" MaxWidth="560" Margin="16" HorizontalAlignment="Center" VerticalAlignment="Center"
-                Visibility="{Binding IsFinished, Converter={StaticResource Visible}}">
+                Visibility="Collapsed" kyf:Transitions.Appears="{Binding IsFinished}">
       <kyf:Icon Text="{x:Static kyf:Icons.Success}" FontSize="40" Foreground="{DynamicResource Kyf.Brush.Success}" HorizontalAlignment="Center" />
       <TextBlock x:Name="SummaryTitle" Text="{x:Static pages:SessionText.SummaryTitle}" Style="{DynamicResource Kyf.Text.Title}" HorizontalAlignment="Center"
                  Margin="0,12,0,0" AutomationProperties.HeadingLevel="Level1" />

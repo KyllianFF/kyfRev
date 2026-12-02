@@ -182,6 +182,14 @@ export type Membre = {
 
 export type Valeur = string | number | boolean;
 
+/** Taille d'un équipement sur le plan (37C) : trois tailles fixes, la normale par défaut. */
+export type TailleEquipement = "petit" | "grand";
+export const TAILLES_EQUIPEMENT: { valeur: TailleEquipement | "normal"; nom: string; pixels: number }[] = [
+  { valeur: "petit", nom: "Petit", pixels: 24 },
+  { valeur: "normal", nom: "Normal", pixels: 38 },
+  { valeur: "grand", nom: "Grand", pixels: 52 },
+];
+
 export type Equipement = {
   id: string;
   /** La page où il est dessiné, dans un schéma à plusieurs pages. */
@@ -219,6 +227,11 @@ export type Equipement = {
   membres: Membre[];
   interfaces: Interface[];
   position: Point;
+  /**
+   * Sa taille sur le plan (37C) : petit ou grand ; absente, normale. Le nom et l'adresse gardent leur taille. La clé ne
+   * s'écrit que pour un équipement qui n'est pas de taille normale.
+   */
+  taille?: TailleEquipement;
   /** Le bloc de son nom et de son adresse, placé ou tourné à la main. */
   pose?: PoseEtiquette;
   verrou?: boolean;
@@ -264,8 +277,15 @@ export const SUPPORTS: { valeur: Support; nom: string }[] = [
 ];
 
 export type StyleTrait = "plein" | "tirets" | "points";
-/** Tracé d'un câble : droit, ou coudé à angle droit (D44). */
-export type FormeLien = "droite" | "coudee";
+/** Tracé d'un câble : droit, coudé à angle droit (D44), ou courbe (37C). */
+export type FormeLien = "droite" | "coudee" | "courbe";
+export const FORMES_LIEN: { valeur: FormeLien; nom: string }[] = [
+  { valeur: "droite", nom: "Droit" },
+  { valeur: "coudee", nom: "À angle" },
+  { valeur: "courbe", nom: "Courbe" },
+];
+/** La courbure d'un tracé courbe, en pixels, de part et d'autre de la droite entre ses bouts : bornée. */
+export const COURBURE_MAX = 2000;
 export type AffichageLibelles = "aucun" | "ports" | "nom" | "tout";
 
 export type Lien = {
@@ -295,6 +315,11 @@ export type Lien = {
   libelles?: AffichageLibelles;
   /** Tracé propre à ce câble ; sinon, celui du schéma. */
   forme?: FormeLien;
+  /**
+   * Un câble courbe sans point de passage (37C) : l'écart du milieu de sa courbe à la droite entre ses bouts, en
+   * pixels, compté à gauche dans le sens de A vers B ; absent, la courbure par défaut. Réglé par la poignée du milieu.
+   */
+  courbure?: number;
   /** Points de passage du tracé. */
   points: Point[];
   /**
@@ -374,6 +399,13 @@ export type Relation = {
   description?: string;
   statut: StatutLien;
   proprietes: Record<string, Valeur>;
+  /**
+   * Son tracé (37C) ; absent, celui du schéma quand ses câbles sont courbes, sinon droit (une relation n'a jamais
+   * suivi les câbles à angle).
+   */
+  forme?: FormeLien;
+  /** L'écart du milieu de sa courbe, comme pour un câble. */
+  courbure?: number;
   points: Point[];
   /** Son nom, placé ou tourné à la main. */
   poses?: Pick<PosesDuLien, "nom">;
@@ -444,7 +476,7 @@ export type Ensemble = {
  * rectangulaire ou elliptique (largeur × hauteur, texte en légende), flèche
  * (de `position` à `vers`, texte au milieu).
  */
-export type FormeAnnotation = "note" | "texte" | "rectangle" | "ellipse" | "fleche";
+export type FormeAnnotation = "note" | "texte" | "rectangle" | "ellipse" | "fleche" | FormeLibre | "image";
 export const FORMES_ANNOTATION: { valeur: FormeAnnotation; nom: string }[] = [
   { valeur: "note", nom: "Note" },
   { valeur: "texte", nom: "Texte libre" },
@@ -452,6 +484,20 @@ export const FORMES_ANNOTATION: { valeur: FormeAnnotation; nom: string }[] = [
   { valeur: "ellipse", nom: "Zone ronde" },
   { valeur: "fleche", nom: "Flèche" },
 ];
+/**
+ * Les formes (37C) : un rectangle, une ellipse, un nuage, un cylindre. Une forme porte un texte (au milieu), une couleur
+ * (son trait et son texte) et un remplissage ; elle ne prend aucun port. Une version qui ne les connaît pas les lit
+ * comme des notes.
+ */
+export type FormeLibre = "boite" | "ovale" | "nuage" | "cylindre";
+export const FORMES_LIBRES: { valeur: FormeLibre; nom: string }[] = [
+  { valeur: "boite", nom: "Rectangle" },
+  { valeur: "ovale", nom: "Ellipse" },
+  { valeur: "nuage", nom: "Nuage" },
+  { valeur: "cylindre", nom: "Cylindre" },
+];
+/** Toutes les formes d'annotation qu'un fichier peut porter. */
+export const FORMES_CONNUES: { valeur: FormeAnnotation }[] = [...FORMES_ANNOTATION, ...FORMES_LIBRES, { valeur: "image" }];
 /** Couleurs proposées pour les annotations (celles des familles, et un jaune). */
 export const COULEURS_ANNOTATION: { valeur: string; nom: string }[] = [
   { valeur: "#1f62b0", nom: "Bleu" },
@@ -476,7 +522,23 @@ export type Annotation = {
   vers?: Point;
   /** Taille du texte (texte libre). */
   taille?: number;
+  /** Une forme (37C) : la couleur de son remplissage ; absente, le fond du plan. */
+  remplissage?: string;
+  /**
+   * Une image (37C) : son fichier, rangé dans `schemas/images/` du coffre. Son `texte` est sa description pour le lecteur
+   * d'écran (vide : décorative), sa `largeur` et sa `hauteur` sa place sur le plan.
+   */
+  fichier?: string;
+  /** Une image de fond : sous tout, verrouillée, les clics la traversent ; une seule par page. */
+  fond?: true;
+  /** L'opacité d'une image, de 0,1 à 1 ; absente, 1. */
+  opacite?: number;
+  /** En thème sombre, les couleurs de l'image s'inversent (un plan noir sur blanc). */
+  inverser?: true;
 };
+
+/** L'opacité d'une image ne descend pas sous ce seuil : elle se verrait à peine. */
+export const OPACITE_MIN = 0.1;
 
 /** Une vue filtre un même modèle : rien n'est copié. */
 export type IdVue = "physique" | "logique" | "virtualisation" | "stockage" | "simplifiee";
@@ -521,6 +583,11 @@ export type Schema = {
   vue: IdVue;
   /** Câbles coudés à angle droit par défaut (D44). */
   cablesCoudes?: boolean;
+  /**
+   * Câbles courbes par défaut (37C) ; la clé ne s'écrit que s'ils le sont, et l'emporte alors sur `cablesCoudes`. Une
+   * version qui ne la connaît pas trace des câbles droits.
+   */
+  cablesCourbes?: true;
   /** Ce qui est affiché (D50) ; sinon, ce que prévoit la vue. */
   affichage?: Partial<Affichage>;
   /**
@@ -536,6 +603,23 @@ export type Schema = {
    */
   marquage?: Partial<Marquage>;
 };
+
+/** Le tracé des câbles d'un schéma (37C) : droits, à angle ou courbes. */
+export type TraceCables = "droits" | "coudes" | "courbes";
+export const TRACES_CABLES: { valeur: TraceCables; nom: string }[] = [
+  { valeur: "droits", nom: "Droits" },
+  { valeur: "coudes", nom: "À angle" },
+  { valeur: "courbes", nom: "Courbes" },
+];
+export const traceCablesDe = (schema: Pick<Schema, "cablesCoudes" | "cablesCourbes">): TraceCables =>
+  schema.cablesCourbes ? "courbes" : schema.cablesCoudes ? "coudes" : "droits";
+/** Règle le tracé des câbles du schéma : seule la clé qui sert s'écrit. */
+export function reglerTraceCables(schema: Schema, trace: TraceCables): void {
+  delete schema.cablesCoudes;
+  delete schema.cablesCourbes;
+  if (trace === "coudes") schema.cablesCoudes = true;
+  if (trace === "courbes") schema.cablesCourbes = true;
+}
 
 /** Ce qu'un schéma marque dans les fiches (34D) : noms d'équipements et d'hôtes, adresses, VLAN. */
 export type Marquage = { noms: boolean; adresses: boolean; vlan: boolean };

@@ -188,7 +188,7 @@ public sealed partial class SchemasPageTests
         // « Nouveau schéma ▾ » : vide, depuis un modèle, depuis un fichier draw.io, ou en réunissant des schémas.
         scene.Script("document.querySelector('.entete-accueil .bouton.principal').click()");
         Expect(scene, "document.querySelector('.menu[role=menu]') !== null");
-        Assert.AreEqual("Schéma vide|Depuis un modèle… Petit bureau, étage…|Depuis un fichier draw.io…|Réunir des schémas…", TextOf(scene, "[...document.querySelectorAll('.menu [role=menuitem]')].map((b) => b.textContent.trim().replace(/\\s+/g, ' ')).join('|')"));
+        Assert.AreEqual("Schéma vide|Depuis un modèle… Petit bureau, étage…|Depuis un fichier draw.io ou Visio…|Réunir des schémas…", TextOf(scene, "[...document.querySelectorAll('.menu [role=menuitem]')].map((b) => b.textContent.trim().replace(/\\s+/g, ' ')).join('|')"));
         Assert.AreEqual("true", scene.Script("(() => { const m = document.querySelector('.menu[role=menu]').getBoundingClientRect(); return m.left >= 0 && m.right <= innerWidth; })()"));
         Expect(scene, "document.getAnimations().length === 0");
         scene.Picture($"schemas-accueil-nouveau-{suffix}");

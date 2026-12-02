@@ -643,8 +643,10 @@ public sealed partial class ConversionPageViewModel : ObservableObject
         Written = 0;
         Verified = 0;
         Total = 0;
-        var progress = new Progress<ConversionProgress>(Show);
+        // Un compte par fichier : l'interface le montre à son rythme, pas à celui de la conversion.
+        var progress = new PacedProgress<ConversionProgress>(Show);
         var report = await RunAsync(EncryptionText.Converting, () => Outcome.Of(convert(progress))).ConfigureAwait(true);
+        progress.Flush();
         Destination = report.Value.Succeeded ? report.Value.Destination : null;
         if (report.Value.Succeeded)
         {

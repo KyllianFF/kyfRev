@@ -1,6 +1,11 @@
-// La page cachée qui dessine les schémas et les graphiques : Mermaid, en mode strict, rien
-// d'autre. Elle reçoit du code, et rend une image : aucun lien ni aucun script d'un
-// schéma ne peut y agir, puisqu'il ne reste qu'un dessin.
+// La page cachée qui dessine les schémas et les graphiques : Mermaid, en mode strict, et les
+// formules que la lecture ne sait pas dessiner : KaTeX, sans confiance. Elle reçoit du code,
+// et rend une image : aucun lien ni aucun script d'un schéma ne peut y agir, puisqu'il ne
+// reste qu'un dessin.
+
+import katex from "katex";
+import feuilleKatex from "katex/dist/katex.min.css?raw";
+import { AJUSTEMENTS, CLASSE, couleurSure, enveloppe, premiereFamille, readresse, separe, tailleSure } from "./formules";
 
 declare const mermaid: {
   initialize(configuration: unknown): void;
@@ -17,7 +22,8 @@ declare const chrome: {
 type Demande =
   | { id: number; code: string; theme: Record<string, string> }
   | { id: number; svg: string }
-  | { id: number; reseau: string; couleurs: Record<string, string> };
+  | { id: number; reseau: string; couleurs: Record<string, string> }
+  | { id: number; formule: string; bloc: boolean; taille: number; couleur: string };
 
 /** Une image deux fois plus fine que sa taille : elle reste nette sur un écran agrandi. */
 const FINESSE = 2;
@@ -139,6 +145,75 @@ function texteDe(octets: Uint8Array): string {
   }
 }
 
+/** Les polices de KaTeX, écrites dans le paquet : une image SVG n'en charge aucune du dehors. */
+const POLICES = import.meta.glob("../node_modules/katex/dist/fonts/*.woff2", {
+  query: "?inline",
+  import: "default",
+  eager: true,
+}) as Record<string, string>;
+
+const POLICE_PAR_NOM = new Map(Object.entries(POLICES).map(([chemin, adresse]) => [chemin.slice(chemin.lastIndexOf("/") + 1), adresse]));
+
+const { faces: FACES, reste: RESTE_KATEX } = separe(feuilleKatex);
+
+/** La marge autour d'une formule, en pixels : l'italique d'une lettre dépasse parfois de sa boîte. */
+const MARGE = 2;
+
+let feuillePosee = false;
+
+/** La feuille de KaTeX dans la page, ses polices prises à côté de la page (`polices/`), comme l'éditeur. */
+function poserFeuille(): void {
+  if (feuillePosee) return;
+  const style = document.createElement("style");
+  style.textContent = FACES.map(({ regle }) => readresse(regle, (nom) => `polices/${nom}`)).join("") + RESTE_KATEX + AJUSTEMENTS;
+  document.head.append(style);
+  feuillePosee = true;
+}
+
+type DemandeDeFormule = { formule: string; bloc: boolean; taille: number; couleur: string };
+
+/**
+ * La formule composée par KaTeX à la taille et à la couleur du texte, mesurée dans la page, puis
+ * mise dans un SVG avec la feuille et les seules polices qu'elle emploie. Une formule fausse
+ * lève l'erreur de KaTeX : la lecture la garde en texte.
+ */
+async function formule(demande: DemandeDeFormule): Promise<{ source: string; largeur: number; hauteur: number }> {
+  poserFeuille();
+  const html = katex.renderToString(demande.formule, {
+    displayMode: demande.bloc,
+    throwOnError: true,
+    trust: false,
+    strict: "ignore",
+    output: "html",
+  });
+  const boite = document.createElement("div");
+  boite.className = CLASSE;
+  boite.setAttribute(
+    "style",
+    `position:absolute;left:0;top:0;display:inline-block;white-space:nowrap;padding:${MARGE}px;` +
+      `font-size:${tailleSure(demande.taille)}px;color:${couleurSure(demande.couleur)}`,
+  );
+  boite.innerHTML = html;
+  document.body.append(boite);
+  try {
+    // Les polices se chargent à la première mise en page : la mesure attend qu'elles soient là.
+    boite.getBoundingClientRect();
+    await document.fonts.ready;
+    const cadre = boite.getBoundingClientRect();
+    const largeur = Math.max(1, Math.ceil(cadre.width));
+    const hauteur = Math.max(1, Math.ceil(cadre.height));
+    const elements = [boite, ...boite.querySelectorAll("*")];
+    const familles = new Set(elements.map((element) => premiereFamille(getComputedStyle(element).fontFamily)));
+    const polices = FACES.filter(({ famille }) => familles.has(famille))
+      .map(({ regle }) => readresse(regle, (nom) => POLICE_PAR_NOM.get(nom)))
+      .join("");
+    const xhtml = new XMLSerializer().serializeToString(boite);
+    return { source: enveloppe(xhtml, polices + RESTE_KATEX + AJUSTEMENTS, largeur, hauteur), largeur, hauteur };
+  } finally {
+    boite.remove();
+  }
+}
+
 function adresseSvg(source: string): string {
   const octets = new TextEncoder().encode(source);
   let binaire = "";
@@ -155,6 +230,9 @@ async function sourceDe(demande: Demande): Promise<{ source: string; largeur: nu
     const dessin = (window as unknown as { kyfRevReseau?: (texte: string, couleurs: Record<string, string>) => string }).kyfRevReseau;
     if (!dessin) throw new Error("Le dessin des schémas réseau n'est pas chargé.");
     return dimensionneFichier(dessin(demande.reseau, demande.couleurs));
+  }
+  if ("formule" in demande) {
+    return formule(demande);
   }
   if ("svg" in demande) {
     return dimensionneFichier(texteDe(Uint8Array.from(atob(demande.svg), (lettre) => lettre.charCodeAt(0))));
@@ -191,7 +269,7 @@ async function dessiner(demande: Demande): Promise<void> {
   }
 }
 
-// Un dessin après l'autre : Mermaid n'en fait qu'un à la fois.
+// Un dessin après l'autre : Mermaid n'en fait qu'un à la fois, et une formule se mesure seule dans la page.
 let chaine = Promise.resolve();
 chrome.webview.addEventListener("message", (evenement) => {
   chaine = chaine.then(() => dessiner(evenement.data as Demande));

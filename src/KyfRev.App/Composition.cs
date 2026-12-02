@@ -206,6 +206,8 @@ internal static class Composition
                 VaultChanged,
                 () => provider.GetRequiredService<ActiveModules>().Find<QuoteUseCases>())
             {
+                // Les conflits réglés (rangée 37A) se défont depuis la corbeille.
+                Conflicts = provider.GetRequiredService<MaintenanceUseCases>(),
                 // Un coffre chiffré choisi d'ici attend sa clé : son écran la demande, l'actuel restant ouvert derrière.
                 Settle = (state, retry) => provider.GetRequiredService<ShellViewModel>().Computers?.SettleAsync(state, retry) ?? Task.FromResult<AppState?>(null),
                 VaultLocked = state => VaultStartup.ShowUnlock(
@@ -280,7 +282,12 @@ internal static class Composition
             provider.GetRequiredService<ActiveModules>().Load,
             provider.GetRequiredService<ExtensionSettingsViewModel>()));
         services.AddSingleton<GeneralSettingsViewModel>();
-        services.AddSingleton(provider => new UpdateChecker(provider.GetRequiredService<IOnlineReader>(), ExtensionCatalogue.KnownKeys, Version));
+        // La dernière annonce prise est retenue sur ce poste : une annonce signée plus ancienne, rejouée, est refusée.
+        services.AddSingleton(provider => new UpdateChecker(
+            provider.GetRequiredService<IOnlineReader>(),
+            ExtensionCatalogue.KnownKeys,
+            Version,
+            Path.Combine(provider.GetRequiredService<VaultLocations>().LocalData, UpdateChecker.SeenFileName)));
         services.AddSingleton(_ => new FileDownloader(Version));
         // Seule une copie installée se met à jour d'ici : la portable et celle du développement ouvrent la page de la version.
         services.AddSingleton(provider => new UpdateFlow(
@@ -348,7 +355,9 @@ internal static class Composition
             shell.Updates = provider.GetRequiredService<UpdateFlow>();
             // Un coffre ouvert sur plusieurs postes : la question avant de l'ouvrir, la lecture seule, l'avis d'un autre poste.
             var vaults = provider.GetRequiredService<VaultUseCases>();
-            var computers = new ComputersViewModel(vaults, clock);
+            // Son dossier est regardé : ce qu'un autre poste y écrit, par la synchronisation, se relit dans la fiche montrée.
+            var computers = new ComputersViewModel(vaults, clock, provider.GetRequiredService<IDiskWatcher>());
+            computers.DiskChanged = changes => _ = RereadShownSheetAsync(shell, changes);
             computers.Reopened = state =>
             {
                 if (state.Locked is not null)
@@ -437,6 +446,8 @@ internal static class Composition
             provider.GetRequiredService<DefinitionsPageViewModel>().SheetActions = sheetActions;
             provider.GetRequiredService<ExtensionEngine>().Screen = new ExtensionScreen(shell, provider.GetRequiredService<ReviewNavigation>());
             provider.GetRequiredService<DashboardPageViewModel>().ExtensionCards = extensionPages.CardsAsync;
+            // Aujourd'hui compte les problèmes de santé à chaque visite : la pastille de « Santé du coffre » suit (comme la 0.x).
+            provider.GetRequiredService<DashboardPageViewModel>().HealthCounted = provider.GetRequiredService<HealthPageViewModel>().Count;
             shell.WorkspaceOpening += (_, _) =>
             {
                 extensionPages.VaultChanged();
@@ -478,6 +489,7 @@ internal static class Composition
         services.AddTransient<ShellWindow>();
         // Le coffre chiffré se verrouille, à la demande ou de lui-même : rien de lui ne reste dans les vues.
         services.AddSingleton<IUserPresence, UserPresence>();
+        services.AddSingleton<IDiskWatcher>(_ => new DiskWatcher());
         services.AddSingleton<LockDelay>();
         services.AddSingleton(provider => new VaultLocking(
             provider.GetRequiredService<ShellViewModel>(),
@@ -534,6 +546,10 @@ internal static class Composition
                 ? count.Value
                 : null;
         dashboard.OpenResisting = () => Open(CorePages.Statistics);
+        // Aujourd'hui sur le téléphone (rangée 35D) : le réglage, refusé à un coffre chiffré, et la question des cases cochées.
+        var vaults = provider.GetRequiredService<VaultUseCases>();
+        provider.GetRequiredService<SettingsPageViewModel>().TodayFile = new TodayFileSettingsViewModel(machine, () => vaults.State().Encrypted, () => vaults.State().Vault);
+        dashboard.TodayFile = new TodayFilePromptViewModel(provider.GetRequiredService<KyfRevApplication>().TodayFile, machine);
     }
 
     /// <summary>Le dossier des sauvegardes de chaque coffre : celui choisi sur ce poste, s'il y en a un.</summary>
@@ -590,6 +606,27 @@ internal static class Composition
     /// lui ne se montre sous le nouveau, pas même le temps d'une lecture ; un brouillon ne s'écrit jamais dans le nouveau, et
     /// une clé de récupération préparée pour l'ancien ne s'y montre pas.
     /// </summary>
+    /// <summary>
+    /// La synchronisation a changé le coffre ouvert : la fiche montrée se relit si elle est concernée, et un avis discret le
+    /// dit quand son texte a changé sous les yeux de l'utilisateur ; un conflit se montre dans l'écriture, comme d'habitude.
+    /// </summary>
+    internal static async Task RereadShownSheetAsync(ShellViewModel shell, DiskChanges changes)
+    {
+        // Des révisions faites ici et sur un autre poste, sans qu'ils se voient, viennent d'être réunies : l'avis le dit, et
+        // Santé du coffre de quoi le défaire.
+        if (changes.Merged.Count > 0)
+        {
+            shell.Notice = MergeText.TrackingRereadOf(changes.Merged.Count);
+        }
+        if (shell.Current.Page is SheetPageViewModel page
+            && await page.OnDiskChangedAsync(changes).ConfigureAwait(true) == SyncedSheet.Reloaded
+            && changes.ChangesText(page.SheetId)
+            && ReferenceEquals(shell.Current.Page, page))
+        {
+            shell.Notice = ComputersText.SheetRereadOf(page.Reading?.Title ?? string.Empty);
+        }
+    }
+
     internal static void VaultChanged(IServiceProvider provider)
     {
         foreach (var view in ForgettingViews(provider))

@@ -13,6 +13,85 @@
   <DockPanel>
   <pages:FirstTip x:Name="WritingTip" DockPanel.Dock="Top" Mark="{x:Static pages:FirstUse.WritingTipRead}" Title="{x:Static pages:FirstTipText.WritingTitle}"
                   Text="{x:Static pages:FirstTipText.WritingText}" MaxWidth="560" HorizontalAlignment="Center" Margin="0,0,0,8" />
+  <!-- À l'étroit (38C), « Régler » ouvre les réglages de l'exercice choisi en tiroir, par le bas : le type, ses réglages,
+       Supprimer et Fait. Le texte reste au-dessus, la carte en vue. -->
+  <Border x:Name="ExerciseDrawer" DockPanel.Dock="Bottom" Background="{DynamicResource Kyf.Brush.Surface}" BorderBrush="{DynamicResource Kyf.Brush.Divider}" BorderThickness="1,1,1,0"
+          CornerRadius="12,12,0,0" Padding="16,6,16,12" Margin="0,8,0,0" kyf:Transitions.Shown="{Binding ShowsExerciseDrawer}" kyf:Transitions.ShownFrom="Bottom"
+          AutomationProperties.Name="{x:Static editing:ExerciseWritingText.DrawerTitle}" KeyDown="OnExerciseDrawerKey">
+    <StackPanel>
+      <Border Width="36" Height="4" CornerRadius="2" Background="{DynamicResource Kyf.Brush.Divider}" HorizontalAlignment="Center" Margin="0,0,0,10" />
+      <TextBlock Text="{x:Static editing:ExerciseWritingText.DrawerTitle}" FontWeight="SemiBold" FontSize="{DynamicResource Kyf.FontSize.Subtitle}" Foreground="{DynamicResource Kyf.Brush.Text}" Margin="0,0,0,10" />
+      <TextBlock Text="{x:Static editing:ExerciseWritingText.TypeGroup}" Style="{DynamicResource Kyf.Text.Caption}" Margin="0,0,0,4" />
+      <Border BorderBrush="{DynamicResource Kyf.Brush.ControlBorder}" BorderThickness="1" CornerRadius="{DynamicResource Kyf.Radius.Control}" Padding="2" Margin="0,0,0,12">
+        <UniformGrid x:Name="DrawerExerciseTypes" Rows="1" />
+      </Border>
+      <TextBlock Text="{x:Static editing:ExerciseWritingText.Unknown}" Style="{DynamicResource Kyf.Text.Secondary}" TextWrapping="Wrap" Margin="0,0,0,12"
+                 Visibility="{Binding IsUnknownExercise, Converter={StaticResource Visible}}" />
+      <!-- Sous-réseaux : les masques, de … à …. -->
+      <StackPanel Visibility="{Binding IsSubnetExercise, Converter={StaticResource Visible}}" Margin="0,0,0,12">
+        <TextBlock Text="{x:Static editing:ExerciseWritingText.Masks}" Style="{DynamicResource Kyf.Text.Caption}" Margin="0,0,0,4" />
+        <StackPanel Orientation="Horizontal">
+          <TextBlock Text="{x:Static editing:ExerciseWritingText.From}" Foreground="{DynamicResource Kyf.Brush.Text}" VerticalAlignment="Center" Margin="0,0,8,0" />
+          <ComboBox x:Name="DrawerMaskLowBox" MinWidth="80" ItemsSource="{x:Static editing:SheetEditorViewModel.MaskChoices}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                    SelectedValue="{Binding ExerciseMaskLow}" AutomationProperties.Name="{x:Static editing:ExerciseWritingText.MaskLow}" />
+          <TextBlock Text="{x:Static editing:ExerciseWritingText.To}" Foreground="{DynamicResource Kyf.Brush.Text}" VerticalAlignment="Center" Margin="8,0" />
+          <ComboBox x:Name="DrawerMaskHighBox" MinWidth="80" ItemsSource="{x:Static editing:SheetEditorViewModel.MaskChoices}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                    SelectedValue="{Binding ExerciseMaskHigh}" AutomationProperties.Name="{x:Static editing:ExerciseWritingText.MaskHigh}" />
+        </StackPanel>
+      </StackPanel>
+      <!-- VLSM : le réseau à découper, le nombre de besoins. -->
+      <WrapPanel Visibility="{Binding IsVlsmExercise, Converter={StaticResource Visible}}" Margin="0,0,0,4">
+        <StackPanel Margin="0,0,16,8">
+          <TextBlock Text="{x:Static editing:ExerciseWritingText.Network}" Style="{DynamicResource Kyf.Text.Caption}" Margin="0,0,0,4" />
+          <ComboBox x:Name="DrawerNetworkBox" MinWidth="80" ItemsSource="{x:Static editing:SheetEditorViewModel.NetworkChoices}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                    SelectedValue="{Binding ExerciseNetwork}" AutomationProperties.Name="{x:Static editing:ExerciseWritingText.Network}" />
+        </StackPanel>
+        <StackPanel Margin="0,0,0,8">
+          <TextBlock Text="{x:Static editing:ExerciseWritingText.Needs}" Style="{DynamicResource Kyf.Text.Caption}" Margin="0,0,0,4" />
+          <ComboBox x:Name="DrawerNeedsBox" MinWidth="80" ItemsSource="{x:Static editing:SheetEditorViewModel.NeedsChoices}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                    SelectedValue="{Binding ExerciseNeeds}" AutomationProperties.Name="{x:Static editing:ExerciseWritingText.Needs}" />
+        </StackPanel>
+      </WrapPanel>
+      <!-- Binaire : les bits ; hexadécimal : les chiffres ; les deux : le nombre de questions. -->
+      <WrapPanel Visibility="{Binding HasExerciseQuestions, Converter={StaticResource Visible}}" Margin="0,0,0,4">
+        <StackPanel Margin="0,0,16,8" Visibility="{Binding IsBinaryExercise, Converter={StaticResource Visible}}">
+          <TextBlock Text="{x:Static editing:ExerciseWritingText.Bits}" Style="{DynamicResource Kyf.Text.Caption}" Margin="0,0,0,4" />
+          <ComboBox x:Name="DrawerBitsBox" MinWidth="80" ItemsSource="{x:Static editing:SheetEditorViewModel.BitsChoices}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                    SelectedValue="{Binding ExerciseBits}" AutomationProperties.Name="{x:Static editing:ExerciseWritingText.Bits}" />
+        </StackPanel>
+        <StackPanel Margin="0,0,16,8" Visibility="{Binding IsHexadecimalExercise, Converter={StaticResource Visible}}">
+          <TextBlock Text="{x:Static editing:ExerciseWritingText.Digits}" Style="{DynamicResource Kyf.Text.Caption}" Margin="0,0,0,4" />
+          <ComboBox x:Name="DrawerDigitsBox" MinWidth="80" ItemsSource="{x:Static editing:SheetEditorViewModel.DigitsChoices}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                    SelectedValue="{Binding ExerciseDigits}" AutomationProperties.Name="{x:Static editing:ExerciseWritingText.Digits}" />
+        </StackPanel>
+        <StackPanel Margin="0,0,0,8">
+          <TextBlock Text="{x:Static editing:ExerciseWritingText.Questions}" Style="{DynamicResource Kyf.Text.Caption}" Margin="0,0,0,4" />
+          <ComboBox x:Name="DrawerQuestionsBox" MinWidth="80" ItemsSource="{x:Static editing:SheetEditorViewModel.QuestionsChoices}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                    SelectedValue="{Binding ExerciseQuestions}" AutomationProperties.Name="{x:Static editing:ExerciseWritingText.Questions}" />
+        </StackPanel>
+      </WrapPanel>
+      <!-- Les adresses : sous-réseaux et VLSM. -->
+      <StackPanel Visibility="{Binding HasExerciseAddresses, Converter={StaticResource Visible}}" Margin="0,0,0,12">
+        <TextBlock Text="{x:Static editing:ExerciseWritingText.Addresses}" Style="{DynamicResource Kyf.Text.Caption}" Margin="0,0,0,4" />
+        <StackPanel Orientation="Horizontal">
+          <RadioButton x:Name="DrawerPrivateChoice" Style="{DynamicResource Kyf.Button.Tool}" Padding="12,0" Margin="0,0,2,0" GroupName="DrawerExerciseAddresses" Content="{x:Static editing:ExerciseWritingText.Private}"
+                       Command="{Binding SetExerciseCommand}" CommandParameter="adresses=privees" IsChecked="{Binding IsPrivateExercise, Mode=OneWay}" />
+          <RadioButton x:Name="DrawerEverywhereChoice" Style="{DynamicResource Kyf.Button.Tool}" Padding="12,0" GroupName="DrawerExerciseAddresses" Content="{x:Static editing:ExerciseWritingText.All}"
+                       Command="{Binding SetExerciseCommand}" CommandParameter="adresses=toutes" IsChecked="{Binding IsEverywhereExercise, Mode=OneWay}" />
+        </StackPanel>
+      </StackPanel>
+      <DockPanel>
+        <Button x:Name="DrawerDoneButton" DockPanel.Dock="Right" Style="{DynamicResource Kyf.Button.Primary}" Padding="20,0" Content="{x:Static editing:ExerciseWritingText.Done}" Command="{Binding CloseExerciseDrawerCommand}" />
+        <Button x:Name="DrawerDeleteButton" HorizontalAlignment="Left" Padding="12,0" Command="{Binding DeleteExerciseCommand}" ToolTip="{x:Static editing:ExerciseWritingText.DeleteHelp}"
+                AutomationProperties.Name="{x:Static editing:ExerciseWritingText.DeleteExercise}">
+          <StackPanel Orientation="Horizontal">
+            <editing:RibbonGlyph Icon="{x:Static editing:RibbonIcons.Delete}" Margin="0,0,6,0" VerticalAlignment="Center" Foreground="{DynamicResource Kyf.Brush.Critical}" />
+            <TextBlock Text="{x:Static editing:ExerciseWritingText.Delete}" VerticalAlignment="Center" Foreground="{DynamicResource Kyf.Brush.Critical}" />
+          </StackPanel>
+        </Button>
+      </DockPanel>
+    </StackPanel>
+  </Border>
   <Grid>
     <!-- Par défaut, le texte se modifie à sa place. -->
     <ContentControl x:Name="VisualHost" Focusable="False" IsTabStop="False" Visibility="{Binding IsVisualShown, Converter={StaticResource Visible}}" />
@@ -32,7 +111,8 @@
     </UniformGrid>
 
     <!-- Les fiches proposées après « [[ » : la frappe continue dans le champ, qui passe ses touches à la liste. -->
-    <Popup x:Name="ProposalsPopup" IsOpen="{Binding HasProposals, Mode=OneWay}" PlacementTarget="{Binding ElementName=VisualHost}" Placement="Relative" StaysOpen="True" Focusable="False">
+    <Popup x:Name="ProposalsPopup" IsOpen="{Binding HasProposals, Mode=OneWay}" PlacementTarget="{Binding ElementName=VisualHost}" Placement="Relative" StaysOpen="True" Focusable="False"
+           AllowsTransparency="True" kyf:Transitions.GrowsOnOpen="True">
       <Border Background="{DynamicResource Kyf.Brush.Surface}" BorderBrush="{DynamicResource Kyf.Brush.ControlBorder}" BorderThickness="1" MinWidth="240" MaxWidth="420" Padding="4">
         <ListBox x:Name="ProposalsList" ItemsSource="{Binding Proposals}" SelectedItem="{Binding ActiveProposal}" Focusable="False"
                  ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{x:Static editing:EditingText.Proposals}">

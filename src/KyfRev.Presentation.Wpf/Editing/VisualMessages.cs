@@ -38,6 +38,10 @@ namespace KyfRev.Presentation.Wpf.Editing;
 [JsonDerivedType(typeof(RedoRequest), "redo")]
 [JsonDerivedType(typeof(FocusRequest), "focus")]
 [JsonDerivedType(typeof(GoToHeadingRequest), "goToHeading")]
+[JsonDerivedType(typeof(GoToAnchorRequest), "goToAnchor")]
+[JsonDerivedType(typeof(AskAnchorRequest), "askAnchor")]
+[JsonDerivedType(typeof(VeilRequest), "veil")]
+[JsonDerivedType(typeof(UnveilRequest), "unveil")]
 [JsonDerivedType(typeof(ClipboardRequest), "clipboard")]
 [JsonDerivedType(typeof(ListOpenRequest), "listOpen")]
 [JsonDerivedType(typeof(InsertDiagramRequest), "insertDiagram")]
@@ -50,6 +54,8 @@ namespace KyfRev.Presentation.Wpf.Editing;
 [JsonDerivedType(typeof(PaperRequest), "paper")]
 [JsonDerivedType(typeof(GoToPageRequest), "goToPage")]
 [JsonDerivedType(typeof(CropRequest), "crop")]
+[JsonDerivedType(typeof(InsertExerciseRequest), "insertExercise")]
+[JsonDerivedType(typeof(ExerciseRequest), "exercise")]
 internal abstract record EditorRequest;
 
 /// <summary>Ouvre ce Markdown : rien à enregistrer, rien à annuler.</summary>
@@ -153,6 +159,26 @@ internal sealed record FocusRequest : EditorRequest;
 /// <summary>Amène un titre en haut de la vue.</summary>
 internal sealed record GoToHeadingRequest(string Title, int Occurrence) : EditorRequest;
 
+/// <summary>
+/// Met d'un coup le bloc de texte de l'ancre (la clé de son texte, son rang parmi ceux de même clé, son rang parmi tous) à
+/// <paramref name="Offset"/> pixels de la page sous le haut de la vue : la lecture qu'on quitte l'avait là. La page répond
+/// <see cref="AnchoredEvent"/>.
+/// </summary>
+internal sealed record GoToAnchorRequest(string Key, int Occurrence, int Rank, double Offset) : EditorRequest;
+
+/// <summary>Demande l'ancre de la vue : le bloc de texte en haut, et son haut. La page répond <see cref="AnchorEvent"/>.</summary>
+internal sealed record AskAnchorRequest(int Id) : EditorRequest;
+
+/// <summary>
+/// Pose par-dessus le texte cette image (une adresse <c>data:</c>) de la lecture qu'on quitte, à la taille de la vue, avant
+/// que la page ne se montre ; elle s'effacera en <paramref name="Duration"/> millisecondes à <see cref="UnveilRequest"/>.
+/// La page ne répond à <see cref="GoToAnchorRequest"/> qu'une fois l'image prête.
+/// </summary>
+internal sealed record VeilRequest(string Image, int Duration) : EditorRequest;
+
+/// <summary>La page est à l'écran : l'image posée par <see cref="VeilRequest"/> s'efface en fondu enchaîné sur elle.</summary>
+internal sealed record UnveilRequest : EditorRequest;
+
 /// <summary>Couper, copier, coller, coller sans mise en forme.</summary>
 internal sealed record ClipboardRequest(string Action) : EditorRequest;
 
@@ -200,6 +226,19 @@ internal sealed record GoToPageRequest(int Page) : EditorRequest;
 /// </summary>
 internal sealed record CropRequest(string Action, string? Value = null) : EditorRequest;
 
+/// <summary>
+/// Insère un exercice neuf de ce type (rangée 38A), sans réglage écrit : <c>sous-reseau</c>, <c>vlsm</c>, <c>binaire</c> ou
+/// <c>hexadecimal</c>. Il est choisi : l'onglet Exercice s'ouvre sur lui.
+/// </summary>
+internal sealed record InsertExerciseRequest(string Type) : EditorRequest;
+
+/// <summary>
+/// Règle l'exercice choisi (rangée 38A) : « type » (un autre type, qui garde les réglages qui servent encore), « masques-de » et
+/// « masques-a », « reseau », « besoins », « bits », « chiffres », « questions » (un nombre), « adresses » (<c>privees</c> ou
+/// <c>toutes</c>) ; un réglage remis à sa valeur conseillée s'efface du bloc. « exemple » tire un autre énoncé, sans rien écrire.
+/// </summary>
+internal sealed record ExerciseRequest(string Change, string? Value = null) : EditorRequest;
+
 /// <summary>Entre dans le code du bloc à cet endroit.</summary>
 internal sealed record ShowBlockCodeRequest(int Position) : EditorRequest;
 
@@ -207,6 +246,8 @@ internal sealed record ShowBlockCodeRequest(int Position) : EditorRequest;
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
 [JsonDerivedType(typeof(ReadyEvent), "ready")]
 [JsonDerivedType(typeof(TextLoadedEvent), "loaded")]
+[JsonDerivedType(typeof(AnchoredEvent), "anchored")]
+[JsonDerivedType(typeof(AnchorEvent), "anchor")]
 [JsonDerivedType(typeof(EditedEvent), "edited")]
 [JsonDerivedType(typeof(TextEvent), "text")]
 [JsonDerivedType(typeof(SaveEvent), "save")]
@@ -221,6 +262,7 @@ internal sealed record ShowBlockCodeRequest(int Position) : EditorRequest;
 [JsonDerivedType(typeof(PagesEvent), "pages")]
 [JsonDerivedType(typeof(AskDiagramEvent), "askDiagram")]
 [JsonDerivedType(typeof(EditDiagramEvent), "editDiagram")]
+[JsonDerivedType(typeof(ExerciseSettingsEvent), "exerciseSettings")]
 internal abstract record EditorEvent;
 
 /// <summary>La page est prête.</summary>
@@ -229,6 +271,13 @@ internal sealed record ReadyEvent : EditorEvent;
 /// <summary>Le texte demandé est dans la page : elle peut être montrée.</summary>
 /// <param name="Top">Le haut de sa première ligne, depuis le haut de la vue, en pixels de la page.</param>
 internal sealed record TextLoadedEvent(double Top = 0) : EditorEvent;
+
+/// <summary>Le bloc de l'ancre est à sa place, ou aussi près qu'il le peut : la page peut être montrée.</summary>
+/// <param name="Top">Le haut où il est arrivé, en pixels de la page ; rien s'il ne s'est pas retrouvé.</param>
+internal sealed record AnchoredEvent(double? Top = null) : EditorEvent;
+
+/// <summary>L'ancre de la vue, demandée par <see cref="AskAnchorRequest"/> ; sans clé, la fiche n'a pas de texte.</summary>
+internal sealed record AnchorEvent(int Id, string? Key, int Occurrence = 0, int Rank = 0, double Offset = 0) : EditorEvent;
 
 /// <summary>L'utilisateur a modifié le texte ; le Markdown suit.</summary>
 internal sealed record EditedEvent : EditorEvent;
@@ -244,7 +293,7 @@ internal sealed record SaveEvent : EditorEvent;
 /// <c>InOrder</c> : la liste numérotée du curseur se révise dans l'ordre (rangée 33C) ; rien hors d'une liste qui peut
 /// l'être.
 /// </remarks>
-internal sealed record ToolsEvent(bool Bold, bool Italic, bool Underline, bool Strike, bool Superscript, bool Subscript, bool Link, int Heading, bool InCode, ListKind? List, bool Table, string? Color, string? Size, TextAlign Align, bool CanUndo, bool CanRedo, TableState? TableLook = null, bool Code = false, bool Quote = false, ImageState? ImageLook = null, NetworkState? Network = null, bool? InOrder = null) : EditorEvent;
+internal sealed record ToolsEvent(bool Bold, bool Italic, bool Underline, bool Strike, bool Superscript, bool Subscript, bool Link, int Heading, bool InCode, ListKind? List, bool Table, string? Color, string? Size, TextAlign Align, bool CanUndo, bool CanRedo, TableState? TableLook = null, bool Code = false, bool Quote = false, ImageState? ImageLook = null, NetworkState? Network = null, bool? InOrder = null, ExerciseState? Exercise = null) : EditorEvent;
 
 /// <summary>Ctrl+K, ou la réponse à une demande : le lien à préremplir.</summary>
 internal sealed record AskLinkEvent(string Label, string Address) : EditorEvent;
@@ -260,9 +309,10 @@ internal sealed record ListKeyEvent(string Key) : EditorEvent;
 
 /// <summary>
 /// Un clic droit : ce qu'il faut pour le menu natif. Sur la marque d'un saut de page ou d'une page blanche, sa position
-/// (<c>PageMarkPosition</c>) : le menu ne propose alors que de la supprimer.
+/// (<c>PageMarkPosition</c>) : le menu ne propose alors que de la supprimer. Sur un exercice, sa position
+/// (<c>ExercisePosition</c>) : le menu de l'exercice (rangée 38A).
 /// </summary>
-internal sealed record MenuEvent(string? Word, int WordStart, bool HasSelection, bool InCode, bool InTable, bool OnLink, int? DrawingPosition = null, string? DrawingLanguage = null, string? DrawingCode = null, int? ImagePosition = null, string? ImageAddress = null, string? ImageTitle = null, bool Bold = false, bool Italic = false, bool Underline = false, bool Strike = false, int? CodePosition = null, int? PageMarkPosition = null, bool PageMarkBlank = false) : EditorEvent;
+internal sealed record MenuEvent(string? Word, int WordStart, bool HasSelection, bool InCode, bool InTable, bool OnLink, int? DrawingPosition = null, string? DrawingLanguage = null, string? DrawingCode = null, int? ImagePosition = null, string? ImageAddress = null, string? ImageTitle = null, bool Bold = false, bool Italic = false, bool Underline = false, bool Strike = false, int? CodePosition = null, int? PageMarkPosition = null, bool PageMarkBlank = false, int? ExercisePosition = null) : EditorEvent;
 
 /// <summary>Une image collée ou déposée ; sans contenu, elle est trop lourde pour être lue.</summary>
 internal sealed record DroppedEvent(string Name, string? Base64, int? Position) : EditorEvent;
@@ -281,6 +331,9 @@ internal sealed record AskDiagramEvent(string Language, string Code) : EditorEve
 
 /// <summary>L'utilisateur veut modifier ce dessin.</summary>
 internal sealed record EditDiagramEvent(string Language, string Code, int Position) : EditorEvent;
+
+/// <summary>Entrée sur l'exercice choisi : ses réglages s'ouvrent (l'onglet Exercice, ou le tiroir à l'étroit).</summary>
+internal sealed record ExerciseSettingsEvent : EditorEvent;
 
 /// <summary>
 /// Le contrat du bus : le même des deux côtés. Les types de la page (<c>tools/visual-editor/src/messages.ts</c>)
@@ -333,7 +386,7 @@ internal static class VisualContract
             _ when type == typeof(bool) => "boolean",
             _ when type == typeof(IReadOnlyList<string>) => "string[]",
             { IsEnum: true } => string.Join(" | ", Enum.GetNames(type).Select(name => $"\"{JsonNamingPolicy.CamelCase.ConvertName(name)}\"")),
-            _ when type == typeof(TableState) || type == typeof(ImageState) || type == typeof(NetworkState) => "{ " + string.Join("; ", type.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            _ when type == typeof(TableState) || type == typeof(ImageState) || type == typeof(NetworkState) || type == typeof(ExerciseState) => "{ " + string.Join("; ", type.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
                 .Where(inner => inner.CanWrite)
                 .Select(inner => $"{JsonNamingPolicy.CamelCase.ConvertName(inner.Name)}: {Shape(inner, context)}")) + " }",
             _ => "Record<string, string>",

@@ -34,6 +34,9 @@ public static class ReadingText
     /// <summary>Le plan de la fiche.</summary>
     public const string Outline = "Plan";
 
+    /// <summary>Ce que fait le bouton du plan ; « {0} » : sa touche en vigueur.</summary>
+    public const string OutlineTip = "Ouvrir ou fermer le plan de la fiche ({0})";
+
     /// <summary>Le bouton du mode concentration.</summary>
     public const string FocusToggleName = "Mode concentration";
 

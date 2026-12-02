@@ -74,6 +74,22 @@ public sealed partial class SchemasPageTests
     }
 
     /// <summary>Un vrai clic de la souris sur un élément de la page (bouton gauche, ou droit).</summary>
+    /// <summary>
+    /// Ouvre ou ferme le volet des propriétés : son bouton dans une fenêtre moyenne ; à 470 pixels (37D), « Plus » ›
+    /// « Propriétés ».
+    /// </summary>
+    private static void ToggleProperties(IslandScene scene)
+    {
+        if (scene.Script("getComputedStyle(document.querySelector('.bouton-volet')).display !== 'none'") == "true")
+        {
+            Press(scene, ".bouton-volet");
+            return;
+        }
+        Press(scene, ".ancre.plus > button");
+        scene.WaitFor("[...document.querySelectorAll('.menu[role=menu] button')].some((b) => b.textContent.trim() === 'Propriétés')");
+        scene.Script("[...document.querySelectorAll('.menu[role=menu] button')].find((b) => b.textContent.trim() === 'Propriétés').click()");
+    }
+
     private static void Press(IslandScene scene, string selector, string button = "left", int modifiers = 0)
     {
         var point = GripOf(scene, selector);
@@ -234,7 +250,7 @@ public sealed partial class SchemasPageTests
 
         // À 470 pixels, dans le tiroir des propriétés : la fenêtre tient dans la largeur.
         Narrow(scene);
-        Press(scene, ".bouton-volet");
+        ToggleProperties(scene);
         scene.WaitFor("document.querySelector('.volet.ouvert') !== null");
         scene.WaitFor("document.getAnimations().length === 0");
         Press(scene, ".proprietes .tete .plus");
@@ -291,7 +307,7 @@ public sealed partial class SchemasPageTests
         Key(scene, "ContextMenu", "ContextMenu", 0x5D);
         scene.WaitFor($"document.querySelector('{onPlan}') !== null");
         Assert.AreEqual("SW-Étage1", TextOf(scene, "document.querySelector('.proprietes .tete .nom').textContent"));
-        for (var i = 0; i < 4; i++)
+        for (var i = 0; i < 7; i++)
         {
             Key(scene, "ArrowDown", "ArrowDown", 0x28);
         }
@@ -363,7 +379,7 @@ public sealed partial class SchemasPageTests
         scene.WaitFor("document.getAnimations().length === 0");
         if (Count(scene, ".volet.ouvert") > 0)
         {
-            Press(scene, ".bouton-volet");
+            ToggleProperties(scene);
             scene.WaitFor("document.querySelector('.volet.ouvert') === null");
         }
         scene.Script("document.querySelector('svg.canevas').focus()");

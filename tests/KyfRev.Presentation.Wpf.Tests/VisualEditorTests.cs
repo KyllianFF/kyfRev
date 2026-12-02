@@ -278,7 +278,8 @@ public sealed partial class VisualEditorTests
 
             // La page connaît la durée du défilement de l'application.
             Assert.AreNotEqual("\"0ms\"", scene.Script("getComputedStyle(document.documentElement).getPropertyValue('--duree-defilement').trim()"));
-            Assert.AreEqual("0", scene.Script("Math.round(document.body.scrollTop)"));
+            // Ouverte en haut de la fiche : l'éditeur se met au bloc que la lecture avait au tiers de l'écran, à quelques pixels du haut.
+            Assert.IsLessThanOrEqualTo(40, double.Parse(scene.Script("Math.round(document.body.scrollTop)"), CultureInfo.InvariantCulture));
 
             // Le plan demande le titre : la fiche (c'est le corps de la page qui défile) part d'où elle est et glisse ; elle ne saute pas.
             // Le titre d'abord mis en page par l'éditeur : sans lui, sa position se lirait « null ».
@@ -322,7 +323,7 @@ public sealed partial class VisualEditorTests
         UiThread.Until(() => scene.Visual!.HasShownText);
         Assert.IsFalse(scene.Visual!.GaveUpWaiting, "c'est son texte qui a montré l'éditeur, pas l'attente");
         Assert.AreEqual(Visibility.Visible, scene.Visual.View.Visibility);
-        Assert.AreEqual(Visibility.Collapsed, page.SheetText.Visibility);
+        UiThread.Until(() => page.SheetText.Visibility == Visibility.Collapsed);
 
         // Retour à la lecture : le texte se lit et répond.
         scene.Page.ToggleWritingCommand.Execute(null);
@@ -353,7 +354,8 @@ public sealed partial class VisualEditorTests
         UiThread.Until(() => ReferenceEquals(System.Windows.Input.FocusManager.GetFocusedElement(scene.Window), second.View));
         Assert.AreSame(second.View, System.Windows.Input.FocusManager.GetFocusedElement(scene.Window));
         Assert.AreEqual(Visibility.Visible, second.View.Visibility);
-        Assert.AreEqual(Visibility.Collapsed, page.SheetText.Visibility);
+        // Elle part quelques images après que la fenêtre de l'éditeur s'est posée dessus, pas avant.
+        UiThread.Until(() => page.SheetText.Visibility == Visibility.Collapsed);
         Assert.IsTrue(page.SheetText.IsHitTestVisible);
     }
 
@@ -390,7 +392,8 @@ public sealed partial class VisualEditorTests
         UiThread.Until(() => spare.HasShownText, TimeSpan.FromMinutes(2));
         Assert.IsFalse(spare.GaveUpWaiting);
         UiThread.Until(() => scene.Shown.Contains("Un premier paragraphe.", StringComparison.Ordinal));
-        Assert.AreEqual(Visibility.Collapsed, page.SheetText.Visibility);
+        // La lecture laisse la place quelques images après que la fenêtre du moteur est posée et dessinée.
+        UiThread.Until(() => page.SheetText.Visibility == Visibility.Collapsed);
 
         // De retour en lecture : une réserve que personne ne prend rend sa mémoire.
         scene.Page.ToggleWritingCommand.Execute(null);
@@ -429,14 +432,29 @@ public sealed partial class VisualEditorTests
             });
             transform.AddValueChanged(page.SheetArea, (_, _) => alignment = page.SheetArea.RenderTransform as TranslateTransform ?? alignment);
             var hiddenWhenReady = false;
+            var coveredWhenReady = false;
+            var waitedForAnchor = false;
             var restedWhenShown = false;
-            page.EditorView.TextReady += (_, _) => hiddenWhenReady = scene.Visual is { HasShownText: false } waiting && waiting.View.Visibility == Visibility.Hidden;
+            page.EditorView.TextReady += (_, _) =>
+            {
+                hiddenWhenReady = scene.Visual is { HasShownText: false, IsParked: true };
+                coveredWhenReady = page.IsCovered;
+            };
+            page.EditorView.Anchored += (_, _) => waitedForAnchor = scene.Visual is { HasShownText: false, AwaitsAnchor: true };
             page.EditorView.TextShown += (_, _) => restedWhenShown = page.Body.RenderTransform == Transform.Identity && page.SheetArea.RenderTransform == Transform.Identity;
 
             scene.Page.ToggleWritingCommand.Execute(null);
             UiThread.Until(() => scene.Page.IsWriting && scene.Visual is not null);
             var visual = scene.Visual!;
             UiThread.Until(() => visual.HasShownText, TimeSpan.FromMinutes(2));
+            Assert.IsTrue(coveredWhenReady, "l'image de la lecture tient sa place, sans rien qui change dessous");
+            Assert.IsTrue(waitedForAnchor, "l'éditeur s'est mis à l'endroit de la lecture avant de se montrer");
+            // Montré, l'éditeur est par-dessus : l'image s'en va quelques images plus tard, sa fenêtre posée.
+            UiThread.Until(() => !page.IsCovered);
+            // Sa page, elle, a reçu l'image de la lecture avant de se montrer, par-dessus son texte : elle s'efface en fondu
+            // enchaîné sur lui, puis s'en va.
+            Assert.AreEqual(1, visual.VeilCount, "la page a l'image de la lecture qu'elle remplace");
+            UiThread.Until(() => scene.Script("document.querySelectorAll('.voile-bascule').length") == "0");
 
             // Le ruban a poussé la fiche : elle est partie de là où elle était, plus haut de la hauteur du ruban.
             Assert.IsNotEmpty(bodyMoves, "le corps de la fiche suit le ruban");
@@ -452,13 +470,15 @@ public sealed partial class VisualEditorTests
             Assert.AreEqual(Visibility.Visible, visual.View.Visibility);
             Assert.AreEqual(Visibility.Collapsed, page.SheetText.Visibility);
 
-            // De retour en lecture : le ruban parti, la fiche remonte en glissant.
+            // De retour en lecture : le ruban parti, la fiche remonte en glissant, sous l'image de l'éditeur qui s'efface.
             bodyMoves.Clear();
             scene.Page.ToggleWritingCommand.Execute(null);
             UiThread.Until(() => !scene.Page.IsWriting);
-            UiThread.Until(() => bodyMoves.Count > 0 && page.Body.RenderTransform == Transform.Identity);
+            Assert.IsTrue(page.IsCovered, "l'image de l'éditeur reste le temps que la lecture se mette en place");
+            UiThread.Until(() => bodyMoves.Count > 0 && page.Body.RenderTransform == Transform.Identity && !page.IsCovered);
             Assert.IsGreaterThan(20, bodyMoves[0], "elle part de plus bas, là où le ruban la tenait");
-            Assert.IsFalse(page.AlignReadingText(), "en lecture, rien à aligner");
+            Assert.IsFalse(page.SheetText.HasAnimatedProperties, "la lecture ne paraît pas en fondu depuis rien");
+            Assert.IsFalse(page.AlignOnEditor(0), "en lecture, rien à aligner");
         }
         finally
         {

@@ -56,6 +56,18 @@ public static class HealthText
     /// <summary>« Copies de conflit ({0}) ».</summary>
     public static string ConflictsTitleOf(object count) => Format("ConflictsTitle", count);
 
+    /// <summary>« Fichiers revenus à une version plus ancienne ({0}) ».</summary>
+    public static string OlderVersionsTitleOf(object count) => Format("OlderVersionsTitle", count);
+
+    /// <summary>« Dans ce coffre chiffré, ces fichiers ne sont plus la dernière version… ».</summary>
+    public static string OlderVersionsHelp => Text(nameof(OlderVersionsHelp));
+
+    /// <summary>« Garder cette version ».</summary>
+    public static string KeepThisVersion => Text(nameof(KeepThisVersion));
+
+    /// <summary>« « {0} » : la version sur le disque est gardée comme la dernière. ».</summary>
+    public static string VersionKeptOf(object name) => Format("VersionKept", name);
+
     /// <summary>« Votre outil de synchronisation a gardé deux versions… ».</summary>
     public static string ConflictsHelp => Text(nameof(ConflictsHelp));
 

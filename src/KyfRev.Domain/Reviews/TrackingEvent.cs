@@ -40,7 +40,15 @@ public sealed record ReviewEvent(
     DateOnly PlannedOn,
     int DaysLate,
     StartOrigin? Origin,
-    bool Forgotten = false) : TrackingEvent(At);
+    bool Forgotten = false) : TrackingEvent(At)
+{
+    /// <summary>
+    /// Ce que l'utilisateur a dit avant de voir (rangée 32D) : sûr ou hésitant ; rien quand il ne l'a pas dit. Comme l'oubli,
+    /// ce n'est écrit que s'il l'a dit : une révision sans lui garde sa forme d'avant, octet pour octet. Le calendrier n'en
+    /// dépend pas.
+    /// </summary>
+    public ReviewConfidence? Confidence { get; init; }
+}
 
 /// <summary>Une échéance déplacée. Ne compte pas comme une révision.</summary>
 public sealed record PostponementEvent(
@@ -99,6 +107,16 @@ public enum ReviewRecall
 
     /// <summary>« J'avais oublié » : la révision compte, et l'étape recule d'un cran.</summary>
     Forgotten,
+}
+
+/// <summary>Ce que l'utilisateur dit de lui avant de voir la réponse (rangée 32D) ; rien ne change au calendrier.</summary>
+public enum ReviewConfidence
+{
+    /// <summary>« Sûr ».</summary>
+    Sure,
+
+    /// <summary>« Hésitant ».</summary>
+    Hesitant,
 }
 
 /// <summary>Ce qu'une modification a changé dans un passage annoté.</summary>

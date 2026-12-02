@@ -35,6 +35,9 @@ public static class ComputersText
     /// <summary>« Lecture seule · ouvert aussi sur … ».</summary>
     public static string ReadOnlyBannerOf(object computers) => Format("ReadOnlyBanner", computers);
 
+    /// <summary>« « … » a changé sur un autre poste : elle est relue. ».</summary>
+    public static string SheetRereadOf(object title) => Format("SheetReread", title);
+
     /// <summary>« depuis 14 h 05 · vu il y a 2 minutes ».</summary>
     public static string SeenOf(DateTimeOffset since, TimeSpan ago)
     {

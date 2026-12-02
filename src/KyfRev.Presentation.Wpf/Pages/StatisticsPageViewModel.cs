@@ -99,7 +99,18 @@ public sealed partial class StatisticsPageViewModel : ObservableObject, INavigat
         _machine = machine;
         Resisting.Dismissed = Dismiss;
         Resisting.Reload = () => RefreshCommand.ExecuteAsync(null);
+        // Sûr ou hésitant (32D) suit la période de « Ce qui reste à chaque étape ».
+        Retention.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(RetentionViewModel.Weeks))
+            {
+                Calibration.Weeks = Retention.Weeks;
+            }
+        };
     }
+
+    /// <summary>Sûr ou hésitant, avant de voir (rangée 32D).</summary>
+    public CalibrationViewModel Calibration { get; } = new();
 
     /// <summary>Largeur sous laquelle les mesures de la révision passent à l'étroit (rangée 32F).</summary>
     public const double MeasuresCompactBelow = 860;
@@ -229,6 +240,7 @@ public sealed partial class StatisticsPageViewModel : ObservableObject, INavigat
         Folders = [];
         Retention.Forget();
         Resisting.Forget();
+        Calibration.Forget();
         IsLoaded = false;
         IsLoading = false;
         Error = null;
@@ -239,6 +251,7 @@ public sealed partial class StatisticsPageViewModel : ObservableObject, INavigat
     {
         ArgumentNullException.ThrowIfNull(measures);
         Retention.Show(measures.History);
+        Calibration.Show(measures.History);
         Resisting.Show(measures.Resisting, Threshold, measures.History.Day);
     }
 

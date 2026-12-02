@@ -192,6 +192,18 @@ public sealed record MachinePreferences
     /// <summary>« Aujourd'hui » dit aussi combien d'éléments résistent, s'il y en a. Oui par défaut.</summary>
     public bool ResistOnToday { get; init; } = true;
 
+    /// <summary>
+    /// <c>Aujourd'hui.md</c> à la racine du coffre (rangée 35D) : réécrit à l'ouverture et chaque matin à 7 h, tant que kyfRev
+    /// tourne. Coupé par défaut ; jamais pour un coffre chiffré.
+    /// </summary>
+    public bool TodayFile { get; init; }
+
+    /// <summary>Les cases cochées ailleurs dans <c>Aujourd'hui.md</c> sont relues à l'ouverture suivante. Oui par défaut.</summary>
+    public bool TodayFileReadsChecks { get; init; } = true;
+
+    /// <summary>Le jour du dernier fichier « Aujourd'hui » dont les cases ont eu leur réponse ; rien avant la première.</summary>
+    public DateOnly? TodayFileAnswered { get; init; }
+
     /// <summary>Après « J'avais oublié », l'élément revient en fin de séance (rangée 32C). Oui par défaut.</summary>
     public bool RelearnInSession { get; init; } = true;
 

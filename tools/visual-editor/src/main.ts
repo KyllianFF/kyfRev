@@ -1,13 +1,15 @@
 // Le bus entre l'éditeur et l'application : messages typés (./messages.ts est généré
 // depuis le C#), aucun objet de l'hôte exposé à la page.
 
+import type { Ancre } from "./ancre";
 import type { ActionTableau, Dessin, EtatOutils, NomMarque } from "./editeur";
 import { EditeurVisuel } from "./editeur";
-import { hautDuTexte, paraitre } from "./entree";
+import { apresDessin, hautDuTexte, paraitre } from "./entree";
 import type { Casse } from "./casse";
 import type { DepuisEditeur, VersEditeur } from "./messages";
 import { pasDEcriture } from "./lignes";
 import { poserPapier } from "./papier";
+import { type ImageDuVoile, Voile } from "./voile";
 
 declare const chrome: {
   webview: {
@@ -21,6 +23,18 @@ const IMAGE_MAX = 50 * 1024 * 1024;
 
 /** Le texte part peu après la frappe : l'hôte n'a jamais qu'un instant de retard. */
 const DELAI_TEXTE = 250;
+
+/**
+ * Le temps pendant lequel l'éditeur, ouvert à la place de la lecture, y reste : une image ou un dessin qui prend sa taille
+ * au-dessus ne fait pas glisser le texte. La molette, une touche ou un clic le rendent tout de suite à l'utilisateur.
+ */
+const TENUE_ANCRE = 1500;
+
+/** Tous les combien la place est revue pendant ce temps. */
+const PAS_TENUE = 100;
+
+/** Les gestes qui rendent la fiche à l'utilisateur. */
+const GESTES = ["wheel", "keydown", "mousedown", "touchstart"] as const;
 
 const MARQUES: Record<string, NomMarque> = {
   bold: "strong",
@@ -42,6 +56,20 @@ const CASSES: Record<string, Casse> = {
 };
 
 const envoyer = (message: DepuisEditeur) => chrome.webview.postMessage(message);
+
+/** L'image de la lecture, par-dessus le texte, le temps de la bascule vers Écrire (voile.ts). */
+const voile = new Voile({
+  creerImage: () => document.createElement("img") as unknown as ImageDuVoile,
+  poser: (image) => document.body.appendChild(image as unknown as HTMLImageElement),
+});
+// Le moindre geste rend la page tout de suite : le voile ne cache jamais ce qu'on touche.
+for (const geste of GESTES) document.addEventListener(geste, () => voile.retirer(), { capture: true, passive: true });
+// La racine ne défile jamais (page.css) : un défilement programmé qui la déplacerait quand même (un élément amené en vue)
+// est défait aussitôt. Seul le corps défile, avec sa barre au bord droit.
+window.addEventListener("scroll", () => {
+  const racine = document.documentElement;
+  if (racine.scrollTop !== 0 || racine.scrollLeft !== 0) racine.scrollTo(0, 0);
+});
 
 let listeOuverte = false;
 let minuterie: ReturnType<typeof setTimeout> | undefined;
@@ -121,7 +149,7 @@ const editeur: EditeurVisuel = new EditeurVisuel(parent, {
     envoyer({ kind: "listKey", key: touche });
     return true;
   },
-  onmenu: (vise, image, marque) => {
+  onmenu: (vise, image, marque, exercice) => {
     const etat = editeur.etatOutils();
     const dessin = vise ?? editeur.dessinSousLeCurseur();
     envoyer({
@@ -143,12 +171,41 @@ const editeur: EditeurVisuel = new EditeurVisuel(parent, {
       imageTitle: image?.title ?? null,
       pageMarkPosition: marque?.position ?? null,
       pageMarkBlank: marque?.blank ?? false,
+      exercisePosition: exercice ?? null,
     });
   },
+  onreglerexercice: () => envoyer({ kind: "exerciseSettings" }),
   dessin: demanderDessin,
   ondessin: (language, code, position) => envoyer({ kind: "editDiagram", language, code, position }),
   onpages: (count, current) => envoyer({ kind: "pages", count, current }),
 });
+
+/** La tenue de l'ancre en cours ; la suivante, ou un autre texte, la remplace. */
+let tenue: AbortController | null = null;
+
+function lacherAncre(): void {
+  tenue?.abort();
+  tenue = null;
+}
+
+/** Garde le bloc de l'ancre à sa place un moment, sans ranger de nouveau les pages à chaque fois. */
+function tenirAncre(ancre: Ancre): void {
+  lacherAncre();
+  const ici = new AbortController();
+  tenue = ici;
+  for (const geste of GESTES) document.addEventListener(geste, lacherAncre, { once: true, capture: true, signal: ici.signal });
+  const fin = performance.now() + TENUE_ANCRE;
+  const tenir = () => {
+    if (ici.signal.aborted) return;
+    if (performance.now() >= fin) {
+      ici.abort();
+      return;
+    }
+    editeur.allerAlAncre(ancre, false);
+    setTimeout(tenir, PAS_TENUE);
+  };
+  setTimeout(tenir, PAS_TENUE);
+}
 
 function demanderLien(): void {
   const { texte, adresse } = editeur.lienCourant();
@@ -158,6 +215,8 @@ function demanderLien(): void {
 function traiter(message: VersEditeur): void {
   switch (message.kind) {
     case "load":
+      lacherAncre();
+      voile.retirer();
       editeur.remplacer(message.text, message.folder, message.drawn);
       // Un texte arrive : la feuille paraît en fondu, au lieu de surgir.
       paraitre(parent);
@@ -272,7 +331,32 @@ function traiter(message: VersEditeur): void {
     case "focus":
       editeur.focus();
       break;
+    case "goToAnchor": {
+      // La lecture que l'éditeur remplace avait ce bloc à ce haut : il s'y met avant de se montrer, et le garde un instant.
+      const ancre: Ancre = { key: message.key, occurrence: message.occurrence, rank: message.rank, offset: message.offset };
+      const haut = editeur.allerAlAncre(ancre);
+      tenirAncre(ancre);
+      // En haut de la fiche, le texte n'a pas pu aller tout à fait à l'ancre : la lecture glisse jusqu'à lui, le voile aussi.
+      voile.decaler(haut === null ? 0 : haut - ancre.offset);
+      // L'application montre la page sur cette réponse : le voile décodé et le texte dessiné à sa nouvelle place, pas avant.
+      void voile.quandPret().then(() => apresDessin(() => envoyer({ kind: "anchored", top: haut })));
+      break;
+    }
+    case "veil":
+      // La lecture qu'on quitte, posée par-dessus le texte avant que la page ne se montre.
+      voile.poser(message.image, message.duration);
+      break;
+    case "unveil":
+      // La page est à l'écran, sous le voile : il s'efface en fondu enchaîné sur elle.
+      voile.lever();
+      break;
+    case "askAnchor": {
+      const ancre = editeur.ancre();
+      envoyer({ kind: "anchor", id: message.id, key: ancre?.key ?? null, occurrence: ancre?.occurrence ?? 0, rank: ancre?.rank ?? 0, offset: ancre?.offset ?? 0 });
+      break;
+    }
     case "goToHeading":
+      lacherAncre();
       editeur.allerAuTitre(message.title, message.occurrence);
       break;
     case "clipboard":
@@ -292,10 +376,17 @@ function traiter(message: VersEditeur): void {
       editeur.page(message.width, message.height, message.margin);
       break;
     case "goToPage":
+      lacherAncre();
       editeur.allerALaPage(message.page);
       break;
     case "crop":
       editeur.rognage(message.action, message.value ?? null);
+      break;
+    case "insertExercise":
+      editeur.insererExercice(message.type);
+      break;
+    case "exercise":
+      editeur.exercice(message.change, message.value ?? null);
       break;
     case "listOpen":
       listeOuverte = message.open;

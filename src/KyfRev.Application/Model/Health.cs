@@ -56,4 +56,23 @@ public sealed record HealthDetails(
     /// leur nom : chemins dans le coffre. Elles comptent parmi les problèmes.
     /// </summary>
     public IReadOnlyList<string> ConflictCopies { get; init; } = [];
+
+    /// <summary>
+    /// Fichiers d'un coffre chiffré revenus à une version plus ancienne que la dernière que son index a retenue (une copie
+    /// remise à sa place, ou une écriture d'un autre poste pas encore arrivée) : chemins dans le coffre. Ils comptent parmi
+    /// les problèmes ; rien n'est fait à leur place.
+    /// </summary>
+    public IReadOnlyList<string> OlderVersions { get; init; } = [];
+
+    /// <summary>
+    /// Les fiches qui ont une copie de conflit (rangée 37A), à comparer et fusionner ; leurs copies ne sont pas dans
+    /// <see cref="ConflictCopies"/>, mais comptent parmi les problèmes.
+    /// </summary>
+    public IReadOnlyList<SheetConflictSummary> SheetConflicts { get; init; } = [];
+
+    /// <summary>Les copies de schéma ou de citation dont l'original est là : on garde l'une ou l'autre.</summary>
+    public IReadOnlyList<KeepableConflict> KeepableConflicts { get; init; } = [];
+
+    /// <summary>Pour information : les suivis fusionnés seuls, qui se défont encore.</summary>
+    public IReadOnlyList<MergedTrackingNotice> MergedTrackings { get; init; } = [];
 }

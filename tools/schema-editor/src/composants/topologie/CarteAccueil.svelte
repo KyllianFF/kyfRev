@@ -1,5 +1,7 @@
 <script lang="ts">
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
+  import { onMount } from "svelte";
+  import { chargerImages, ecouterImages } from "../../lib/topologie/images";
   import PenLine from "@lucide/svelte/icons/pen-line";
   import Pin from "@lucide/svelte/icons/pin";
   import { pluriel } from "../../lib/format";
@@ -56,7 +58,16 @@
   let minuterie: ReturnType<typeof setInterval> | undefined;
   const pages = $derived(schema && carte.pages > 1 ? pagesDe(schema) : []);
   const page = $derived(pages.length > 1 ? pages[rang % pages.length]?.id : undefined);
-  const dessin = $derived(schema && schema.equipements.length > 0 ? apercuSchema(schema, undefined, false, page) : "");
+  // Les images du schéma (37C) se lisent pour l'aperçu ; il se redessine quand elles arrivent.
+  let imagesLues = $state(0);
+  onMount(() => ecouterImages(() => imagesLues++));
+  $effect(() => {
+    if (schema) void chargerImages(schema);
+  });
+  const dessin = $derived.by(() => {
+    void imagesLues;
+    return schema && schema.equipements.length > 0 ? apercuSchema(schema, undefined, false, page) : "";
+  });
 
   function survoler() {
     clearInterval(minuterie);

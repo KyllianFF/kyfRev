@@ -67,6 +67,9 @@ public sealed partial class DashboardGroup : ObservableObject
     /// <summary>Titre.</summary>
     public string Title { get; }
 
+    /// <summary>Ce qui reconnaît la ligne d'une liste refaite à l'autre : une ligne retirée s'efface (voir Transitions.NewcomerKey).</summary>
+    public string Key => "groupe:" + Title;
+
     /// <summary>Icône.</summary>
     public string Glyph { get; }
 
@@ -206,6 +209,9 @@ public sealed class DueItemRow
     /// <summary>L'élément.</summary>
     public DueItem Item { get; }
 
+    /// <summary>Ce qui reconnaît la ligne d'une liste refaite à l'autre : une ligne retirée s'efface (voir Transitions.NewcomerKey).</summary>
+    public string Key => "element:" + Item.Id;
+
     /// <summary>Rappel actif du coffre : le passage reste caché jusqu'à ce qu'on le demande.</summary>
     public bool ActiveRecall { get; }
 
@@ -262,6 +268,9 @@ public sealed class ReminderRow
 
     /// <summary>Le rappel.</summary>
     public PendingReminder Reminder { get; }
+
+    /// <summary>Ce qui reconnaît la ligne d'une liste refaite à l'autre : une ligne retirée s'efface (voir Transitions.NewcomerKey).</summary>
+    public string Key => "rappel:" + Reminder.SheetId;
 
     /// <summary>Titre de la fiche.</summary>
     public string Title => Reminder.Title;

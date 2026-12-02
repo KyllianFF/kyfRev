@@ -33,6 +33,10 @@ Avec « Rechercher une mise à jour au démarrage », coupé au départ, kyfRev 
 « Mettre à jour » ou « Retarder à la prochaine ouverture » ; rien ne se télécharge sans votre accord. La version portable,
 elle, ne se met pas à jour seule : kyfRev ouvre la page de la nouvelle version.
 
+kyfRev retient sur cet ordinateur la dernière annonce qu'il a prise (`annonce-vue.json`, parmi ses données). Une annonce signée
+plus ancienne, qui pourrait être une copie d'avant servie pour cacher une mise à jour, est refusée : la recherche le dit, avec
+les deux versions, et kyfRev continue comme avant. Réessayez plus tard.
+
 ### Désinstaller
 
 Windows › Paramètres › Applications retire kyfRev. Vos fiches et vos sauvegardes ne sont jamais supprimées : le coffre reste
@@ -74,10 +78,14 @@ main. Paramètres › Coffre et chiffrement permet d'en ouvrir ou d'en créer un
 - En révision, le texte surligné et les mots en gras peuvent être masqués, pour vous forcer à les retrouver. Validez une fois la
   fiche relue, ou reportez-la.
 - Une fiche sans gras ni passage ne montre d'abord que ses titres : rappelez-vous chaque partie, puis affichez-la (Entrée,
-  Espace, ou un clic puis « Non, montrer »). « Tout afficher » sert à relire seulement.
-- **Un clic sur un trou** encore masqué pose une petite bulle : « Vous le savez ? ». **Oui, je l'écris** (ou O) ouvre le
-  champ dans ce trou-là, le curseur dedans ; **Non, montrer** (ou N) l'affiche. Échap ou un clic ailleurs referme la
-  bulle sans rien afficher. Les trous se prennent ainsi dans l'ordre que vous voulez : texte, case cachée d'un tableau,
+  Espace, ou un clic puis « Sûr » ou « Hésitant »). « Tout afficher » sert à relire seulement.
+- **Un clic sur un trou** encore masqué pose une petite bulle : « Avant de voir, vous êtes : ». **Sûr** (ou 1) l'affiche
+  en le disant pour la révision ; **L'écrire** (ou O) ouvre le champ dans ce trou-là, le curseur dedans. **Hésitant** (ou 2)
+  laisse la bulle ouverte et y ajoute un **indice** : environ 30 % des lettres de chaque mot, tirées au hasard, à leur place
+  (un mot d'une ou deux lettres reste caché), et un champ pour tenter votre réponse. **Plus d'indice** (ou ↓) montre 50 %
+  puis 70 % des lettres, sans changer celles déjà montrées ; au dernier palier, **Voir** affiche le trou. Entrée compare
+  votre réponse comme « L'écrire », Échap affiche le trou. C'est noté « hésitant » quoi qu'il arrive, et le même trou garde
+  le même indice dans la journée. Une zone d'image n'a pas d'indice : « Hésitant » l'affiche. Échap ou un clic ailleurs referme la bulle sans rien afficher. Les trous se prennent ainsi dans l'ordre que vous voulez : texte, case cachée d'un tableau,
   passage, définition, zone d'une image. Au clavier, rien ne change : Entrée et Espace affichent directement le trou
   suivant.
 - **Tapez votre réponse avant de la voir** : en révision, il suffit de taper ; le trou suivant devient un champ. Entrée
@@ -106,6 +114,31 @@ main. Paramètres › Coffre et chiffrement permet d'en ouvrir ou d'en créer un
   est réduit) la pose ou la retire, et Ctrl+Z la défait. Une petite flèche, à gauche du premier numéro, montre la liste
   marquée. Le même bouton sert dans la vue Markdown, et la liste du dehors est celle qui compte : une liste rangée dans
   un point d'une autre, ou dans une liste à puces, ne se marque pas seule.
+- **Sûr ou hésitant, avant de voir** : toujours demandé, sans réglage. Avant de voir un passage, une définition ou une partie masquée, dites-le : **Sûr** (touche 1) ou
+  **Hésitant** (touche 2) affiche aussitôt la réponse ; Entrée l'affiche sans rien dire. Dans une fiche à trous, la bulle d'un
+  trou propose Sûr, Hésitant ou « L'écrire » (O), et 1 et 2 affichent le trou suivant. Le calendrier n'en dépend pas :
+  Valider et « J'avais oublié » décident, comme avant. Si vous étiez sûr et l'aviez oublié, la révision suivante le dit
+  une fois, au-dessus de l'élément (« La dernière fois (J7, le 21 nov.), vous étiez sûr, et vous l'aviez oublié. »). Dans
+  Statistiques, « Sûr ou hésitant, avant de voir » compare la part retrouvée quand
+  vous êtes sûr et quand vous hésitez, sur la période choisie pour les étapes (rien n'est chiffré sous 20 révisions), et
+  « Voir » liste les éléments oubliés alors que vous étiez sûr.
+- **Des exercices qui changent à chaque fois** : écrivez dans une fiche un bloc de code
+  ` ```exercice type=sous-reseau `, avec, une par ligne, ses réglages (`masques: /24 à /30`, `adresses: privées` ou
+  `toutes`). Les types : `sous-reseau` (une adresse et un masque ; réseau, diffusion, première adresse, nombre d'hôtes),
+  `vlsm` (découper un réseau pour plusieurs besoins, du plus grand au plus petit, chacun à la suite ; `reseau: /24`,
+  `besoins: 3`), `binaire` (`bits: 8`) et `hexadecimal` (`chiffres: 2`), dans les deux sens (`questions: 3`). En
+  lecture, le bloc montre son type, un exemple d'énoncé et « Essayer ». En révision, l'énoncé du jour (le même toute la
+  journée, un autre le lendemain) : tapez chaque réponse, puis « Corriger » (Entrée). Chaque champ dit « juste » ou
+  « attendu : … », et la correction se déroule étape par étape, en disant d'où vient l'erreur. « Un autre énoncé »
+  s'entraîne encore, sans compter. La bande résume « 3 sur 4 justes à l'exercice » : à vous de choisir entre Valider et
+  « J'avais oublié ». Le bloc suit le calendrier de sa fiche ; rien ne s'écrit dans le fichier.
+  Dans Écrire, sans passer par le Markdown : Insertion › Exercice ▾ (groupe Révision) insère l'un des quatre types au
+  curseur. La feuille le montre en carte, comme en lecture ; un clic le choisit et ouvre l'onglet « Exercice » : le type
+  (changer de type garde les réglages qui servent encore), ses réglages, « Un autre exemple » pour voir un autre énoncé, et
+  « Supprimer ». Un réglage laissé à sa valeur conseillée ne s'écrit pas ; Ctrl+Z défait chaque changement. Au clavier,
+  Entrée ouvre les réglages, Suppr retire l'exercice et Échap revient au texte ; le clic droit propose les mêmes actions.
+  Dans une fenêtre étroite, l'exercice choisi remplace la barre courte par la barre « Exercice », dont « Régler » ouvre les
+  réglages en tiroir, par le bas.
 - **« J'avais oublié »**, à côté de « Valider » : la révision compte, mais l'étape recule d'un cran au lieu d'avancer (après un
   oubli à J7, la fiche revient à J3 trois jours plus tard). « Recommencer à J0 » reste pour repartir de zéro.
 - **Réapprendre dans la séance** : en séance, ce que vous avez oublié revient une fois les autres faits. La barre de séance
@@ -164,9 +197,22 @@ main. Paramètres › Coffre et chiffrement permet d'en ouvrir ou d'en créer un
   se lancer avec Windows. Pour le quitter vraiment : clic droit sur son icône, « Quitter kyfRev ».
 - **Rappel du jour** : Paramètres › Démarrage et barre d'état, « Rappel du jour » (coupé au départ), avec son heure. À
   cette heure, une fois par jour au plus, une notification de Windows part de l'icône de kyfRev : « 6 révisions aujourd'hui
-  · 2 en retard », jamais un titre de fiche ; rien s'il n'y a rien à réviser. Un clic dessus ouvre Aujourd'hui. Il faut que
+  · 2 en retard », jamais un titre de fiche ; rien s'il n'y a rien à réviser. « Commencer » ouvre la séance, « Voir
+  Aujourd'hui » et un clic sur son texte ouvrent Aujourd'hui (version portable, ou sans le raccourci du menu Démarrer :
+  une bulle de l'icône, qu'un clic ouvre sur Aujourd'hui). Il faut que
   kyfRev tourne, même réduit : ordinateur éteint à l'heure choisie, le rappel vient au lancement suivant, le même jour. Coffre
-  chiffré verrouillé, il dit seulement que des révisions vous attendent. « Ne pas déranger » de Windows le retient.
+  chiffré verrouillé, il dit seulement que des révisions vous attendent, avec « Ouvrir kyfRev ». « Ne pas déranger » de
+  Windows le retient.
+- **Aujourd'hui sur le téléphone** : Paramètres › Révisions, « Aujourd'hui, aussi en fichier » (coupé au départ, retenu sur
+  cet ordinateur). kyfRev écrit `Aujourd'hui.md` à la racine du coffre, à son ouverture et chaque matin à 7 h s'il tourne :
+  les fiches et les passages à réviser, une case par élément, les définitions dans un bloc replié. Votre synchronisation
+  (Proton Drive, OneDrive…) le porte au téléphone, où n'importe quelle application Markdown l'ouvre ; ce n'est pas une
+  fiche, il ne se révise pas. Cochez ce que vous avez revu (`[-]`, une case barrée, dit « J'avais oublié ») : à l'ouverture
+  suivante, Aujourd'hui demande « 4 révisions faites ailleurs le 28/11 : les enregistrer ? ». Décochez ce que vous n'avez
+  fait que survoler ; « Enregistrer » les valide au jour du fichier, puis le fichier est réécrit pour aujourd'hui. « Plus
+  tard » repose la question à l'ouverture suivante : rien n'est compté sans votre accord, et le fichier n'est pas réécrit
+  tant qu'elle attend. Si la synchronisation laisse une copie de conflit, ses cases sont lues aussi ; aucune copie n'est
+  effacée. Un coffre chiffré refuse l'option : le fichier serait en clair, lisible sans votre mot de passe.
 - **Ce qui reste à chaque étape** : dans Statistiques, pour J1, J3, J7, J14, J30 et les rappels, la part validée et la part
   « J'avais oublié », pour tout le coffre, un dossier ou une étiquette, sur 4, 12 ou 52 semaines. Une phrase dit l'étape la
   plus fragile. Sous 20 révisions, une étape n'a pas de chiffre. En dessous, tous les dossiers d'un coup : un clic sur une
@@ -194,8 +240,15 @@ main. Paramètres › Coffre et chiffrement permet d'en ouvrir ou d'en créer un
 ## Écrire
 
 Dans une fiche, « Écrire » ouvre le texte mis en forme ; le code Markdown s'affiche à côté si vous le demandez. L'enregistrement est
-automatique, et l'historique garde les versions précédentes. Le ruban insère images, tableaux, formules, dessins et schémas.
+automatique, et l'historique garde les versions précédentes. Le ruban insère images, tableaux, formules, dessins et schémas ;
+Ctrl+Tab et Ctrl+Maj+Tab passent d'un de ses onglets à l'autre sans quitter le texte.
+- Passer de Lire ou Réviser à Écrire, et revenir, garde l'endroit de la fiche : le paragraphe qui était en haut de l'écran
+  y reste. Entre Lire et Réviser, le texte ne bouge pas, même quand la barre du texte à trous paraît au-dessus. Le passage
+  se fait en fondu enchaîné ; animations réduites ou coupées (Paramètres › Apparence), il est net, au même endroit.
 - Dans une formule, `\ce{…}` écrit de la chimie : `$\ce{2H2 + O2 -> 2H2O}$`, `$\ce{SO4^2-}$`.
+- En lecture, une formule est dessinée à la taille et dans la couleur du texte. Ce que le dessin de kyfRev ne connaît pas
+  (`\boxed`, `\xrightarrow`…) est dessiné comme dans l'éditeur, par KaTeX, à l'écran comme à l'impression. Une formule fausse
+  reste écrite telle quelle, en code ; une bulle dit qu'elle est montrée sous sa forme de texte.
 - Les tailles sont en points, comme dans un traitement de texte : 12 pour le texte, 20, 16 et 14 pour les titres 1 à 3 ;
   le titre 4 a la taille du texte, en italique. « Taille du texte des fiches », dans les Paramètres, grandit le tout.
 - Une flèche dans la marge, à côté d'un titre, replie ou déplie tout ce qui est sous lui, sous-titres compris
@@ -293,11 +346,16 @@ Ce qui sort est en clair, même depuis un coffre chiffré, sauf le coffre comple
   sur cet ordinateur (Paramètres › Sauvegardes et exports › « Changer… »). Elles sont gardées 14 jours, 8 semaines et
   24 mois, une durée qui se règle au même endroit : la raccourcir montre d'abord ce qui partirait, et rien ne part sans
   votre accord.
-- **Santé du coffre** signale les fichiers déplacés, les liens cassés et les annotations à vérifier.
+- **Santé du coffre** signale les fichiers déplacés, les liens cassés et les annotations à vérifier ; son entrée du menu
+  porte le nombre de points qui attendent une décision. Dans un coffre chiffré,
+  elle nomme aussi les fichiers revenus à une version plus ancienne que la dernière écrite par kyfRev (une copie d'avant remise
+  à leur place, ou une écriture d'un autre poste pas encore arrivée) ; « Garder cette version » en fait la dernière, sans
+  rien changer au fichier.
 - **Chiffrer** : Paramètres › Coffre et chiffrement › « Chiffrer ce coffre… » crée une copie chiffrée dans un nouveau dossier. **Notez la clé de
   récupération** : sans elle et sans le mot de passe, le coffre est perdu. Le coffre en clair reste en place tant que vous ne le
-  retirez pas. Ctrl+Maj+L verrouille à tout moment. Ce que le chiffrement protège, et ce qu'il ne protège pas, est écrit dans
-  [le modèle de menace](chiffrement.md#le-modèle-de-menace).
+  retirez pas. Ctrl+Maj+L verrouille à tout moment. Si ce que vous écrivez n'a pas pu être enregistré (un conflit, un disque
+  plein), le coffre ne se verrouille pas, même de lui-même : un avis le dit, et il se verrouille une fois le texte enregistré.
+  Ce que le chiffrement protège, et ce qu'il ne protège pas, est écrit dans [le modèle de menace](chiffrement.md#le-modèle-de-menace).
 - **Windows Hello** : si Windows Hello est configuré sur l'ordinateur, la case « Ouvrir avec Windows Hello sur cet
   ordinateur » de l'écran de déverrouillage retient la clé du coffre, scellée par Windows Hello. Le coffre ne s'ouvre
   jamais seul : au démarrage comme après un verrouillage, « Ouvrir avec Windows Hello » demande votre code PIN, votre
@@ -352,6 +410,44 @@ avec l'affichage choisi : noms et adresses, étiquettes des ports et des câbles
 sous leur cercle ; avec les icônes de kyfRev ou les formes réseau de draw.io. Il porte aussi le modèle complet : c'est lui
 qui revient à l'import, avec ce qui a changé dans draw.io.
 
+Un plan d'étage ou une photo de baie se pose sur le plan : « Image… » (dans la barre du mode avancé, et sous « Forme ▾ »
+en mode simplifié) choisit un PNG, un JPEG ou un SVG, qui est copié dans le dossier schemas/images/ du coffre. La première
+image d'une page se pose en fond, à 50 % : sous tout, verrouillée, les clics la traversent ; Alt+clic sur le plan la
+choisit (le bas du plan le rappelle), Tab aussi. Son volet dit son fichier et sa taille, la met en fond ou en objet (une
+seule image de fond par page ; une image objet se déplace et se redimensionne comme le reste, et garde sa proportion tirée
+par un coin, Alt pour l'étirer), règle son opacité, sa description pour le lecteur d'écran (sans elle, l'image de fond
+est tenue pour décorative) et « En sombre, inverser ses couleurs », pour un plan noir sur blanc : en thème sombre il
+s'affiche inversé, une photo reste telle quelle. « Remplacer… » change d'image à la même place, « Ajuster à la page » la
+pose sous ce qui est sur la page, « Retirer » l'enlève du schéma (son fichier reste dans le coffre). Un SVG qui porte un
+script n'entre pas.
+
+« Forme ▾ » remplace « Zone » : un rectangle, une ellipse, un nuage ou un cylindre, qui porte un texte (double clic pour
+l'écrire), une couleur et un remplissage, et ne prend aucun port ; puis les zones, la note et la flèche d'avant. Un clic
+pose la forme à sa taille courante, un rectangle tiré à la taille voulue ; ses poignées la redimensionnent.
+
+Chaque équipement a sa taille sur le plan : petit, normal ou grand (dans son volet, onglet Général, ou au clic droit,
+Maj+F10 au clavier, « Taille »). La baie et le cœur se voient, les postes restent discrets ; le nom et l'adresse gardent
+leur taille. « Câbles » a trois choix pour tout le schéma : droits, à angle, courbes. Un câble ou une relation peut faire
+autrement, dans son volet (« Tracé » : du schéma, droit, à angle, courbe) ; une relation suit le schéma quand ses câbles
+sont courbes, sinon elle reste droite. Une courbe choisie a une poignée en son milieu, qui règle sa courbure ; tirer le
+câble lui-même fait de même, et au clavier, Alt+flèches (Maj : au pixel). Les exports PNG, SVG et draw.io, l'impression et
+le dossier technique gardent les images, les formes et les courbes ; un connecteur courbe de draw.io revient courbe.
+Ces nouveautés ne s'écrivent dans le schéma que si elles servent : un schéma qui ne s'en sert pas reste tel quel, et une
+version précédente de kyfRev le lit sans erreur (elle ne montre pas les images et lit les formes comme des notes).
+
+« Importer… » ouvre aussi un fichier Visio (.vsdx), sans Visio et sans réseau. Les pages deviennent des pages (pas
+l'arrière-plan), les formes réseau des équipements, reconnues à leur nom universel (« Switch », « Router », « Wireless
+access point »…) ou à leur nom français, les conteneurs des zones, le texte d'une forme son nom, les connecteurs des câbles
+qui gardent leur tracé du fichier (droit, à angle ou courbe), les images des images du schéma ; les données des formes
+(IP Address et Subnet Mask, Network Name, Manufacturer, Product Number, Serial Number, Asset Number) donnent l'adresse, le
+nom d'hôte et l'inventaire. Le compte rendu, « Avant de garder », dit ce qui entre et fait choisir ce que deviennent les
+formes inconnues : leur nom propose un type (« Catalyst » : un switch), sinon « Générique » ; « Les montrer sur le plan »
+montre chaque page telle qu'importée, les formes inconnues entourées et numérotées, et « Retenir ces choix pour les
+prochains imports Visio » (décochée au départ) les garde sur ce poste. Rien n'entre avant « Garder » ; les images rejoignent
+alors schemas/images/. Un ancien fichier Visio (.vsd) ne se lit pas : dans Visio, « Enregistrer sous », type « Dessin Visio
+(*.vsdx) ». kyfRev n'écrit pas de .vsdx : pour aller vers Visio, exportez en draw.io puis, dans draw.io, « Exporter en ›
+VSDX », ou exportez en SVG, que Visio sait insérer.
+
 Un schéma peut avoir plusieurs pages, comme dans draw.io : Étage 1, Étage 2, Salle serveurs… Les onglets sont sous le plan,
 avec le nombre d'équipements de chaque page ; « + », « Nouvelle page » en ajoute une. Au clic droit sur un onglet : renommer, dupliquer,
 déplacer, supprimer (après une question ; Ctrl+Z la rend, et elle reste dans les versions du schéma). Un double clic
@@ -400,6 +496,18 @@ correction, dans les phrases du diagnostic : trouvée, ou manquée (et, sur le b
 « Montrer sur le plan » repère les fautes, « Recommencer, autres fautes » tire une nouvelle copie, « Fermer » quitte. Le
 résultat ne compte pas dans la révision des fiches.
 
+Pour refaire un schéma de mémoire : dans le Détail d'un schéma, « Plus », « Refaire ce schéma de mémoire… » (ou au clic
+droit sur un schéma dans une fiche). Au départ, les équipements à leur place, sans ce qu'on coche (câbles et ports, VLAN,
+adresses) ; ou le plateau seul : on pose aussi les équipements, reconnus par leur nom (sans égard aux majuscules ni aux
+accents). L'éditeur s'ouvre sur une copie de la page, jamais enregistrée, avec le temps passé en haut ; « ⋯ » change de mode
+ou abandonne. En mode simplifié, les ports ne se choisissent pas : seuls les équipements reliés et le nombre de câbles
+comptent ; en mode avancé, les ports aussi. « Comparer » pose le modèle : ce qui manque en tirets orangés, ce qui est faux
+en orangé, chaque écart numéroté sur le plan et dans la liste à droite (un clic l'amène au centre du plan) ; « Le modèle »
+et « Le mien » montrent l'un ou l'autre. Depuis une fiche en révision, l'issue s'écrit dans sa révision au retour :
+« Valider » sans écart ; avec un ou deux écarts, « Valider quand même » est proposé et « J'avais oublié » possible ; à
+partir de trois, « J'avais oublié » est proposé. « Refaire » repart d'une copie vide. Ouvert ailleurs, rien ne s'écrit :
+« Refaire » ou « Fermer ». À l'étroit, la liste monte en tiroir sous le plan.
+
 Dans l'éditeur, « Importer… », « Des sorties de commandes » : collez ce qu'un switch Cisco (IOS, IOS-XE) a répondu, telles
 quelles, avec l'invite (« SW-Etage2#show cdp neighbors detail »), ou déposez un fichier .txt. kyfRev lit show cdp
 neighbors detail, show lldp neighbors detail, show vlan brief, show interfaces trunk, show running-config et show ip
@@ -436,7 +544,11 @@ sont des boutons, pour le toucher. Dans une fenêtre étroite (moins de 600 px),
 de la barre de révision : le plan reste en vue au-dessus, ses lignes défilent, « Tout dévoiler » est à côté de son titre,
 et Échap la referme. Les champs comptent dans « Texte à trous : 2 sur 14 affichés ». Une adresse se tape
 avec son masque (« 10.0.99.12/24 »). Au clic droit sur un schéma dans une fiche : « Modifier le schéma »,
-« S'entraîner au dépannage… » (les réglages du dépannage s'ouvrent ; les fermer revient à la fiche) et « Copier l'image ».
+« S'entraîner au dépannage… » (les réglages du dépannage s'ouvrent ; les fermer revient à la fiche), « Refaire ce schéma
+de mémoire… » et « Copier l'image ». Une fiche peut demander de refaire un schéma avant de le revoir : case « Refaire de
+mémoire » de l'onglet « Schéma » du ruban, qui écrit `reviser: de-memoire` dans le bloc. En révision (rappel actif), un
+bandeau « À refaire de mémoire » prend alors la place du schéma, avec « Reconstruire de mémoire » et « Voir le schéma ».
+Sans la ligne, rien ne change.
 
 Dans les fiches, en lecture, les noms d'équipements, les noms d'hôtes et les adresses des schémas du coffre se marquent
 d'un tiret vert, comme les mots définis d'un pointillé : noms exacts seulement, majuscules comprises (« le switch de
@@ -526,23 +638,49 @@ Ctrl+Alt+N, qui fait la même chose depuis une autre application tant que kyfRev
 |---|---|
 | Ctrl+K | Chercher partout |
 | Ctrl+E | Passer de la lecture à l'écriture |
+| Ctrl+Maj+O | Ouvrir ou fermer le plan de la fiche |
+| Ctrl+Tab, Ctrl+Maj+Tab | En écriture, onglet suivant ou précédent du ruban |
 | Ctrl+P | Imprimer la fiche : aperçu feuille par feuille, recto verso, copies |
 | Ctrl+Maj+P | Partager la fiche : PDF, page web à imprimer |
 | Ctrl+Maj+N | Noter une idée dans la boîte de réception |
 | Entrée, Espace | En révision, afficher le trou ou la partie suivante |
 | Ctrl+Maj+F | Mode concentration : masquer ou rendre le menu |
 | Ctrl+Maj+L | Verrouiller un coffre chiffré |
-| F1 | Aide |
+| F1, Ctrl+Maj+/ (la touche « : / », ou le « / » du pavé numérique) | Aide des raccourcis |
 
 ## En cas de problème
 
 **Coffre dans un dossier synchronisé** (Proton Drive, Dropbox, OneDrive, Syncthing, Nextcloud) : chaque poste note sa
 présence dans le coffre. Si le coffre est déjà ouvert sur un autre poste, kyfRev le dit à l'ouverture et propose « Ouvrir »,
 « Lecture seule » ou « Annuler », sans rien écrire avant votre réponse ; en lecture seule, rien ne s'écrit, et une bande
-propose « Passer en écriture ». Pendant que vous travaillez, un avis paraît si un autre poste l'ouvre à son tour. Écrire
+propose « Passer en écriture ». Pendant que vous travaillez, un avis paraît si un autre poste l'ouvre à son tour. Ce que la
+synchronisation apporte d'un autre poste se relit aussitôt : une fiche ouverte en lecture se met à jour (sauf pendant une
+révision ou la saisie d'un passage), une fiche en écriture où vous n'avez rien changé reprend le texte de l'autre poste, et un
+avis le dit ; si vous l'aviez changée, le conflit habituel s'affiche (comparer, garder ma version, recharger). Une révision
+faite ici n'est jamais perdue à la relecture du suivi, même si la synchronisation ramène une copie plus ancienne. Si les
+deux postes ont révisé la même fiche chacun de leur côté, les deux suivis se réunissent sans rien perdre (chaque révision
+gardée une fois, l'étape attendue recalculée) ; un avis le dit, et « Santé du coffre » le montre sous « Pour information »,
+avec « Défaire ». Si les deux histoires ne s'accordent pas, aucune n'est écrasée : celle de l'autre poste est gardée en
+copie de conflit, listée dans « Santé du coffre ». Écrire
 des deux côtés à la fois reste à éviter : si deux postes modifient la même fiche sans se voir, l'outil de synchronisation
-garde deux fichiers. « Santé du coffre » les liste sous « Copies de conflit » : comparez-les dans l'Explorateur,
-reportez ce qui manque, puis supprimez la copie.
+garde deux fichiers. « Santé du coffre » les liste sous « Copies de conflit ».
+
+- **Une fiche** : « Comparer et fusionner… » ouvre les deux versions côte à côte, partie par partie (les parties sont les
+  titres de la fiche). Les parties identiques passent sans rien demander ; dans les autres, les mots qui changent sont
+  surlignés, barrés de votre côté et soulignés dans la copie. Pour chacune : « Garder ceci » (Alt+1), « Garder cela »
+  (Alt+2), « Les deux » (Alt+3, dans l'ordre choisi) ou « Écrire à la main… » ; une partie qui n'est que d'un côté est
+  reprise d'office, « Laisser » l'écarte. F8 passe à la différence suivante, « Résultat » montre la fiche telle qu'elle
+  sera écrite. « Fusionner » attend que tout soit réglé ; rien n'est écrit avant. La fiche garde son identifiant et son
+  suivi ; la copie et la fiche d'avant vont dans la corbeille, et « Défaire la fusion » les remet. Dans une fenêtre
+  étroite, les parties se choisissent dans une liste et les deux versions viennent l'une sous l'autre.
+- **Le suivi d'une fiche** (ses révisions) : il se fusionne seul, sans rien perdre. Chaque révision des deux postes est
+  gardée une fois, et l'étape attendue se recalcule. « Pour information » le dit, avec « Défaire » ; la copie du suivi est
+  dans la corbeille. Quand les deux histoires ne s'accordent pas (le même cycle fini sur les deux postes), rien n'est
+  fusionné, et la copie reste signalée.
+- **Un schéma ou une citation** : « Garder l'original » ou « Garder la copie » ; l'autre va dans la corbeille.
+
+Tout ce qu'un conflit réglé a mis de côté se remet depuis Paramètres › Données (« Restaurer »). Les autres copies (des
+annotations, des réglages) restent à comparer dans l'Explorateur.
 
 Le journal `kyfRev.log` garde la trace des derniers démarrages : dans `%LOCALAPPDATA%\kyfRev\v1` pour une version installée, à côté
 de `kyfRev.exe` pour la version portable. Il ne contient pas le texte de vos fiches.

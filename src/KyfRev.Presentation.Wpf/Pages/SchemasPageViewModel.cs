@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using KyfRev.Application.UseCases;
+using KyfRev.Domain.Reviews;
 using KyfRev.Modules.Schemas;
 using KyfRev.Presentation.Wpf.Printing;
 using KyfRev.Presentation.Wpf.Schemas;
@@ -22,6 +23,8 @@ public sealed partial class SchemasPageViewModel : ObservableObject, ILeaving, I
     private readonly IFolderPicker _folders;
     private readonly IReviewOpener _opener;
     private Action? _back;
+    private Action<ReviewRecall>? _memoryOutcome;
+    private ReviewRecall? _memoryRecall;
     private bool _disposed;
     private TaskCompletionSource<string?>? _printing;
 
@@ -68,6 +71,9 @@ public sealed partial class SchemasPageViewModel : ObservableObject, ILeaving, I
 
     /// <summary>Demande la configuration à joindre à un équipement (35B) ; à défaut, le dialogue de Windows.</summary>
     internal Func<string?> PickConfigFile { get; set; } = AskConfigFile;
+
+    /// <summary>Demande l'image à poser sur un schéma (37C) ; à défaut, le dialogue de Windows.</summary>
+    internal Func<string?> PickImageFile { get; set; } = AskImageFile;
 
     /// <summary>Le schéma à ouvrir dans l'éditeur, demandé depuis une fiche ; l'îlot le prend en charge.</summary>
     [ObservableProperty]
@@ -158,7 +164,9 @@ public sealed partial class SchemasPageViewModel : ObservableObject, ILeaving, I
     internal SchemaBridge Bridge() => new(_schemas, _folders, () => PickSchemaFile(), _opener.OpenSheet, EditorClosed, CopyImage, PrintPagesAsync, IsEncrypted, () => PickConfigFile(), LinkedSheetsAsync, DossierAsync)
     {
         SheetsAbout = SheetsAboutAsync,
+        MemoryOutcome = recall => _memoryRecall = recall,
         OpenSheetAt = (sheet, start, end) => _opener.OpenSheetAt(sheet, start, end),
+        PickImage = () => PickImageFile(),
     };
 
     /// <summary>Les fiches du coffre, pour « Fiches qui en parlent » (34D) ; rien : la liste reste vide.</summary>
@@ -201,20 +209,34 @@ public sealed partial class SchemasPageViewModel : ObservableObject, ILeaving, I
     /// <param name="back">Revient à la vue d'où il a été ouvert.</param>
     internal void OpenFrom(string id, Action back) => OpenFrom(new SchemaOpening(id), back);
 
-    /// <summary>Ouvre l'îlot sur un schéma, comme demandé (un équipement choisi, le dépannage) ; le fermer revient d'où l'on vient.</summary>
+    /// <summary>
+    /// Ouvre l'îlot sur un schéma, comme demandé (un équipement choisi, le dépannage, la reconstruction de mémoire) ; le fermer
+    /// revient d'où l'on vient.
+    /// </summary>
     /// <param name="opening">Ce qui est demandé.</param>
     /// <param name="back">Revient à la vue d'où il a été ouvert.</param>
-    internal void OpenFrom(SchemaOpening opening, Action back)
+    /// <param name="outcome">
+    /// L'issue d'une reconstruction de mémoire (34C), pour la révision de la fiche : appelée une fois revenu à elle, si une issue
+    /// a été choisie. Rien : l'issue ne s'écrit nulle part.
+    /// </param>
+    internal void OpenFrom(SchemaOpening opening, Action back, Action<ReviewRecall>? outcome = null)
     {
         _back = back;
+        _memoryOutcome = outcome;
+        _memoryRecall = null;
         ToOpen = opening;
     }
 
+    /// <summary>L'éditeur fermé : retour à la vue d'où il a été ouvert, puis l'issue d'une reconstruction, s'il y en a une.</summary>
     private void EditorClosed()
     {
-        var back = _back;
-        _back = null;
+        var (back, outcome, recall) = (_back, _memoryOutcome, _memoryRecall);
+        (_back, _memoryOutcome, _memoryRecall) = (null, null, null);
         back?.Invoke();
+        if (outcome is not null && recall is { } chosen)
+        {
+            outcome(chosen);
+        }
     }
 
     private static string? AskFile()
@@ -226,6 +248,12 @@ public sealed partial class SchemasPageViewModel : ObservableObject, ILeaving, I
     private static string? AskConfigFile()
     {
         var dialog = new OpenFileDialog { Title = SchemaText.ChooseConfig, Filter = SchemaText.ConfigFilter };
+        return dialog.ShowDialog() == true ? dialog.FileName : null;
+    }
+
+    private static string? AskImageFile()
+    {
+        var dialog = new OpenFileDialog { Title = SchemaText.ChooseImage, Filter = SchemaText.ImageFilter };
         return dialog.ShowDialog() == true ? dialog.FileName : null;
     }
 }

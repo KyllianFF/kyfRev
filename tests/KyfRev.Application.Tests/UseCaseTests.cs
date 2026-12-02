@@ -313,6 +313,8 @@ public sealed class UseCaseTests
         Assert.AreEqual(health.Problems, app.Maintenance.Health().Value.Problems);
         Assert.AreEqual("f_01JQZ8S7ZK4V3H2N8M6X5W9PQR", app.Maintenance.RecreateTracking("fiches/Orpheline.md").Value);
         Assert.HasCount(1, app.Maintenance.KeepOriginal(id, "fiches/Mitose.md").Value);
+        Assert.IsEmpty(health.OlderVersions, "un coffre en clair ne garde pas de versions de ses objets");
+        Assert.AreEqual("fiches/Mitose.md", app.Maintenance.KeepCurrentVersion("fiches/Mitose.md").Value);
 
         var backups = app.Backups.List().Value;
         Assert.AreEqual(folder.Backups, backups.Folder);
@@ -408,6 +410,9 @@ public sealed class UseCaseTests
         _ when type == typeof(PageLayout) => new PageLayout(PageFormat.A4),
         _ when type == typeof(IReadOnlyList<ConfusableMember>) => Array.Empty<ConfusableMember>(),
         _ when type == typeof(IReadOnlyList<SessionItem>) => Array.Empty<SessionItem>(),
+        _ when type == typeof(IReadOnlyList<KyfRev.Application.Text.TodayCheck>) => Array.Empty<KyfRev.Application.Text.TodayCheck>(),
+        _ when type == typeof(KyfRev.Domain.Reviews.ReviewConfidence?) => KyfRev.Domain.Reviews.ReviewConfidence.Sure,
+        _ when type == typeof(SheetConflict) => new SheetConflict("f_1", "Fiche", "fiches/Fiche.md", "fiches/Fiche (conflicted copy).md", null, null, null, "a", "b", "sha256:a", "sha256:b"),
         _ when type.IsEnum => Enum.GetValues(type).GetValue(0),
         _ => throw new InvalidOperationException($"Pas d'exemple pour {type}"),
     };

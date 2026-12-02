@@ -35,6 +35,16 @@ public interface IMermaidEngine
     /// <param name="schema">Le texte du schéma.</param>
     /// <param name="colors">Ses couleurs, sous les noms de la page.</param>
     Task<MermaidPicture?> DrawNetworkAsync(string schema, IReadOnlyDictionary<string, string> colors);
+
+    /// <summary>
+    /// Fait l'image d'une formule que la lecture ne sait pas dessiner, composée par KaTeX à cette taille et dans cette couleur ;
+    /// rien si elle ne se compose pas (une formule fausse) ou sans moteur.
+    /// </summary>
+    /// <param name="tex">La formule, en LaTeX.</param>
+    /// <param name="block">Sur sa propre ligne (le style d'affichage de LaTeX).</param>
+    /// <param name="size">La taille du texte, en pixels.</param>
+    /// <param name="color">La couleur du texte, en <c>#rrggbb</c>.</param>
+    Task<MermaidPicture?> DrawFormulaAsync(string tex, bool block, double size, string color) => Task.FromResult<MermaidPicture?>(null);
 }
 
 /// <summary>
@@ -159,6 +169,19 @@ public sealed class MermaidEngine : IMermaidEngine, IDisposable
             return null;
         }
         return await AskAsync(string.Join('\n', colors.Values) + '\n' + schema, id => new { id, reseau = schema, couleurs = colors }).ConfigureAwait(true);
+    }
+
+    /// <inheritdoc/>
+    public async Task<MermaidPicture?> DrawFormulaAsync(string tex, bool block, double size, string color)
+    {
+        ArgumentNullException.ThrowIfNull(tex);
+        ArgumentNullException.ThrowIfNull(color);
+        if (_disposed)
+        {
+            return null;
+        }
+        var key = string.Create(CultureInfo.InvariantCulture, $"formule\n{block}\n{size}\n{color}\n{tex}");
+        return await AskAsync(key, id => new { id, formule = tex, bloc = block, taille = size, couleur = color }).ConfigureAwait(true);
     }
 
     /// <summary>

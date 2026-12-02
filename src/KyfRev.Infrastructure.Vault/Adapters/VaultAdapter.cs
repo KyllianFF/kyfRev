@@ -33,6 +33,9 @@ public sealed class VaultAdapter(VaultSession inner, IDisposable? owned = null) 
     /// <inheritdoc/>
     public IReadOnlyList<OtherComputer> Heartbeat(DateTimeOffset now) => inner.Heartbeat(now);
 
+    /// <inheritdoc/>
+    public DiskChanges Reread(IReadOnlyList<string> paths) => inner.Reread(paths);
+
     /// <summary>Ferme la session (son verrou est libéré), puis libère ce qu'elle avait pris : le stockage chiffré et sa clé.</summary>
     public void Dispose()
     {
@@ -219,14 +222,14 @@ public sealed class VaultAdapter(VaultSession inner, IDisposable? owned = null) 
     public int PurgeFolder(string folder, Moment now) => inner.PurgeFolder(folder, now);
 
     /// <summary>Valide la révision attendue : avec les règles de rappel du coffre pour une fiche, aucune pour un passage.</summary>
-    public ReviewOutcome ValidateReview(ItemKind kind, string id, Moment now, DateOnly? reviewDate = null, ReviewRecall recall = ReviewRecall.Remembered)
+    public ReviewOutcome ValidateReview(ItemKind kind, string id, Moment now, DateOnly? reviewDate = null, ReviewRecall recall = ReviewRecall.Remembered, ReviewConfidence? confidence = null)
     {
         // La prochaine étape ne dépasse pas la veille d'un examen à venir, et se lisse si le coffre le demande.
         var eve = inner.ExamEve(kind, id, reviewDate ?? now.Day);
         var load = inner.SmoothingLoad();
         return kind == ItemKind.Sheet
-            ? inner.ApplyReview(id, tracking => tracking.ValidateReview(now, reviewDate, inner.Settings.Reminders, recall, load, eve))
-            : inner.ApplyAnnotationReview(id, tracking => tracking.ValidateReview(now, reviewDate, null, recall, load, eve));
+            ? inner.ApplyReview(id, tracking => tracking.ValidateReview(now, reviewDate, inner.Settings.Reminders, recall, load, eve, confidence))
+            : inner.ApplyAnnotationReview(id, tracking => tracking.ValidateReview(now, reviewDate, null, recall, load, eve, confidence));
     }
 
     /// <inheritdoc/>
@@ -354,10 +357,32 @@ public sealed class VaultAdapter(VaultSession inner, IDisposable? owned = null) 
     public string RecreateTracking(string path, Moment now) => inner.RecreateTracking(VaultPath.Create(path), now);
 
     /// <inheritdoc/>
+    public void KeepCurrentVersion(string path) => inner.KeepCurrentVersion(VaultPath.Create(path));
+
+    /// <inheritdoc/>
     public IReadOnlyList<string> KeepOriginal(string id, string original, Moment now) => inner.KeepOriginal(id, VaultPath.Create(original), now);
 
     /// <inheritdoc/>
     public string RestoreSheetFromBackup(string id, string backup, Moment now) => inner.RestoreSheetFromBackup(id, backup, now).Value;
+
+    /// <inheritdoc/>
+    public SheetConflict ReadSheetConflict(string copyPath) => inner.ReadSheetConflict(VaultPath.Create(copyPath));
+
+    /// <inheritdoc/>
+    public SheetMergeDone MergeSheetConflict(string copyPath, string merged, string hereFingerprint, string copyFingerprint, Moment now) =>
+        inner.MergeSheetConflict(VaultPath.Create(copyPath), merged, hereFingerprint, copyFingerprint, now);
+
+    /// <inheritdoc/>
+    public IReadOnlyList<MergedTrackingNotice> MergeTrackingCopies(Moment now) => inner.MergeTrackingCopies(now);
+
+    /// <inheritdoc/>
+    public string KeepConflictSide(string copyPath, bool keepCopy, Moment now) => inner.KeepConflictSide(VaultPath.Create(copyPath), keepCopy, now);
+
+    /// <inheritdoc/>
+    public void UndoSettledConflict(string record, Moment now) => inner.UndoSettledConflict(record, now);
+
+    /// <inheritdoc/>
+    public IReadOnlyList<SettledConflict> SettledConflicts() => inner.SettledConflicts();
 
     /// <inheritdoc/>
     public BackupFile Backup(string folder, DateTime timestamp) => inner.Backup(folder, timestamp);
@@ -442,10 +467,31 @@ public sealed class VaultAdapter(VaultSession inner, IDisposable? owned = null) 
     public string ReadConfigToAttach(string path) => VaultSession.ReadConfigToAttach(path);
 
     /// <inheritdoc/>
+    public string AddSchemaImage(string wanted, byte[] bytes) => inner.AddSchemaImage(wanted, bytes);
+
+    /// <inheritdoc/>
+    public (string Type, byte[] Bytes) ReadSchemaImage(string name) => inner.ReadSchemaImage(name);
+
+    /// <inheritdoc/>
+    public byte[] ReadImageToAdd(string path) => VaultSession.ReadImageToAdd(path);
+
+    /// <inheritdoc/>
+    public byte[] ReadVisioToImport(string path) => VaultSession.ReadVisioToImport(path);
+
+    /// <inheritdoc/>
     public string? ExtensionData(string id) => inner.ExtensionData(id);
 
     /// <inheritdoc/>
     public void SaveExtensionData(string id, string json) => inner.SaveExtensionData(id, json);
+
+    /// <inheritdoc/>
+    public bool IsEncrypted => inner.IsEncrypted;
+
+    /// <inheritdoc/>
+    public IReadOnlyList<RootNote> RootNotes(string prefix) => inner.RootNotes(prefix);
+
+    /// <inheritdoc/>
+    public void WriteRootNote(string name, string text) => inner.WriteRootNote(name, text);
 
     /// <inheritdoc/>
     public string? ExtensionJournal(string id) => inner.ExtensionJournal(id);

@@ -45,3 +45,8 @@ dotnet run tools/catalogue/catalogue.cs -- version C:\chemin\hors\du\depot\kyfre
 L'outil prend `artifacts/publication/x.y.z/kyfRev-x.y.z-installation.exe`, le fichier même qui a été publié, et vérifie sa
 version ; un autre chemin se donne en dernier argument. Puis proposer `mise-a-jour/` dans une demande de fusion. Tant que
 l'annonce n'est pas fusionnée dans main, aucune copie installée ne voit la nouvelle version.
+
+Chaque copie retient la dernière annonce qu'elle a prise (`annonce-vue.json`, parmi les données du poste) et refuse une annonce
+signée plus ancienne : une version plus ancienne, ou la même annoncée un jour plus tôt. C'est ce qui empêche de rejouer une
+vieille annonce pour cacher une mise à jour. Une annonce ne se retire donc pas en remettant la précédente : les copies qui ont
+vu la nouvelle la refuseraient. Pour revenir sur une version, en annoncer une plus récente.

@@ -71,6 +71,10 @@ internal sealed partial class StatisticsPage : UserControl
         RetentionCard.Margin = beside ? new Thickness(0, 0, 8, 8) : new Thickness(0, 0, 0, 8);
         Grid.SetColumn(AllFoldersCard, beside ? 1 : 0);
         Grid.SetRow(AllFoldersCard, beside ? 0 : 1);
+        // Sûr ou hésitant (32D) : très large, sous tous les dossiers, à côté des étapes ; ailleurs, dessous.
+        Grid.SetRowSpan(RetentionCard, beside ? 3 : 1);
+        Grid.SetColumn(CalibrationCard, beside ? 1 : 0);
+        Grid.SetRow(CalibrationCard, beside ? 1 : 2);
         RetentionLines.ItemTemplate = (DataTemplate)Resources[compact ? "RetentionCompactLine" : "RetentionWideLine"];
         WideHeader.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         CompactHeader.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;

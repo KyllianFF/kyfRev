@@ -11,9 +11,11 @@ using KyfRev.Presentation.Wpf.Pages;
 namespace KyfRev.Presentation.Wpf.Reading;
 
 /// <remarks>
-/// Un clic sur un trou encore masqué pose sur lui une petite bulle : « Vous le savez ? ». Oui : le champ s'ouvre dans ce
-/// trou-là, prêt à taper ; Non : le trou s'affiche, comme avant. La bulle se ferme par Échap ou un clic ailleurs ; O et N y
-/// répondent. Au clavier, rien ne change : Entrée et Espace affichent le trou suivant, et taper une lettre ouvre le champ du
+/// Un clic sur un trou encore masqué pose sur lui une petite bulle (rangée 32D) : « Avant de voir, vous êtes : Sûr,
+/// Hésitant, ou L'écrire ». Sûr affiche le trou en le disant pour la révision ; L'écrire ouvre le champ dans ce trou-là, prêt à
+/// taper. Hésitant laisse la bulle posée et y ajoute un indice et un champ (rangée 39, 39C avec les paliers de la 39B) : une
+/// part des lettres de chaque mot, plus à chaque « Plus d'indice » ; Entrée compare, Échap ou « Voir » affiche, et c'est dit
+/// « hésitant » quoi qu'il arrive. La bulle se ferme par Échap ou un clic ailleurs ; 1, 2 et O y répondent. Au clavier, rien ne change : Entrée et Espace affichent le trou suivant, et taper une lettre ouvre le champ du
 /// trou qui a la main. Les champs des schémas gardent leur façon de faire : on les dévoile et on y tape sur le schéma.
 /// </remarks>
 internal sealed partial class SheetDocumentViewer
@@ -26,6 +28,42 @@ internal sealed partial class SheetDocumentViewer
 
     private Popup? _ask;
     private Func<Rect?>? _askPlace;
+
+    /// <summary>Le contenu de la carte de la bulle ouverte : l'indice s'y ajoute, avant la ligne des touches.</summary>
+    private StackPanel? _askContent;
+
+    /// <summary>L'indice ouvert dans la bulle, après « Hésitant » ; rien sinon.</summary>
+    private HintState? _hint;
+
+    /// <summary>L'indice de la bulle : son trou, son palier (0 pour le premier) et ce qui le montre.</summary>
+    private sealed class HintState(TextHole hole, TextBox box, WrapPanel letters, Button more, TextBlock count, TextBlock keys)
+    {
+        public TextHole Hole { get; } = hole;
+
+        public TextBox Box { get; } = box;
+
+        public WrapPanel Letters { get; } = letters;
+
+        public Button More { get; } = more;
+
+        public TextBlock Count { get; } = count;
+
+        public TextBlock Keys { get; } = keys;
+
+        public int Tier { get; set; }
+    }
+
+    /// <summary>Le champ de l'indice ouvert dans la bulle (pour les essais) ; rien sans indice.</summary>
+    internal TextBox? HintField => _hint?.Box;
+
+    /// <summary>Le palier de l'indice ouvert, de 1 à 3 (pour les essais) ; 0 sans indice.</summary>
+    internal int HintTier => _hint is { } hint ? hint.Tier + 1 : 0;
+
+    /// <summary>L'indice ouvert, écrit (une case vide : « _ ») ; rien sans indice.</summary>
+    internal string? HintWritten => _hint is { } hint ? HoleHint.Written(HintOf(hint)) : null;
+
+    /// <summary>Le jour du tirage des indices : le même trou garde le même indice dans la journée.</summary>
+    internal Func<DateOnly> HintDay { get; set; } = () => DateOnly.FromDateTime(DateTime.Today);
 
     /// <summary>La bulle posée sur un trou ; rien si aucune n'est ouverte.</summary>
     internal Popup? AskBubble => _ask is { IsOpen: true } ask ? ask : null;
@@ -74,13 +112,16 @@ internal sealed partial class SheetDocumentViewer
         {
             rank++;
         }
-        var spoken = AnswerText.AskSpoken(rank, holes.All.Count);
-        var yes = AskButton(AnswerText.AskYes, "Kyf.Button.Primary", spoken, () => Know(hole));
-        var no = AskButton(AnswerText.AskNo, "Kyf.Button", spoken, () => DontKnow(hole));
-        var bubble = BuildAsk(spoken, yes, no);
+        // Avant de voir (rangée 32D) : « Sûr » et « Hésitant » affichent le trou en le disant ; « L'écrire » ouvre le champ.
+        var spoken = ConfidenceText.BubbleSpoken(rank, holes.All.Count);
+        var yes = AskButton(ConfidenceText.Sure, "Kyf.Button.Primary", spoken, () => Say(hole, Domain.Reviews.ReviewConfidence.Sure), ConfidenceText.SureName);
+        var no = AskButton(ConfidenceText.Hesitant, "Kyf.Button", spoken, () => Hesitate(hole), ConfidenceText.HesitantName);
+        var bubble = BuildAsk(spoken, ConfidenceText.Question, ConfidenceText.BubbleKeys, out var content, yes, no, AskButton(ConfidenceText.Write, "Kyf.Button.Subtle", spoken, () => Know(hole)));
         bubble.PreviewKeyDown += (_, e) =>
         {
-            if (Keyboard.Modifiers != ModifierKeys.None)
+            // Maj est permis : sur un clavier français, 1 et 2 se tapent avec Maj. Ctrl ou Alt font un raccourci. Dans le champ de
+            // l'indice, les touches s'écrivent : c'est lui qui répond (OnHintKey).
+            if ((Keyboard.Modifiers & ~ModifierKeys.Shift) != ModifierKeys.None || e.OriginalSource is TextBoxBase)
             {
                 return;
             }
@@ -90,14 +131,39 @@ internal sealed partial class SheetDocumentViewer
                     e.Handled = true;
                     Know(hole);
                     break;
-                case Key.N:
+                case Key.D1 or Key.NumPad1:
                     e.Handled = true;
-                    DontKnow(hole);
+                    Say(hole, Domain.Reviews.ReviewConfidence.Sure);
+                    break;
+                case Key.D2 or Key.NumPad2:
+                    e.Handled = true;
+                    Hesitate(hole);
+                    break;
+                case Key.Down when _hint is not null:
+                    e.Handled = true;
+                    MoreHint();
                     break;
                 case Key.Escape:
                     e.Handled = true;
-                    CloseAsk(refocus: true);
+                    if (_hint is not null)
+                    {
+                        Say(hole, Domain.Reviews.ReviewConfidence.Hesitant);
+                    }
+                    else
+                    {
+                        CloseAsk(refocus: true);
+                    }
                     break;
+            }
+        };
+        // Le caractère tapé répond aussi, quel que soit le clavier : « 1 » et « 2 » viennent de Maj sur un clavier français, du
+        // pavé numérique, ou d'un clavier virtuel qui envoie le caractère plutôt que la touche.
+        bubble.PreviewTextInput += (_, e) =>
+        {
+            if (e.OriginalSource is not TextBoxBase && AnswerOf(e.Text) is { } said)
+            {
+                e.Handled = true;
+                Answer(said);
             }
         };
         var popup = new Popup { Child = bubble, AllowsTransparency = true, StaysOpen = false, PlacementTarget = this, Placement = PlacementMode.Bottom };
@@ -109,10 +175,13 @@ internal sealed partial class SheetDocumentViewer
             {
                 _ask = null;
                 _askPlace = null;
+                _askContent = null;
+                _hint = null;
                 AskedHole = null;
             }
         };
         _ask = popup;
+        _askContent = content;
         _askPlace = place ?? (() => HoleRect(hole));
         AskedHole = hole;
         popup.IsOpen = true;
@@ -125,15 +194,100 @@ internal sealed partial class SheetDocumentViewer
         }
         Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
         {
-            if (ReferenceEquals(_ask, popup) && popup.IsOpen)
+            // La bulle est une fenêtre flottante : selon la façon dont on l'ouvre, Windows ne lui donne pas le clavier. Il revient
+            // alors au texte, où 1, 2, O et Échap lui répondent (OnConfidenceKey) ; sans cela, il restait sur le dernier bouton
+            // cliqué (« Réviser »), et les touches ne répondaient à rien.
+            if (ReferenceEquals(_ask, popup) && popup.IsOpen && !yes.Focus() && !IsKeyboardFocusWithin)
             {
-                yes.Focus();
+                Focus();
             }
         });
         return true;
     }
 
-    /// <summary>« Oui, je l'écris » : la bulle se ferme, le champ s'ouvre dans ce trou, le clavier dedans.</summary>
+    /// <summary>Une touche vient de répondre : le caractère qu'elle produit ne s'écrit pas.</summary>
+    private bool _answeredByKey;
+
+    /// <summary>
+    /// En révision, dans le texte : la touche 1 ou 2 (au-dessus des lettres, avec ou sans Maj, ou au pavé numérique) dit
+    /// « sûr » ou « hésitant » ; bulle ouverte, O ouvre le champ de son trou et Échap la ferme. Le clavier reste sur le texte
+    /// quand la bulle paraît (c'est une fenêtre flottante) : c'est ici que ses touches arrivent. Sur un clavier français, la
+    /// touche 2 sans Maj donne « é » : c'est la touche qui compte, pas le caractère.
+    /// </summary>
+    /// <returns>Vrai si la touche a répondu.</returns>
+    internal bool OnConfidenceKey(KeyEventArgs e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        if (e.OriginalSource is TextBoxBase || _hint is not null || Holes is not { IsActive: true } || (Keyboard.Modifiers & ~ModifierKeys.Shift) != ModifierKeys.None)
+        {
+            return false;
+        }
+        Domain.Reviews.ReviewConfidence? said = e.Key switch
+        {
+            Key.D1 or Key.NumPad1 => Domain.Reviews.ReviewConfidence.Sure,
+            Key.D2 or Key.NumPad2 => Domain.Reviews.ReviewConfidence.Hesitant,
+            _ => null,
+        };
+        if (said is { } answer)
+        {
+            Answer(answer);
+            _answeredByKey = true;
+            // Une touche sans caractère (le pavé verrouillé) ne laisse pas la marque au caractère suivant.
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () => _answeredByKey = false);
+            return true;
+        }
+        if (AskedHole is not { } asked)
+        {
+            return false;
+        }
+        switch (e.Key)
+        {
+            case Key.O:
+                Know(asked);
+                _answeredByKey = true;
+                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () => _answeredByKey = false);
+                return true;
+            case Key.Escape:
+                CloseAsk(refocus: true);
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>
+    /// Sûr ou hésitant : pour le trou de la bulle s'il y en a une (hésitant y ouvre l'indice), sinon pour le trou suivant, qu'on
+    /// montre.
+    /// </summary>
+    private void Answer(Domain.Reviews.ReviewConfidence said)
+    {
+        if (AskedHole is { } asked)
+        {
+            if (said == Domain.Reviews.ReviewConfidence.Hesitant)
+            {
+                Hesitate(asked);
+            }
+            else
+            {
+                Say(asked, said);
+            }
+            return;
+        }
+        if (Holes?.RevealNext(said) is { } shown)
+        {
+            ShowHole(_built?.Layer.ElementAt(shown.Start));
+        }
+    }
+
+    /// <summary>« 1 » sûr, « 2 » hésitant ; rien pour un autre caractère.</summary>
+    internal static Domain.Reviews.ReviewConfidence? AnswerOf(string text) => text switch
+    {
+        "1" => Domain.Reviews.ReviewConfidence.Sure,
+        "2" => Domain.Reviews.ReviewConfidence.Hesitant,
+        _ => null,
+    };
+
+    /// <summary>« L'écrire » : la bulle se ferme, le champ s'ouvre dans ce trou, le clavier dedans.</summary>
     internal void Know(TextHole hole)
     {
         ArgumentNullException.ThrowIfNull(hole);
@@ -152,12 +306,12 @@ internal sealed partial class SheetDocumentViewer
         });
     }
 
-    /// <summary>« Non, montrer » : la bulle se ferme et le trou s'affiche, comme avant.</summary>
-    internal void DontKnow(TextHole hole)
+    /// <summary>« Sûr » ou « Hésitant » (rangée 32D) : la bulle se ferme, le trou s'affiche, et c'est dit pour la révision.</summary>
+    internal void Say(TextHole hole, Domain.Reviews.ReviewConfidence confidence)
     {
         ArgumentNullException.ThrowIfNull(hole);
         CloseAsk(refocus: true);
-        Holes?.Reveal(hole.Key);
+        Holes?.Say(hole.Key, confidence);
     }
 
     /// <summary>Ferme la bulle ; le clavier revient au texte si on le demande.</summary>
@@ -169,6 +323,8 @@ internal sealed partial class SheetDocumentViewer
         }
         _ask = null;
         _askPlace = null;
+        _askContent = null;
+        _hint = null;
         AskedHole = null;
         popup.IsOpen = false;
         if (refocus)
@@ -241,17 +397,21 @@ internal sealed partial class SheetDocumentViewer
         return new Rect(origin.X, origin.Y, width, start.Height);
     }
 
-    /// <summary>La bulle : la question, les deux réponses et leurs touches, sur une carte flottante aux couleurs du thème.</summary>
-    private static Border BuildAsk(string spoken, Button yes, Button no)
+    /// <summary>La bulle : la question, ses réponses et leurs touches, sur une carte flottante aux couleurs du thème.</summary>
+    private static Border BuildAsk(string spoken, string asked, string keysText, out StackPanel content, params Button[] buttons)
     {
-        var question = new TextBlock { Text = AnswerText.AskQuestion, TextWrapping = TextWrapping.Wrap };
+        var question = new TextBlock { Text = asked, TextWrapping = TextWrapping.Wrap };
         question.SetResourceReference(StyleProperty, "Kyf.Text.BodyStrong");
-        yes.Margin = new Thickness(0, 0, 8, 8);
-        no.Margin = new Thickness(0, 0, 0, 8);
-        var answers = new WrapPanel { Margin = new Thickness(0, 10, 0, 0), Children = { yes, no } };
-        var keys = new TextBlock { Text = AnswerText.AskKeys, TextWrapping = TextWrapping.Wrap };
+        var answers = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
+        for (var index = 0; index < buttons.Length; index++)
+        {
+            buttons[index].Margin = new Thickness(0, 0, index < buttons.Length - 1 ? 8 : 0, 8);
+            answers.Children.Add(buttons[index]);
+        }
+        var keys = new TextBlock { Text = keysText, TextWrapping = TextWrapping.Wrap };
         keys.SetResourceReference(StyleProperty, "Kyf.Text.Caption");
-        var card = new Border { BorderThickness = new Thickness(1), Padding = new Thickness(14, 12, 14, 8), Child = new StackPanel { Children = { question, answers, keys } } };
+        content = new StackPanel { Children = { question, answers, keys } };
+        var card = new Border { BorderThickness = new Thickness(1), Padding = new Thickness(14, 12, 14, 8), Child = content };
         card.SetResourceReference(Border.BackgroundProperty, "Kyf.Brush.Surface");
         card.SetResourceReference(Border.BorderBrushProperty, "Kyf.Brush.Divider");
         card.SetResourceReference(Border.CornerRadiusProperty, "Kyf.Radius.Card");
@@ -276,11 +436,15 @@ internal sealed partial class SheetDocumentViewer
         return host;
     }
 
-    private static Button AskButton(string text, string style, string spoken, Action action)
+    private static Button AskButton(string text, string style, string spoken, Action action, string? name = null)
     {
         var button = new Button { Content = text, MinHeight = 40 };
         button.SetResourceReference(StyleProperty, style);
         AutomationProperties.SetHelpText(button, spoken);
+        if (name is not null)
+        {
+            AutomationProperties.SetName(button, name);
+        }
         button.Click += (_, _) => action();
         return button;
     }

@@ -22,7 +22,11 @@ export type ConfigJointe = { nom: string; libelle: string; origine: OrigineConfi
 export type FicheQuiEnParle = { id: string; titre: string; quoi: string; debut: number; fin: number };
 
 /** Ce que l'application demande en ouvrant un schéma : l'éditeur, un équipement choisi (34D), ou le dépannage (34B). */
-export type DemandeOuverture = { id: string; equipement?: string; page?: string; depannage?: boolean };
+/**
+ * Ce que l'application demande en ouvrant un schéma depuis une fiche : un équipement choisi (34D), le dépannage (34B), ou
+ * le schéma à refaire de mémoire (34C), depuis une fiche en révision (`revision`) ou non.
+ */
+export type DemandeOuverture = { id: string; equipement?: string; page?: string; depannage?: boolean; memoire?: boolean; revision?: boolean };
 
 type Attente = { resoudre: (valeur: never) => void; rejeter: (raison: unknown) => void };
 
@@ -141,12 +145,22 @@ export const api = {
   choisirDossier: (titre: string) => appeler<string | null>("choisirDossier", titre),
   choisirFichierSchema: () => appeler<string | null>("choisirFichierSchema"),
   lireImportSchema: (chemin: string) => appeler<string>("lireImportSchema", chemin),
+  /** Un fichier Visio (.vsdx, 37B) choisi pour l'import : ses octets, en base 64. */
+  lireImportVisio: (chemin: string) => appeler<string>("lireImportVisio", chemin),
+  /** « Image… » (37C) : la fenêtre de Windows, puis l'image copiée dans schemas/images/ ; son nom, ou rien. */
+  choisirImageSchema: () => appeler<string | null>("choisirImageSchema"),
+  /** Range une image en main (tirée d'un fichier Visio) dans schemas/images/ ; son nom. */
+  ajouterImageSchema: (nom: string, octets: Uint8Array) => appeler<string>("ajouterImageSchema", nom, base64(octets)),
+  /** Une image de schemas/images/ : son type MIME et ses octets en base 64. */
+  lireImageSchema: (nom: string) => appeler<{ type: string; donnees: string }>("lireImageSchema", nom),
   ouvrirFiche: (id: string) => appeler<null>("ouvrirFiche", id),
   /** Ouvre une fiche sur un endroit de son texte affiché (34D : là où un équipement est cité). */
   ouvrirFicheA: (id: string, debut: number, fin: number) => appeler<null>("ouvrirFicheA", id, debut, fin),
   /** Les fiches où un équipement du coffre est marqué (34D), d'après le réglage de son schéma enregistré. */
   fichesEquipement: (schema: string, equipement: string) => appeler<FicheQuiEnParle[]>("fichesEquipement", schema, equipement),
   editeurFerme: () => appeler<null>("editeurFerme"),
+  /** L'issue d'un schéma refait de mémoire (34C), pour la révision de la fiche d'où il a été ouvert ; écrite à la fermeture. */
+  issueMemoire: (issue: "valide" | "oublie") => appeler<null>("issueMemoire", issue),
   etatSauvegarde: (numero: number, etat: EtatFin) => appeler<null>("etatSauvegarde", numero, etat),
   /** Les configurations jointes à un équipement d'un schéma du coffre, la plus récente d'abord. */
   configsEquipement: (schema: string, equipement: string) => appeler<ConfigJointe[]>("configsEquipement", schema, equipement),

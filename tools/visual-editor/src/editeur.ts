@@ -71,6 +71,19 @@ import type { Casse } from "./casse";
 import { changementDeCasse } from "./casse-visuelle";
 import { colorer, langages, type Morceau } from "./coloration";
 import { blocsLarges, largeurAutour } from "./blocs-larges";
+import {
+  annonceDesExercices,
+  autreExemple,
+  type EtatExercice,
+  etatExercice,
+  exerciceChoisi,
+  exerciceSous,
+  insertionExercice,
+  ouvrirLesReglages,
+  reglage,
+  sortirDeLExercice,
+  VueExercice,
+} from "./carte-exercice";
 import { motAutour } from "./correcteur";
 import { depuisMarkdown, type Origine, trancheBrute, trancheCollee, versMarkdown } from "./markdown";
 import { type ApparenceImage, changerTitre, lireTitre } from "./image";
@@ -78,6 +91,8 @@ import { ecritCadre, type Proportions, PROPORTIONS, RognageEnCours } from "./rog
 import { motsEntiers } from "./mots-entiers";
 import { listeDansLOrdre } from "./ordre";
 import { allerALaPage, MiseEnPage, pages, refairePages } from "./pages";
+import type { Ancre } from "./ancre";
+import { allerAlAncre, ancreDeLaVue } from "./position";
 import { repli } from "./repli";
 import { schema } from "./schema";
 import { caseVoisine, changerApparence, triable, trierTableau } from "./tableaux";
@@ -123,6 +138,8 @@ export type EtatOutils = {
   imageLook: EtatImage | null;
   /** Le schéma réseau choisi ou où est le curseur, pour l'onglet Schéma (34A) ; rien ailleurs. */
   network: EtatReseau | null;
+  /** L'exercice choisi, pour l'onglet Exercice (38A) ; rien si la sélection n'en est pas un. */
+  exercise: EtatExercice | null;
   /** Couleur et taille du texte, écrites comme dans le fichier ; `null` : celles du thème. */
   color: string | null;
   size: string | null;
@@ -166,8 +183,10 @@ export type Reactions = {
   onsaisielien: (saisie: { requete: string; debut: number; x: number; y: number } | null) => void;
   /** Touche pendant une saisie : vrai si la liste la prend. */
   clavierlien: (touche: string) => boolean;
-  /** Clic droit : le menu est natif. Il vise un dessin, une image, la marque d'un saut de page, ou le texte. */
-  onmenu: (dessin: DessinVise | null, image: ImageVisee | null, marque: MarqueVisee | null) => void;
+  /** Clic droit : le menu est natif. Il vise un dessin, une image, la marque d'un saut de page, un exercice, ou le texte. */
+  onmenu: (dessin: DessinVise | null, image: ImageVisee | null, marque: MarqueVisee | null, exercice?: number | null) => void;
+  /** Entrée sur l'exercice choisi : ouvrir ses réglages (l'onglet Exercice). */
+  onreglerexercice: () => void;
   /** Le dessin d'un bloc : un SVG, ou une image ; ni l'un ni l'autre : il ne se dessine pas. */
   dessin: (langage: string, code: string) => Promise<Dessin>;
   /** Modifier ce dessin : c'est la galerie de l'application. */
@@ -944,6 +963,7 @@ export class EditeurVisuel {
         math_inline: vueFormule(false, reactions.onformule),
         math_block: vueFormule(true, reactions.onformule),
         code_block: (noeud, vue, position, decorations) => new VueCode(noeud, vue, position, decorations, reactions),
+        exercice: (noeud) => new VueExercice(noeud),
         list_item: (noeud, vue, position) => new VuePoint(noeud, vue, position),
       },
       dispatchTransaction: (tr: Transaction) => {
@@ -956,6 +976,13 @@ export class EditeurVisuel {
         // Le menu est natif : ProseMirror n'a qu'à laisser le curseur à sa place.
         contextmenu: (vue, evenement) => {
           evenement.preventDefault();
+          const exercice = exerciceSous(vue, evenement.target);
+          if (exercice !== null) {
+            // Le clic droit choisit l'exercice, comme une image : l'onglet Exercice s'ouvre sur lui.
+            vue.dispatch(vue.state.tr.setSelection(NodeSelection.create(vue.state.doc, exercice)));
+            reactions.onmenu(null, null, null, exercice);
+            return true;
+          }
           const dessin = dessinSous(vue, evenement.target);
           if (dessin) {
             reactions.onmenu(dessin, null, null);
@@ -1055,7 +1082,9 @@ export class EditeurVisuel {
           "Mod-l": aligner("left"),
           "Mod-r": aligner("right"),
           "Mod-j": aligner("justify"),
-          Enter: chainCommands(entreeDansLeCode, entreeDansListe),
+          // Sur l'exercice choisi, Entrée ouvre ses réglages et Échap rend le texte (38A).
+          Enter: chainCommands(ouvrirLesReglages(() => r.onreglerexercice()), entreeDansLeCode, entreeDansListe),
+          Escape: sortirDeLExercice,
           // Au-dessus d'un tableau en tête de fiche, une ligne s'ouvre ; dans un tableau, ↑ et ↓ vont de case en case.
           ArrowUp: chainCommands(avantLePremierBloc, caseVoisine(-1)),
           ArrowDown: caseVoisine(1),
@@ -1081,6 +1110,7 @@ export class EditeurVisuel {
         motsEntiers(),
         colorationDuCode(),
         paragrapheFinal(),
+        annonceDesExercices(),
         // Avant les pages : elles ne mesurent pas ce qu'une section repliée cache.
         repli(),
         pages(this.miseEnPage),
@@ -1115,6 +1145,20 @@ export class EditeurVisuel {
   /** « Aller à la page » (rangée 36B) : la fiche glisse jusqu'à cette page et le curseur se pose au début de son texte. */
   allerALaPage(page: number): void {
     allerALaPage(this.vue, this.miseEnPage, page);
+  }
+
+  /** Le bloc de texte en haut de la vue, et son haut (ancre.ts) : de quoi rouvrir la lecture au même endroit. */
+  ancre(): Ancre | null {
+    return ancreDeLaVue(this.vue);
+  }
+
+  /**
+   * Met le bloc de l'ancre à son haut, la fiche rangée en pages d'abord : la lecture vient de la quitter là. Rend le haut
+   * où il est arrivé, ou rien s'il ne se retrouve pas.
+   */
+  allerAlAncre(ancre: Ancre, rangerDAbord = true): number | null {
+    if (rangerDAbord) this.miseEnPage.mesurerMaintenant();
+    return allerAlAncre(this.vue, ancre);
   }
 
   /** Le pas des lignes d'écriture du papier, en pixels : le texte s'y pose ; 0 : il ne suit aucune ligne. */
@@ -1181,7 +1225,30 @@ export class EditeurVisuel {
     this.insererBloc(bloc, bloc.nodeSize);
   }
 
-  /** Retire un bloc de la fiche (image, bloc de code, saut de page, page blanche) ; Ctrl+Z le rend. */
+  /** Un exercice neuf de ce type (38A), choisi : l'onglet Exercice s'ouvre sur lui. */
+  insererExercice(type: string): void {
+    const tr = insertionExercice(this.vue.state, type);
+    if (tr) this.vue.dispatch(tr);
+    this.vue.focus();
+  }
+
+  /**
+   * L'onglet Exercice règle l'exercice choisi (voir « regler ») ; « exemple » en tire un autre énoncé, sans rien écrire,
+   * « supprimer » le retire.
+   */
+  exercice(changement: string, valeur: string | null): void {
+    const choisi = exerciceChoisi(this.vue.state);
+    if (changement === "exemple") autreExemple(this.vue);
+    else if (changement === "supprimer") {
+      if (choisi) this.supprimerBloc(choisi.position);
+    } else {
+      const tr = reglage(this.vue.state, changement, valeur);
+      if (tr) this.vue.dispatch(tr);
+    }
+    this.vue.focus();
+  }
+
+  /** Retire un bloc de la fiche (image, bloc de code, exercice, saut de page, page blanche) ; Ctrl+Z le rend. */
   supprimerBloc(position: number): void {
     const tr = suppressionDeBloc(this.vue.state, position);
     if (!tr) return;
@@ -1847,6 +1914,7 @@ export class EditeurVisuel {
       tableLook: this.etatTableau(etat),
       imageLook: this.etatImage(etat),
       network: this.etatReseau(etat),
+      exercise: etatExercice(etat),
       color: valeur(m.couleur as MarkType),
       size: valeur(m.taille as MarkType),
       align: alignementCourant(etat),

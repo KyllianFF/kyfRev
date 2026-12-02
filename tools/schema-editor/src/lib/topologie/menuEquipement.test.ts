@@ -23,10 +23,17 @@ describe("Le menu d'un équipement", () => {
       "Dupliquer",
       "Copier",
       "Verrouiller la place",
+      "— Taille : petit",
+      "Taille : normal",
+      "Taille : grand",
       "— Copier la configuration",
       "Coller sur… (grisé)",
       "— Retirer…",
     ]);
+    // La taille de l'équipement est cochée (37C), normale sans rien d'écrit.
+    expect(entreesEquipement(schema, [sw1.id], { simplifie: false, copiee: null }).filter((e) => e.coche).map((e) => e.action)).toEqual(["taille-normal"]);
+    sw1.taille = "grand";
+    expect(entreesEquipement(schema, [sw1.id], { simplifie: true, copiee: null }).filter((e) => e.coche).map((e) => e.action)).toEqual(["taille-grand"]);
     const retirer = entreesEquipement(schema, [sw1.id], { simplifie: false, copiee: null }).at(-1);
     expect(retirer).toMatchObject({ action: "retirer", danger: true });
   });
@@ -54,6 +61,9 @@ describe("Le menu d'un équipement", () => {
       "Dupliquer",
       "Copier",
       "Verrouiller la place",
+      "— Taille : petit",
+      "Taille : normal",
+      "Taille : grand",
       "— Retirer…",
     ]);
   });

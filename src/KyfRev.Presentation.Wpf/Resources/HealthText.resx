@@ -61,7 +61,7 @@
     <value>Copies de conflit ({0})</value>
   </data>
   <data name="ConflictsHelp" xml:space="preserve">
-    <value>Votre outil de synchronisation (Dropbox, OneDrive, Syncthing, Nextcloud…) a gardé deux versions d'un même fichier, modifié sur deux postes sans qu'ils se voient. kyfRev ne lit que le fichier d'origine : ce que contient la copie reste de côté. Comparez-les dans l'Explorateur, reportez ce qui manque, puis supprimez la copie. Dans le dossier « .suivi », une copie garde des révisions faites sur l'autre poste.</value>
+    <value>Votre outil de synchronisation (Dropbox, OneDrive, Syncthing, Nextcloud…) a gardé deux versions d'un même fichier, modifié sur deux postes sans qu'ils se voient. Une fiche se compare et se fusionne ; d'un schéma ou d'une citation, gardez l'original ou la copie : l'autre va dans la corbeille, d'où elle se remet. Une autre copie reste à comparer dans l'Explorateur.</value>
   </data>
   <data name="DuplicatesTitle" xml:space="preserve">
     <value>Fichiers en double ({0})</value>
@@ -176,5 +176,17 @@
   </data>
   <data name="UntrackedTitle" xml:space="preserve">
     <value>Fichiers non suivis ({0})</value>
+  </data>
+  <data name="OlderVersionsTitle" xml:space="preserve">
+    <value>Fichiers revenus à une version plus ancienne ({0})</value>
+  </data>
+  <data name="OlderVersionsHelp" xml:space="preserve">
+    <value>Dans ce coffre chiffré, ces fichiers ne sont plus la dernière version que kyfRev a écrite : une copie plus ancienne a été remise à leur place (une sauvegarde, l'historique du dossier synchronisé, quelqu'un qui écrit dans le dossier). Si un autre poste vient de les modifier, attendez que la synchronisation finisse, puis analysez de nouveau ; un kyfRev plus ancien, sur un autre poste, en fait apparaître aussi : mettez-le à jour. Sinon, ouvrez-les : s'il manque quelque chose, rétablissez-le depuis leurs versions ; « Garder cette version » fait de celle-ci la dernière.</value>
+  </data>
+  <data name="KeepThisVersion" xml:space="preserve">
+    <value>Garder cette version</value>
+  </data>
+  <data name="VersionKept" xml:space="preserve">
+    <value>« {0} » : la version sur le disque est gardée comme la dernière.</value>
   </data>
 </root>

@@ -55,6 +55,23 @@ public sealed class UpdateFlowTests
         Assert.AreEqual((scene.Path, false), (scene.Installs.Started.Single().Installer, scene.Installs.Started.Single().Reopen));
     }
 
+    [STATestMethod]
+    public void A_download_told_at_every_chunk_moves_the_gauge_at_the_pace_of_the_interface()
+    {
+        // Le journal du 22/11 : la jauge du téléchargement relancée en boucle, un compte par morceau reçu.
+        using var ui = new UiThread();
+        using var scene = new Scene { Chunks = 5000 };
+        var told = 0;
+        scene.Flow.PropertyChanged += (_, e) => told += e.PropertyName == nameof(UpdateFlow.Progress) ? 1 : 0;
+
+        var checking = scene.Flow.CheckCommand.ExecuteAsync(null);
+        UiThread.Until(() => checking.IsCompleted);
+
+        Assert.AreEqual(UpdateStage.Ready, scene.Flow.Stage);
+        Assert.AreEqual(100, scene.Flow.Progress);
+        Assert.IsLessThan(10, told, $"la jauge a changé {told} fois pour 5 000 morceaux");
+    }
+
     [TestMethod]
     public async Task Restart_now_closes_kyfRev_which_installs_the_update_and_opens_again()
     {
@@ -526,6 +543,9 @@ public sealed class UpdateFlowTests
 
         public bool Gated { get; init; }
 
+        /// <summary>Combien de morceaux le faux téléchargement dit avoir reçus.</summary>
+        public int Chunks { get; init; }
+
         public InstallScope Scope { get; init; } = InstallScope.CurrentUser;
 
         public int Closes { get; private set; }
@@ -600,6 +620,11 @@ public sealed class UpdateFlowTests
             if (scene.Fails)
             {
                 throw new Unreachable();
+            }
+            // Comme le vrai téléchargement : un compte à chaque morceau reçu, sans attendre l'interface.
+            for (var chunk = 1; chunk <= scene.Chunks; chunk++)
+            {
+                progress?.Report(Installer.Length * chunk / scene.Chunks);
             }
             await File.WriteAllBytesAsync(destination, Installer, cancellationToken);
         }

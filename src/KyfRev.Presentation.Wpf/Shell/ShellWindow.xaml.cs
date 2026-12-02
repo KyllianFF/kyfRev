@@ -610,7 +610,12 @@ public sealed partial class ShellWindow : Window
         _peekWindow.Top = top.Y;
         _peekWindow.Width = PeekWidth * _shell.Zoom;
         _peekWindow.Height = Math.Max(bottom.Y - top.Y, 1);
-        _peekWindow.Show();
+        // Il paraît en fondu (famille « Menu et volets ») ; déjà là, il ne recommence pas.
+        if (!_peekWindow.IsVisible)
+        {
+            _peekWindow.Show();
+            Transitions.Enter(MenuPeekCard, KyfRev.DesignSystem.DesignKeys.FastDuration, kind: KyfRev.DesignSystem.MotionKinds.Panels);
+        }
     }
 
     private void OnShellChanged(object? sender, PropertyChangedEventArgs e)
@@ -637,6 +642,11 @@ public sealed partial class ShellWindow : Window
             // Aux flèches, la ligne choisie reste à l'écran : la liste peut être plus haute que sa place.
             PaletteResults.ScrollIntoView(selected);
         }
+        if (e.PropertyName == nameof(ShellViewModel.PaletteQuery) && _shell.IsPaletteOpen)
+        {
+            // Une lettre de plus : la carte garde la hauteur qu'elle avait avant que la liste ne change (voir KeepPaletteHeight).
+            PaletteCard.MinHeight = string.IsNullOrEmpty(_shell.PaletteQuery) ? 0 : Math.Max(PaletteCard.MinHeight, PaletteCard.ActualHeight);
+        }
         if (e.PropertyName != nameof(ShellViewModel.IsPaletteOpen))
         {
             return;
@@ -645,13 +655,28 @@ public sealed partial class ShellWindow : Window
         {
             _focusBeforePalette = Keyboard.FocusedElement;
             LayoutUpdated += OnLayoutUpdated;
+            PaletteCard.MinHeight = 0;
+            PaletteCard.SizeChanged += KeepPaletteHeight;
+            // Invisible le temps d'être placée, la carte paraît ensuite en fondu (famille « Menus, fenêtres et avis »).
+            var fades = Transitions.DurationOf(PaletteCard, KyfRev.DesignSystem.DesignKeys.NormalDuration, KyfRev.DesignSystem.MotionKinds.Surfaces) > TimeSpan.Zero;
+            if (fades)
+            {
+                PaletteCard.Opacity = 0;
+            }
             Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
             {
                 PlacePalette();
                 PaletteQuery.Focus();
+                PaletteCard.Opacity = 1;
+                if (fades)
+                {
+                    Transitions.Enter(PaletteCard, KyfRev.DesignSystem.DesignKeys.NormalDuration, kind: KyfRev.DesignSystem.MotionKinds.Surfaces);
+                }
             });
             return;
         }
+        PaletteCard.SizeChanged -= KeepPaletteHeight;
+        PaletteCard.MinHeight = 0;
         LayoutUpdated -= OnLayoutUpdated;
         // L'élément d'avant n'est gardé que le temps de la recherche : retenu, il garderait en vie une vue fermée depuis
         // (l'éditeur d'une fiche, son texte, son historique), même après le verrouillage du coffre.
@@ -723,6 +748,15 @@ public sealed partial class ShellWindow : Window
         {
             _shell.Navigate(item);
         }
+    }
+
+    /// <summary>
+    /// Pendant la frappe, la carte de la recherche garde la plus grande hauteur qu'elle a prise : elle ne saute plus à chaque
+    /// lettre (rangée 19). Le champ vidé, elle reprend la hauteur de ce qu'elle montre.
+    /// </summary>
+    private void KeepPaletteHeight(object sender, SizeChangedEventArgs e)
+    {
+        PaletteCard.MinHeight = string.IsNullOrEmpty(_shell.PaletteQuery) ? 0 : Math.Max(PaletteCard.MinHeight, e.NewSize.Height);
     }
 
     /// <summary>

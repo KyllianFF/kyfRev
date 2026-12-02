@@ -20,21 +20,6 @@ public static class AnswerText
     /// <summary>Le bouton qui fait compter un écart comme retrouvé.</summary>
     public const string Accept = "Je l'avais quand même";
 
-    /// <summary>La question de la bulle posée sur un trou cliqué.</summary>
-    public const string AskQuestion = "Vous le savez ?";
-
-    /// <summary>Le bouton de la bulle qui ouvre le champ dans le trou.</summary>
-    public const string AskYes = "Oui, je l'écris";
-
-    /// <summary>Le bouton de la bulle qui affiche le trou.</summary>
-    public const string AskNo = "Non, montrer";
-
-    /// <summary>Les raccourcis de la bulle.</summary>
-    public const string AskKeys = "O / N";
-
-    /// <summary>« Trou 3 sur 9 : vous le savez ? » : ce que dit le lecteur d'écran à l'ouverture de la bulle.</summary>
-    public static string AskSpoken(int hole, int count) => string.Create(French, $"Trou {hole} sur {count} : vous le savez ?");
-
     /// <summary>Le mode des listes à réviser dans l'ordre.</summary>
     public const string InOrderCaption = "Liste dans l'ordre : retrouvez chaque élément, celui d'avant en vue.";
 
@@ -49,6 +34,9 @@ public static class AnswerText
 
     /// <summary>Ce que dit la barre une fois la table créée.</summary>
     public const string TableCreated = "Table des abréviations créée : « Abréviations des commandes », une simple note du coffre à compléter.";
+
+    /// <summary>Après le libellé d'une réponse tapée avec l'indice (rangée 39).</summary>
+    public const string WithHint = ", avec l'indice";
 
     /// <summary>« ✓ juste avant » : l'élément d'une liste qui précède celui qui est demandé.</summary>
     public const string JustBefore = "juste avant";
@@ -119,7 +107,7 @@ public static class AnswerText
     public static string Spoken(HoleAnswer answer, string expected)
     {
         ArgumentNullException.ThrowIfNull(answer);
-        var label = Label(answer);
+        var label = Label(answer) + (answer.WithHint ? WithHint : string.Empty);
         if (answer.Check is not { } check || answer.Accepted)
         {
             return $"{label}. Tapé : {answer.Typed}.";

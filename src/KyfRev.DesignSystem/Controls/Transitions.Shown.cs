@@ -25,6 +25,19 @@ public static partial class Transitions
     public static readonly DependencyProperty ShownFromProperty =
         DependencyProperty.RegisterAttached("ShownFrom", typeof(Dock), typeof(Transitions), new PropertyMetadata(Dock.Bottom));
 
+    /// <summary>
+    /// Caché, l'élément cède sa place d'un coup, sans glisser : ce qui le montre fait partir son image à sa place, en même
+    /// temps que ce qui était dessous remonte (une barre au-dessus d'une fiche). Il paraît toujours en glissant.
+    /// </summary>
+    public static readonly DependencyProperty LeavesAtOnceProperty =
+        DependencyProperty.RegisterAttached("LeavesAtOnce", typeof(bool), typeof(Transitions), new PropertyMetadata(false));
+
+    /// <summary>Lit <see cref="LeavesAtOnceProperty"/>.</summary>
+    public static bool GetLeavesAtOnce(DependencyObject element) => (bool)(element ?? throw new ArgumentNullException(nameof(element))).GetValue(LeavesAtOnceProperty);
+
+    /// <summary>Écrit <see cref="LeavesAtOnceProperty"/>.</summary>
+    public static void SetLeavesAtOnce(DependencyObject element, bool value) => (element ?? throw new ArgumentNullException(nameof(element))).SetValue(LeavesAtOnceProperty, value);
+
     // Le numéro du dernier changement : une fin de trajet d'un changement plus ancien ne décide plus de rien.
     private static readonly DependencyProperty ShownRunProperty =
         DependencyProperty.RegisterAttached("ShownRun", typeof(int), typeof(Transitions), new PropertyMetadata(0));
@@ -63,7 +76,7 @@ public static partial class Transitions
         StopSlide(element);
         var fresh = IsFreshContext(element);
         // Pas encore à l'écran, une autre fiche dans la même vue (son état est le point de départ), ou sans animation : d'un coup.
-        if (!element.IsLoaded || fresh || !Moves(element, DesignKeys.NormalDuration, out var duration, MotionKinds.Panels))
+        if (!element.IsLoaded || fresh || (!shown && GetLeavesAtOnce(element)) || !Moves(element, DesignKeys.NormalDuration, out var duration, MotionKinds.Panels))
         {
             element.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
             return;

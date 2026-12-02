@@ -37,6 +37,10 @@ internal static class AnswerResults
         text.Inlines.Add(new InlineUIContainer(Badge(answer)) { BaselineAlignment = BaselineAlignment.Center });
         text.Inlines.Add(new Run(" "));
         text.Inlines.Add(new Bold(new Run(AnswerText.Label(answer))));
+        if (answer.WithHint)
+        {
+            text.Inlines.Add(new Run(AnswerText.WithHint));
+        }
         var (before, quotes, after) = AnswerText.Detail(answer, answer.Expected);
         if (!compact || answer.Check is not { Verdict: AnswerVerdict.Identical or AnswerVerdict.Accepted })
         {
@@ -46,6 +50,12 @@ internal static class AnswerResults
                 AddTyped(text.Inlines, answer);
             }
             text.Inlines.Add(new Run(after));
+        }
+        if (answer.WithHint)
+        {
+            // Avec l'indice, c'est « hésitant » quoi qu'il arrive : la pastille le rappelle, au bout de la phrase.
+            text.Inlines.Add(new Run(" "));
+            text.Inlines.Add(new InlineUIContainer(Noted()) { BaselineAlignment = BaselineAlignment.Center });
         }
         AutomationProperties.SetName(text, AnswerText.Spoken(answer, answer.Expected));
         AutomationProperties.SetLiveSetting(text, AutomationLiveSetting.Polite);
@@ -70,6 +80,17 @@ internal static class AnswerResults
         }
         view.Loaded += (_, _) => Announce(text);
         return view;
+    }
+
+    /// <summary>« noté : hésitant », en petite pastille cerclée.</summary>
+    private static Border Noted()
+    {
+        var label = new TextBlock { Text = ConfidenceText.NotedHesitant, FontSize = DesignSystem.Tokens.Typography.Caption.Size, LineHeight = double.NaN };
+        label.SetResourceReference(TextBlock.ForegroundProperty, Secondary);
+        var pill = new Border { Child = label, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(9), Padding = new Thickness(7, 0, 7, 1), Tag = ConfidenceText.NotedHesitant };
+        pill.SetResourceReference(Border.BorderBrushProperty, "Kyf.Brush.Divider");
+        pill.SetResourceReference(Border.BackgroundProperty, "Kyf.Brush.Surface");
+        return pill;
     }
 
     /// <summary>La hauteur de la comparaison d'une case : celle d'une ligne de texte, elle ne fait pas grandir la case.</summary>

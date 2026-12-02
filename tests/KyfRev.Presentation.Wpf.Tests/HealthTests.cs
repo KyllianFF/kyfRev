@@ -56,6 +56,27 @@ public sealed class HealthTests
     }
 
     [TestMethod]
+    public async Task Files_back_to_an_older_version_have_their_section_and_are_kept_only_on_request()
+    {
+        using var vaults = new TestVaults(AppMode.Development);
+        Assert.IsNotNull(vaults.App.Vaults.Create(vaults.PathOf("Coffre")));
+        var page = Page(vaults, new FakeOpener());
+
+        page.Show(Report(1) with { OlderVersions = ["fiches/Bio/Mitose.md"] }, []);
+
+        var section = page.Sections.Single();
+        Assert.AreEqual("Fichiers revenus à une version plus ancienne (1)", section.Title);
+        Assert.AreEqual(HealthText.OlderVersionsHelp, section.Help);
+        var row = section.Rows.Single();
+        Assert.AreEqual("Mitose.md | fiches/Bio/Mitose.md | Garder cette version", $"{row.Title} | {row.Detail} | {row.ActionLabel}");
+        Assert.IsTrue(row.HasRepair, "une décision, que seul l'utilisateur prend");
+
+        // Le coffre d'essai est en clair : rien n'y est retenu, et la page le dit fait.
+        await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)row.Action!).ExecuteAsync(null);
+        Assert.AreEqual("« Mitose.md » : la version sur le disque est gardée comme la dernière.", page.Message);
+    }
+
+    [TestMethod]
     public void A_healthy_vault_says_so()
     {
         using var vaults = new TestVaults(AppMode.Development);

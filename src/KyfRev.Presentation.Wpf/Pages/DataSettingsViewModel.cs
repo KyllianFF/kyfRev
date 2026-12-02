@@ -57,6 +57,9 @@ public sealed class TrashRow
 
     /// <summary>L'efface pour de bon ; rend son refus, ou rien.</summary>
     internal Func<string?>? Eraser { get; }
+
+    /// <summary>Il s'efface d'ici ; un conflit réglé, non : il se défait.</summary>
+    public bool HasEraser => Eraser is not null;
 }
 
 /// <summary>
@@ -215,6 +218,12 @@ public sealed partial class DataSettingsViewModel : ObservableObject, INavigatio
     /// <summary>La carte « Chiffrement », qui ne se montre que pour un coffre chiffré ; rien : l'onglet ne la propose pas.</summary>
     public EncryptionSettingsViewModel? Encryption { get; init; }
 
+    /// <summary>
+    /// Les conflits réglés (rangée 37A) : ce qu'une fusion ou un choix a mis dans la corbeille se remet en les défaisant ;
+    /// rien sans Santé du coffre (un hôte d'essais).
+    /// </summary>
+    public MaintenanceUseCases? Conflicts { get; init; }
+
     /// <summary>« Chiffrer ce coffre… » : la page de la conversion s'ouvre ; rien : l'onglet ne le propose pas.</summary>
     public Action? EncryptionAsked { get; init; }
 
@@ -292,7 +301,9 @@ public sealed partial class DataSettingsViewModel : ObservableObject, INavigatio
         var quotes = _quotes();
         ExportsQuotes = quotes is not null;
         var generation = _generation;
+        var conflicts = Conflicts;
         var (backups, sheets, passages, quoteList) = await Task.Run(() => (_backups.List(), _trash.TrashedSheets(), _trash.TrashedAnnotations(), quotes?.Quotes())).ConfigureAwait(true);
+        var settled = conflicts is null ? null : await Task.Run(conflicts.SettledConflicts).ConfigureAwait(true);
         if (generation != _generation)
         {
             // Le coffre a été oublié pendant la lecture : elle n'y remet rien.
@@ -319,6 +330,10 @@ public sealed partial class DataSettingsViewModel : ObservableObject, INavigatio
         if (quoteList is { Succeeded: true } listed)
         {
             rows.AddRange(listed.Value.Trash.Select(quote => QuoteRow(quotes!, quote)));
+        }
+        if (settled is { Succeeded: true } done)
+        {
+            rows.AddRange(done.Value.Select(conflict => SettledRow(conflicts!, conflict)));
         }
         Trash = rows;
         IsLoaded = true;
@@ -359,6 +374,20 @@ public sealed partial class DataSettingsViewModel : ObservableObject, INavigatio
         QuotesText.DataKindOf(quote.Content.Author ?? QuotesText.UnknownAuthor),
         new AsyncRelayCommand(() => ActAsync(() => quotes.Restore(quote.Path).Error, QuotesText.Restored)),
         eraser: () => quotes.Purge(quote.Path).Error);
+
+    /// <summary>Un conflit réglé : « Restaurer » le défait, et ce qu'il avait mis de côté reprend sa place. Il ne s'efface pas d'ici.</summary>
+    private TrashRow SettledRow(MaintenanceUseCases conflicts, SettledConflict conflict) => new(
+        conflict.Title,
+        MergeText.SettledDetailOf(
+            conflict.Kind switch
+            {
+                SettledConflictKind.Sheet => MergeText.SettledSheet,
+                SettledConflictKind.Tracking => MergeText.SettledTracking,
+                _ => MergeText.SettledFile,
+            },
+            conflict.At,
+            conflict.Source),
+        new AsyncRelayCommand(() => ActAsync(() => conflicts.UndoConflict(conflict.Record).Error, MergeText.SettledUndone)));
 
     /// <summary>Demande confirmation avant d'effacer un élément pour de bon.</summary>
     [RelayCommand]

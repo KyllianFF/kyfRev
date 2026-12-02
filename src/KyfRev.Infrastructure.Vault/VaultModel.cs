@@ -88,4 +88,12 @@ public sealed class HealthReport
     internal List<VaultPath> LinksToCheckList { get; } = [];
 
     internal List<string> OrphanAnnotationsList { get; } = [];
+
+    /// <summary>
+    /// Copies de conflit d'une fiche (rangée 37A) : un fichier dont le nom porte la marque d'un outil de synchronisation et
+    /// qui porte l'identifiant d'une fiche présente. Mise de côté, la copie n'en fait pas un doublon : elle se fusionne.
+    /// </summary>
+    public IReadOnlyList<UntrackedId> SheetConflicts => SheetConflictsList;
+
+    internal List<UntrackedId> SheetConflictsList { get; } = [];
 }

@@ -100,14 +100,15 @@
     {#if e.apresUnTrait}<hr />{/if}
     <button
       type="button"
-      role="menuitem"
+      role={e.coche === undefined ? "menuitem" : "menuitemradio"}
+      aria-checked={e.coche}
       class:danger={e.danger}
       data-action={e.action}
       disabled={e.desactivee}
       title={e.titre}
       onclick={() => onchoisir(e.action)}
     >
-      <span class="nom-entree">{e.nom}</span>{#if e.touche}<span class="touche">{e.touche}</span>{/if}
+      {#if e.coche !== undefined}<span class="coche" aria-hidden="true">{e.coche ? "✓" : ""}</span>{/if}<span class="nom-entree">{e.nom}</span>{#if e.touche}<span class="touche">{e.touche}</span>{/if}
     </button>
   {/each}
 </div>
@@ -163,6 +164,13 @@
   .nom-entree {
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  .coche {
+    flex: none;
+    width: 12px;
+    color: var(--principale);
+    font-weight: 700;
   }
 
   .menu button:hover:not(:disabled),

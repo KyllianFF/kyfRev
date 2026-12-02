@@ -205,9 +205,11 @@ internal sealed partial class SettingsHubPage : UserControl
         {
             StopPointing();
         }
-        // Une autre section : sa page arrive en fondu, en montant un peu (rangée 18B).
+        // Une autre section : sa page arrive en fondu, en montant un peu (rangée 18B), et son titre avec elle : il ne change
+        // plus avant le contenu (rangée 19).
         if (e.PropertyName == nameof(SettingsHubViewModel.Selected))
         {
+            Transitions.Enter(SectionHead, DesignKeys.FastDuration, rise: SectionRise);
             Transitions.Enter(TabContent, DesignKeys.FastDuration, rise: SectionRise);
         }
         if (e.PropertyName == nameof(SettingsHubViewModel.Query) && sender is SettingsHubViewModel { IsSearching: false } && _resultHadFocus)

@@ -20,7 +20,7 @@ export function depart(depuis: number, cible: number, hauteurVue: number): numbe
 }
 
 /** Ce qui défile autour de l'élément : le premier parent qui a une barre, sinon la page. */
-function ascenseur(element: Element): HTMLElement {
+export function ascenseur(element: Element): HTMLElement {
   for (let parent = element.parentElement; parent !== null; parent = parent.parentElement) {
     const style = getComputedStyle(parent);
     if (/(auto|scroll)/.test(style.overflowY) && parent.scrollHeight > parent.clientHeight) {

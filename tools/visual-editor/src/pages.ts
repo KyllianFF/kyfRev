@@ -95,6 +95,12 @@ export class MiseEnPage {
     this.annonce = annonce;
     this.onpages(pages, courante);
   }
+
+  /**
+   * Range la fiche tout de suite, sans attendre l'image suivante : une page encore cachée n'en dessine pas, et sa mesure ne
+   * viendrait qu'après un délai. Le greffon la donne ; sans lui, rien.
+   */
+  mesurerMaintenant: () => void = () => {};
 }
 
 /** La page d'une hauteur comptée depuis le haut de la première feuille : de 1 au nombre de pages. */
@@ -1101,6 +1107,13 @@ export function pages(mise: MiseEnPage): Plugin<DecorationSet> {
 
       poser();
       planifier();
+      // Avant de se montrer, l'éditeur se met à la place de la lecture : il lui faut ses pages tout de suite.
+      mise.mesurerMaintenant = () => {
+        cancelAnimationFrame(attente);
+        clearTimeout(secours);
+        attente = 0;
+        mesurer();
+      };
       return {
         update(_vue, avant) {
           const change = mise.feuille !== posee || mise.ligne !== lignePosee;
@@ -1114,6 +1127,7 @@ export function pages(mise: MiseEnPage): Plugin<DecorationSet> {
         },
         destroy() {
           detruit = true;
+          mise.mesurerMaintenant = () => {};
           cancelAnimationFrame(attente);
           clearTimeout(secours);
           observateur.disconnect();

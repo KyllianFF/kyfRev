@@ -119,7 +119,8 @@ public sealed partial class PassagePageViewModel : ObservableObject, IReviewPage
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsLoaded), nameof(IsDefinition), nameof(IsRecall), nameof(IsPlain), nameof(TypeLabel), nameof(Source), nameof(Term),
         nameof(Explanation), nameof(Quote), nameof(Comment), nameof(HasComment), nameof(ShowsCommentBelow), nameof(Cloze), nameof(HiddenPassage), nameof(AnchorWarning),
-        nameof(HasAnchorWarning), nameof(ClozeMiddle), nameof(ClozeSpoken), nameof(CanType))]
+        nameof(HasAnchorWarning), nameof(ClozeMiddle), nameof(ClozeSpoken), nameof(CanType), nameof(ShowsConfidence), nameof(ShowsShowButton), nameof(SureButForgottenNotice),
+        nameof(HasSureButForgotten))]
     public partial AnnotationView? Annotation { get; private set; }
 
     /// <summary>La barre de révision du passage.</summary>
@@ -128,8 +129,48 @@ public sealed partial class PassagePageViewModel : ObservableObject, IReviewPage
 
     /// <summary>L'explication, ou le passage en rappel actif, a été demandé.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsHidden), nameof(ClozeMiddle), nameof(ClozeSpoken))]
+    [NotifyPropertyChangedFor(nameof(IsHidden), nameof(ClozeMiddle), nameof(ClozeSpoken), nameof(ShowsConfidence), nameof(ShowsShowButton))]
     public partial bool IsRevealed { get; private set; }
+
+    /// <summary>
+    /// Avant de voir, la carte demande si l'on est sûr ou hésitant (rangée 32D, toujours depuis le 29/11) : « Sûr » et
+    /// « Hésitant » se montrent à la place du bouton qui affiche, tant que quelque chose reste caché.
+    /// </summary>
+    public bool ShowsConfidence => CanType && IsHidden;
+
+    /// <summary>Le bouton « Afficher » se montre : la question ne le remplace pas.</summary>
+    public bool ShowsShowButton => !ShowsConfidence;
+
+    /// <summary>Ce qui a été dit avant de voir ; rien tant que rien ne l'a été.</summary>
+    [ObservableProperty]
+    public partial Domain.Reviews.ReviewConfidence? Confidence { get; private set; }
+
+    /// <summary>« La dernière fois (J7, le 21 nov.), vous étiez sûr, et vous l'aviez oublié. » ; rien sinon.</summary>
+    public string? SureButForgottenNotice => Annotation?.Review.LastSureButForgotten is { } last
+        ? ConfidenceText.SureButForgottenOf(last.Step, last.Day)
+        : null;
+
+    /// <summary>Un « sûr mais oublié » se signale.</summary>
+    public bool HasSureButForgotten => SureButForgottenNotice is not null;
+
+    /// <summary>« Sûr » (1) : dit, et la réponse s'affiche aussitôt, la réponse tapée comparée s'il y en a une.</summary>
+    [RelayCommand]
+    private void Sure() => Say(Domain.Reviews.ReviewConfidence.Sure);
+
+    /// <summary>« Hésitant » (2) : dit, et la réponse s'affiche aussitôt.</summary>
+    [RelayCommand]
+    private void Hesitant() => Say(Domain.Reviews.ReviewConfidence.Hesitant);
+
+    private void Say(Domain.Reviews.ReviewConfidence confidence)
+    {
+        if (!ShowsConfidence)
+        {
+            return;
+        }
+        Confidence = confidence;
+        Review?.Confidence = confidence;
+        Check();
+    }
 
     /// <summary>Le passage est lu.</summary>
     public bool IsLoaded => Annotation is not null;
@@ -389,6 +430,7 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
         LinkPreview = new LinkPreviewViewModel(sheets.Preview, openSheet);
         PageWidth = double.PositiveInfinity;
         IsLoading = true;
+        ShowsOpening = true;
     }
 
     /// <summary>La fiche.</summary>
@@ -422,6 +464,10 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
     /// <summary>Lecture en cours.</summary>
     [ObservableProperty]
     public partial bool IsLoading { get; private set; }
+
+    /// <summary>« Ouverture de la fiche… » tient la place du texte : pendant une lecture, sauf la relecture au retour de l'écriture.</summary>
+    [ObservableProperty]
+    public partial bool ShowsOpening { get; private set; }
 
     /// <summary>La fiche n'a pas pu être ouverte.</summary>
     [ObservableProperty]
@@ -712,6 +758,19 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
         }
     }
 
+    /// <summary>
+    /// Ctrl+Maj+O, comme dans la 0.x : le plan de la fiche s'ouvre, ou se referme, comme d'un clic sur son bouton. Rien
+    /// pour une fiche sans titre, ou dans la vue Markdown, où le bouton n'est pas.
+    /// </summary>
+    [RelayCommand]
+    private void ToggleOutline()
+    {
+        if (HasOutline && ShowsPanelToggles)
+        {
+            IsOutlineOn = !IsOutlineOn;
+        }
+    }
+
     /// <summary>Le bouton des passages : à côté du texte s'ils y tiennent, sinon par-dessus.</summary>
     public bool IsPassagesOn
     {
@@ -769,8 +828,7 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
         {
             if (value)
             {
-                StopWritingCommand.Execute(null);
-                SetRevising(false);
+                _ = SwitchReadingAsync(false);
             }
             OnPropertyChanged();
         }
@@ -784,17 +842,77 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
         {
             if (value)
             {
-                StopWritingCommand.Execute(null);
-                SetRevising(true);
+                _ = SwitchReadingAsync(true);
             }
             OnPropertyChanged();
         }
     }
 
+    /// <summary>Le mode de lecture voulu au retour de l'écriture (Lire ou Réviser) ; rien : celui d'avant.</summary>
+    private bool? _wantedRevising;
+
+    /// <summary>Le numéro de la dernière demande de Lire ou Réviser : pendant un retour de l'écriture, la dernière l'emporte.</summary>
+    private int _readingRequest;
+
+    /// <summary>
+    /// Lire ou Réviser. Depuis l'écriture, le mode ne change qu'une fois tout enregistré et l'écriture quittée, en même temps
+    /// qu'elle : la lecture paraît directement dans le mode choisi. Si l'écriture reste (un enregistrement refusé), rien ne
+    /// change. « Réviser » puis « Lire » pendant l'enregistrement : la lecture paraît en Lire, sans passer par Réviser.
+    /// </summary>
+    private async Task SwitchReadingAsync(bool revising)
+    {
+        var request = ++_readingRequest;
+        if (IsWriting || _stopping is not null)
+        {
+            _wantedRevising = revising;
+            await StopWritingAsync().ConfigureAwait(true);
+            if (request != _readingRequest)
+            {
+                return;
+            }
+            _wantedRevising = null;
+        }
+        if (IsReading)
+        {
+            SetRevising(revising);
+        }
+        OnPropertyChanged(nameof(IsReadOn));
+        OnPropertyChanged(nameof(IsReviseOn));
+    }
+
+    /// <summary>
+    /// Le mode va changer (Lire, Réviser, Écrire), et rien n'a encore bougé : la vue relève ce qu'il faut pour que la fiche
+    /// reste au même endroit.
+    /// </summary>
+    public event EventHandler? ModeChanging;
+
+    /// <summary>
+    /// Appelé au retour de l'écriture, une fois tout enregistré, juste avant que l'éditeur ne s'en aille : la vue relève
+    /// l'endroit de la fiche et l'image du texte, pendant qu'il est encore à l'écran.
+    /// </summary>
+    public Func<Task>? LeavingWriting { get; set; }
+
+    /// <summary>
+    /// Ce que la vue rend pour attendre la fin d'une bascule (son fondu fini, la fiche à sa place) : entre Réviser et Écrire,
+    /// la fiche passe par Lire, et l'étape suivante attend que la première soit finie. Rien : pas d'étape, d'un coup.
+    /// </summary>
+    public Func<Task>? ModeSettled { get; set; }
+
+    /// <summary>L'écriture a été ouverte depuis Réviser par Ctrl+E : elle y revient (en passant par Lire).</summary>
+    private bool _returnsToRevising;
+
     /// <summary>La fiche est en révision.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsReadOn), nameof(IsReviseOn), nameof(MarksDevices))]
+    [NotifyPropertyChangedFor(nameof(IsReadOn), nameof(IsReviseOn), nameof(MarksDevices), nameof(SureButForgottenNotice), nameof(HasSureButForgotten))]
     public partial bool IsRevising { get; private set; }
+
+    /// <summary>« La dernière fois (J7, le 21 nov.), vous étiez sûr, et vous l'aviez oublié. » ; rien hors révision, ou sinon.</summary>
+    public string? SureButForgottenNotice => IsRevising && Review?.State.LastSureButForgotten is { } last
+        ? ConfidenceText.SureButForgottenOf(last.Step, last.Day)
+        : null;
+
+    /// <summary>Un « sûr mais oublié » se signale.</summary>
+    public bool HasSureButForgotten => SureButForgottenNotice is not null;
 
     /// <summary>Les équipements des schémas se marquent dans le texte (rangée 34D) : jamais en révision, pour ne rien souffler.</summary>
     public bool MarksDevices => !IsRevising;
@@ -847,6 +965,10 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
 
     private void SetRevising(bool revising)
     {
+        if (revising != IsRevising && IsReading)
+        {
+            ModeChanging?.Invoke(this, EventArgs.Empty);
+        }
         Holes.IsActive = revising && _activeRecall();
         IsRevising = revising;
     }
@@ -859,9 +981,28 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
             entry.IsMasked = Holes.Masks(entry.Annotation.Id);
         }
         Review?.Answers = Holes.AnswersSummary;
+        Review?.Confidence = Holes.Confidence;
     }
 
-    partial void OnReviewChanged(ReviewBarViewModel? value) => value?.Answers = Holes.AnswersSummary;
+    partial void OnReviewChanged(ReviewBarViewModel? value)
+    {
+        value?.Answers = Holes.AnswersSummary;
+        value?.Confidence = Holes.Confidence;
+    }
+
+    partial void OnReviewChanged(ReviewBarViewModel? oldValue, ReviewBarViewModel? newValue)
+    {
+        oldValue?.Changed -= OnReviewDone;
+        newValue?.Changed += OnReviewDone;
+        OnReviewDone(this, EventArgs.Empty);
+    }
+
+    /// <summary>La révision faite, le « sûr mais oublié » d'avant n'est plus le dernier : il ne se signale plus.</summary>
+    private void OnReviewDone(object? sender, EventArgs e)
+    {
+        OnPropertyChanged(nameof(SureButForgottenNotice));
+        OnPropertyChanged(nameof(HasSureButForgotten));
+    }
 
     /// <summary>
     /// La table des abréviations du coffre, lue si la fiche a des blocs de commandes (rangée 33B) : elle sert à comparer les
@@ -903,8 +1044,7 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
         {
             if (value)
             {
-                SetRevising(false);
-                StartWritingCommand.Execute(null);
+                _ = EnterWritingAsync(leavesRevision: true);
             }
             OnPropertyChanged();
         }
@@ -1196,7 +1336,13 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
 
     /// <summary>Passe à l'écriture : le texte du disque, relu maintenant.</summary>
     [RelayCommand]
-    private async Task StartWritingAsync()
+    private Task StartWritingAsync() => EnterWritingAsync(leavesRevision: false);
+
+    /// <summary>
+    /// Passe à l'écriture. Par le bouton « Écrire », la révision se quitte en même temps : une fois l'éditeur là, pour que la
+    /// lecture, encore à l'écran le temps qu'il s'ouvre, ne change pas sous les yeux.
+    /// </summary>
+    private async Task EnterWritingAsync(bool leavesRevision)
     {
         // Deux demandes coup sur coup (« Écrire » puis Ctrl+E, ou un clic répété) ne font qu'un éditeur : la seconde
         // attend la première, qui n'a pas encore rendu le sien.
@@ -1207,13 +1353,24 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
             {
                 CloseOverlay();
                 CancelRebinding();
-                var opened = await Task.Run(() => _sheets.Open(SheetId)).ConfigureAwait(true);
+                var opening = Task.Run(() => _sheets.Open(SheetId));
+                if (IsRevising && ModeSettled is { } settled)
+                {
+                    // De Réviser, la fiche passe d'abord par Lire : les trous s'effacent sur place, puis l'éditeur vient
+                    // comme depuis Lire. Fondre la fiche à trous directement dans l'éditeur montrait deux mises en page
+                    // qui ne se ressemblent pas. Par Ctrl+E, le retour se fera en Réviser, par le même chemin.
+                    _returnsToRevising = !leavesRevision;
+                    SetRevising(false);
+                    await settled().ConfigureAwait(true);
+                }
+                var opened = await opening.ConfigureAwait(true);
                 if (!opened.Succeeded)
                 {
                     Problem = opened.Error;
                 }
                 else if (Editor is null)
                 {
+                    ModeChanging?.Invoke(this, EventArgs.Empty);
                     Editor = _editor(opened.Value);
                 }
             }
@@ -1222,21 +1379,80 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
                 _startsWriting = false;
             }
         }
+        if (leavesRevision && IsWriting)
+        {
+            SetRevising(false);
+        }
         OnPropertyChanged(nameof(IsReadOn));
         OnPropertyChanged(nameof(IsWriteOn));
     }
 
-    /// <summary>Revient à la lecture, une fois tout enregistré ; sinon, l'écriture reste, avec ce qui bloque.</summary>
+    /// <summary>Le retour à la lecture en cours ; rien s'il n'y en a pas.</summary>
+    private Task? _stopping;
+
+    /// <summary>
+    /// Revient à la lecture, une fois tout enregistré ; sinon, l'écriture reste, avec ce qui bloque. Une seconde demande
+    /// pendant la première (« Lire » puis « Réviser » pendant un enregistrement) attend celle-ci : un seul retour, une seule
+    /// relecture.
+    /// </summary>
     [RelayCommand]
     private async Task StopWritingAsync()
     {
-        // « Lire » puis « Réviser » pendant un enregistrement : un seul retour à la lecture, et une seule relecture.
+        if (_stopping is { } running)
+        {
+            await running.ConfigureAwait(true);
+            return;
+        }
+        var stopping = LeaveWritingAsync();
+        _stopping = stopping;
+        try
+        {
+            await stopping.ConfigureAwait(true);
+        }
+        finally
+        {
+            _stopping = null;
+        }
+    }
+
+    /// <summary>
+    /// Le retour à la lecture : la vue relève l'endroit de la fiche pendant que l'éditeur est encore là, puis l'éditeur s'en
+    /// va, la lecture prenant directement le mode voulu, et la fiche se relit si elle a changé.
+    /// </summary>
+    private async Task LeaveWritingAsync()
+    {
         if (Editor is { } editor && await editor.FinishAsync().ConfigureAwait(true) && ReferenceEquals(Editor, editor))
         {
-            Editor = null;
-            if (editor.HasChanged)
+            if (LeavingWriting is { } leaving)
             {
-                await LoadAsync().ConfigureAwait(true);
+                await leaving().ConfigureAwait(true);
+            }
+            if (ReferenceEquals(Editor, editor))
+            {
+                // Vers Réviser, la fiche passe d'abord par Lire : l'éditeur s'efface sur la lecture, puis les trous s'y
+                // posent, chaque étape en fondu sur une mise en page qui ne change pas.
+                var revising = _wantedRevising ?? (IsRevising || _returnsToRevising);
+                var throughReading = revising && ModeSettled is not null;
+                _returnsToRevising = false;
+                if (throughReading || _wantedRevising is not null)
+                {
+                    Holes.IsActive = revising && !throughReading && _activeRecall();
+                    IsRevising = revising && !throughReading;
+                }
+                Editor = null;
+                if (editor.HasChanged)
+                {
+                    await ReadSheetAsync(rereading: true).ConfigureAwait(true);
+                }
+                if (throughReading && ModeSettled is { } settled && IsReading)
+                {
+                    await settled().ConfigureAwait(true);
+                    // « Lire » demandé entre-temps : la fiche reste en Lire.
+                    if (IsReading && _wantedRevising is not false)
+                    {
+                        SetRevising(true);
+                    }
+                }
             }
         }
         OnPropertyChanged(nameof(IsReadOn));
@@ -1257,11 +1473,69 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
         }
     }
 
+    /// <summary>
+    /// La synchronisation a changé cette fiche sur le disque (un autre poste), son texte ou son suivi. En lecture, elle se
+    /// relit, sauf pendant une saisie de passage ou une révision, que rien n'interrompt ; en écriture, son texte passe à
+    /// l'éditeur, qui le reprend sans changement ici, ou montre le conflit habituel.
+    /// </summary>
+    /// <returns>Ce qui en a été fait.</returns>
+    public async Task<SyncedSheet> OnDiskChangedAsync(DiskChanges changes)
+    {
+        ArgumentNullException.ThrowIfNull(changes);
+        if (!changes.Concerns(SheetId) || IsLoading)
+        {
+            return SyncedSheet.Untouched;
+        }
+        if (Editor is { } editor)
+        {
+            if (!changes.ChangesText(SheetId))
+            {
+                return SyncedSheet.Untouched;
+            }
+            var opened = await Task.Run(() => _sheets.Open(SheetId)).ConfigureAwait(true);
+            if (!opened.Succeeded || !ReferenceEquals(Editor, editor))
+            {
+                return SyncedSheet.Untouched;
+            }
+            return await editor.DiskChangedAsync(opened.Value.Body, opened.Value.Fingerprint).ConfigureAwait(true) switch
+            {
+                true => SyncedSheet.Reloaded,
+                false => SyncedSheet.InConflict,
+                null => SyncedSheet.Untouched,
+            };
+        }
+        if (IsEditing || IsRevising)
+        {
+            return SyncedSheet.Untouched;
+        }
+        if (!changes.Everything && !changes.Tracking.Contains(SheetId, StringComparer.Ordinal))
+        {
+            // Le texte seul : ce que la vue a déjà lu (une action faite ici, relue depuis) ne se relit pas deux fois.
+            var opened = await Task.Run(() => _sheets.Open(SheetId)).ConfigureAwait(true);
+            if (!opened.Succeeded || opened.Value.Fingerprint == _readFingerprint)
+            {
+                return SyncedSheet.Untouched;
+            }
+        }
+        await LoadAsync().ConfigureAwait(true);
+        return SyncedSheet.Reloaded;
+    }
+
+    /// <summary>L'empreinte du texte lu en dernier ; rien avant la première lecture.</summary>
+    private string? _readFingerprint;
+
     /// <summary>Lit la fiche.</summary>
     [RelayCommand]
-    private async Task LoadAsync()
+    private Task LoadAsync() => ReadSheetAsync(rereading: false);
+
+    /// <summary>
+    /// Lit la fiche. Relue au retour de l'écriture, elle est déjà à l'écran : « Ouverture de la fiche… » ne s'affiche pas,
+    /// et le texte reste en place pendant la lecture.
+    /// </summary>
+    private async Task ReadSheetAsync(bool rereading)
     {
         IsLoading = true;
+        ShowsOpening = !rereading;
         try
         {
             var (outcome, reading) = await Task.Run(() =>
@@ -1274,6 +1548,7 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
                 Error = outcome.Error;
                 return;
             }
+            _readFingerprint = outcome.Value.Fingerprint;
             Reading = reading;
             await ReadAbbreviationsAsync().ConfigureAwait(true);
             FollowPage(reading!);
@@ -1288,6 +1563,7 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
         }
         finally
         {
+            ShowsOpening = false;
             IsLoading = false;
         }
         await ReadBacklinksAsync().ConfigureAwait(true);

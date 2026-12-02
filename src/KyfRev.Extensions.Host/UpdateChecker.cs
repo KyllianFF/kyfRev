@@ -29,19 +29,31 @@ public sealed record InstallerFile(string Name, Uri Address, long Size, string S
 /// <summary>Ce que dit une annonce vérifiée : la version publiée, et son installateur s'il est décrit.</summary>
 /// <param name="Version">La version publiée.</param>
 /// <param name="Installer">Son installateur ; rien si l'annonce ne le décrit pas.</param>
-public sealed record UpdateAnnouncement(string Version, InstallerFile? Installer);
+public sealed record UpdateAnnouncement(string Version, InstallerFile? Installer)
+{
+    /// <summary>Le jour de l'annonce ; rien si elle ne le dit pas, ou mal.</summary>
+    public DateOnly? PublishedOn { get; init; }
+}
 
 /// <summary>
 /// La recherche de mise à jour, à la demande, ou au démarrage si on l'a choisi : elle lit dans le dépôt public un court
 /// manifeste signé par une clé de publication connue. Il donne la version publiée et, s'il le décrit, la taille et
 /// l'empreinte SHA-256 de son installateur ; la recherche elle-même ne télécharge rien. La page et l'installateur se
-/// déduisent de la version signée : aucune adresse ne vient du manifeste.
+/// déduisent de la version signée : aucune adresse ne vient du manifeste. Avec <paramref name="seenFile"/>, la dernière
+/// annonce prise est retenue sur ce poste : une annonce signée plus ancienne (une copie d'avant, rejouée pour cacher une
+/// mise à jour) est refusée, et la recherche dit pourquoi.
 /// </summary>
 /// <param name="reader">Le lecteur en ligne de l'application.</param>
 /// <param name="keys">Les clés publiques de publication connues.</param>
 /// <param name="current">La version qui tourne.</param>
-public sealed partial class UpdateChecker(IOnlineReader reader, IReadOnlyList<CatalogueKey> keys, string current)
+/// <param name="seenFile">Le fichier, parmi les données de ce poste, qui retient la dernière annonce prise ; rien pour ne rien retenir.</param>
+public sealed partial class UpdateChecker(IOnlineReader reader, IReadOnlyList<CatalogueKey> keys, string current, string? seenFile = null)
 {
+    /// <summary>Le nom du fichier qui retient la dernière annonce prise, parmi les données de ce poste.</summary>
+    public const string SeenFileName = "annonce-vue.json";
+
+    private static readonly CultureInfo French = CultureInfo.GetCultureInfo("fr-FR");
+
     /// <summary>Le manifeste, à la racine du dépôt.</summary>
     public const string ManifestFile = "mise-a-jour/derniere.json";
 
@@ -78,13 +90,79 @@ public sealed partial class UpdateChecker(IOnlineReader reader, IReadOnlyList<Ca
             return Outcome.Refused<UpdateStatus>($"La recherche n'a pas abouti ({exception.Message.TrimEnd('.')}).");
         }
         var latest = Verify(manifest, signature, keys);
-        return latest.Succeeded
-            ? Outcome.Of(new UpdateStatus(current, latest.Value.Version, IsNewer(latest.Value.Version, current), PageOf(latest.Value.Version))
-            {
-                Installer = latest.Value.Installer,
-            })
-            : Outcome.Refused<UpdateStatus>(latest.Error!);
+        if (!latest.Succeeded)
+        {
+            return Outcome.Refused<UpdateStatus>(latest.Error!);
+        }
+        var seen = Seen();
+        if (seen is not null && IsOlder(latest.Value, seen))
+        {
+            return Outcome.Refused<UpdateStatus>(
+                $"L'annonce reçue ({Describe(latest.Value)}) est plus ancienne que celle déjà vue sur cet ordinateur ({Describe(seen)}) : "
+                + "elle n'est pas prise. Une copie d'avant a pu être servie à la place de la dernière ; réessayez plus tard.");
+        }
+        Remember(latest.Value, seen);
+        return Outcome.Of(new UpdateStatus(current, latest.Value.Version, IsNewer(latest.Value.Version, current), PageOf(latest.Value.Version))
+        {
+            Installer = latest.Value.Installer,
+        });
     }
+
+    /// <summary>
+    /// <paramref name="announced"/> vient avant <paramref name="seen"/> : une version plus ancienne, ou la même annoncée un jour
+    /// plus tôt.
+    /// </summary>
+    internal static bool IsOlder(UpdateAnnouncement announced, UpdateAnnouncement seen) =>
+        IsNewer(seen.Version, announced.Version)
+        || (seen.Version == announced.Version && announced.PublishedOn < seen.PublishedOn);
+
+    private static string Describe(UpdateAnnouncement announcement) => announcement.PublishedOn is { } day
+        ? $"{announcement.Version} du {day.ToString("d MMMM yyyy", French)}"
+        : announcement.Version;
+
+    /// <summary>La dernière annonce prise sur ce poste ; rien si aucune, ou si le fichier ne se lit pas (il sera réécrit).</summary>
+    private UpdateAnnouncement? Seen()
+    {
+        if (seenFile is null)
+        {
+            return null;
+        }
+        try
+        {
+            return Read(File.ReadAllBytes(seenFile));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Retient l'annonce prise, si elle diffère de celle déjà vue. Un poste où rien ne s'écrit cherche quand même.</summary>
+    private void Remember(UpdateAnnouncement announcement, UpdateAnnouncement? seen)
+    {
+        if (seenFile is null || announcement.Version == seen?.Version && announcement.PublishedOn == seen.PublishedOn)
+        {
+            return;
+        }
+        var root = new JsonObject { ["format"] = 1, ["version"] = announcement.Version };
+        if (announcement.PublishedOn is { } day)
+        {
+            root["publieLe"] = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        }
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(seenFile))!);
+            LocalFile.Replace(seenFile, Encoding.UTF8.GetBytes(root.ToJsonString() + "\n"));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Rien de retenu : la prochaine recherche compare à la dernière annonce qui, elle, a pu l'être.
+            LastRememberFailure = exception.Message;
+        }
+    }
+
+    /// <summary>Ce qui a empêché de retenir la dernière annonce prise ; rien si elle l'est.</summary>
+    internal string? LastRememberFailure { get; private set; }
 
     /// <summary>La page de <paramref name="version"/>, dans le dépôt de kyfRev.</summary>
     public static Uri PageOf(string version) => new(Releases, $"v{version}");
@@ -195,14 +273,18 @@ public sealed partial class UpdateChecker(IOnlineReader reader, IReadOnlyList<Ca
             {
                 return null;
             }
+            var day = root["publieLe"] is JsonValue written && written.TryGetValue<string>(out var text)
+                && DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed)
+                    ? parsed
+                    : (DateOnly?)null;
             if (root["installateur"] is not { } described)
             {
-                return new UpdateAnnouncement(version, null);
+                return new UpdateAnnouncement(version, null) { PublishedOn = day };
             }
             var size = described["taille"]?.GetValue<long>() ?? 0;
             var sha256 = described["sha256"]?.GetValue<string>() ?? string.Empty;
             return size is > 0 and <= MaxInstallerBytes && Sha256Pattern().IsMatch(sha256)
-                ? new UpdateAnnouncement(version, InstallerOf(version, size, sha256))
+                ? new UpdateAnnouncement(version, InstallerOf(version, size, sha256)) { PublishedOn = day }
                 : null;
         }
         catch (Exception exception) when (exception is System.Text.Json.JsonException or InvalidOperationException or FormatException or ArgumentException)

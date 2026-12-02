@@ -7,6 +7,201 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 
 ## [Non publié]
 
+### Ajouté
+- Révision : l'indice quand on hésite (39C avec les paliers de la 39B). Sur un trou, « Hésitant » (ou 2) laisse la bulle
+  ouverte et y montre environ 30 % des lettres de chaque mot, tirées au hasard, à leur place, avec un champ pour tenter sa
+  réponse. « Plus d'indice » (ou ↓) passe à 50 % puis 70 % sans changer les lettres déjà montrées ; au dernier palier,
+  « Voir » affiche le trou. Entrée compare comme « L'écrire » (« Identique, avec l'indice », « noté : hésitant »), Échap
+  affiche. Toujours noté « hésitant ». Le même trou garde le même indice dans la journée ; une zone d'image n'en a pas.
+- Exercices dans Écrire (38A) : Insertion › Exercice (groupe Révision) propose les quatre types, chacun avec ce qu'il
+  demande, et en insère un au curseur sans réglage écrit. Dans la feuille, l'exercice paraît en carte, comme en lecture (son
+  type, ses réglages en clair, un exemple d'énoncé, les champs grisés) ; il ne se tape pas, un clic le choisit. Choisi,
+  l'onglet contextuel « Exercice » règle son type (changer de type garde ce qui sert encore) et ses réglages (masques et
+  adresses ; réseau, besoins et adresses pour VLSM ; bits ou chiffres et questions pour binaire et hexadécimal), « Un autre
+  exemple » redessine l'énoncé de la carte, et « Supprimer » le retire. Un réglage remis à sa valeur conseillée s'efface du
+  bloc, qui garde la forme qu'on écrivait à la main ; Ctrl+Z défait chaque changement. Au clavier, Entrée ouvre les réglages,
+  Suppr retire l'exercice, Échap revient au texte ; le clic droit propose Régler l'exercice…, Un autre exemple, Copier et
+  Supprimer l'exercice. À l'étroit, la barre courte devient la barre « Exercice » (Régler, Autre exemple), et « Régler »
+  ouvre un tiroir par le bas.
+- Rappel du jour (32E) : kyfRev installé, c'est une vraie notification de Windows, avec « Commencer » (la séance des
+  révisions du jour) et « Voir Aujourd'hui » ; un clic sur son texte ouvre Aujourd'hui. Coffre verrouillé, elle dit
+  seulement que des révisions attendent, avec « Ouvrir kyfRev ». Sans le raccourci du menu Démarrer, notifications de
+  kyfRev coupées dans Windows, ou en version portable, le rappel reste la bulle de l'icône.
+- Raccourcis de la 0.x : Ctrl+Maj+O ouvre ou ferme le plan de la fiche (et se change dans Paramètres › Raccourcis) ;
+  Ctrl+Maj+/ ouvre l'aide, comme F1, même dans un champ (« ? » se tapait mal sur un clavier français) ; en écriture, Ctrl+Tab et Ctrl+Maj+Tab passent à l'onglet suivant
+  ou précédent du ruban, le curseur restant dans le texte.
+- L'entrée « Santé du coffre » du menu porte, comme dans la 0.x, le nombre de points qui attendent une décision.
+- Animations (rangées 19 et 20, chacune dans sa famille de Paramètres › Apparence) : l'élément suivant de la séance arrive
+  en fondu, le bilan de fin monte en fondu ; l'aperçu du Carnet et d'Aujourd'hui change en fondu ; une ligne retirée
+  d'Aujourd'hui ou des Archives s'efface et la liste se referme ; les sous-dossiers d'un dossier du Carnet, et les lignes
+  d'un groupe d'Aujourd'hui qui tient à l'écran, arrivent en cascade à l'ouverture et s'effacent à la fermeture ; la
+  recherche Ctrl+K paraît en fondu et garde sa hauteur pendant la frappe ; les barres du texte à trous, de l'écoute et de
+  la révision guidée glissent depuis le haut ; l'historique de l'aperçu, les filtres, les étiquettes et « Nouvelle
+  définition » se déplient ; la carte d'un mot défini, d'un lien et d'un équipement, et les fiches proposées après « [[ »,
+  grandissent comme les menus ; l'état « Enregistré » change en fondu ; le titre d'une section des Paramètres entre avec
+  son contenu ; les onglets Tableau et Image paraissent en fondu ; le menu montré au survol en mode concentration paraît en
+  fondu ; « Ouverture de la fiche… » s'efface sous le texte, qui paraît en fondu ; les pastilles du Carnet, le survol des
+  Archives et de la Charge, le bouton « Filtres » et le contour des champs changent de couleur en fondu.
+
+### Corrigé
+- Désinstallation en supprimant les réglages : une écriture que kyfRev n'avait pas finie (fermé net pendant qu'il
+  enregistrait ses préférences) laissait un fichier « .ecriture » dans le dossier des réglages ; il s'en va aussi.
+- Fiche en pages : du texte disparaissait en bas et en haut des feuilles, sous l'écart entre deux feuilles, et ne revenait
+  qu'en changeant la taille de la fenêtre ou le zoom. La mise en pages ne se stabilisait pas : elle se refaisait jusqu'à
+  sa limite, puis ne suivait plus le texte. Quatre causes, toutes corrigées : l'espace posé sur le premier élément d'une
+  liste ou le premier paragraphe d'une citation se fondait dans leur marge, et grandissait à chaque passe ; un bloc de
+  code coupé entre deux feuilles gardait son retour à la ligne, donc une ligne vide de plus ; l'en-tête d'un tableau répété
+  sur une autre feuille emportait l'espace ouvert au-dessus de l'original ; sur papier réglé, le haut d'une ligne se
+  mesurait sur sa première lettre (du gras le décalait). Si elle ne se stabilise toujours pas, elle reprend d'elle-même
+  une seconde plus tard.
+- Toutes les bascules entre Lire, Réviser et Écrire se font en fondu enchaîné, sans saut ni texte en double. L'image de la
+  fiche posée pendant la bascule n'est plus décalée vers la droite de la largeur du plan ; elle reste calée sur le texte
+  quand il glisse. L'éditeur ne se montre plus un instant à un autre endroit de la fiche avant de sauter au bon : il
+  attend d'avoir dessiné son texte à sa place. Vers Écrire, sa page reçoit l'image de la lecture qu'il remplace et l'efface
+  en fondu sur son texte : ce qui diffère d'un mode à l'autre (un exercice, une coupure de page) ne saute plus d'un coup.
+  Entre Réviser et Écrire, la fiche passe par Lire : les trous s'effacent sur place, puis l'éditeur vient (et l'inverse au
+  retour, Ctrl+E compris) ; la fiche à trous ne se fond plus directement dans l'éditeur. La fiche se garde à l'endroit où
+  l'on regarde, au tiers de l'écran, plutôt que sur le premier bloc en haut : ce qui diffère bouge loin de l'œil.
+- Lire ↔ Réviser en haut de la fiche : la barre du texte à trous ne rapetisse plus d'un coup ni ne part en deux temps. Quand
+  la révision s'arrête, l'image de ses barres monte en s'effaçant pendant que la fiche et le plan remontent, au même
+  instant, sur la même durée et la même courbe ; la mise en page ne change qu'une fois. Le plan n'est plus coupé en haut
+  après la bascule ; « Sûr mais oublié » paraît en glissant au lieu de surgir.
+- Écrire : une seule barre de défilement, au bord droit. La racine de la page ne défile plus (un menu ou une bulle qui
+  dépassait en bas la faisait déborder, et deux barres paraissaient côte à côte) ; seul le corps défile.
+- Juste après une bascule, « Aller à la page » ou un titre du plan n'est plus ramené en arrière : un saut demandé rend la
+  main tout de suite.
+- Insertion d'exercice : le type d'exercice reçoit le focus même quand la fenêtre n'est pas au premier plan (il l'a en
+  revenant).
+- Bascule vers Écrire et retour : plus de fiche vide ni de rectangle sombre. L'image de la lecture ne comprend plus
+  l'éditeur en attente, posé hors de l'écran ; au retour, l'éditeur ne se cache qu'une fois son image à l'écran ; à l'entrée,
+  la lecture reste dessous jusqu'à ce que la fenêtre de l'éditeur soit posée et dessinée.
+- Lire, Réviser, Écrire : la fiche reste au même endroit d'un mode à l'autre. Le paragraphe en haut de l'écran se
+  retrouve en haut de l'écran, au même haut, dans l'éditeur comme au retour en lecture (même relue parce que le texte a
+  changé, et même en haut de la fiche, où le texte glisse jusqu'à sa place au lieu de sauter) ; l'éditeur ne s'ouvre plus
+  en haut de la fiche. Entre Lire et Réviser, le texte ne bouge plus quand la barre du texte à trous paraît ou s'en va :
+  la lecture défile d'autant, et le plan glisse avec la barre. Plus d'image vide ni de ruban posé sur Réviser : la fiche
+  telle qu'elle était reste à l'écran le temps que l'autre mode se mette en place (trous dessinés, éditeur ouvert, fiche
+  relue), puis s'efface en fondu enchaîné ; animations réduites ou coupées, le passage est net. « Lire » et « Réviser »
+  depuis Écrire attendent que tout soit enregistré, et la lecture paraît directement dans le mode choisi.
+- Écrire : Ctrl+Z, Ctrl+Y et Ctrl+Maj+Z défont et refont la fiche même quand le clavier est resté sur un bouton du ruban
+  (un réglage d'exercice, une couleur) ; ils n'arrivaient pas à l'éditeur. Un champ du ruban garde les siens.
+- Réviser : 1 et 2 répondent à la bulle « Sûr, Hésitant, L'écrire » même quand elle n'a pas le clavier (une fenêtre
+  flottante ne le reçoit pas toujours) : c'est le texte qui répond pour elle, comme O et Échap. Sur un clavier français, la
+  touche 2 compte avec ou sans Maj (elle donne « é » sans Maj, et ce caractère ne s'écrit plus en plus) ; le caractère « 1 » ou
+  « 2 » d'un clavier virtuel répond aussi, dans une fiche comme sur la carte d'un passage ou d'une définition.
+- Paramètres : après « Révisions », la section ouverte ensuite restait couverte par la page des révisions, peinte à
+  l'écran alors qu'elle n'y était plus. Sa confirmation « Réglages enregistrés » changeait de forme au milieu du départ de
+  la page (pastille ou bande), ce que WPF ne redessine pas ; ce changement attend désormais la fin du départ.
+- Coffre synchronisé : quand les deux postes ont révisé la même fiche chacun de leur côté et que la synchronisation remplace
+  le fichier du suivi (sans copie de conflit), la relecture gardait le suivi d'ici, et la prochaine écriture d'ici effaçait
+  les révisions de l'autre poste. Les deux suivis se réunissent désormais sans perte, comme une copie de conflit (chaque
+  révision gardée une fois, l'étape attendue recalculée), à la relecture comme avant toute écriture, coffre chiffré compris ;
+  la réunion s'écrit (rien en lecture seule), un avis la dit, et « Pour information » dans Santé du coffre de quoi la
+  défaire. Si les deux histoires ne s'accordent pas, le suivi de l'autre poste est gardé en copie de conflit, que Santé du
+  coffre montre, au lieu d'être écrasé.
+- La jauge du téléchargement d'une mise à jour n'est plus prise pour une animation en boucle (le journal le signalait) :
+  le téléchargement et la conversion d'un coffre disent où ils en sont au rythme de l'interface, et une jauge qui change
+  encore pendant qu'elle avance repart de là où elle est.
+- Formules : ce que le dessin natif (WpfMath) ne connaît pas (`\boxed`, `\xrightarrow`…) est composé par KaTeX,
+  celui de l'éditeur, dans la page cachée qui dessine déjà les schémas, puis montré en image à la taille et dans la couleur
+  du texte. Il se redessine au changement de thème, l'impression l'attend et le dessine en thème clair, le partage et
+  l'aperçu de « Insérer une formule » s'en servent aussi. Une formule fausse reste en source TeX, avec son avis. C'est le
+  repli prévu au §2.6 du plan : la parité avec la 0.8.0 n'a plus de fonction partielle.
+- Coffre synchronisé : ce qu'un autre poste écrit se relit aussitôt. Le dossier du coffre ouvert est regardé ; une fiche
+  ouverte en lecture se met à jour, une fiche en écriture sans changement ici reprend le texte du disque (un avis le dit),
+  et avec des changements ici, c'est le conflit habituel. Le suivi relu ne perd aucune révision faite ici : une copie plus
+  ancienne ramenée par la synchronisation laisse celui de ce poste, qui y est réécrit.
+- Santé du coffre, dans un coffre chiffré : « Fichiers revenus à une version plus ancienne ». L'index retient l'empreinte
+  de la dernière version de chaque objet ; une copie d'avant remise à sa place est nommée au lieu de passer en silence, et
+  « Garder cette version » la garde à la demande. Un index sans empreinte (écrit par une version d'avant) se lit comme
+  avant.
+
+### Corrigé
+- Mise à jour : une annonce signée plus ancienne que la dernière vue sur ce poste (une copie d'avant, rejouée pour cacher
+  une mise à jour) est refusée, et la recherche dit pourquoi ; kyfRev continue comme avant. La dernière annonce prise est
+  retenue dans `annonce-vue.json`, parmi les données du poste.
+- Verrouillage : un coffre chiffré que ce qui s'écrit empêche de verrouiller (un conflit, un disque plein) ne reste plus
+  ouvert en silence, même de lui-même : un avis le dit, et il se verrouille une fois le texte enregistré.
+- Coffre chiffré : une réécriture dont l'index ne s'écrit pas garde le texte écrit (l'empreinte suit avec l'index suivant).
+- Sûr ou hésitant, avant de voir (32D), toujours demandé, sans réglage : avant chaque passage, définition ou partie masquée, « Sûr » (1) ou « Hésitant » (2) affiche la réponse,
+  sans un clic de plus ; Entrée l'affiche sans rien dire. Dans une fiche à trous, la bulle d'un trou demande « Sûr »,
+  « Hésitant » ou « L'écrire » (l'ancienne bulle « Vous le savez ? Oui, je l'écris / Non, montrer » n'existe plus), et 1
+  et 2 affichent le trou suivant. La révision garde ce qui a été dit (hésitant dès qu'un
+  trou l'a été) ; le calendrier n'en dépend pas, même après un « sûr mais oublié ». À la révision suivante, une ligne dit
+  « La dernière fois (J7, le 21 nov.), vous étiez sûr, et vous l'aviez oublié. », une seule fois. Dans Statistiques, à côté de « Ce qui reste à chaque étape » et sur
+  la même période, « Sûr ou hésitant, avant de voir » : la part retrouvée et le nombre de révisions, avec le même seuil de
+  20, une phrase (« Quand vous êtes sûr, vous retrouvez 9 fois sur 10. ») et les éléments « sûr, mais oublié » sous
+  « Voir ». La révision ne garde « confiance » que si elle a été dite : un suivi sans elle reste identique à l'octet.
+- Des exercices qui changent à chaque fois (33D). Un bloc ` ```exercice type=sous-reseau ` (ou `vlsm`, `binaire`,
+  `hexadecimal`), avec des réglages simples (`masques: /24 à /30`, `adresses: privées`, `reseau: /24`, `besoins: 3`,
+  `bits: 8`, `chiffres: 2`, `questions: 3`), tire un nouvel énoncé à chaque révision, le même toute la journée (la
+  graine est le jour et le bloc). En lecture et dans l'aperçu d'Écrire, il montre un exemple d'énoncé et « Essayer » ; en
+  révision, un champ par réponse, « Corriger » (Entrée), juste ou « attendu : 62 » écrit en toutes lettres, puis la
+  correction pas à pas, qui dit d'où vient l'erreur (« Votre 64 compte aussi le réseau et la diffusion. »), et « Un autre
+  énoncé », qui ne compte pas. La bande résume « 3 sur 4 justes à l'exercice » ; Valider et « J'avais oublié » décident
+  seuls. Tout se calcule sur l'ordinateur, rien ne s'écrit dans la fiche, et l'éditeur visuel garde le bloc tel quel.
+- Refaire un schéma de mémoire (34C). « Refaire ce schéma de mémoire… », dans le Détail d'un schéma (Plus) et au clic droit
+  d'un schéma dans une fiche, ouvre une copie de la page jamais enregistrée : les équipements à leur place sans câbles, VLAN
+  ni adresses (ce qui est coché), ou le plateau seul, où les équipements se posent et se reconnaissent par leur nom. On la
+  remplit avec l'éditeur habituel ; « Comparer » montre le modèle, ce qui manque en tirets orangés, ce qui est faux en
+  orangé, chaque écart numéroté sur le plan et dans la liste (équipements, câbles, agrégats, ports en mode avancé, VLAN,
+  adresses et masques), « 14 justes sur 19 » ; « Le modèle » et « Le mien » montrent l'un ou l'autre. Depuis une fiche en
+  révision, « J'avais oublié » est proposé à partir de trois écarts, sinon « Valider quand même » (« Valider » sans écart),
+  et l'issue s'écrit dans la révision de la fiche au retour ; ailleurs, rien ne s'écrit. À l'étroit, la liste monte en
+  tiroir sous le plan et « Abandonner » passe sous « ⋯ ».
+- Une fiche peut demander la reconstruction : la ligne `reviser: de-memoire` du bloc `reseau` (case « Refaire de mémoire »
+  de l'onglet Schéma du ruban). En révision, le schéma ne se montre pas d'emblée : un bandeau propose « Reconstruire de
+  mémoire » ou « Voir le schéma ». Sans la ligne, rien ne change.
+- Aujourd'hui sur le téléphone (35D). Paramètres › Révisions, « Aujourd'hui, aussi en fichier » (coupé au départ) : kyfRev
+  écrit `Aujourd'hui.md` à la racine du coffre, à l'ouverture et chaque matin à 7 h tant qu'il tourne : les fiches et les
+  passages à réviser, une case par élément, les définitions dans un bloc replié. Le fichier est une simple note, hors
+  révision ; une synchronisation le porte au téléphone, où n'importe quelle application Markdown l'ouvre. À l'ouverture
+  suivante, les cases cochées (`[x]`, ou `[-]` pour « J'avais oublié ») font poser la question sur Aujourd'hui :
+  « 4 révisions faites ailleurs le 28/11 : les enregistrer ? ». Rien n'est enregistré sans réponse, et le fichier n'est pas
+  réécrit tant que la question attend ; les révisions se valident au jour du fichier, puis il est réécrit pour aujourd'hui.
+  Les copies de conflit d'une synchronisation sont relues aussi, sans perte, et jamais effacées. Un coffre chiffré refuse
+  l'option : le fichier serait en clair, et le réglage le dit.
+- Fusionner deux copies de conflit (37A). Quand un outil de synchronisation a gardé deux versions d'une fiche, Santé du
+  coffre propose « Comparer et fusionner… » : les deux versions côte à côte, partie par partie (les titres de la fiche),
+  les parties identiques gardées sans rien demander, les mots qui changent surlignés (barrés ici, soulignés dans la copie).
+  Pour chaque différence : « Garder ceci » (Alt+1), « Garder cela » (Alt+2), « Les deux » (Alt+3, dans l'ordre choisi) ou
+  « Écrire à la main… » ; F8 passe à la suivante, « Résultat » montre la fiche telle qu'elle sera écrite. « Fusionner »
+  reste bloqué tant qu'une différence n'est pas réglée. La fiche garde son identifiant et son suivi ; la copie et la fiche
+  d'avant vont dans la corbeille, et « Défaire la fusion » les remet. Le lecteur d'écran lit la partie, puis les deux
+  versions. À 470 px, les parties dans une liste déroulante et les deux versions l'une sous l'autre (37D).
+- Le suivi d'une fiche en conflit se fusionne seul, à l'ouverture du coffre et à « Analyser à nouveau » : chaque révision
+  des deux postes gardée une fois, l'étape attendue recalculée. « Pour information » le dit (les révisions d'ici, celles de
+  l'autre poste, la prochaine étape), avec « Défaire ». Quand les deux histoires ne s'accordent pas, rien n'est fusionné.
+- D'un schéma ou d'une citation en conflit : « Garder l'original » ou « Garder la copie ».
+- Paramètres › Données : les conflits réglés sont dans la corbeille, et « Restaurer » les défait. Rien ne s'efface : ce
+  qui est mis de côté va dans `.suivi/corbeille/conflits/`.
+
+### Modifié
+- Une copie de conflit d'une fiche n'en fait plus un « fichier en double » : la fiche s'ouvre toujours, et la copie attend
+  d'être fusionnée. Une copie de conflit d'un suivi n'est plus dite en plus « illisible ». `kyfrev-coffre verifier` la
+  signale comme « copie-de-conflit ».
+- Schémas réseau, élargir le module (37C). « Image… » pose un plan d'étage ou une photo de baie (PNG, JPEG, SVG sans
+  script), copiés dans `schemas/images/` du coffre : la première image d'une page en fond, à 50 %, sous tout et verrouillée
+  (Alt+clic la choisit), les autres en objets qui se déplacent et se redimensionnent. Son volet règle sa place, son
+  opacité, sa description pour le lecteur d'écran et « En sombre, inverser ses couleurs » ; « Remplacer… », « Ajuster à la
+  page », « Retirer » (le fichier reste). « Forme ▾ » remplace « Zone » : rectangle, ellipse, nuage, cylindre (un texte,
+  une couleur, un remplissage), puis les zones, la note et la flèche. Chaque équipement a sa taille : petit, normal ou grand
+  (le nom garde la sienne ; volet ou Maj+F10 › Taille). « Câbles » : droits, à angle ou courbes ; un câble ou une relation a
+  son tracé (du schéma, droit, à angle, courbe), et une courbe sa poignée de courbure (Alt+flèches au clavier). Les exports
+  PNG, SVG et draw.io et l'impression gardent images, formes et courbes. Les nouvelles clés ne s'écrivent que si elles
+  servent : un schéma qui ne s'en sert pas reste identique à l'octet, et il reste au format 2 qu'une version précédente lit.
+- Schémas réseau, ouvrir un fichier Visio (.vsdx) (37B), sans Visio ni réseau : pages, formes réseau reconnues à leur nom
+  universel ou français, conteneurs en zones, texte en noms, données des formes en adresses, noms d'hôtes et inventaire,
+  connecteurs en câbles qui gardent leur tracé, images posées comme images. Le compte rendu « Avant de garder » fait
+  choisir le type des formes inconnues (leur nom en propose un), « Les montrer sur le plan », et « Retenir ces choix pour
+  les prochains imports Visio ». Un ancien .vsd reçoit la phrase qui dit de l'enregistrer en .vsdx. Pas d'export .vsdx.
+
+### Modifié
+- Schémas réseau : le compte rendu d'un import draw.io s'intitule « Avant de garder », comme celui des sorties de
+  commandes, et un connecteur courbe de draw.io reste courbe au lieu d'être redressé en coudé.
+- Schémas réseau, à 470 pixels (37D) : la barre garde Choisir, Câble, Forme et Image… ; Texte, Relation, la vue, les
+  câbles, Propriétés et Diagnostic passent sous « Plus ».
+
 ## [1.1.0-beta.6] - 2026-11-29
 
 ### Ajouté

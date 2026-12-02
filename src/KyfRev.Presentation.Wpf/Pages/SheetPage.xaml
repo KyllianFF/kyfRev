@@ -194,6 +194,7 @@
   <UserControl.InputBindings>
     <KeyBinding shell:ShortcutMap.Id="valider" Key="Enter" Modifiers="Control" Command="{Binding ValidateShortcut}" />
     <KeyBinding shell:ShortcutMap.Id="ecrire" Key="E" Modifiers="Control" Command="{Binding ToggleWritingCommand}" />
+    <KeyBinding shell:ShortcutMap.Id="plan" Key="O" Modifiers="Control+Shift" Command="{Binding ToggleOutlineCommand}" />
     <!-- Ctrl+P ouvre « Imprimer » ; Ctrl+Maj+P, « Partager », où la fiche sort en PDF ou en page web. Ces touches se changent dans les paramètres. -->
     <KeyBinding shell:ShortcutMap.Id="imprimer" Key="P" Modifiers="Control" Command="{Binding RequestPrintCommand}" />
     <KeyBinding shell:ShortcutMap.Id="partager" Key="P" Modifiers="Control+Shift" Command="{Binding RequestShareCommand}" />
@@ -244,7 +245,8 @@
                 </Style.Triggers>
               </Style>
             </Label.Style>
-            <kyf:Icon x:Name="SaveStateIcon" FontSize="16">
+            <!-- L'état change en fondu (120 ms, famille « Retour au toucher »). -->
+            <kyf:Icon x:Name="SaveStateIcon" FontSize="16" kyf:Transitions.SwapKey="{Binding Editor.State}" kyf:Transitions.SwapKind="Feedback">
               <kyf:Icon.Style>
                 <Style TargetType="kyf:Icon">
                   <Setter Property="Text" Value="{x:Static kyf:Icons.Success}" />
@@ -285,6 +287,7 @@
               </Style>
             </StackPanel.Style>
             <ToggleButton x:Name="OutlineToggle" Content="{x:Static pages:ReadingText.Outline}" IsChecked="{Binding IsOutlineOn}" Margin="0,0,8,0"
+                          ToolTip="{shell:Shortcut plan, Format={x:Static pages:ReadingText.OutlineTip}}"
                           Visibility="{Binding HasOutline, Converter={StaticResource Visible}}" />
             <ToggleButton x:Name="PassagesToggle" Content="{Binding PassagesLabel}" IsChecked="{Binding IsPassagesOn}" Margin="0,0,8,0"
                           Visibility="{Binding HasPassages, Converter={StaticResource Visible}}" />
@@ -420,9 +423,11 @@
       </DockPanel>
 
       <!-- Les barres de la lecture s'empilent : on peut écouter en changeant la place d'un passage. -->
-      <StackPanel Grid.Row="1" Visibility="{Binding IsReading, Converter={StaticResource Visible}}">
+      <!-- Quand la révision s'arrête, ses barres cèdent leur place d'un coup (LeavesAtOnce) : leur image, prise avant, part en
+           glissant pendant que la fiche et le plan remontent, au même rythme (SheetPage.Switch.cs). -->
+      <StackPanel x:Name="ReadingBars" Grid.Row="1" Visibility="{Binding IsReading, Converter={StaticResource Visible}}">
         <!-- Texte à trous : où l'on en est, et de quoi tout afficher ou tout remasquer. -->
-        <DockPanel x:Name="HolesBar" Margin="16,0,16,8" DataContext="{Binding Holes}" Visibility="{Binding HasHoles, Converter={StaticResource Visible}}">
+        <DockPanel x:Name="HolesBar" Margin="16,0,16,8" DataContext="{Binding Holes}" Visibility="Collapsed" kyf:Transitions.Shown="{Binding HasHoles, FallbackValue=False}" kyf:Transitions.ShownFrom="Top" kyf:Transitions.LeavesAtOnce="True">
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
             <Button x:Name="RevealAllButton" Style="{DynamicResource Kyf.Button.Subtle}" Content="{x:Static pages:ReadingText.RevealAllHoles}" Command="{Binding RevealAllCommand}" IsEnabled="{Binding CanRevealAll}" />
             <Button x:Name="HideAllButton" Style="{DynamicResource Kyf.Button.Subtle}" Content="{x:Static pages:ReadingText.HideAllHoles}" Command="{Binding HideAllCommand}" IsEnabled="{Binding CanHideAll}" Margin="4,0,0,0" />
@@ -448,6 +453,16 @@
           </StackPanel>
         </DockPanel>
 
+        <!-- « Sûr mais oublié » la dernière fois (rangée 32D) : une ligne au-dessus du texte, une seule fois, sur un ton neutre. -->
+        <Border x:Name="SureButForgotten" Margin="16,0,16,8" Padding="12,8" Background="{DynamicResource Kyf.Brush.WarningBackground}" BorderBrush="{DynamicResource Kyf.Brush.Hairline}"
+                BorderThickness="1" CornerRadius="{DynamicResource Kyf.Radius.Control}" Visibility="Collapsed"
+                kyf:Transitions.Shown="{Binding HasSureButForgotten}" kyf:Transitions.ShownFrom="Top" kyf:Transitions.LeavesAtOnce="True">
+          <DockPanel>
+            <Ellipse DockPanel.Dock="Left" Width="7" Height="7" Fill="{DynamicResource Kyf.Brush.Warning}" VerticalAlignment="Top" Margin="0,7,10,0" />
+            <TextBlock x:Name="SureButForgottenText" Text="{Binding SureButForgottenNotice}" Style="{DynamicResource Kyf.Text.Body}" TextWrapping="Wrap" />
+          </DockPanel>
+        </Border>
+
         <!-- Un passage attend sa nouvelle place : on la sélectionne dans le texte, le reste de la page reste lisible. -->
         <DockPanel x:Name="RebindBar" Margin="16,0,16,8" Visibility="{Binding IsRebinding, Converter={StaticResource Visible}}">
           <StackPanel x:Name="RebindButtons" DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
@@ -460,7 +475,7 @@
         <!-- Une extension demande un texte : sa consigne, puis de quoi le prendre dans la fiche, l'écrire, passer ou terminer. -->
         <Border x:Name="GuidedBar" DataContext="{Binding Guided}" Margin="16,0,16,8" Padding="12" CornerRadius="{DynamicResource Kyf.Radius.Control}" BorderThickness="1"
                 BorderBrush="{DynamicResource Kyf.Brush.Primary}" Background="{DynamicResource Kyf.Brush.Surface}"
-                Visibility="{Binding IsActive, Converter={StaticResource Visible}, FallbackValue=Collapsed}" AutomationProperties.Name="{Binding Prompt}">
+                Visibility="Collapsed" kyf:Transitions.Shown="{Binding IsActive, FallbackValue=False}" kyf:Transitions.ShownFrom="Top" AutomationProperties.Name="{Binding Prompt}">
           <StackPanel>
             <!-- La consigne garde sa place : quand les boutons la lui prendraient, ils passent dessous. -->
             <kyf:AdaptiveRow MainMinWidth="240" Spacing="8" StackedSpacing="8">
@@ -487,7 +502,7 @@
         </Border>
 
         <!-- Écouter la fiche : la lecture et ses réglages. Sur une fenêtre étroite, ils passent à la ligne. -->
-        <WrapPanel x:Name="ListenBar" Margin="16,0,16,8" DataContext="{Binding ReadAloud}" Visibility="{Binding IsOpen, Converter={StaticResource Visible}, FallbackValue=Collapsed}"
+        <WrapPanel x:Name="ListenBar" Margin="16,0,16,8" DataContext="{Binding ReadAloud}" Visibility="Collapsed" kyf:Transitions.Shown="{Binding IsOpen, FallbackValue=False}" kyf:Transitions.ShownFrom="Top"
                    AutomationProperties.Name="{x:Static pages:ReadingText.ListenRegion}">
           <Button x:Name="ListenPlay" Command="{Binding PlayPauseCommand}" Style="{DynamicResource Kyf.Button.Primary}" Margin="0,0,8,4" AutomationProperties.Name="{Binding PlayLabel}">
             <StackPanel Orientation="Horizontal">
@@ -571,8 +586,8 @@
               <RowDefinition Height="*" />
             </Grid.RowDefinitions>
             <StackPanel x:Name="SheetHead" MaxWidth="{Binding ZoomedTextWidth}">
-              <TextBlock x:Name="Loading" Text="{x:Static pages:ReviewText.OpeningSheet}" Style="{DynamicResource Kyf.Text.Secondary}"
-                         Visibility="{Binding IsLoading, Converter={StaticResource Visible}}" />
+              <!-- La ligne s'efface sous le texte qui paraît (rangée 19). -->
+              <TextBlock x:Name="Loading" Text="{x:Static pages:ReviewText.OpeningSheet}" Style="{DynamicResource Kyf.Text.Secondary}" kyf:Transitions.StandsIn="{Binding ShowsOpening}" />
               <kyf:Notification x:Name="ErrorMessage" Severity="Critical" Message="{Binding Error}" IsOpen="{Binding HasError, Mode=OneWay}"
                                 IsClosable="False" Margin="0,0,0,12" />
               <kyf:Notification x:Name="ProblemMessage" Severity="Warning" Placement="Toast" Message="{Binding Problem}" IsOpen="{Binding HasProblem, Mode=OneWay}"
@@ -593,6 +608,10 @@
                 <ContextMenu x:Name="TextMenu" />
               </reading:SheetDocumentViewer.ContextMenu>
             </reading:SheetDocumentViewer>
+            <!-- Pendant une bascule entre Lire, Réviser et Écrire : l'image de la fiche telle qu'elle était, par-dessus ce qui se
+                 met en place, puis effacée en fondu enchaîné (SheetPage.Switch.cs). Elle ne prend ni la souris ni le clavier. -->
+            <Image x:Name="ModeCover" Grid.Row="1" HorizontalAlignment="Left" VerticalAlignment="Top" Stretch="Fill" Visibility="Collapsed"
+                   IsHitTestVisible="False" Focusable="False" AutomationProperties.Name="{x:Static pages:ReadingText.Document}" />
           </Grid>
         </DockPanel>
 
@@ -605,6 +624,14 @@
                         Content="{Binding}" ContentTemplate="{StaticResource BacklinksPanel}" kyf:Transitions.Shown="{Binding ShowsBacklinksOverlay}" kyf:Transitions.ShownFrom="Right" />
       </Grid>
       </Grid>
+
+      <!-- L'image des barres de la révision qui partent, à leur place, découpée à leur hauteur : elle glisse vers le haut en
+           s'effaçant pendant que ce qui était dessous remonte. Elle ne prend ni la souris ni le clavier. -->
+      <Canvas Grid.Row="1" Grid.RowSpan="2" IsHitTestVisible="False">
+        <Border x:Name="BarCoverHost" ClipToBounds="True" Visibility="Collapsed">
+          <Image x:Name="BarCover" Stretch="Fill" />
+        </Border>
+      </Canvas>
 
       <!-- À l'étroit, la liste des champs cachés d'un schéma (34E) monte ici, en tiroir, sur toute la largeur, juste au-dessus
            de la bande de révision ; le plan reste en vue au-dessus. Vide, la place ne prend rien. -->
@@ -629,6 +656,22 @@
         </Border>
         <TextBlock Text="{x:Static editing:EditingText.CropStatusCancel}" Style="{DynamicResource Kyf.Text.Secondary}" VerticalAlignment="Center" />
       </StackPanel>
+      <!-- Un exercice choisi (rangée 38A) : ce que font les touches. À l'étroit (38C), la barre « Exercice » suffit : rien ici. -->
+      <Border x:Name="ExerciseStatus" Grid.Row="4" HorizontalAlignment="Left" Margin="16,0,16,8" ClipToBounds="True"
+              Visibility="{Binding Editor.ShowsExerciseTools, Converter={StaticResource Visible}, FallbackValue=Collapsed}">
+      <StackPanel x:Name="ExerciseStatusContent" Orientation="Horizontal" AutomationProperties.LiveSetting="Polite">
+        <TextBlock x:Name="ExerciseStatusTitle" Text="{x:Static editing:ExerciseWritingText.StatusTitle}" FontWeight="SemiBold" Foreground="{DynamicResource Kyf.Brush.Text}" VerticalAlignment="Center" />
+        <TextBlock x:Name="ExerciseStatusDot" Text=" · " Style="{DynamicResource Kyf.Text.Secondary}" VerticalAlignment="Center" />
+        <Border Style="{StaticResource KeyCap}">
+          <TextBlock Text="{x:Static editing:ExerciseWritingText.DeleteKey}" Style="{DynamicResource Kyf.Text.Caption}" Foreground="{DynamicResource Kyf.Brush.Text}" />
+        </Border>
+        <TextBlock Text="{x:Static editing:ExerciseWritingText.StatusDelete}" Style="{DynamicResource Kyf.Text.Secondary}" VerticalAlignment="Center" Margin="0,0,8,0" />
+        <Border Style="{StaticResource KeyCap}">
+          <TextBlock Text="{x:Static editing:ExerciseWritingText.BackKey}" Style="{DynamicResource Kyf.Text.Caption}" Foreground="{DynamicResource Kyf.Brush.Text}" />
+        </Border>
+        <TextBlock Text="{x:Static editing:ExerciseWritingText.StatusBack}" Style="{DynamicResource Kyf.Text.Secondary}" VerticalAlignment="Center" />
+      </StackPanel>
+      </Border>
       <StackPanel x:Name="SheetZoomBar" Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right" Margin="16,0,16,8">
         <!-- La feuille, la page où l'on est (rangée 36B), puis le zoom qui la fait tenir dans la largeur. -->
         <TextBlock x:Name="PageStatus" Text="{Binding PageSetup.Status}" Style="{DynamicResource Kyf.Text.Secondary}" VerticalAlignment="Center" Margin="0,0,12,0" TextTrimming="CharacterEllipsis"

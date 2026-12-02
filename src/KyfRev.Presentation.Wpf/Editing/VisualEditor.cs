@@ -133,7 +133,10 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
     private bool _textShown;
     private bool _focusAsked;
     private bool _heldBack;
+    private bool _awaitsAnchor;
     private bool _textWaits;
+    private int _lastAnchor;
+    private readonly Dictionary<int, TaskCompletionSource<AnchorEvent>> _anchors = [];
     private readonly DispatcherTimer _patience = new() { Interval = TextPatience };
 
     public VisualEditor(string folder, Func<string, Outcome<byte[]>> readResource, ISpelling spelling, string dataFolder)
@@ -157,11 +160,12 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
         _snapshot.MouseLeftButtonDown += (_, _) => SnapshotClicked?.Invoke(this, EventArgs.Empty);
         // Le moteur a sa propre fenêtre, toujours au premier plan : il reste caché tant qu'il n'a pas son texte, pour que la
         // fiche lue reste à l'écran d'ici là, sans blanc entre les deux. S'il tarde, il se montre quand même.
-        _view.Visibility = Visibility.Hidden;
+        Park();
         _patience.Tick += (_, _) =>
         {
             GaveUpWaiting = !_textShown;
             _heldBack = false;
+            _awaitsAnchor = false;
             ShowText();
         };
         var ground = new Grid { Children = { _view, _snapshot } };
@@ -192,6 +196,9 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
 
     /// <inheritdoc/>
     public event EventHandler? SaveAsked;
+
+    /// <inheritdoc/>
+    public event EventHandler? ExerciseSettingsAsked;
 
     /// <inheritdoc/>
     public event EventHandler<Key>? ListKeyPressed;
@@ -261,9 +268,6 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
     /// <summary>Le texte est dans la page, pas encore à l'écran : c'est le moment de le retenir (<see cref="HoldBack"/>).</summary>
     internal event EventHandler? TextReady;
 
-    /// <summary>Le haut de la première ligne du texte, sous le haut de la vue, en pixels de l'écran ; rien avant son chargement.</summary>
-    internal double? TextOffset { get; private set; }
-
     /// <summary>
     /// Retient le moteur caché, même son texte arrivé : ce qui tient sa place finit d'abord son mouvement. Il se montre à
     /// <see cref="Release"/>, ou au bout de sa patience.
@@ -280,8 +284,144 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
         }
     }
 
+    /// <summary>Le temps laissé à la page pour dire son ancre, avant de s'en passer.</summary>
+    internal static readonly TimeSpan AnchorPatience = TimeSpan.FromMilliseconds(300);
+
+    /// <summary>
+    /// Le moteur attendra, son texte chargé, d'avoir été mis à la place de la lecture (<see cref="GoToAnchor"/>) : il ne se
+    /// montre qu'une fois là, ou au bout de sa patience.
+    /// </summary>
+    internal void AwaitAnchor() => _awaitsAnchor = !_textShown;
+
+    /// <summary>Le moteur attend son ancre (pour les essais).</summary>
+    internal bool AwaitsAnchor => _awaitsAnchor;
+
+    /// <summary>
+    /// Met le bloc de texte de l'ancre à son haut, en pixels de la page, avant que le moteur ne se montre ; sans ancre, il se
+    /// montre sans attendre. La page répond par <see cref="Anchored"/>.
+    /// </summary>
+    internal void GoToAnchor(SheetAnchor? anchor)
+    {
+        if (anchor is null || _disposed)
+        {
+            ForgetAnchor();
+            return;
+        }
+        Post(new GoToAnchorRequest(anchor.Key, anchor.Occurrence, anchor.Rank, anchor.Offset));
+    }
+
+    /// <summary>Le nombre d'images de lecture posées sur la page, le temps d'une bascule (pour les essais).</summary>
+    internal int VeilCount { get; private set; }
+
+    /// <summary>
+    /// Pose cette image de la lecture qu'on quitte par-dessus le texte de la page, encore cachée : à la taille de sa vue,
+    /// elle y sera à la même place qu'à l'écran. Une fois la page montrée, <see cref="Unveil"/> l'efface en fondu enchaîné
+    /// sur <paramref name="duration"/> : sa fenêtre, elle, ne peut ni s'estomper ni se recouvrir. À envoyer avant
+    /// <see cref="GoToAnchor"/> : la page n'y répond qu'une fois l'image prête.
+    /// </summary>
+    internal async Task VeilAsync(BitmapSource picture, TimeSpan duration)
+    {
+        ArgumentNullException.ThrowIfNull(picture);
+        if (_disposed || _textShown)
+        {
+            return;
+        }
+        // Encodée à côté : une image de toute la vue prend quelques dizaines de millisecondes.
+        var address = await Task.Run(() => JpegAddress(picture)).ConfigureAwait(true);
+        if (_disposed || _textShown)
+        {
+            return;
+        }
+        VeilCount++;
+        Post(new VeilRequest(address, (int)Math.Round(duration.TotalMilliseconds)));
+    }
+
+    /// <summary>La page est à l'écran : l'image de la lecture s'efface en fondu enchaîné sur elle.</summary>
+    internal void Unveil()
+    {
+        if (!_disposed)
+        {
+            Post(new UnveilRequest());
+        }
+    }
+
+    private static string JpegAddress(BitmapSource picture)
+    {
+        var encoder = new JpegBitmapEncoder { QualityLevel = 92 };
+        encoder.Frames.Add(BitmapFrame.Create(picture));
+        using var stream = new MemoryStream();
+        encoder.Save(stream);
+        return "data:image/jpeg;base64," + Convert.ToBase64String(stream.GetBuffer(), 0, (int)stream.Length);
+    }
+
+    /// <summary>Le moteur n'attend plus d'ancre : il se montre dès que rien d'autre ne le retient.</summary>
+    private void ForgetAnchor()
+    {
+        _awaitsAnchor = false;
+        if (_textWaits)
+        {
+            ShowText();
+        }
+    }
+
+    /// <summary>La page a mis le bloc de l'ancre à sa place : le haut où il est arrivé, en pixels de la page ; rien s'il ne s'est pas retrouvé.</summary>
+    internal event EventHandler<double?>? Anchored;
+
+    /// <summary>
+    /// L'ancre de la vue, en pixels de la page : le bloc de texte en haut, et son haut. Rien si la page ne la donne pas à
+    /// temps, n'est pas prête, ou n'a pas de texte.
+    /// </summary>
+    internal async Task<SheetAnchor?> AnchorAsync()
+    {
+        if (!_ready || _disposed)
+        {
+            return null;
+        }
+        var id = ++_lastAnchor;
+        var answered = new TaskCompletionSource<AnchorEvent>();
+        _anchors[id] = answered;
+        Post(new AskAnchorRequest(id));
+        var first = await Task.WhenAny(answered.Task, Task.Delay(AnchorPatience)).ConfigureAwait(true);
+        _anchors.Remove(id);
+        if (first != answered.Task)
+        {
+            return null;
+        }
+        var anchor = await answered.Task.ConfigureAwait(true);
+        return anchor.Key is { Length: > 0 } key ? new SheetAnchor(key, anchor.Occurrence, anchor.Rank, anchor.Offset) : null;
+    }
+
+    /// <summary>Le zoom du moteur : un pixel de la page vaut autant de pixels de sa fenêtre.</summary>
+    internal double ZoomFactor => _view.ZoomFactor;
+
     /// <summary>Le texte est recouvert, et remplacé par son image.</summary>
     internal bool IsCovered => _covered;
+
+    /// <summary>Loin de l'écran, de combien la fenêtre du moteur est posée à gauche, le temps d'attendre son texte.</summary>
+    private const double ParkedDistance = 100_000;
+
+    private static readonly Transform ParkedAway = FrozenParking();
+
+    private static TranslateTransform FrozenParking()
+    {
+        var away = new TranslateTransform(-ParkedDistance, 0);
+        away.Freeze();
+        return away;
+    }
+
+    /// <summary>
+    /// Cache le moteur en attendant son texte : sa fenêtre est posée loin de l'écran, mais à sa taille. Cachée par WPF, elle
+    /// garderait la taille qu'elle avait en naissant, et la page rangerait son texte sur une autre largeur que celle qu'elle
+    /// aura en se montrant : l'endroit de la lecture, retrouvé sur cette largeur-là, serait perdu en se montrant.
+    /// </summary>
+    private void Park()
+    {
+        _view.RenderTransform = ParkedAway;
+        _view.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>Le moteur attend son texte, sa fenêtre loin de l'écran (pour les essais).</summary>
+    internal bool IsParked => ReferenceEquals(_view.RenderTransform, ParkedAway);
 
     /// <summary>Montre le moteur : son texte est là, il a renoncé à l'attendre, ou il ne s'ouvrira pas.</summary>
     private void ShowText()
@@ -291,7 +431,7 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
             _patience.Stop();
             return;
         }
-        if (_heldBack)
+        if (_heldBack || _awaitsAnchor)
         {
             // Retenu : la patience court toujours, il se montrera quand même.
             _textWaits = true;
@@ -303,6 +443,7 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
         // Ce qui tenait sa place la lui laisse, puis sa fenêtre se pose là où la mise en page la met maintenant : elle ne
         // suit pas d'elle-même un décalage qui vient de finir.
         TextShown?.Invoke(this, EventArgs.Empty);
+        _view.ClearValue(RenderTransformProperty);
         InvalidateArrange();
         UpdateLayout();
         if (!_covered)
@@ -343,7 +484,14 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
         {
             _snapshot.Visibility = Visibility.Collapsed;
             _snapshot.Source = null;
-            _view.Visibility = _textShown ? Visibility.Visible : Visibility.Hidden;
+            if (_textShown)
+            {
+                _view.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                Park();
+            }
             Post(new FocusRequest());
         }
     }
@@ -403,6 +551,30 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
         if (_ready)
         {
             Send(_page.IsPaged ? new PageRequest(_page.WidthPixels, _page.HeightPixels, _page.MarginPixels) : new PageRequest(0, 0, 0));
+        }
+    }
+
+    /// <summary>
+    /// L'image du texte tel que le moteur le peint, en pixels de l'écran ; rien si le moteur n'est pas ouvert ni montré, ou
+    /// s'il s'est arrêté entre-temps.
+    /// </summary>
+    internal async Task<BitmapSource?> CaptureAsync()
+    {
+        if (!_configured || _disposed || _view.Visibility != Visibility.Visible || IsParked)
+        {
+            return null;
+        }
+        try
+        {
+            using var stream = new MemoryStream();
+            await _view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, stream).ConfigureAwait(true);
+            stream.Position = 0;
+            return BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+        }
+        catch (Exception problem) when (problem is System.Runtime.InteropServices.COMException or InvalidOperationException or ObjectDisposedException)
+        {
+            // Le moteur s'est arrêté entre-temps : la vue qui prend la suite paraît sans l'image du texte, d'un coup.
+            return null;
         }
     }
 
@@ -480,6 +652,12 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
     public void ShowDrawingCode(int position) => Post(new ShowBlockCodeRequest(position));
 
     /// <inheritdoc/>
+    public void InsertExercise(string type) => Post(new InsertExerciseRequest(type));
+
+    /// <inheritdoc/>
+    public void SetExercise(string change, string? value) => Post(new ExerciseRequest(change, value));
+
+    /// <inheritdoc/>
     public void SetColor(string? color) => Post(new ColorRequest(color));
 
     /// <inheritdoc/>
@@ -509,7 +687,7 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
     {
         ArgumentNullException.ThrowIfNull(action);
         Post(new CropRequest(action, value));
-        if (action == "start" && !_disposed && _view.Visibility == Visibility.Visible)
+        if (action == "start" && !_disposed && _view.Visibility == Visibility.Visible && !IsParked)
         {
             _view.Focus();
         }
@@ -522,7 +700,7 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
         if (page > 0)
         {
             Post(new GoToPageRequest(page));
-            if (!_disposed && _view.Visibility == Visibility.Visible)
+            if (!_disposed && _view.Visibility == Visibility.Visible && !IsParked)
             {
                 _view.Focus();
             }
@@ -577,9 +755,12 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
     {
         if (!_disposed)
         {
-            // Caché en attendant son texte, le moteur ne peut pas prendre le focus : il le prendra en se montrant.
+            // Caché en attendant son texte, le moteur ne prend pas le focus : il le prendra en se montrant.
             _focusAsked = !_textShown;
-            _view.Focus();
+            if (_textShown)
+            {
+                _view.Focus();
+            }
             Post(new FocusRequest());
         }
     }
@@ -617,10 +798,20 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
                     Send(request);
                 }
                 break;
-            case TextLoadedEvent loaded:
-                TextOffset = loaded.Top * _view.ZoomFactor;
+            case TextLoadedEvent:
                 TextReady?.Invoke(this, EventArgs.Empty);
                 ShowText();
+                break;
+            case AnchoredEvent anchored:
+                // Ce qui tient sa place l'y rejoint d'abord s'il le faut, en le retenant ; puis il se montre.
+                Anchored?.Invoke(this, anchored.Top);
+                ForgetAnchor();
+                break;
+            case AnchorEvent anchor:
+                if (_anchors.TryGetValue(anchor.Id, out var asked))
+                {
+                    asked.TrySetResult(anchor);
+                }
                 break;
             case EditedEvent:
                 _stale = true;
@@ -638,13 +829,16 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
                 SaveAsked?.Invoke(this, EventArgs.Empty);
                 break;
             case ToolsEvent tools:
-                ToolsChanged?.Invoke(this, new EditorTools(tools.Bold, tools.Italic, tools.Underline, tools.Strike, tools.Superscript, tools.Subscript, tools.Heading, tools.List, tools.CanUndo, tools.CanRedo, tools.Color, tools.Size, tools.Align, tools.TableLook, tools.Code, tools.Quote, tools.ImageLook, tools.Network, tools.InOrder));
+                ToolsChanged?.Invoke(this, new EditorTools(tools.Bold, tools.Italic, tools.Underline, tools.Strike, tools.Superscript, tools.Subscript, tools.Heading, tools.List, tools.CanUndo, tools.CanRedo, tools.Color, tools.Size, tools.Align, tools.TableLook, tools.Code, tools.Quote, tools.ImageLook, tools.Network, tools.InOrder, tools.Exercise));
                 break;
             case AskDiagramEvent diagram:
                 _ = AnswerDiagramAsync(diagram);
                 break;
             case EditDiagramEvent edit:
                 DiagramAsked?.Invoke(this, new DiagramQuestion(edit.Language, edit.Code, edit.Position));
+                break;
+            case ExerciseSettingsEvent:
+                ExerciseSettingsAsked?.Invoke(this, EventArgs.Empty);
                 break;
             case AskLinkEvent link:
                 LinkAsked?.Invoke(this, new LinkQuestion(link.Label, link.Address));
@@ -681,6 +875,10 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
     /// <summary>Les éléments du menu natif, selon ce que la page a dit de l'endroit visé.</summary>
     internal List<Control> MenuItems(MenuEvent menu, SpellingCorrection? correction)
     {
+        if (menu.ExercisePosition is { } exercise)
+        {
+            return ExerciseMenuItems(exercise);
+        }
         if (!menu.InCode && menu.DrawingPosition is { } drawing)
         {
             return DrawingMenuItems(menu, drawing);
@@ -732,6 +930,27 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
         items.Add(new Separator());
         items.Add(ActionMenus.Item(EditingText.DeleteImage, () => Post(new DeleteBlockRequest(image))));
         return items;
+    }
+
+    /// <summary>
+    /// Le menu d'un exercice (rangée 38A) : le clic droit l'a déjà choisi. Le régler (l'onglet Exercice), un autre exemple,
+    /// le copier tel qu'il s'écrit dans la fiche, le retirer. Rien de la mise en forme du texte.
+    /// </summary>
+    private List<Control> ExerciseMenuItems(int position)
+    {
+        static MenuItem With(MenuItem item, string glyph)
+        {
+            item.Icon = new KyfRev.DesignSystem.Controls.Icon { Text = glyph };
+            return item;
+        }
+        return
+        [
+            With(ActionMenus.Item(ExerciseWritingText.Settle, () => ExerciseSettingsAsked?.Invoke(this, EventArgs.Empty), "Entrée"), Icons.Settings),
+            With(ActionMenus.Item(ExerciseWritingText.AnotherExample, () => Post(new ExerciseRequest("exemple"))), Icons.Sync),
+            With(ActionMenus.Item(EditingText.Copy, () => Post(new ClipboardRequest("copy"))), Icons.Copy),
+            new Separator(),
+            With(ActionMenus.Item(ExerciseWritingText.DeleteExercise, () => Post(new DeleteBlockRequest(position)), ExerciseWritingText.DeleteKey), Icons.Trash),
+        ];
     }
 
     private List<Control> TextMenuItems(MenuEvent menu, SpellingCorrection? correction)
@@ -915,6 +1134,29 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
         return item;
     }
 
+    /// <summary>
+    /// Le focus de la fenêtre est sur autre chose que le menu ou l'éditeur : une action du menu l'y a mis. Le focus logique
+    /// compte aussi, pour une fenêtre qui n'est pas au premier plan.
+    /// </summary>
+    private bool FocusTakenElsewhere(ContextMenu menu)
+    {
+        var focused = Keyboard.FocusedElement as DependencyObject ?? FocusManager.GetFocusedElement(FocusManager.GetFocusScope(this)) as DependencyObject;
+        if (focused is null || ReferenceEquals(focused, menu) || ReferenceEquals(focused, this))
+        {
+            return false;
+        }
+        var element = (focused is Visual ? VisualTreeHelper.GetParent(focused) : null) ?? LogicalTreeHelper.GetParent(focused);
+        while (element is not null)
+        {
+            if (ReferenceEquals(element, menu) || ReferenceEquals(element, this))
+            {
+                return false;
+            }
+            element = (element is Visual ? VisualTreeHelper.GetParent(element) : null) ?? LogicalTreeHelper.GetParent(element);
+        }
+        return true;
+    }
+
     private async Task OpenMenuAsync(MenuEvent menu)
     {
         // Le menu attend la réponse du correcteur, qui vit sur les fils de travail ; l'interface, elle, ne l'attend pas.
@@ -929,7 +1171,15 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
         {
             context.Items.Add(item);
         }
-        context.Closed += (_, _) => _view.Focus();
+        context.Closed += (_, _) =>
+        {
+            // Le clavier revient au texte, sauf si une action du menu l'a donné ailleurs (« Régler l'exercice… » : le type de
+            // l'onglet Exercice). Les menus se ferment en fondu : sans cela, il le reprenait après coup.
+            if (!FocusTakenElsewhere(context))
+            {
+                _view.Focus();
+            }
+        };
         context.IsOpen = true;
     }
 

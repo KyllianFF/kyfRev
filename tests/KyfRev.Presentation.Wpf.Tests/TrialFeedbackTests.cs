@@ -31,16 +31,16 @@ public sealed class TrialFeedbackTests
             Assert.IsNull(sheet.SheetText.AskBubble, "Le texte ne change qu'après le relâchement : il doit d'abord rendre la souris.");
             TestShell.Flush();
 
-            // Le clic pose la bulle « Vous le savez ? » sur le trou appuyé ; « Non, montrer » l'affiche.
+            // Le clic pose la bulle « Sûr, Hésitant, L'écrire » sur le trou appuyé ; « Sûr » l'affiche.
             Assert.AreEqual("deux cellules filles", sheet.SheetText.AskedHole!.Expected);
-            sheet.SheetText.DontKnow(sheet.SheetText.AskedHole);
+            sheet.SheetText.Say(sheet.SheetText.AskedHole, KyfRev.Domain.Reviews.ReviewConfidence.Sure);
             Assert.AreEqual(1, page.Holes.RevealedCount);
 
             // Un relâchement sans appui connu vise ce qu'il touche.
             sheet.TextReleased(Run(sheet, "quatre cellules"));
             TestShell.Flush();
             Assert.AreEqual("quatre cellules", sheet.SheetText.AskedHole!.Expected);
-            sheet.SheetText.DontKnow(sheet.SheetText.AskedHole);
+            sheet.SheetText.Say(sheet.SheetText.AskedHole, KyfRev.Domain.Reviews.ReviewConfidence.Sure);
             Assert.AreEqual(2, page.Holes.RevealedCount);
         }
         finally
@@ -65,7 +65,7 @@ public sealed class TrialFeedbackTests
             TestShell.Flush();
 
             Assert.AreEqual("paragraphe", sheet.SheetText.AskedHole!.Expected);
-            sheet.SheetText.DontKnow(sheet.SheetText.AskedHole);
+            sheet.SheetText.Say(sheet.SheetText.AskedHole, KyfRev.Domain.Reviews.ReviewConfidence.Sure);
             Assert.AreEqual(1, page.Holes.RevealedCount);
         }
         finally

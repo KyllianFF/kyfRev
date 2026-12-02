@@ -28,7 +28,8 @@ public interface IVault :
     ITemplateStore,
     IQuoteStore,
     ISchemaStore,
-    IExtensionDataStore
+    IExtensionDataStore,
+    IRootNoteStore
 {
     /// <summary>Dossier du coffre.</summary>
     string Root { get; }
@@ -44,6 +45,13 @@ public interface IVault :
     /// ouvert, dans un dossier synchronisé.
     /// </summary>
     IReadOnlyList<OtherComputer> Heartbeat(DateTimeOffset now);
+
+    /// <summary>
+    /// Relit ce que la synchronisation vient de changer sur le disque (<paramref name="paths"/>, relatifs au dossier du
+    /// coffre, ou <see cref="IDiskWatcher.Everything"/>) : le suivi changé ailleurs est repris sans perdre une révision faite
+    /// ici, et les fiches dont le texte a changé sont nommées pour que la vue qui les montre les relise.
+    /// </summary>
+    DiskChanges Reread(IReadOnlyList<string> paths);
 }
 
 /// <summary>Fiches : création, lecture, titre, étiquettes, rangement, adoption, import et partage.</summary>
@@ -196,9 +204,10 @@ public interface IReviewStore
     /// <summary>
     /// Valide la révision attendue (une seule par élément et par jour). <paramref name="reviewDate"/> antidate la
     /// révision (« je l'ai révisée hier ») ; rien : aujourd'hui. Avec <see cref="ReviewRecall.Forgotten"/>, l'étape
-    /// recule d'un cran au lieu d'avancer.
+    /// recule d'un cran au lieu d'avancer. <paramref name="confidence"/>, dit avant de voir (rangée 32D), s'inscrit dans
+    /// la révision sans rien changer au calendrier.
     /// </summary>
-    ReviewOutcome ValidateReview(ItemKind kind, string id, Moment now, DateOnly? reviewDate = null, ReviewRecall recall = ReviewRecall.Remembered);
+    ReviewOutcome ValidateReview(ItemKind kind, string id, Moment now, DateOnly? reviewDate = null, ReviewRecall recall = ReviewRecall.Remembered, ReviewConfidence? confidence = null);
 
     /// <summary>Reporte l'échéance au jour <paramref name="newDueDate"/>.</summary>
     void Postpone(ItemKind kind, string id, Moment now, DateOnly newDueDate);
@@ -233,7 +242,10 @@ public interface IReviewStore
     /// </summary>
     Dashboard Dashboard(DateOnly day, bool countsDisk);
 
-    /// <summary>Les problèmes de santé qu'il faut chercher sur le disque : liens cassés, copies en conflit.</summary>
+    /// <summary>
+    /// Les problèmes de santé qu'il faut chercher sur le disque : liens cassés, copies en conflit, fichiers d'un coffre chiffré
+    /// revenus à une version plus ancienne.
+    /// </summary>
     int DiskProblems();
 
     /// <summary>Statistiques de régularité au jour donné.</summary>
@@ -346,11 +358,38 @@ public interface IHealthStore
     /// <summary>Recrée le suivi d'un fichier qui porte un identifiant sans fichier de suivi ; rend l'identifiant.</summary>
     string RecreateTracking(string path, Moment now);
 
+    /// <summary>
+    /// Garde comme dernière version d'un fichier revenu à une version plus ancienne (voir
+    /// <see cref="HealthDetails.OlderVersions"/>) celle qui est sur le disque : le coffre chiffré cesse de le signaler.
+    /// </summary>
+    void KeepCurrentVersion(string path);
+
     /// <summary>Doublon : <paramref name="original"/> garde l'identifiant, les copies en reçoivent un neuf ; rend ceux-ci.</summary>
     IReadOnlyList<string> KeepOriginal(string id, string original, Moment now);
 
     /// <summary>Recopie une fiche manquante depuis une sauvegarde ; rend le chemin où elle a été remise.</summary>
     string RestoreSheetFromBackup(string id, string backup, Moment now);
+
+    /// <summary>Lit une fiche et sa copie de conflit, située à <paramref name="copyPath"/>, pour les fusionner.</summary>
+    SheetConflict ReadSheetConflict(string copyPath);
+
+    /// <summary>
+    /// Écrit la fiche fusionnée <paramref name="merged"/>, si aucune des deux copies n'a changé depuis leur lecture ; la fiche
+    /// garde son identifiant et son suivi, la copie et la fiche d'avant vont dans la corbeille.
+    /// </summary>
+    SheetMergeDone MergeSheetConflict(string copyPath, string merged, string hereFingerprint, string copyFingerprint, Moment now);
+
+    /// <summary>Fusionne seuls les suivis en conflit qui peuvent l'être sans rien perdre ; rend ce qui a été fusionné.</summary>
+    IReadOnlyList<MergedTrackingNotice> MergeTrackingCopies(Moment now);
+
+    /// <summary>Garde la copie de conflit d'un schéma ou d'une citation (<paramref name="keepCopy"/>), ou l'original ; l'autre va dans la corbeille.</summary>
+    string KeepConflictSide(string copyPath, bool keepCopy, Moment now);
+
+    /// <summary>Défait un conflit réglé : ce qu'il avait mis dans la corbeille reprend sa place.</summary>
+    void UndoSettledConflict(string record, Moment now);
+
+    /// <summary>Les conflits réglés qui se défont encore, les plus récents d'abord.</summary>
+    IReadOnlyList<SettledConflict> SettledConflicts();
 }
 
 /// <summary>Sauvegarde du coffre ouvert.</summary>
@@ -378,6 +417,30 @@ public interface ITemplateStore
 
     /// <summary>Enregistre le corps d'une fiche comme modèle du coffre ; rend le nom retenu.</summary>
     string SaveAsTemplate(string id, string name);
+}
+
+/// <summary>Une note posée à la racine du coffre, hors des fiches : son nom et son texte.</summary>
+/// <param name="Name">Le nom du fichier.</param>
+/// <param name="Text">Son texte.</param>
+public sealed record RootNote(string Name, string Text);
+
+/// <summary>
+/// Les notes posées à la racine du coffre, hors des fiches : <c>Aujourd'hui.md</c> (rangée 35D) et ses copies de conflit. Ce ne
+/// sont pas des fiches : ni suivi, ni révision.
+/// </summary>
+public interface IRootNoteStore
+{
+    /// <summary>Le coffre est chiffré : une note écrite à sa racine le serait en clair, à côté de lui.</summary>
+    bool IsEncrypted { get; }
+
+    /// <summary>
+    /// Les fichiers Markdown de la racine dont le nom commence par <paramref name="prefix"/>, sans égard à la casse, par nom ;
+    /// ceux qui ne se lisent pas sont passés.
+    /// </summary>
+    IReadOnlyList<RootNote> RootNotes(string prefix);
+
+    /// <summary>Écrit, ou remplace, le fichier <paramref name="name"/> à la racine, en UTF-8, d'un coup.</summary>
+    void WriteRootNote(string name, string text);
 }
 
 /// <summary>Données des extensions dans le coffre : le coffre ne connaît pas leur contenu.</summary>
@@ -455,6 +518,21 @@ public interface ISchemaStore
 
     /// <summary>Lit un fichier texte choisi pour être joint comme configuration : rien n'est écrit ici.</summary>
     string ReadConfigToAttach(string path);
+
+    /// <summary>
+    /// Ajoute une image de schéma (37C) dans <c>schemas/images/</c>, nommée d'après <paramref name="wanted"/> ; rien n'est
+    /// remplacé. Rend son nom. Seuls des PNG, JPEG et SVG sans script sont acceptés.
+    /// </summary>
+    string AddSchemaImage(string wanted, byte[] bytes);
+
+    /// <summary>Lit une image de schéma : son type MIME et ses octets.</summary>
+    (string Type, byte[] Bytes) ReadSchemaImage(string name);
+
+    /// <summary>Lit une image choisie pour un schéma (PNG, JPEG, SVG), vérifiée : rien n'est écrit ici.</summary>
+    byte[] ReadImageToAdd(string path);
+
+    /// <summary>Lit un fichier Visio (.vsdx) choisi pour l'import (37B), au plus 32 Mo : rien n'est écrit dans le coffre.</summary>
+    byte[] ReadVisioToImport(string path);
 }
 
 /// <summary>Citations du coffre (module Citations).</summary>

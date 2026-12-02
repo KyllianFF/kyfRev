@@ -37,7 +37,7 @@
             <Button x:Name="RestoreItem" Content="{x:Static pages:SettingsHubText.Restore}" Command="{Binding Restore}" VerticalAlignment="Center" Margin="8,0,0,0" AutomationProperties.Name="{Binding RestoreName}" />
             <Button x:Name="EraseItem" Content="{x:Static kyf:Icons.Trash}" Style="{DynamicResource Kyf.Button.Icon}" VerticalAlignment="Center" Margin="4,0,0,0"
                     Command="{Binding DataContext.RequestEraseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
-                    ToolTip="{x:Static pages:SettingsHubText.Erase}" AutomationProperties.Name="{Binding EraseName}" />
+                    ToolTip="{x:Static pages:SettingsHubText.Erase}" AutomationProperties.Name="{Binding EraseName}" Visibility="{Binding HasEraser, Converter={StaticResource Visible}}" />
           </StackPanel>
         </kyf:AdaptiveRow>
       </Border>

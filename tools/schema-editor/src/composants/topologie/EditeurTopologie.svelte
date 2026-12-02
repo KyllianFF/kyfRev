@@ -26,9 +26,16 @@
   import { definition } from "../../lib/topologie/catalogue";
   import { affichageDe, COTE, traitDuSupport } from "../../lib/topologie/dessin";
   import { EditeurSchema } from "../../lib/topologie/etat.svelte";
+  import { chargerImage } from "../../lib/topologie/images";
+  import { courber, type EntreeForme, type FormeOutil, MENU_FORMES, MENU_ZONES, poserImage } from "../../lib/topologie/formes";
   import {
     AFFICHAGES,
     type Affichage,
+    type Annotation,
+    reglerTraceCables,
+    type TraceCables,
+    traceCablesDe,
+    TRACES_CABLES,
     GENRES_RELATION,
     type GenreRelation,
     type IdVue,
@@ -56,7 +63,8 @@
   } from "../../lib/topologie/simplifie";
   import type { IconesDrawio } from "../../lib/topologie/drawio";
   import { ecrireSchema } from "../../lib/topologie/format";
-  import { type CompteRendu, lireImport } from "../../lib/topologie/importation";
+  import { type CompteRendu, type ImageImportee, type Importe } from "../../lib/topologie/importation";
+  import { appliquerLesChoix, lireFichierChoisi, rangerImages, renommerImages } from "../../lib/topologie/garder";
   import { avisEnClair, coffreChiffre, estImage, estVide, exporterSchema, type FormatExport, imprimerSchema } from "../../lib/topologie/sorties";
   import { VUES, vue as vueDe } from "../../lib/topologie/vues";
   import Canevas from "./Canevas.svelte";
@@ -104,6 +112,19 @@
   import { type Bilan, importerSorties, type Lecture } from "../../lib/topologie/commandes";
   import { configs } from "../../lib/topologie/configsJointes.svelte";
   import PanneauPanne from "./PanneauPanne.svelte";
+  import PanneauMemoire from "./PanneauMemoire.svelte";
+  import {
+    type Comparaison,
+    comparer,
+    type Issue,
+    preparerMemoire,
+    type ReglagesMemoire,
+    reperesDesEcarts,
+    texteDesEcarts,
+    texteDesJustes,
+    texteDuTemps,
+    tonsDesEcarts,
+  } from "../../lib/topologie/memoire";
 
   // Éditeur de schémas réseau (D39), en plein écran au-dessus de la fiche.
   // Le schéma vit dans schemas/<id>.json : il s'enregistre seul, et la fiche
@@ -119,6 +140,8 @@
     choisis = [],
     page = null,
     exercice = null,
+    memoire = null,
+    enRevision = false,
     onouvrir,
     onfermer,
   }: {
@@ -139,6 +162,13 @@
      * regarde et ne s'enregistre jamais.
      */
     exercice?: ReglagesExercice | null;
+    /**
+     * « Refaire ce schéma de mémoire » (34C) : une copie de la page, vidée de ce qu'il faut refaire, se remplit puis se compare
+     * au modèle ; elle ne s'enregistre jamais.
+     */
+    memoire?: ReglagesMemoire | null;
+    /** Le schéma vient d'une fiche en révision : l'issue de la reconstruction s'écrit dans sa révision. */
+    enRevision?: boolean;
     /** Ouvrir un autre schéma à la place de celui-ci (un import « dans un nouveau schéma »), ces éléments choisis, cette page. */
     onouvrir?: (id: string, choisis: string[], page?: string) => void;
     onfermer: () => void;
@@ -156,7 +186,7 @@
   let connexion = $state<{ source: string | null; destination: string | null } | null>(null);
   let exportOuvert = $state(false);
   /** Le menu ouvert de la barre d'outils, un seul à la fois. */
-  let menu = $state<"cables" | "relations" | "affichage" | "plus" | null>(null);
+  let menu = $state<"cables" | "relations" | "formes" | "affichage" | "plus" | null>(null);
   /** Les actions sur les équipements, pour « ⋯ » du volet et le clic droit sur le plan. */
   let actions = $state<ActionsEquipement>();
   /** Le menu d'un clic droit sur un équipement : ses actions, au pointeur. */
@@ -228,6 +258,94 @@
         ? `Correction · ${correction.trouvees} sur ${correction.lignes.length}`
         : `${enCours.pannes.length} ${enCours.pannes.length > 1 ? "fautes" : "faute"} · ${designations.length} ${designations.length > 1 ? "désignées" : "désignée"}`
       : "",
+  );
+
+  // --- « Refaire ce schéma de mémoire » (34C) ---
+
+  /** La comparaison faite ; rien tant que l'on refait. */
+  let comparaison = $state<Comparaison | null>(null);
+  /** Ce que montre le plan une fois comparé : les écarts sur le modèle, le modèle seul, ou ce que l'on a refait. */
+  let vueMemoire = $state<"ecarts" | "modele" | "mien">("ecarts");
+  let mien = $state.raw<Schema | null>(null);
+  let debutMemoire = $state(Date.now());
+  let maintenant = $state(Date.now());
+  let menuMemoire = $state(false);
+  const VUES_MEMOIRE: { valeur: "ecarts" | "modele" | "mien"; nom: string }[] = [
+    { valeur: "ecarts", nom: "Écarts" },
+    { valeur: "modele", nom: "Le modèle" },
+    { valeur: "mien", nom: "Le mien" },
+  ];
+
+  $effect(() => {
+    if (!memoire) return;
+    const minuterie = setInterval(() => (maintenant = Date.now()), 15_000);
+    return () => clearInterval(minuterie);
+  });
+
+  /** Une copie vide de la page, d'après les réglages : on recommence de zéro. */
+  function demarrerMemoire() {
+    if (!original || !memoire) return;
+    comparaison = null;
+    mien = null;
+    vueMemoire = "ecarts";
+    menuMemoire = false;
+    editeur.ouvrirCopie(preparerMemoire(original, memoire), true);
+    editeur.page = memoire.page;
+    editeur.selection = [];
+    editeur.annonce = null;
+    debutMemoire = Date.now();
+    maintenant = debutMemoire;
+    voletOuvert = false;
+    requestAnimationFrame(() => canevas?.toutVoir());
+  }
+
+  /** « Comparer » : le modèle passe sous le travail, les écarts se numérotent ; le plan se regarde, il ne se modifie plus. */
+  function comparerMemoire() {
+    if (!original || !memoire) return;
+    reposer();
+    const copie = $state.snapshot(editeur.schema) as Schema;
+    mien = copie;
+    comparaison = comparer(original, copie, memoire, { ports: mode === "avance" });
+    menuMemoire = false;
+    montrerVueMemoire("ecarts");
+    editeur.annonce = `${texteDesEcarts(comparaison.ecarts.length)} · ${texteDesJustes(comparaison)}.`;
+  }
+
+  function montrerVueMemoire(vue: "ecarts" | "modele" | "mien") {
+    const montre = vue === "mien" ? mien : original;
+    if (!montre || !memoire) return;
+    vueMemoire = vue;
+    editeur.ouvrirCopie(structuredClone(montre));
+    editeur.page = memoire.page;
+    editeur.selection = [];
+    // À l'étroit, le volet des écarts recouvre le plan : il revient avec « Écarts », et laisse voir le modèle ou le sien.
+    voletOuvert = vue === "ecarts";
+    requestAnimationFrame(() => canevas?.toutVoir());
+  }
+
+  /** Un écart de la liste : son objet amené au centre du plan, sur la vue des écarts. */
+  function montrerEcart(objet: string) {
+    if (vueMemoire !== "ecarts") montrerVueMemoire("ecarts");
+    requestAnimationFrame(() => canevas?.montrer(objet));
+  }
+
+  /** L'issue, dans la révision de la fiche : l'application l'écrit une fois revenue à la fiche. */
+  async function choisirIssue(issue: Issue) {
+    try {
+      await api.issueMemoire(issue === "oublie" ? "oublie" : "valide");
+    } catch (e) {
+      editeur.annonce = `L'issue n'a pas pu être transmise : ${messageErreur(e)}.`;
+      return;
+    }
+    dialogue.close();
+  }
+
+  const tempsMemoire = $derived(texteDuTemps(debutMemoire, maintenant));
+  const ecartsDuPlan = $derived(comparaison && vueMemoire === "ecarts" ? tonsDesEcarts(comparaison.ecarts) : null);
+  const reperesMemoire = $derived(
+    comparaison && vueMemoire === "ecarts"
+      ? reperesDesEcarts(comparaison.ecarts).map((r): Repere => ({ ...r, ton: "ecart" }))
+      : [],
   );
 
   // Dans l'exercice, choisir un objet ouvre le volet de sa configuration.
@@ -334,16 +452,62 @@
     { valeur: "effacer", nom: "Effacer", aide: "Effacer ce sur quoi on clique (Ctrl+Z annule)" },
   ];
 
-  /** Tracé des câbles du schéma : droits, ou à angle droit. Le réglage est celui du schéma, pas du mode. */
-  function reglerCoudes(coudes: boolean) {
-    if ((editeur.schema.cablesCoudes === true) === coudes) return;
+  /** Tracé des câbles du schéma : droits, à angle droit ou courbes (37C). Le réglage est celui du schéma, pas du mode. */
+  function reglerCables(trace: TraceCables) {
+    if (traceCablesDe(editeur.schema) === trace) return;
     editeur.agir(
-      (s) => {
-        if (coudes) s.cablesCoudes = true;
-        else delete s.cablesCoudes;
-      },
-      coudes ? "Câbles à angle droit." : "Câbles droits.",
+      (s) => reglerTraceCables(s, trace),
+      trace === "coudes" ? "Câbles à angle droit." : trace === "courbes" ? "Câbles courbes." : "Câbles droits.",
     );
+  }
+
+  // --- « Forme ▾ » et « Image… » (37C) ---
+
+  /** Ce que dessine l'outil Forme : une zone, ou une des formes nouvelles. */
+  let formeOutil = $state<FormeOutil>("rectangle");
+
+  /** Une entrée du menu « Forme ▾ » : une zone ou une forme se dessine sur le plan, une note ou une flèche se pose au centre. */
+  function prendreForme(valeur: EntreeForme["valeur"]) {
+    menu = null;
+    if (valeur === "note" || valeur === "fleche") {
+      reposer();
+      ajouter(`annotation:${valeur}`);
+      return;
+    }
+    prendreOutil("zone");
+    formeOutil = valeur;
+  }
+
+  /**
+   * « Image… » : la fenêtre de Windows, puis l'image, copiée dans schemas/images/ du coffre, se pose sur la page montrée
+   * (de fond si la page n'en a pas, objet sinon) ; Ctrl+Z la retire du schéma (le fichier, lui, reste dans le coffre).
+   */
+  async function poserUneImage() {
+    menu = null;
+    reposer();
+    let fichier: string | null;
+    try {
+      fichier = await api.choisirImageSchema();
+    } catch (e) {
+      editeur.annonce = `Image refusée : ${messageErreur(e)}`;
+      return;
+    }
+    if (!fichier) return;
+    const lue = await chargerImage(fichier);
+    const naturelle = { largeur: lue?.largeur ?? 0, hauteur: lue?.hauteur ?? 0 };
+    const centre = canevas?.centre() ?? { x: 0, y: 0 };
+    let posee: Annotation | null = null;
+    const nom = fichier;
+    editeur.agir((s) => {
+      posee = poserImage(s, editeur.pageMontree, nom, naturelle, centre);
+    });
+    const image = posee as Annotation | null;
+    if (!image) return;
+    editeur.selection = [image.id];
+    if (!simplifie) voletOuvert = true;
+    editeur.annonce = image.fond
+      ? "Image posée en fond, à 50 % : sous tout, verrouillée (Alt+clic la choisit). Ctrl+Z pour la retirer."
+      : "Image posée : elle se déplace et se redimensionne comme le reste. Ctrl+Z pour la retirer.";
   }
 
   /** Une information affichée ou masquée (D50) : réglage du schéma, aperçus et exports compris. */
@@ -542,7 +706,7 @@
     editeur.annonce = `Sorties de ${bilan.nomEquipement} importées : Ctrl+Z pour annuler.${jointe}`;
   }
   /** Le compte rendu d'un import draw.io : remplacé (déjà appliqué, annulable) ou à créer (rien encore dans le coffre). */
-  let compteRendu = $state<{ schema: Schema; resultat: CompteRendu; remplace: boolean } | null>(null);
+  let compteRendu = $state<{ schema: Schema; resultat: CompteRendu; remplace: boolean; images: ImageImportee[] } | null>(null);
 
   const schema = $derived(editeur.schema);
   const nombreAvertissements = $derived(editeur.constats.filter((c) => c.niveau !== "manque").length);
@@ -551,10 +715,11 @@
     dialogue.showModal();
     (async () => {
       try {
-        if (id && exercice) {
-          // L'exercice lit l'original, puis ne travaille que sur sa copie en mémoire.
+        if (id && (exercice || memoire)) {
+          // L'exercice et la reconstruction lisent l'original, puis ne travaillent que sur leur copie en mémoire.
           original = lireSchema((await api.lireSchema(id)).texte).schema;
-          tirerExercice(exercice);
+          if (exercice) tirerExercice(exercice);
+          else demarrerMemoire();
         } else if (id) await editeur.ouvrir(id);
         else if (ancien !== null) editeur.ouvrirAncien(ancien, (nouveau) => onconverti?.(nouveau));
         pret = true;
@@ -733,8 +898,8 @@
     const cible = evenement.target as HTMLElement;
     const saisie = cible.closest("input, textarea, select, [contenteditable]");
     const ctrl = evenement.ctrlKey || evenement.metaKey;
-    // L'exercice se regarde : seuls Échap (rien de choisi) et la recherche servent.
-    if (exercice) {
+    // L'exercice, et un schéma refait une fois comparé, se regardent : seuls Échap (rien de choisi) et la recherche servent.
+    if (exercice || comparaison) {
       if (ctrl && evenement.key.toLowerCase() === "f") {
         evenement.preventDefault();
         rechercheOuverte = true;
@@ -795,6 +960,26 @@
     } else if (evenement.key === "Escape" && editeur.selection.length > 0) {
       evenement.preventDefault();
       editeur.selection = [];
+    } else if (evenement.key.startsWith("Arrow") && evenement.altKey && editeur.selection.length === 1) {
+      // Alt+flèches sur un câble ou une relation courbe (37C) : la courbure, de 10 en 10 (Maj : au pixel). Alt+←
+      // ne ramène jamais en arrière dans le moteur.
+      evenement.preventDefault();
+      const id = editeur.selection[0] ?? "";
+      const direction = {
+        x: evenement.key === "ArrowRight" ? 1 : evenement.key === "ArrowLeft" ? -1 : 0,
+        y: evenement.key === "ArrowDown" ? 1 : evenement.key === "ArrowUp" ? -1 : 0,
+      };
+      const pas = evenement.shiftKey ? 1 : 10;
+      // Rien ne s'annule quand rien ne change : on essaie d'abord sur une copie.
+      let courbure = courber($state.snapshot(editeur.schema) as Schema, id, pas, direction);
+      if (courbure !== undefined)
+        editeur.agir((s) => {
+          courbure = courber(s, id, pas, direction);
+        });
+      editeur.annonce =
+        courbure === undefined
+          ? "Alt+flèches règle la courbure d'un câble ou d'une relation courbe, sans point de passage."
+          : `Courbure : ${courbure} pixels.`;
     } else if (evenement.key.startsWith("Arrow") && editeur.selection.length > 0) {
       evenement.preventDefault();
       const choisis = new Set(editeur.selection);
@@ -877,9 +1062,9 @@
   async function choisirImport(remplacer: boolean) {
     const chemin = await api.choisirFichierSchema();
     if (!chemin) return;
-    let importe: Awaited<ReturnType<typeof lireImport>>;
+    let importe: Importe;
     try {
-      importe = await lireImport(await api.lireImportSchema(chemin), chemin);
+      importe = await lireFichierChoisi(chemin);
     } catch (e) {
       editeur.annonce = `Import impossible : ${messageErreur(e)}`;
       return;
@@ -888,8 +1073,9 @@
       editeur.annonce = `Import refusé : ${importe.erreurs.length} erreur(s) de structure, dont « ${importe.erreurs[0]} ». Rien n'a été modifié.`;
       return;
     }
+    const images = importe.images ?? [];
     if (!remplacer) {
-      if (importe.compteRendu) compteRendu = { schema: importe.schema, resultat: importe.compteRendu, remplace: false };
+      if (importe.compteRendu) compteRendu = { schema: importe.schema, resultat: importe.compteRendu, remplace: false, images };
       else await ouvrirImporte(importe.schema, []);
       return;
     }
@@ -899,7 +1085,7 @@
       return;
     }
     requestAnimationFrame(() => canevas?.toutVoir());
-    if (importe.compteRendu) compteRendu = { schema: importe.schema, resultat: importe.compteRendu, remplace: true };
+    if (importe.compteRendu) compteRendu = { schema: importe.schema, resultat: importe.compteRendu, remplace: true, images };
     else editeur.annonce = "Schéma importé : le contenu a été remplacé (Ctrl+Z pour annuler).";
   }
 
@@ -915,21 +1101,39 @@
     }
   }
 
-  /** La réponse au compte rendu : annuler ne garde rien, garder garde, montrer garde et choisit les formes inconnues. */
-  function conclureImport(issue: "annuler" | "garder" | "montrer") {
+  /**
+   * La réponse au compte rendu : annuler ne garde rien, garder garde (les types choisis pour les formes inconnues, les
+   * images d'un fichier Visio rangées dans le coffre), montrer garde et choisit les formes inconnues.
+   */
+  async function conclureImport(issue: "annuler" | "garder" | "montrer", choix = new Map<string, string>(), retenir = false) {
     if (!compteRendu) return;
-    const { schema: importe, resultat, remplace } = compteRendu;
+    const { schema: importe, resultat, remplace, images } = compteRendu;
     compteRendu = null;
     if (issue === "annuler") {
       if (remplace) editeur.annuler();
       editeur.annonce = remplace ? "Import annulé : le contenu d'avant est revenu." : "Import annulé : rien n'a été créé.";
       return;
     }
+    let renommees = new Map<string, string>();
+    try {
+      renommees = await rangerImages(images);
+    } catch (e) {
+      editeur.annonce = `Les images n'ont pas pu entrer dans le coffre : ${messageErreur(e)}`;
+    }
     const aChoisir = issue === "montrer" ? resultat.inconnus : [];
     if (!remplace) {
+      appliquerLesChoix(importe, { compteRendu: resultat }, choix, retenir);
+      renommerImages(importe, renommees);
       void ouvrirImporte(importe, aChoisir);
       return;
     }
+    // À la place : le contenu est déjà là ; les choix (et les noms d'images changés) s'y appliquent, Ctrl+Z les défait.
+    const aFaire = choix.size > 0 || renommees.size > 0 || retenir;
+    if (aFaire)
+      editeur.agir((s) => {
+        appliquerLesChoix(s, { compteRendu: resultat }, choix, retenir);
+        renommerImages(s, renommees);
+      });
     editeur.annonce = "Schéma importé : le contenu a été remplacé (Ctrl+Z pour annuler).";
     if (aChoisir.length > 0) {
       editeur.selection = aChoisir;
@@ -948,6 +1152,53 @@
     }[editeur.sauvegarde],
   );
 </script>
+
+{#snippet iconeForme(valeur: EntreeForme["valeur"])}
+  <svg width="30" height="22" viewBox="0 0 30 22" aria-hidden="true">
+    {#if valeur === "boite"}<rect x="3" y="4" width="24" height="14" rx="2" />
+    {:else if valeur === "ovale"}<ellipse cx="15" cy="11" rx="12" ry="7" />
+    {:else if valeur === "nuage"}<path d="M8 18c-4 0-5-5-2-6-1-4 4-6 6-3 1-4 8-4 9 1 4 0 5 8 0 8z" />
+    {:else if valeur === "cylindre"}<path d="M7 5c0-3 16-3 16 0v12c0 3-16 3-16 0zM7 5c0 3 16 3 16 0" />
+    {:else if valeur === "rectangle"}<rect x="3" y="4" width="24" height="14" rx="3" stroke-dasharray="3 2" />
+    {:else if valeur === "ellipse"}<ellipse cx="15" cy="11" rx="12" ry="7" stroke-dasharray="3 2" />
+    {:else if valeur === "note"}<path d="M4 4h22v11H12l-5 4v-4H4z" />
+    {:else}<path d="M5 17L24 5M24 5h-6M24 5v6" />{/if}
+  </svg>
+{/snippet}
+
+<!-- « Forme ▾ » (37C) : il remplace « Zone » ; les formes, puis les zones et annotations d'avant. -->
+{#snippet boutonForme(simple: boolean)}
+  <span class="ancre ancre-formes">
+    <button type="button" class="outil" aria-pressed={outil === "zone"} aria-expanded={menu === "formes"} aria-haspopup="menu" data-outil="forme" title="Dessiner une forme, une zone, une note ou une flèche" onclick={() => (menu = menu === "formes" ? null : "formes")}>
+      Forme <ChevronDown size={14} aria-hidden="true" />
+    </button>
+    {#if menu === "formes"}
+      <div class="menu menu-formes" role="menu" aria-label="Forme">
+        <span class="titre-menu" id="titre-formes">Formes</span>
+        <div class="tuiles" role="group" aria-labelledby="titre-formes">
+          {#each MENU_FORMES as f (f.valeur)}
+            <button type="button" role="menuitemradio" aria-checked={outil === "zone" && formeOutil === f.valeur} data-forme={f.valeur} onclick={() => prendreForme(f.valeur)}>
+              {@render iconeForme(f.valeur)}{f.nom}
+            </button>
+          {/each}
+        </div>
+        <span class="titre-menu" id="titre-zones">Zones et annotations, comme avant</span>
+        <div class="tuiles" role="group" aria-labelledby="titre-zones">
+          {#each MENU_ZONES as f (f.valeur)}
+            <button type="button" role="menuitemradio" aria-checked={outil === "zone" && formeOutil === f.valeur} data-forme={f.valeur} onclick={() => prendreForme(f.valeur)}>
+              {@render iconeForme(f.valeur)}{f.nom}
+            </button>
+          {/each}
+        </div>
+        <p class="aide-menu">Une forme porte un texte, une couleur et un remplissage ; elle ne prend aucun port.</p>
+        {#if simple}
+          <hr />
+          <button type="button" role="menuitem" onclick={() => void poserUneImage()}>Image…</button>
+        {/if}
+      </div>
+    {/if}
+  </span>
+{/snippet}
 
 <dialog
   bind:this={dialogue}
@@ -998,6 +1249,47 @@
       </span>
     {/if}
   </header>
+  {:else if memoire}
+  <header class="entete exercice memoire">
+    {#if comparaison}
+      <h2 id="titre-topologie" class="titre-exercice">
+        <span class="nom-exercice">Comparé au modèle</span>
+        <span class="copie">{texteDesJustes(comparaison)}</span>
+      </h2>
+      <span class="ressort"></span>
+      <div class="segments vues-memoire" role="group" aria-label="Ce que montre le plan">
+        {#each VUES_MEMOIRE as v (v.valeur)}
+          <button type="button" aria-pressed={vueMemoire === v.valeur} onclick={() => montrerVueMemoire(v.valeur)}>{v.nom}</button>
+        {/each}
+      </div>
+    {:else}
+      <h2 id="titre-topologie" class="titre-exercice">
+        <span class="nom-exercice">De mémoire</span>
+        {#if original}<span class="copie">{original.titre}</span>{/if}
+      </h2>
+      <span class="ressort"></span>
+      <span class="compte-exercice" role="status" title="Le temps passé à refaire ce schéma">{tempsMemoire}</span>
+      <button type="button" class="bouton principal" disabled={!original} onclick={comparerMemoire}>Comparer</button>
+      <button type="button" class="bouton abandon" onclick={() => dialogue.close()}>Abandonner</button>
+    {/if}
+    <span class="ancre plus-memoire">
+      <button type="button" class="outil carre" aria-label="Autres actions" aria-haspopup="menu" aria-expanded={menuMemoire} onclick={() => (menuMemoire = !menuMemoire)}>⋯</button>
+      {#if menuMemoire}
+        <div class="menu a-droite" role="menu" aria-label="De mémoire">
+          {#if comparaison}
+            <button type="button" role="menuitem" onclick={() => { menuMemoire = false; demarrerMemoire(); }}>Refaire</button>
+            <button type="button" role="menuitem" onclick={() => dialogue.close()}>Fermer</button>
+          {:else}
+            {#each MODES as m (m.valeur)}
+              <button type="button" role="menuitemradio" aria-checked={mode === m.valeur} onclick={() => { menuMemoire = false; changerMode(m.valeur); }}>Mode {m.nom.toLowerCase()}</button>
+            {/each}
+            <hr />
+            <button type="button" role="menuitem" onclick={() => dialogue.close()}>Abandonner</button>
+          {/if}
+        </div>
+      {/if}
+    </span>
+  </header>
   {:else}
   <header class="entete">
     <button type="button" class="outil retour" title="Enregistrer et quitter l'éditeur" onclick={fermer}>
@@ -1038,7 +1330,7 @@
       <span class="icone-etroite"><Redo2 size={16} aria-hidden="true" /></span><span class="nom-large">Rétablir</span>
     </button>
     {#if !simplifie}
-      <button type="button" class="outil cadre large tres-large" title="Importer : un modèle de kyfRev ou un fichier draw.io" onclick={importer}>
+      <button type="button" class="outil cadre large tres-large" title="Importer : un modèle de kyfRev, un fichier draw.io ou Visio (.vsdx)" onclick={importer}>
         Importer…
       </button>
     {/if}
@@ -1069,21 +1361,25 @@
   {:else if !pret}
     <p class="chargement" aria-busy="true">Ouverture du schéma…</p>
   {:else}
-    {#if !exercice}
+    {#if !exercice && !comparaison}
     <nav class="outils" class:avance={!simplifie} aria-label="Outils">
       {#if simplifie}
         {#each OUTILS_SIMPLES as o (o.valeur)}
-          <button
-            type="button"
-            class="outil"
-            class:large={o.valeur === "zone" || o.valeur === "effacer"}
-            aria-pressed={outil === o.valeur}
-            data-outil={o.valeur}
-            title={o.aide}
-            onclick={() => prendreOutil(o.valeur)}
-          >
-            {o.nom}
-          </button>
+          {#if o.valeur === "zone"}
+            {@render boutonForme(true)}
+          {:else}
+            <button
+              type="button"
+              class="outil"
+              class:large={o.valeur === "effacer"}
+              aria-pressed={outil === o.valeur}
+              data-outil={o.valeur}
+              title={o.aide}
+              onclick={() => prendreOutil(o.valeur)}
+            >
+              {o.nom}
+            </button>
+          {/if}
         {/each}
       {:else}
         <button type="button" class="outil" aria-pressed={outil === "choisir" && !editeur.cable} data-outil="choisir" title="Choisir, déplacer, régler" onclick={() => prendreOutil("choisir")}>
@@ -1119,7 +1415,7 @@
             </div>
           {/if}
         </span>
-        <span class="ancre">
+        <span class="ancre large">
           <button type="button" class="outil" aria-pressed={outil === "relation"} aria-expanded={menu === "relations"} aria-haspopup="menu" data-outil="relation" title="Tracer une relation logique entre deux équipements (elle n'occupe aucun port)" onclick={() => (menu = menu === "relations" ? null : "relations")}>
             Relation <ChevronDown size={14} aria-hidden="true" />
           </button>
@@ -1131,13 +1427,14 @@
             </div>
           {/if}
         </span>
-        <button type="button" class="outil" aria-pressed={outil === "texte"} data-outil="texte" title="Écrire un texte libre sur le plan" onclick={() => prendreOutil("texte")}>
+        <button type="button" class="outil large" aria-pressed={outil === "texte"} data-outil="texte" title="Écrire un texte libre sur le plan" onclick={() => prendreOutil("texte")}>
           Texte
         </button>
-        <button type="button" class="outil" aria-pressed={outil === "zone"} data-outil="zone" title="Dessiner une zone : cliquer, ou tirer un rectangle" onclick={() => prendreOutil("zone")}>
-          Zone
+        {@render boutonForme(false)}
+        <button type="button" class="outil" data-outil="image" title="Poser une image : un plan d'étage ou une photo, copiés dans le coffre (schemas/images)" onclick={() => void poserUneImage()}>
+          Image…
         </button>
-        <span class="groupe separe">
+        <span class="groupe separe large">
           <span class="etiquette large" id="etiquette-vue">Vue</span>
           <div class="segments vues" role="group" aria-labelledby="etiquette-vue">
             {#each VUES as v (v.id)}
@@ -1153,8 +1450,9 @@
       <span class="groupe separe large">
         <span class="etiquette" id="etiquette-cables">Câbles</span>
         <div class="segments" role="group" aria-labelledby="etiquette-cables">
-          <button type="button" aria-pressed={schema.cablesCoudes !== true} title="Câbles droits, pour tout le schéma" onclick={() => reglerCoudes(false)}>Droits</button>
-          <button type="button" aria-pressed={schema.cablesCoudes === true} title="Câbles coudés à angle droit, pour tout le schéma" onclick={() => reglerCoudes(true)}>À angle</button>
+          {#each TRACES_CABLES as t (t.valeur)}
+            <button type="button" aria-pressed={traceCablesDe(schema) === t.valeur} data-trace={t.valeur} title="Câbles {t.nom.toLowerCase()}, pour tout le schéma ; un câble peut faire autrement, dans son volet" onclick={() => reglerCables(t.valeur)}>{t.nom}</button>
+          {/each}
         </div>
       </span>
       <span class="ressort"></span>
@@ -1168,7 +1466,7 @@
       {:else}
         <button
           type="button"
-          class="outil"
+          class="outil large"
           class:alerte={nombreAvertissements > 0}
           title="Diagnostic du schéma : les points à vérifier, dans le volet"
           onclick={() => {
@@ -1178,7 +1476,7 @@
         >
           Diagnostic · {nombreAvertissements}
         </button>
-        <button type="button" class="outil cadre bouton-volet" aria-pressed={voletOuvert} title="Propriétés de l'objet choisi, VLAN et diagnostic du schéma" onclick={() => (voletOuvert = !voletOuvert)}>
+        <button type="button" class="outil cadre bouton-volet large" aria-pressed={voletOuvert} title="Propriétés de l'objet choisi, VLAN et diagnostic du schéma" onclick={() => (voletOuvert = !voletOuvert)}>
           Propriétés
         </button>
       {/if}
@@ -1189,12 +1487,30 @@
         {#if menu === "plus"}
           <div class="menu a-droite" role="menu" aria-label="Autres outils et actions">
             {#if simplifie}
-              <button type="button" role="menuitemradio" aria-checked={outil === "zone"} onclick={() => prendreOutil("zone")}>Zone</button>
               <button type="button" role="menuitemradio" aria-checked={outil === "effacer"} onclick={() => prendreOutil("effacer")}>Effacer</button>
               <hr />
+            {:else}
+              <!-- Fenêtre étroite (37D) : Texte, Relation et la vue passent ici ; la barre garde Choisir, Câble, Forme et Image. -->
+              <span class="etroit-seulement">
+                <button type="button" role="menuitemcheckbox" aria-checked={voletOuvert} onclick={() => { menu = null; voletOuvert = !voletOuvert; }}>Propriétés</button>
+                <button type="button" role="menuitem" onclick={() => { menu = null; editeur.selection = []; voletOuvert = true; }}>Diagnostic · {nombreAvertissements}</button>
+                <hr />
+                <button type="button" role="menuitemradio" aria-checked={outil === "texte"} onclick={() => prendreOutil("texte")}>Texte</button>
+                <span class="titre-menu" aria-hidden="true">Relation</span>
+                {#each GENRES_RELATION as g (g.valeur)}
+                  <button type="button" role="menuitemradio" aria-checked={outil === "relation" && genreRelation === g.valeur} onclick={() => prendreRelation(g.valeur)}>Relation : {g.nom.toLowerCase()}</button>
+                {/each}
+                <hr />
+                <span class="titre-menu" aria-hidden="true">Vue</span>
+                {#each VUES as v (v.id)}
+                  <button type="button" role="menuitemradio" aria-checked={schema.vue === v.id} onclick={() => { menu = null; editeur.changerVue(v.id); }}>Vue {v.nom.toLowerCase()}</button>
+                {/each}
+                <hr />
+              </span>
             {/if}
-            <button type="button" role="menuitemradio" aria-checked={schema.cablesCoudes !== true} onclick={() => { menu = null; reglerCoudes(false); }}>Câbles droits</button>
-            <button type="button" role="menuitemradio" aria-checked={schema.cablesCoudes === true} onclick={() => { menu = null; reglerCoudes(true); }}>Câbles à angle</button>
+            {#each TRACES_CABLES as t (t.valeur)}
+              <button type="button" role="menuitemradio" aria-checked={traceCablesDe(schema) === t.valeur} onclick={() => { menu = null; reglerCables(t.valeur); }}>Câbles {t.nom.toLowerCase()}</button>
+            {/each}
             <hr />
             {#if simplifie}
               <button type="button" role="menuitem" onclick={() => canevas?.zoomer(0.8)}>Réduire</button>
@@ -1204,6 +1520,7 @@
             {/if}
             <button type="button" role="menuitem" disabled={!editeur.peutAnnuler} onclick={() => editeur.annuler()}>Annuler</button>
             <button type="button" role="menuitem" disabled={!editeur.peutRetablir} onclick={() => editeur.retablir()}>Rétablir</button>
+            {#if !memoire}
             <hr />
             {#if !simplifie}
               <button type="button" role="menuitem" onclick={() => { menu = null; planIpOuvert = true; }}>Plan IP</button>
@@ -1216,13 +1533,14 @@
             <hr />
             <button type="button" role="menuitem" onclick={() => void enregistrerCommeModele()}>Enregistrer comme modèle…</button>
             <button type="button" role="menuitem" onclick={() => { menu = null; modelesOuverts = true; }}>Nouveau schéma depuis un modèle…</button>
+            {/if}
           </div>
         {/if}
       </span>
     </nav>
     {/if}
 
-    <div class="corps" class:avance={!simplifie}>
+    <div class="corps" class:avance={!simplifie || comparaison !== null}>
       <div class="plan" class:avance={!simplifie}>
         <Canevas
           bind:this={canevas}
@@ -1234,9 +1552,11 @@
           bind:pose
           {simplifie}
           {genreRelation}
+          {formeOutil}
           {trouves}
           {editeur}
-          {reperes}
+          reperes={memoire ? reperesMemoire : reperes}
+          ecarts={ecartsDuPlan}
           {recouvrement}
           onretirer={retirerSelection}
           oncopier={copierSelection}
@@ -1245,7 +1565,7 @@
           ondeposer={(genre, point) => ajouter(genre, point)}
           onavance={() => changerMode("avance")}
           onmenu={(ids, ancre, origine) => {
-            if (!exercice) menuEquipement = { ids, ancre, origine };
+            if (!exercice && !memoire) menuEquipement = { ids, ancre, origine };
           }}
         />
         {#if !simplifie}
@@ -1281,7 +1601,7 @@
             <button type="button" class="outil carre" aria-pressed={miniCarte} aria-label="Mini-carte" title="Mini-carte" onclick={() => (miniCarte = !miniCarte)}><MapIcone size={16} aria-hidden="true" /></button>
             <button type="button" class="outil carre" aria-pressed={grille} title="Grille et aimantation (Alt maintenu pendant un déplacement : au pixel près, sans grille ni aimantation)" aria-label="Grille et aimantation" onclick={() => (grille = !grille)}><Grid3x3 size={16} aria-hidden="true" /></button>
           </div>
-          {#if !exercice}
+          {#if !exercice && !memoire}
           <p class="etat-diagnostic">
             {schema.equipements.length} équipement(s) · {schema.liens.length} lien(s)
             {#if nombreAvertissements > 0}· <button type="button" class="lien-texte" onclick={() => { editeur.selection = []; voletOuvert = true; }}>{nombreAvertissements} point(s) à vérifier</button>{/if}
@@ -1305,8 +1625,8 @@
           <p class="invite">Commencez par un équipement du plateau, en bas : glissez-le ici, ou cliquez-le puis cliquez sur le plan.</p>
         {/if}
       </div>
-      {#if !simplifie}
-        <div bind:this={volet} class="volet" class:ouvert={voletOuvert} class:large={voletLarge && !exercice} style:--hauteur-tiroir={hauteurTiroir === null ? null : `${hauteurTiroir}px`}>
+      {#if !simplifie || comparaison}
+        <div bind:this={volet} class="volet" class:ouvert={voletOuvert} class:large={voletLarge && !exercice && !memoire} style:--hauteur-tiroir={hauteurTiroir === null ? null : `${hauteurTiroir}px`}>
           <!-- Fenêtre étroite (30F) : le volet est un tiroir, tiré par sa poignée. -->
           <button
             type="button"
@@ -1324,7 +1644,16 @@
               basculerTiroir(e.currentTarget);
             }}
           ><span aria-hidden="true"></span></button>
-          {#if exercice}
+          {#if comparaison}
+            <PanneauMemoire
+              {comparaison}
+              {enRevision}
+              onmontrer={montrerEcart}
+              onrefaire={demarrerMemoire}
+              onissue={(issue) => void choisirIssue(issue)}
+              onfermer={() => dialogue.close()}
+            />
+          {:else if exercice}
             <PanneauPanne {editeur} {designations} corrige={correction !== null} ondesigner={designer} />
           {:else}
             <PanneauProprietes {editeur} bind:large={voletLarge} onaction={agirSurEquipements} onmontrer={(x) => canevas?.montrer(x)} />
@@ -1333,7 +1662,7 @@
       {/if}
     </div>
 
-    {#if !exercice}
+    {#if !exercice && !memoire}
     <OngletsPages
       {editeur}
       onautresPages={() => (autresPagesOuvert = true)}
@@ -1342,6 +1671,8 @@
       onmodele={(page) => void enregistrerCommeModele(page)}
       onpagesModele={() => (pagesModeleOuvert = true)}
     />
+    {/if}
+    {#if !exercice && !comparaison}
     <Plateau avance={!simplifie} bind:pose onposer={(genre) => ajouter(genre)} />
     {/if}
   {/if}
@@ -1541,9 +1872,10 @@
   <CompteRenduImport
     titre={compteRendu.schema.titre}
     compteRendu={compteRendu.resultat}
-    onannuler={() => conclureImport("annuler")}
-    ongarder={() => conclureImport("garder")}
-    onmontrer={() => conclureImport("montrer")}
+    onannuler={() => void conclureImport("annuler")}
+    schema={compteRendu.resultat.visio ? compteRendu.schema : null}
+    ongarder={(choix, retenir) => void conclureImport("garder", choix, retenir)}
+    onmontrer={() => void conclureImport("montrer")}
   />
 {/if}
 
@@ -1636,6 +1968,16 @@
 
   .ancre.plus-exercice {
     display: none;
+  }
+
+  /* Un schéma refait de mémoire (34C) : « ⋯ » garde le mode et « Abandonner », à toutes les largeurs. */
+  .ancre.plus-memoire {
+    display: inline-flex;
+    flex: none;
+  }
+
+  .vues-memoire {
+    flex: none;
   }
 
   @media (max-width: 620px) {
@@ -1885,6 +2227,60 @@
 
   .menu-cables {
     min-width: 270px;
+  }
+
+  /* « Forme ▾ » (37C) : des tuiles, quatre par rang, les formes puis les zones et annotations d'avant. */
+  .menu-formes {
+    width: min(344px, calc(100vw - 24px));
+    padding: 10px;
+  }
+
+  .titre-menu {
+    padding: 4px 6px 6px;
+    color: var(--texte-secondaire);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+
+  .tuiles {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+
+  .menu .tuiles button {
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    min-height: 62px;
+    padding: 6px 2px;
+    border: 1px solid transparent;
+    font-size: 12px;
+    text-align: center;
+  }
+
+  .menu .tuiles button[aria-checked="true"] {
+    border-color: var(--principale);
+  }
+
+  .tuiles svg {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+  }
+
+  .aide-menu {
+    margin: 0 4px 4px;
+    color: var(--texte-secondaire);
+    font-size: 12px;
+  }
+
+  /* Fenêtre étroite seulement (37D) : ce que la barre ne montre plus, dans « Plus ». */
+  .etroit-seulement {
+    display: none;
+    flex-direction: column;
   }
 
   .menu-affichage {
@@ -2185,6 +2581,25 @@
 
     .ancre.plus {
       display: inline-flex;
+    }
+
+    .etroit-seulement {
+      display: flex;
+    }
+
+    /* « Forme ▾ » : son menu se pose sous toute la barre, d'un bord à l'autre, pour tenir dans 470 pixels. */
+    .outils {
+      position: relative;
+    }
+
+    .ancre.ancre-formes {
+      position: static;
+    }
+
+    .menu-formes {
+      right: 8px;
+      left: 8px;
+      width: auto;
     }
 
     .nom-retour {

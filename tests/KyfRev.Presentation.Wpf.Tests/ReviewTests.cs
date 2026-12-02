@@ -1323,8 +1323,10 @@ public sealed class ReviewTests
             var cloze = Named<TextBlock>(window, "Cloze");
             Assert.AreEqual("2 mots précède la métaphase.", new TextRange(cloze.ContentStart, cloze.ContentEnd).Text);
             Assert.AreEqual("passage caché : 2 mots précède la métaphase.", AutomationProperties.GetName(cloze));
-            Assert.AreEqual(Visibility.Visible, Named<Button>(window, "ShowPassage").Visibility);
-            Named<Button>(window, "ShowPassage").Command.Execute(null);
+            // Avant de voir, la carte demande Sûr ou Hésitant (toujours, depuis le 29/11) : la question remplace « Afficher ».
+            Assert.AreEqual(Visibility.Collapsed, Named<Button>(window, "ShowPassage").Visibility);
+            Assert.IsTrue(Named<Border>(window, "ConfidencePanel").IsVisible);
+            Named<Button>(window, "SureButton").Command.Execute(null);
             TestShell.Flush();
             Assert.AreEqual("La prophase précède la métaphase.", new TextRange(cloze.ContentStart, cloze.ContentEnd).Text);
             Assert.IsFalse(Named<Button>(window, "ShowPassage").IsVisible);

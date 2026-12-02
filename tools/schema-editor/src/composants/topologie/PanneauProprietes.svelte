@@ -5,6 +5,7 @@
     type Annotation,
     COULEURS_ANNOTATION,
     FORMES_ANNOTATION,
+    FORMES_LIBRES,
     GENRES_GROUPE,
     GENRES_RELATION,
     type Groupe,
@@ -20,6 +21,9 @@
   import { VUES } from "../../lib/topologie/vues";
   import ProprietesEquipement, { type OngletEquipement } from "./ProprietesEquipement.svelte";
   import ProprietesLien from "./ProprietesLien.svelte";
+  import ChoixTrace from "./ChoixTrace.svelte";
+  import ProprietesImage from "./ProprietesImage.svelte";
+  import { estForme, estImage, formeDeRelation } from "../../lib/topologie/dessin";
 
   // Panneau de propriétés contextuel (D39) : selon la sélection, l'équipement,
   // le lien, la relation, le groupe ou l'annotation ; plusieurs équipements :
@@ -85,16 +89,22 @@
     modifierAnnotation((n) => {
       if (forme === "note") delete n.forme;
       else n.forme = forme;
+      const libre = estForme({ forme });
       if (forme === "rectangle" || forme === "ellipse") {
         n.largeur ??= 240;
         n.hauteur ??= 160;
         n.couleur ??= "#1f62b0";
       }
+      if (libre) {
+        n.largeur ??= 160;
+        n.hauteur ??= 100;
+        n.couleur ??= "#4b5563";
+      } else delete n.remplissage;
       if (forme === "fleche") {
         n.vers ??= { x: n.position.x + 160, y: n.position.y };
         n.couleur ??= "#c0392b";
       } else delete n.vers;
-      if (forme !== "rectangle" && forme !== "ellipse") delete n.hauteur;
+      if (forme !== "rectangle" && forme !== "ellipse" && !libre) delete n.hauteur;
     });
   }
 
@@ -198,6 +208,17 @@
       {schema.equipements.find((e) => e.id === relation.de)?.nom} → {schema.equipements.find((e) => e.id === relation.vers)?.nom}.
       Une relation logique n'occupe aucun port.
     </p>
+    <ChoixTrace
+      relation
+      valeur={relation.forme}
+      effectif={formeDeRelation(schema, relation)}
+      onchoisir={(forme) =>
+        modifierRelation((r) => {
+          if (forme) r.forme = forme;
+          else delete r.forme;
+          if (formeDeRelation(schema, r) !== "courbe") delete r.courbure;
+        })}
+    />
     <div class="champs">
       <label>
         <span>Genre</span>
@@ -258,14 +279,24 @@
       <button type="button" class="bouton petit" onclick={() => modifierGroupe((g) => { if (g.verrou) delete g.verrou; else g.verrou = true; })}>{groupe.verrou ? "Déverrouiller" : "Verrouiller"}</button>
       <button type="button" class="bouton petit attention" onclick={() => { editeur.agir((s) => (s.groupes = s.groupes.filter((g) => g.id !== groupe.id).map((g) => (g.parent === groupe.id ? { ...g, parent: undefined } : g))), "Groupe retiré ; ses équipements restent."); editeur.selection = []; }}>Retirer le groupe</button>
     </div>
+  {:else if annotation && estImage(annotation)}
+    {#key annotation.id}
+      <ProprietesImage {editeur} image={annotation} />
+    {/key}
   {:else if annotation}
     {@const forme = annotation.forme ?? "note"}
-    <h3 class="titre">{FORMES_ANNOTATION.find((f) => f.valeur === forme)?.nom ?? "Annotation"}</h3>
+    {@const toutes = [...FORMES_LIBRES, ...FORMES_ANNOTATION]}
+    <h3 class="titre">{estForme(annotation) ? `Forme : ${toutes.find((f) => f.valeur === forme)?.nom.toLowerCase()}` : (toutes.find((f) => f.valeur === forme)?.nom ?? "Annotation")}</h3>
     <div class="champs">
       <label>
         <span>Forme</span>
         <select class="champ" value={forme} onchange={(e) => changerForme(e.currentTarget.value as Annotation["forme"] & string)}>
-          {#each FORMES_ANNOTATION as f (f.valeur)}<option value={f.valeur}>{f.nom}</option>{/each}
+          <optgroup label="Formes">
+            {#each FORMES_LIBRES as f (f.valeur)}<option value={f.valeur}>{f.nom}</option>{/each}
+          </optgroup>
+          <optgroup label="Zones et annotations">
+            {#each FORMES_ANNOTATION as f (f.valeur)}<option value={f.valeur}>{f.nom}</option>{/each}
+          </optgroup>
         </select>
       </label>
       {#if forme === "texte"}
@@ -285,6 +316,17 @@
           {/each}
         </div>
       </div>
+      {#if estForme(annotation)}
+        <div class="large">
+          <span class="etiquette-champ" id="remplissage-forme">Remplissage</span>
+          <div class="couleurs" role="group" aria-labelledby="remplissage-forme">
+            <button type="button" class="pastille" class:choisie={!annotation.remplissage} aria-pressed={!annotation.remplissage} aria-label="Le fond du plan" title="Le fond du plan" onclick={() => modifierAnnotation((n) => delete n.remplissage)}>×</button>
+            {#each COULEURS_ANNOTATION as c (c.valeur)}
+              <button type="button" class="pastille" class:choisie={annotation.remplissage === c.valeur} style="background: {c.valeur}" aria-pressed={annotation.remplissage === c.valeur} aria-label="Remplissage {c.nom.toLowerCase()}" title={c.nom} onclick={() => modifierAnnotation((n) => (n.remplissage = c.valeur))}></button>
+            {/each}
+          </div>
+        </div>
+      {/if}
     </div>
     <label class="large">
       <span>{forme === "rectangle" || forme === "ellipse" ? "Légende" : forme === "fleche" ? "Libellé (facultatif)" : "Texte"}</span>

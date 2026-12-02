@@ -48,4 +48,7 @@
   <data name="Writable" xml:space="preserve">
     <value>Passer en écriture</value>
   </data>
+  <data name="SheetReread" xml:space="preserve">
+    <value>« {0} » a changé sur un autre poste : elle est relue.</value>
+  </data>
 </root>

@@ -300,7 +300,8 @@ try {
         $reglages = Join-Path $profil 'v1'
         $coffre = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'kyfRev\Coffre'
         function New-Reglages {
-            foreach ($fichier in 'config-locale.json', 'preferences.json', 'seance.json', 'cles-retenues.json', 'kyfRev.log', 'WebView2\profil.txt', 'extensions\une\extension.json',
+            # « preferences.json.ecriture » : une écriture que kyfRev n'a pas finie (tué en enregistrant, comme aux étapes 3 et 4).
+            foreach ($fichier in 'config-locale.json', 'preferences.json', 'preferences.json.ecriture', 'seance.json', 'cles-retenues.json', 'kyfRev.log', 'WebView2\profil.txt', 'extensions\une\extension.json',
                 'catalogue\cles-catalogue.json', 'mises-a-jour\etat.json', 'notes-a-moi.txt', 'Mon coffre\.suivi\coffre.json', 'Mon coffre\fiches\Fiche.md') {
                 $chemin = Join-Path $reglages $fichier
                 New-Item -ItemType Directory -Force (Split-Path $chemin) | Out-Null

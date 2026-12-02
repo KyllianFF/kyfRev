@@ -223,6 +223,7 @@ export function aDesReglages(schema: Schema, lien: Lien): boolean {
       lien.trait ||
       lien.libelles ||
       lien.forme ||
+      lien.courbure !== undefined ||
       lien.palier ||
       lien.poses ||
       lien.points.length > 0 ||

@@ -166,6 +166,48 @@ public static partial class Transitions
         return true;
     }
 
+    /// <summary>
+    /// Fait partir un élément de <paramref name="toY"/> pixels en s'effaçant, une fois l'écran prêt : l'image d'une barre qui
+    /// a cédé sa place d'un coup (<see cref="LeavesAtOnceProperty"/>). Il part au même instant, sur la même durée et la même
+    /// courbe que ce qui suit la mise en page (<see cref="FollowOnceShown"/>) : les deux bougent ensemble, image par image.
+    /// </summary>
+    /// <param name="element">Ce qui part.</param>
+    /// <param name="toY">Jusqu'où il glisse : négatif vers le haut.</param>
+    /// <param name="durationKey">La durée, par sa clé du design system.</param>
+    /// <param name="kind">La famille de l'animation.</param>
+    /// <param name="done">Appelé une fois parti ; tout de suite sans animation.</param>
+    /// <returns>Vrai si l'élément part en glissant ; faux s'il part d'un coup (animations coupées).</returns>
+    public static bool FadeAwayOnceShown(FrameworkElement element, double toY, string durationKey = DesignKeys.NormalDuration, MotionKinds kind = MotionKinds.Views, Action? done = null)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        if (!Moves(element, durationKey, out var duration, kind))
+        {
+            done?.Invoke();
+            return false;
+        }
+        var move = new TranslateTransform();
+        element.RenderTransform = move;
+        element.Dispatcher.BeginInvoke(WhenShown, () =>
+        {
+            if (!ReferenceEquals(element.RenderTransform, move))
+            {
+                return;
+            }
+            var fade = new DoubleAnimation(1, 0, duration) { EasingFunction = Ease, FillBehavior = FillBehavior.HoldEnd };
+            fade.Completed += (_, _) =>
+            {
+                if (ReferenceEquals(element.RenderTransform, move))
+                {
+                    done?.Invoke();
+                }
+            };
+            CacheWhileMoving(element, fade);
+            move.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, toY, duration) { EasingFunction = Ease, FillBehavior = FillBehavior.HoldEnd });
+            element.BeginAnimation(UIElement.OpacityProperty, fade);
+        });
+        return true;
+    }
+
     /// <summary>Remet un élément à sa place : plus de trajet, plus de décalage.</summary>
     public static void Rest(FrameworkElement element)
     {

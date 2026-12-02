@@ -35,6 +35,8 @@ internal sealed partial class SheetPage : UserControl
         Ribbon.ChooseImages = EditorView.ChooseImages;
         // La liste des champs cachés d'un schéma monte en tiroir en bas de la page, à l'étroit (34E).
         SheetText.FieldsDrawer = FieldsDrawerHost;
+        // Un schéma que la fiche demande de refaire de mémoire (34C) : la reconstruction, son issue pour la révision de la fiche.
+        SheetText.RebuildNetwork = view => RebuildFromMemory(DataContext as SheetPageViewModel, view);
         AddPanelsToRibbon();
         Unloaded += (_, _) => (DataContext as SheetPageViewModel)?.ReadAloud?.CloseCommand.Execute(null);
         EditorView.CoveredTextClicked = () => (DataContext as SheetPageViewModel)?.CloseOverlayCommand.Execute(null);
@@ -50,15 +52,28 @@ internal sealed partial class SheetPage : UserControl
         };
         // Seulement quand la fiche change de place ou de largeur (un volet à côté d'elle) : pas à chaque mise en page.
         SheetArea.SizeChanged += (_, _) => FollowCenter();
-        EditorView.TextReady += (_, _) => AlignReadingText();
+        // Son texte chargé, encore caché, l'éditeur se met à l'endroit de la lecture ; arrivé, la lecture le rejoint s'il le faut.
+        EditorView.TextReady += (_, _) => PlaceEditor();
+        EditorView.Anchored += (_, reached) => AlignOnEditor(reached);
         EditorView.TextShown += (_, _) =>
         {
-            // L'éditeur prend la place : la fiche lue, alignée sur lui un instant plus tôt, n'a plus à l'être.
+            // L'éditeur prend la place : la fiche lue, alignée sur lui un instant plus tôt, n'a plus à l'être, et son image non plus.
             _moves = 0;
+            _writingAnchor = null;
             Transitions.Rest(SheetArea);
             _shownEditor = EditorView.DataContext;
-            ShowReadingText(DataContext as SheetPageViewModel);
+            // La fenêtre de l'éditeur ne se pose à l'écran qu'au rendu suivant : la lecture et son image restent dessous
+            // quelques images de plus, sinon la fiche restait vide entre les deux (essai à l'écran).
+            var shown = EditorView.DataContext;
+            _ = HandOverToEditorAsync(shown);
         };
+        // Le moindre geste dans la page (la molette, un clic dans le texte ou le plan, une touche) rend le texte à
+        // l'utilisateur : la lecture ne le tient plus en place après une bascule.
+        PreviewMouseWheel += (_, _) => ReleasePin();
+        PreviewMouseDown += (_, _) => ReleasePin();
+        PreviewKeyDown += (_, _) => ReleasePin();
+        // Un saut demandé (une page, un titre du plan, depuis une bulle ou un volet hors de la page) aussi.
+        SheetText.Navigating += (_, _) => ReleasePin();
         SheetText.PageCountChanged += (_, _) => ShowPageCount();
         SheetText.CurrentPageChanged += (_, _) => ShowPageCount();
         SheetZoomBar.SizeChanged += (_, _) => FitCropStatus();
@@ -83,9 +98,13 @@ internal sealed partial class SheetPage : UserControl
         };
         DataContextChanged += (_, e) =>
         {
+            ForgetSwitch();
             if (e.OldValue is SheetPageViewModel previous)
             {
                 previous.PropertyChanged -= OnPageChanged;
+                previous.ModeChanging -= OnModeChanging;
+                previous.LeavingWriting = null;
+                previous.ModeSettled = null;
                 previous.PageSetup?.PageWanted -= OnPageWanted;
                 previous.Sharing?.PropertyChanged -= OnSharingChanged;
                 previous.Masks?.PropertyChanged -= OnMasksChanged;
@@ -99,6 +118,9 @@ internal sealed partial class SheetPage : UserControl
             {
                 page.PageWidth = ActualWidth;
                 page.PropertyChanged += OnPageChanged;
+                page.ModeChanging += OnModeChanging;
+                page.LeavingWriting = CaptureWritingAsync;
+                page.ModeSettled = SettledAsync;
                 page.PageSetup?.PageWanted += OnPageWanted;
                 FitFooter(ActualWidth);
                 // Une autre fiche : son mode est le point de départ, il ne s'anime pas.
@@ -152,9 +174,11 @@ internal sealed partial class SheetPage : UserControl
     }
 
     /// <summary>
-    /// Lire, Réviser, Écrire. Entre Lire et Réviser, le texte est le même, au même endroit : rien ne bouge, rien ne
-    /// s'estompe. Vers Écrire, le ruban descend en fondu, une fois l'éditeur ouvert (l'éditeur a sa propre fenêtre, qu'on
-    /// ne peut ni estomper ni déplacer). D'Écrire vers Lire ou Réviser, le texte mis en forme revient en fondu, sans bouger.
+    /// Lire, Réviser, Écrire. Entre Lire et Réviser, le texte reste au même endroit de la fenêtre (voir
+    /// <see cref="FollowRevising"/>). Vers Écrire, le ruban descend en fondu et pousse la fiche, et l'éditeur s'ouvre là où
+    /// était la lecture (l'éditeur a sa propre fenêtre, qu'on ne peut ni estomper ni déplacer). D'Écrire vers Lire ou
+    /// Réviser, la fiche remonte avec le ruban parti, la lecture se met là où était l'éditeur, et l'image de l'éditeur
+    /// s'efface sur elle en fondu enchaîné.
     /// </summary>
     /// <returns>Vrai si une transition est prévue.</returns>
     internal bool ShowMode(SheetPageViewModel page)
@@ -169,15 +193,21 @@ internal sealed partial class SheetPage : UserControl
         if (mode != 2)
         {
             // Le ruban est parti d'un coup : ce qui était sous lui remonte en glissant.
-            Transitions.Rest(SheetArea);
-            Transitions.FollowOnceShown(Body, _ribbonPush);
-            return Transitions.EnterOnceShown(SheetText, KyfRev.DesignSystem.DesignKeys.NormalDuration);
+            ReturnFromWriting(page);
+            return true;
+        }
+        var departure = _departure;
+        _departure = null;
+        _writingAnchor = page.Editor is { IsVisualShown: true } ? departure?.Anchor : null;
+        if (_writingAnchor is not null)
+        {
+            EditorView.AwaitAnchor();
         }
         if (!Transitions.EnterOnceShown(Ribbon, KyfRev.DesignSystem.DesignKeys.NormalDuration, rise: -RibbonDrop))
         {
             return false;
         }
-        FollowRibbon();
+        FollowRibbon(departure?.BodyTop);
         return true;
     }
 
@@ -292,10 +322,12 @@ internal sealed partial class SheetPage : UserControl
     private int _moves;
 
     /// <summary>
-    /// Le ruban paraît et pousse ce qui est sous lui : la fiche descend avec lui, au lieu de sauter de sa hauteur. L'éditeur,
-    /// qui a sa propre fenêtre et ne glisse pas, reste caché le temps de ce trajet.
+    /// Le ruban paraît et pousse ce qui est sous lui : la fiche descend avec lui, au lieu de sauter de sa hauteur. Elle part
+    /// de là où elle était (<paramref name="bodyTop"/>, dans la page) : en révision, la barre des trous qui s'en va lui
+    /// rendait déjà une partie de la place. L'éditeur, qui a sa propre fenêtre et ne glisse pas, reste caché le temps de ce
+    /// trajet.
     /// </summary>
-    private void FollowRibbon()
+    private void FollowRibbon(double? bodyTop)
     {
         Hold();
         void Follow(object? sender, EventArgs e)
@@ -311,7 +343,7 @@ internal sealed partial class SheetPage : UserControl
                 return;
             }
             LayoutUpdated -= Follow;
-            Transitions.FollowOnceShown(Body, -(RibbonRow.ActualHeight + RibbonRow.Margin.Bottom), done: Settle);
+            Transitions.FollowOnceShown(Body, bodyTop is { } before ? before - TopInPage(Body) : -(RibbonRow.ActualHeight + RibbonRow.Margin.Bottom), done: Settle);
         }
         LayoutUpdated += Follow;
         Follow(this, EventArgs.Empty);
@@ -334,43 +366,15 @@ internal sealed partial class SheetPage : UserControl
         }
     }
 
-    /// <summary>Le plus grand décalage qu'un alignement se permet : au-delà, les deux vues ne se ressemblent pas assez.</summary>
-    internal const double MaximumAlignment = 240;
-
-    /// <summary>De combien la fiche lue s'est décalée la dernière fois pour s'aligner sur l'éditeur (pour les essais).</summary>
-    internal double LastAlignment { get; private set; }
-
-    /// <summary>
-    /// Le texte de l'éditeur est chargé, encore caché : la fiche lue glisse jusqu'à poser sa première ligne là où sera celle
-    /// de l'éditeur, son titre passant sous le ruban. Le relais se fait alors sans que le texte change de place. Seulement
-    /// si la lecture est en haut de la fiche : plus bas, l'éditeur s'ouvre de toute façon sur le début.
-    /// </summary>
-    /// <returns>Vrai si la fiche lue s'aligne.</returns>
-    internal bool AlignReadingText()
-    {
-        if (DataContext is not SheetPageViewModel { IsWriting: true } || SheetText.Visibility != Visibility.Visible
-            || EditorView.Visual is not { TextOffset: { } offset } visual || SheetText.FirstTextTop() is not { } reading
-            || PresentationSource.FromVisual(this)?.RootVisual is not System.Windows.Media.Visual root || !IsDescendantOf(root))
-        {
-            return false;
-        }
-        // La page web compte en pixels de l'écran ; la fiche, dans la taille de l'interface.
-        var scale = TransformToAncestor(root).TransformBounds(new Rect(0, 0, 1, 1)).Height;
-        var editorTop = visual.TransformToAncestor(this).Transform(default).Y + (offset / Math.Max(scale, 0.01));
-        var readingTop = SheetText.TransformToAncestor(this).Transform(new Point(0, reading)).Y;
-        var shift = editorTop - readingTop;
-        if (Math.Abs(shift) > MaximumAlignment)
-        {
-            return false;
-        }
-        Hold();
-        LastAlignment = shift;
-        return Transitions.ShiftTo(SheetArea, shift, done: Settle);
-    }
-
     /// <summary>Le texte mis en forme a sa propre fenêtre : tout ce qui le recouvre le lui dit.</summary>
     private void OnPageChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
+        // « Ouverture de la fiche… » fini : le texte paraît en fondu au lieu de remplacer la ligne d'un coup (rangée 19). Pas
+        // pendant que la page arrive : elle est alors seule à bouger.
+        if (e.PropertyName == nameof(SheetPageViewModel.ShowsOpening) && sender is SheetPageViewModel { ShowsOpening: false, IsWriting: false } && SheetText.IsLoaded && !Transitions.GetIsArriving(this))
+        {
+            Transitions.EnterOnceShown(SheetText);
+        }
         if (e.PropertyName is nameof(SheetPageViewModel.ShowsOutline) or nameof(SheetPageViewModel.ShowsPassages) or nameof(SheetPageViewModel.ShowsBacklinks)
             && sender is SheetPageViewModel beside)
         {
@@ -379,6 +383,10 @@ internal sealed partial class SheetPage : UserControl
         if (e.PropertyName is nameof(SheetPageViewModel.IsWriting) or nameof(SheetPageViewModel.IsRevising) && sender is SheetPageViewModel switched)
         {
             ShowMode(switched);
+        }
+        if (e.PropertyName == nameof(SheetPageViewModel.IsRevising) && sender is SheetPageViewModel { IsReading: true } revised)
+        {
+            FollowRevising(revised);
         }
         if (e.PropertyName is nameof(SheetPageViewModel.IsWriting) or nameof(SheetPageViewModel.IsReading) && sender is SheetPageViewModel shown)
         {
@@ -477,6 +485,8 @@ internal sealed partial class SheetPage : UserControl
         PagePositionShortLabel.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
         CropStatusTitle.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         CropStatusHint.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        // L'exercice choisi (38C) : à l'étroit, la barre « Exercice » du ruban suffit ; la place va au numéro et au zoom.
+        ExerciseStatusContent.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         // La feuille se dit déjà dans l'onglet Mise en page : à l'étroit, la place va au numéro et au zoom.
         if (DataContext is SheetPageViewModel { PageSetup: { } setup })
         {
@@ -487,9 +497,12 @@ internal sealed partial class SheetPage : UserControl
         FitCropStatus();
     }
 
-    /// <summary>Le rappel du rognage prend ce que le zoom lui laisse : il ne passe jamais sous lui.</summary>
-    private void FitCropStatus() =>
+    /// <summary>Le rappel du rognage, ou de l'exercice choisi, prend ce que le zoom lui laisse : il ne passe jamais sous lui.</summary>
+    private void FitCropStatus()
+    {
         CropStatus.MaxWidth = Math.Max(0, ActualWidth - SheetZoomBar.ActualWidth - SheetZoomBar.Margin.Left - SheetZoomBar.Margin.Right - CropStatus.Margin.Left);
+        ExerciseStatus.MaxWidth = CropStatus.MaxWidth;
+    }
 
     /// <summary>« Aller à la page » s'ouvre : le numéro est prêt à être remplacé.</summary>
     private void OnGoToOpened(object? sender, EventArgs e) =>
@@ -859,6 +872,8 @@ internal sealed partial class SheetPage : UserControl
             }
         };
         DeviceCardPopup = new Popup { Child = card, StaysOpen = false, Placement = PlacementMode.MousePoint, PlacementTarget = SheetText, AllowsTransparency = true };
+        // Comme un menu : elle grandit depuis son coin, en fondu (famille « Menus, fenêtres et avis »).
+        Transitions.SetGrowsOnOpen(DeviceCardPopup, true);
         DeviceCardPopup.IsOpen = true;
         Dispatcher.BeginInvoke(DispatcherPriority.Input, () => FindButton(content)?.Focus());
     }
@@ -878,7 +893,33 @@ internal sealed partial class SheetPage : UserControl
             () => OpenDevice(target))),
     ];
 
-    /// <summary>Le clic droit sur un schéma inséré : le modifier, s'entraîner au dépannage (34B), le copier.</summary>
+    /// <summary>
+    /// « Refaire ce schéma de mémoire » (34C), sur le schéma d'un bloc de la fiche : en révision, l'issue choisie (« Valider »,
+    /// « J'avais oublié ») s'écrit dans la révision de la fiche, une fois revenu à elle ; hors révision, rien ne s'écrit.
+    /// </summary>
+    internal void RebuildFromMemory(SheetPageViewModel? page, NetworkView view)
+    {
+        if (NetworkBlock.ReferenceOf(view.Source) is { } id && TryFindResource(NetworkBlock.ResourceKey) is INetworkSchemas { IsActive: true } schemas)
+        {
+            schemas.RebuildFromMemory(id, OutcomeFor(page));
+        }
+    }
+
+    /// <summary>Ce qui écrit l'issue d'une reconstruction dans la révision de la fiche ; rien hors révision.</summary>
+    internal static Action<KyfRev.Domain.Reviews.ReviewRecall>? OutcomeFor(SheetPageViewModel? page) =>
+        page is { IsRevising: true, Review: { } review } ? recall => Record(review, recall) : null;
+
+    /// <summary>« Valider » ou « J'avais oublié », comme leurs boutons : rien si la révision ne l'accepte plus.</summary>
+    private static void Record(ReviewBarViewModel review, KyfRev.Domain.Reviews.ReviewRecall recall)
+    {
+        System.Windows.Input.ICommand command = recall == KyfRev.Domain.Reviews.ReviewRecall.Forgotten ? review.ForgotCommand : review.ValidateCommand;
+        if (command.CanExecute(null))
+        {
+            command.Execute(null);
+        }
+    }
+
+    /// <summary>Le clic droit sur un schéma inséré : le modifier, s'entraîner au dépannage (34B), le refaire de mémoire (34C), le copier.</summary>
     private List<Control> NetworkMenuItems(SheetPageViewModel page, NetworkView view)
     {
         var items = new List<Control>();
@@ -886,6 +927,7 @@ internal sealed partial class SheetPage : UserControl
         {
             items.Add(ActionMenus.Quick(NetworkText.EditSchema, Icons.Edit, view.OpenEditor));
             items.Add(Item(NetworkText.Troubleshoot, () => schemas.Troubleshoot(id)));
+            items.Add(Item(NetworkText.RebuildFromMemory, () => schemas.RebuildFromMemory(id, OutcomeFor(page))));
         }
         else
         {
@@ -928,6 +970,8 @@ internal sealed partial class SheetPage : UserControl
             }
         };
         WordCard = new Popup { Child = card, StaysOpen = false, Placement = PlacementMode.MousePoint, PlacementTarget = SheetText, AllowsTransparency = true };
+        // Comme un menu : elle grandit depuis son coin, en fondu (famille « Menus, fenêtres et avis »).
+        Transitions.SetGrowsOnOpen(WordCard, true);
         WordCard.IsOpen = true;
         Dispatcher.BeginInvoke(DispatcherPriority.Input, () => see.Focus());
     }

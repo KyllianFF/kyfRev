@@ -74,8 +74,8 @@ export function insertionDeLigne(etat: EditorState): Transaction {
 }
 
 /**
- * Retire le bloc qui commence à `position` : une image, un bloc de code, la marque d'un saut de page ou d'une page
- * blanche. Rien pour un autre nœud. Une seule transaction : Ctrl+Z le rend d'un coup. Une fiche garde toujours un
+ * Retire le bloc qui commence à `position` : une image, un bloc de code, un exercice, la marque d'un saut de page ou
+ * d'une page blanche. Rien pour un autre nœud. Une seule transaction : Ctrl+Z le rend d'un coup. Une fiche garde toujours un
  * paragraphe où écrire.
  */
 export function suppressionDeBloc(etat: EditorState, position: number): Transaction | null {
@@ -85,12 +85,12 @@ export function suppressionDeBloc(etat: EditorState, position: number): Transact
   const fin = position + noeud.nodeSize;
   // Une image s'en va seule : le paragraphe qui la porte reste, même vide.
   if (noeud.type === n.image) return etat.tr.delete(position, fin).scrollIntoView();
-  if (noeud.type !== n.code_block && noeud.type !== n.saut_de_page) return null;
+  if (noeud.type !== n.code_block && noeud.type !== n.saut_de_page && noeud.type !== n.exercice) return null;
   const seul = etat.doc.resolve(position).parent.childCount === 1;
   const tr = seul ? etat.tr.replaceWith(position, fin, n.paragraph.create()) : etat.tr.delete(position, fin);
-  // Une marque était choisie, pas traversée par un curseur : il va au début de ce qui la suivait, sinon à la fin de
-  // ce qui la précédait.
-  if (noeud.type === n.saut_de_page) tr.setSelection(Selection.near(tr.doc.resolve(Math.min(position, tr.doc.content.size)), 1));
+  // Une marque ou un exercice était choisi, pas traversé par un curseur : il va au début de ce qui le suivait, sinon à la
+  // fin de ce qui le précédait.
+  if (noeud.type === n.saut_de_page || noeud.type === n.exercice) tr.setSelection(Selection.near(tr.doc.resolve(Math.min(position, tr.doc.content.size)), 1));
   return tr.scrollIntoView();
 }
 

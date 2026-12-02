@@ -22,7 +22,10 @@ import {
   type Extremite,
   FORMAT,
   FORMAT_PAGES,
-  FORMES_ANNOTATION,
+  FORMES_CONNUES,
+  COURBURE_MAX,
+  OPACITE_MIN,
+  type FormeLien,
   GENRES_GROUPE,
   GENRES_INTERFACE,
   GENRES_RELATION,
@@ -240,6 +243,7 @@ function lireEquipement(e: Brut): Equipement {
       .slice(0, PORTS_MAX * MEMBRES_MAX)
       .map(lireInterface),
     position: point(e.position),
+    taille: e.taille === "petit" || e.taille === "grand" ? e.taille : undefined,
     pose: lirePose(e.pose, false),
     verrou: booleen(e.verrou),
     replie: booleen(e.replie),
@@ -336,12 +340,37 @@ function lireLien(l: Brut): Lien {
     couleur: /^#[0-9a-f]{6}$/i.test(texte(l.couleur, 7)) ? texte(l.couleur, 7) : undefined,
     trait: l.trait === "tirets" || l.trait === "points" ? l.trait : undefined,
     libelles: LIBELLES.find((choix) => choix === l.libelles),
-    forme: l.forme === "droite" || l.forme === "coudee" ? l.forme : undefined,
+    forme: lireFormeLien(l.forme),
+    courbure: lireCourbure(l.courbure),
     points: points(l.points),
     palier: lirePalier(l.palier),
     poses: lirePoses<CleEtiquette | CleRenvoi>(l.poses, CLES_ETIQUETTE, CLES_RENVOI),
     notes: facultatif(l.notes, LONG_MAX),
   });
+}
+
+/** Le tracé d'un câble ou d'une relation : droit, à angle ou courbe ; autre chose : celui du schéma. */
+const lireFormeLien = (valeur: unknown): FormeLien | undefined =>
+  valeur === "droite" || valeur === "coudee" || valeur === "courbe" ? valeur : undefined;
+
+/** La courbure réglée à la main, au dixième de pixel ; rien sinon. */
+function lireCourbure(valeur: unknown): number | undefined {
+  const n = nombre(valeur, -COURBURE_MAX, COURBURE_MAX);
+  return n === undefined ? undefined : Math.round(n * 10) / 10;
+}
+
+/**
+ * Le nom d'une image du coffre (37C) : rangée dans `schemas/images/`, en minuscules ASCII et tirets, un numéro « ~2 »
+ * s'il en fallait un, une extension d'image ; ni dossier ni caractère douteux.
+ */
+export const NOM_IMAGE = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:~[0-9]{1,3})?\.(?:png|jpe?g|svg)$/;
+
+/** L'opacité d'une image, au centième, entre le seuil et 1 ; 1 ne s'écrit pas. */
+function lireOpacite(valeur: unknown): number | undefined {
+  const n = nombre(valeur, OPACITE_MIN, 1);
+  if (n === undefined) return undefined;
+  const arrondie = Math.round(n * 100) / 100;
+  return arrondie >= 1 ? undefined : arrondie;
 }
 
 const lireRelation = (r: Brut): Relation =>
@@ -356,6 +385,8 @@ const lireRelation = (r: Brut): Relation =>
     description: facultatif(r.description, LONG_MAX),
     statut: parmi(r.statut, STATUTS_LIEN) ?? "actif",
     proprietes: proprietes(r.proprietes),
+    forme: lireFormeLien(r.forme),
+    courbure: lireCourbure(r.courbure),
     points: points(r.points),
     poses: lirePoses(r.poses, ["nom"] as const),
   });
@@ -431,8 +462,13 @@ const lireEnsemble = (e: Brut): Ensemble => ({
   membres: [...new Set(textes(e.membres, ELEMENTS_MAX).map(identifiant).filter(Boolean))],
 });
 
+const FORMES_LIBRES_LUES = new Set<string>(["boite", "ovale", "nuage", "cylindre"]);
+
 const lireAnnotation = (n: Brut): Annotation => {
-  const forme = parmi(n.forme, FORMES_ANNOTATION);
+  const forme = parmi(n.forme, FORMES_CONNUES);
+  const image = forme === "image";
+  const fichier = texte(n.fichier, 140);
+  const remplissage = texte(n.remplissage, 7);
   return propre({
     id: identifiant(n.id),
     page: identifiant(n.page) || undefined,
@@ -444,6 +480,11 @@ const lireAnnotation = (n: Brut): Annotation => {
     couleur: /^#[0-9a-f]{6}$/i.test(texte(n.couleur, 7)) ? texte(n.couleur, 7) : undefined,
     vers: forme === "fleche" ? point(n.vers) : undefined,
     taille: entier(n.taille, 10, 72),
+    remplissage: forme && FORMES_LIBRES_LUES.has(forme) && /^#[0-9a-f]{6}$/i.test(remplissage) ? remplissage : undefined,
+    fichier: image && NOM_IMAGE.test(fichier) ? fichier : undefined,
+    fond: image ? booleen(n.fond) : undefined,
+    opacite: image ? lireOpacite(n.opacite) : undefined,
+    inverser: image ? booleen(n.inverser) : undefined,
   });
 };
 
@@ -601,6 +642,7 @@ export function lireSchema(source: string | unknown): Lecture {
     ensembles: Array.isArray(brut.ensembles) ? objets(brut.ensembles).map(lireEnsemble) : undefined,
     vue: VUES.find((v) => v === brut.vue) ?? "physique",
     cablesCoudes: booleen(brut.cablesCoudes),
+    cablesCourbes: booleen(brut.cablesCourbes),
     affichage: lireAffichage(brut.affichage),
     etiquettes: lireEtiquettes(brut.etiquettes),
     epingle: booleen(brut.epingle),

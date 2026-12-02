@@ -89,6 +89,7 @@ Un retard décale donc tout le reste du calendrier. L'écart entre deux révisio
 |---|---|---|
 | **Démarrer** (création, adoption d'un `.md`, rappel « à revoir entièrement », redémarrage) | — | Nouveau cycle k : `etape = 1`, `derniereRevision = d`, `echeance = d + s₁`. Événement `revision` J0 avec `origine`. |
 | **Valider** au jour `v` (aujourd'hui par défaut, ou antidaté) | actif ; `v ≤ aujourd'hui` ; `v > derniereRevision` (une seule révision par jour) | Événement `revision` (`prevuLe` = échéance, `retardJours = v − échéance`, négatif en avance). Si c'était la dernière étape : archivage `fin_de_cycle`, `cyclesTermines + 1`. Sinon : `etape + 1`, `echeance = v + s[etape]`. |
+| **Dire « sûr » ou « hésitant » avant de voir** (rangée 32D, hors 0.x) | celles de Valider et de « J'avais oublié » | Événement `revision` avec `"confiance": "sur"` ou `"hesitant"`, seulement s'il a été dit ; sans lui, l'événement reste celui d'avant, octet pour octet. Rien ne change au calendrier. |
 | **Valider en disant « J'avais oublié »** (ajout du 10 novembre 2026, hors 0.x) | celles de Valider ; l'interface ne le propose pas en avance | Événement `revision` avec `"souvenir": "oublie"`. L'étape recule d'un cran, sans descendre sous J1 : `etape = max(etape − 1, 1)`, `echeance = v + s[etape]`. Jamais d'archivage, aucun compteur ne change. Une validation ordinaire n'écrit pas `souvenir` : son événement reste celui de la 0.x, octet pour octet. |
 | **Dérogations à l'écart exact** (ajout du 11 novembre 2026, hors 0.x) | une validation | Deux cas seulement placent l'étape suivante ailleurs qu'à `v + s[etape]`. Le lissage, si `revision.lissage` est vrai dans `coffre.json` (absent par défaut) : le jour le moins chargé à ±1 jour dès J7, ±2 dès J14, ±3 dès J30. La veille d'un examen à venir qui couvre la fiche : l'échéance n'y dépasse pas, tant que `v` la précède. |
 | **Suspendre**, **Reprendre** (ajout du 11 novembre 2026, hors 0.x) | actif et pas suspendu ; actif et suspendu | `cycle.suspendueLe = jour`, ou la clé disparaît. Étape, échéance et historique ne changent pas : aucun événement. Suspendu, l'élément n'est ni dû ni dans la charge, et Valider comme Reporter sont refusés. |
@@ -904,12 +905,12 @@ le job « Installateur » de `.github/workflows/verification.yml`, qui tourne à
 | Coffre intact après désinstallation | Vérifié | CI : les données du profil restent après la désinstallation |
 | Version portable : rien d'écrit hors du dossier | En partie | CI : `tools/portable-tests.ps1` (journal dans le dossier, rien dans les dossiers kyfRev du profil) ; la comparaison du registre et d'AppData avant et après n'est pas faite |
 | Mise à jour depuis l'application, d'une version publiée à la suivante | Vérifiée à la main, une fois | Le 19 novembre 2026, l'auteur a mis à jour son kyfRev installé vers la 1.1.0-beta.3 depuis Paramètres › À propos, et la mise à jour a fonctionné |
-| Parité fonctionnelle avec la 0.8.0 (§1.1) | Relevée par lecture du code et des essais, pas par un essai à la main : sur 92 fonctions, 87 présentes avec un essai, 1 sans essai trouvé (la signature, facultative), 1 partielle (les formules), 3 abandonnées par décision | `docs/parite-0.8.0.md` ; partielle : une formule que le moteur natif ne connaît pas reste en source TeX, le repli sur le moteur web prévu au §2.6 n'existe pas |
+| Parité fonctionnelle avec la 0.8.0 (§1.1) | Relevée par lecture du code et des essais, pas par un essai à la main : sur 92 fonctions, 88 présentes avec un essai, 1 sans essai trouvé (la signature, facultative), 3 abandonnées par décision | `docs/parite-0.8.0.md` ; les formules, partielles au 17 novembre, ont leur repli depuis le 29 novembre 2026 : ce que le moteur natif ne connaît pas est composé par KaTeX dans la page cachée du moteur web (§2.6), à la taille et dans la couleur du texte, à l'écran comme à l'impression (`Wpf.Tests/WebFormulaTests.cs`) |
 
 Restent donc, avant une version stable : un essai sur Windows 10 22H2, l'installation pour tous de bout en bout
 (désinstallation comprise), la comparaison du registre et d'AppData pour la version portable, le relevé de ce que montre
-l'assistant, un essai à la main avec le Narrateur, les voix et la souris
-(resté ouvert depuis J7), et le repli des formules que le moteur natif ne connaît pas, ou la décision d'y renoncer.
+l'assistant, et un essai à la main avec le Narrateur, les voix et la souris (resté ouvert depuis J7). Le repli des formules
+que le moteur natif ne connaît pas est fait (29 novembre 2026).
 
 ### Après la 1.0
 - Remplacement éventuel de l'éditeur visuel par un éditeur natif. C'est facultatif : il ne touche pas aux annotations.

@@ -375,8 +375,21 @@ internal sealed partial class SheetDocumentViewer : FlowDocumentScrollViewer
     /// en glissant (rangée 20D) ; d'un coup si les animations sont coupées.
     /// </summary>
     /// <returns>Vrai si la vue glisse.</returns>
-    internal bool GlideTo(double top, double wanted, Action? done = null) =>
-        _scroller is { } scroller && KyfRev.DesignSystem.Controls.Transitions.ScrollTo(scroller, scroller.VerticalOffset + top - wanted, done);
+    internal bool GlideTo(double top, double wanted, Action? done = null)
+    {
+        if (_scroller is not { } scroller)
+        {
+            return false;
+        }
+        Navigating?.Invoke(this, EventArgs.Empty);
+        return KyfRev.DesignSystem.Controls.Transitions.ScrollTo(scroller, scroller.VerticalOffset + top - wanted, done);
+    }
+
+    /// <summary>
+    /// La vue va ailleurs à la demande (un titre du plan, une page, un passage, un trou) : ce qui tenait le texte en place
+    /// après une bascule le lâche.
+    /// </summary>
+    internal event EventHandler? Navigating;
 
     /// <summary>Échap referme l'aperçu d'abord.</summary>
     protected override void OnPreviewKeyDown(KeyEventArgs e)
@@ -384,6 +397,14 @@ internal sealed partial class SheetDocumentViewer : FlowDocumentScrollViewer
         if (e.Key == Key.Escape && _hover.Current is not null)
         {
             _hover.Hide();
+            e.Handled = true;
+        }
+        if (!e.Handled && KeyInHint(e))
+        {
+            e.Handled = true;
+        }
+        if (!e.Handled && OnConfidenceKey(e))
+        {
             e.Handled = true;
         }
         base.OnPreviewKeyDown(e);
@@ -550,7 +571,10 @@ internal sealed partial class SheetDocumentViewer : FlowDocumentScrollViewer
         var card = new LinkPreviewCard();
         card.MouseEnter += (_, _) => _hover.Keep();
         card.MouseLeave += (_, _) => _hover.Release();
-        return new Popup { Child = card, Placement = PlacementMode.Bottom, VerticalOffset = LinkPopupGap, AllowsTransparency = true, StaysOpen = true };
+        var popup = new Popup { Child = card, Placement = PlacementMode.Bottom, VerticalOffset = LinkPopupGap, AllowsTransparency = true, StaysOpen = true };
+        // Comme un menu : la carte grandit depuis son coin, en fondu.
+        DesignSystem.Controls.Transitions.SetGrowsOnOpen(popup, true);
+        return popup;
     }
 
     private void HideLinkPreview()
@@ -719,6 +743,7 @@ internal sealed partial class SheetDocumentViewer : FlowDocumentScrollViewer
             holes.PropertyChanged += viewer.OnHolesActivated;
         }
         viewer.ComputeHoles();
+        viewer.ShowExercises();
     }
 
     /// <summary>Les trous n'existent pas en lecture : ils se calculent quand la révision commence.</summary>
@@ -727,6 +752,7 @@ internal sealed partial class SheetDocumentViewer : FlowDocumentScrollViewer
         if (e.PropertyName == nameof(TextHoles.IsActive))
         {
             ComputeHoles();
+            ShowExercises();
         }
     }
 
@@ -941,6 +967,7 @@ internal sealed partial class SheetDocumentViewer : FlowDocumentScrollViewer
             FitTables();
             ComputeHoles();
             ShowDevices();
+            ShowExercises();
         }
         else
         {

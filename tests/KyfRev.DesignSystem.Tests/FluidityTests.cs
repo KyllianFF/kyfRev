@@ -119,6 +119,26 @@ public sealed class FluidityTests
     }
 
     [STATestMethod]
+    public void Rows_without_a_key_or_with_the_same_key_do_not_stop_a_list_from_closing()
+    {
+        // Des dossiers du Carnet n'ont pas d'identifiant : leur clé est vide, et deux lignes la portent. Le retrait d'une ligne
+        // ne doit pas planter ; les lignes à la clé ambiguë ne glissent pas, les autres glissent.
+        var design = new DesignResources(ThemeKind.Light, reducedMotion: false);
+        var list = new ItemsControl { ItemsSource = Lines("a", "", "", "b", "b", "c") };
+        Transitions.SetNewcomerKey(list, "Card.Id");
+        var host = Host.Of(design, new AdornerDecorator { Child = list });
+        using var source = new HwndSource(new HwndSourceParameters("kyfRev essai") { Width = 480, Height = 320 }) { RootVisual = host };
+        Host.Layout(host);
+        Transitions.Welcome(list);
+        Host.Flush();
+        Assert.AreEqual(6, Transitions.Place(list));
+        list.ItemsSource = Lines("", "", "b", "b", "c");
+        Host.Layout(host);
+        Assert.AreEqual(1, Transitions.Close(list), "seule « c », à la clé unique, glisse");
+        Wait(() => RowOf(list, 4).RenderTransform == Transform.Identity);
+    }
+
+    [STATestMethod]
     public void A_row_taken_away_fades_where_it_was_and_those_below_glide_up()
     {
         var design = new DesignResources(ThemeKind.Light, reducedMotion: false);
@@ -371,6 +391,96 @@ public sealed class FluidityTests
         Assert.AreEqual(Transform.Identity, text.RenderTransform);
         Assert.ThrowsExactly<ArgumentNullException>(() => Transitions.FollowAsideOnceShown(null!, 1));
         Assert.ThrowsExactly<ArgumentNullException>(() => Transitions.ShiftAsideOnceShown(null!, 1));
+    }
+
+    [STATestMethod]
+    public void A_bar_that_leaves_at_once_lets_its_picture_fade_away_with_what_rises()
+    {
+        var design = new DesignResources(ThemeKind.Light, reducedMotion: false);
+        var bar = new Border { Width = 200, Height = 30 };
+        var picture = new Border { Width = 200, Height = 30 };
+        var host = Host.Of(design, new StackPanel { Children = { bar, picture } });
+        using var source = new HwndSource(new HwndSourceParameters("kyfRev essai") { Width = 480, Height = 320 }) { RootVisual = host };
+        Host.Layout(host);
+        Host.Flush();
+
+        // Montrée, la barre glisse en paraissant ; cachée, elle cède sa place d'un coup, sans glisser.
+        Transitions.SetLeavesAtOnce(bar, true);
+        Assert.IsTrue(Transitions.GetLeavesAtOnce(bar));
+        Transitions.SetShown(bar, true);
+        Host.Flush();
+        Transitions.SetShown(bar, false);
+        Assert.AreEqual(Visibility.Collapsed, bar.Visibility, "d'un coup");
+
+        // Son image part en même temps que ce qui remonte : vers le haut, en s'effaçant, puis elle le dit.
+        var gone = false;
+        Assert.IsTrue(Transitions.FadeAwayOnceShown(picture, -30, done: () => gone = true));
+        var move = (TranslateTransform)picture.RenderTransform;
+        Assert.AreEqual(0, move.Y, "elle n'a pas encore bougé à l'écran");
+        Wait(() => gone);
+        Assert.AreEqual(-30, move.Y, 0.01);
+        Assert.AreEqual(0, picture.Opacity, 0.01);
+
+        // Animations réduites : elle part d'un coup.
+        design.ReducedMotion = true;
+        var now = false;
+        Assert.IsFalse(Transitions.FadeAwayOnceShown(picture, -30, done: () => now = true));
+        Assert.IsTrue(now);
+        Assert.ThrowsExactly<ArgumentNullException>(() => Transitions.FadeAwayOnceShown(null!, 1));
+        Assert.ThrowsExactly<ArgumentNullException>(() => Transitions.GetLeavesAtOnce(null!));
+        Assert.ThrowsExactly<ArgumentNullException>(() => Transitions.SetLeavesAtOnce(null!, true));
+    }
+
+    [STATestMethod]
+    public void A_gauge_told_again_and_again_keeps_one_course_and_is_never_taken_for_a_loop()
+    {
+        // Le journal du 22/11 : « Animation relancée en boucle : ProgressBar « UpdateDialogBar » (Kyf.Duration.Normal,
+        // Feedback) », dix-huit fois pendant un téléchargement. Chaque morceau reçu changeait la jauge sans que l'application
+        // reprenne la main, et chaque changement lançait une course de plus.
+        var design = new DesignResources(ThemeKind.Light, reducedMotion: false);
+        var gauge = new ProgressBar { Name = "UpdateDialogBar", Maximum = 100, Value = 1, Width = 200 };
+        var fill = new Border { Height = 4, Width = 200 };
+        var count = new TextBlock();
+        Transitions.SetFill(fill, 0.1);
+        Transitions.SetRollingText(count, "1");
+        var host = Host.Of(design, new StackPanel { Children = { gauge, fill, count } });
+        using var source = new HwndSource(new HwndSourceParameters("kyfRev essai") { Width = 480, Height = 320 }) { RootVisual = host };
+        Host.Layout(host);
+        Host.Flush();
+        var cut = new List<string>();
+        void Note(object? sender, LoopCutEventArgs e) => cut.Add(e.Element);
+        Transitions.LoopCut += Note;
+        try
+        {
+            var indicator = Host.Part<FrameworkElement>(gauge, "PART_Indicator");
+            for (var received = 2; received <= 100; received++)
+            {
+                gauge.Value = received;
+                Transitions.SetFill(fill, received / 100.0);
+                Transitions.SetRollingText(count, received.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            }
+            Assert.IsEmpty(cut, "une rafale de valeurs n'est pas une boucle");
+            Assert.IsTrue(Transitions.IsAdvancing(gauge), "la barre glisse encore, dans sa course");
+            Assert.AreEqual("100", count.Text, "le compte montre la dernière valeur");
+            var stretch = (ScaleTransform)indicator.RenderTransform;
+            Wait(() => !Transitions.IsAdvancing(gauge));
+            Assert.AreEqual(1.0, stretch.ScaleX, "et la barre arrive à la dernière");
+            Assert.AreEqual(1.0, ((ScaleTransform)fill.RenderTransform).ScaleX);
+
+            // Au repos, la valeur suivante lance une course nouvelle, comptée comme les autres.
+            gauge.Value = 50;
+            gauge.Value = 60;
+            Assert.IsTrue(Transitions.IsAdvancing(gauge));
+            Assert.IsEmpty(cut);
+            // Remise à zéro en pleine course : la barre est au repos tout de suite.
+            gauge.Value = 0;
+            Assert.IsFalse(Transitions.IsAdvancing(gauge));
+            Assert.AreEqual(Transform.Identity, indicator.RenderTransform);
+        }
+        finally
+        {
+            Transitions.LoopCut -= Note;
+        }
     }
 
     [STATestMethod]

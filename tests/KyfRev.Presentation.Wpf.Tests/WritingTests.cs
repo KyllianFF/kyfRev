@@ -8,6 +8,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using ICSharpCode.AvalonEdit.Rendering;
+using KyfRev.Application.Model;
 using KyfRev.DesignSystem.Tokens;
 using KyfRev.Presentation.Wpf.Editing;
 using KyfRev.Presentation.Wpf.Pages;
@@ -176,6 +177,12 @@ public sealed class WritingTests
         Assert.IsFalse(scene.Editor.HasConflict, "pas de conflit avec son propre texte");
         Assert.IsFalse(first.HasConflict);
         StringAssert.Contains(scene.OnDisk, "Après.", StringComparison.Ordinal);
+    }
+
+    private static T Run<T>(Task<T> task)
+    {
+        UiThread.Until(() => task.IsCompleted, TimeSpan.FromSeconds(20));
+        return task.Result;
     }
 
     private static void Click(ButtonBase button)
@@ -602,6 +609,72 @@ public sealed class WritingTests
     }
 
     [STATestMethod]
+    public void A_sheet_changed_by_another_computer_reloads_while_nothing_was_typed_here()
+    {
+        using var scene = new Scene();
+        var id = scene.Vault.SheetId;
+        Assert.AreEqual(SyncedSheet.Untouched, Run(scene.Page.OnDiskChangedAsync(new DiskChanges([id], []))), "le disque dit ce que l'éditeur a lu");
+        Assert.AreEqual(SyncedSheet.Untouched, Run(scene.Page.OnDiskChangedAsync(new DiskChanges(["f_autre"], ["f_autre"]))), "une autre fiche");
+        Assert.AreEqual(SyncedSheet.Untouched, Run(scene.Page.OnDiskChangedAsync(new DiskChanges([], [id]))), "son suivi seul ne change rien à l'écriture");
+
+        // L'autre poste réécrit la fiche ; la synchronisation l'apporte.
+        Assert.IsTrue(scene.Vault.App.Editing.Save(id, "# Mitose\n\nÉcrit sur l'autre poste.\n", scene.Vault.App.Sheets.Open(id).Value.Fingerprint, 99).Succeeded);
+
+        Assert.AreEqual(SyncedSheet.Reloaded, Run(scene.Page.OnDiskChangedAsync(new DiskChanges([id], []))));
+        Assert.AreEqual("# Mitose\n\nÉcrit sur l'autre poste.\n", ((IEditorSurface)scene.Source).Text, "le texte du disque remplace celui de l'éditeur");
+        Assert.AreEqual(SaveState.Saved, scene.Editor.State);
+        Assert.AreEqual(Visibility.Collapsed, scene.SheetPage.ConflictPanel.Visibility);
+
+        // Une frappe ensuite s'enregistre sur la nouvelle version, sans conflit.
+        scene.Select(0, 0);
+        scene.Type("Ici. ");
+        scene.WaitSaved();
+        Assert.AreEqual("Ici. # Mitose\n\nÉcrit sur l'autre poste.\n", scene.OnDisk);
+    }
+
+    [STATestMethod]
+    public void A_sheet_changed_by_another_computer_while_typing_here_shows_the_usual_conflict()
+    {
+        using var scene = new Scene();
+        var id = scene.Vault.SheetId;
+        scene.Editor.SaveDelay = TimeSpan.FromMinutes(5);
+        scene.Select(0, 0);
+        scene.Type("Ma frappe. ");
+        Assert.IsTrue(scene.Vault.App.Editing.Save(id, "Sur l'autre poste.", scene.Vault.App.Sheets.Open(id).Value.Fingerprint, 99).Succeeded);
+
+        Assert.AreEqual(SyncedSheet.InConflict, Run(scene.Page.OnDiskChangedAsync(new DiskChanges([id], []))));
+
+        Assert.AreEqual(SaveState.Conflict, scene.Editor.State);
+        TestShell.Flush();
+        Assert.AreEqual(Visibility.Visible, scene.SheetPage.ConflictPanel.Visibility, "comparer, garder ma version, recharger");
+        Assert.AreEqual("Sur l'autre poste.", scene.OnDisk, "rien n'est écrit sans trancher");
+        Assert.AreEqual(SyncedSheet.Untouched, Run(scene.Page.OnDiskChangedAsync(new DiskChanges([id], []))), "un conflit attend déjà");
+
+        // Garder ma version : celle de l'autre poste va dans l'historique.
+        Click(scene.SheetPage.KeepMineButton);
+        scene.WaitSaved();
+        Assert.AreEqual("Ma frappe. " + Body, scene.OnDisk);
+    }
+
+    [STATestMethod]
+    public void A_sheet_read_here_rereads_what_another_computer_wrote()
+    {
+        using var scene = new Scene();
+        var id = scene.Vault.SheetId;
+        scene.Page.StopWritingCommand.Execute(null);
+        UiThread.Until(() => !scene.Page.IsWriting && scene.Page.Reading is not null && !scene.Page.IsLoading);
+        Assert.AreEqual(SyncedSheet.Untouched, Run(scene.Page.OnDiskChangedAsync(new DiskChanges([id], []))), "ce que la vue a déjà lu ne se relit pas");
+        Assert.IsTrue(scene.Vault.App.Editing.Save(id, "# Mitose\n\nRelu depuis l'autre poste.\n", scene.Vault.App.Sheets.Open(id).Value.Fingerprint, 99).Succeeded);
+
+        Assert.AreEqual(SyncedSheet.Reloaded, Run(scene.Page.OnDiskChangedAsync(new DiskChanges([id], []))));
+        StringAssert.Contains(scene.Page.Reading!.Map.Text, "Relu depuis l'autre poste.", StringComparison.Ordinal);
+
+        // Son suivi changé ailleurs, ou tout à la fois : elle se relit aussi.
+        Assert.AreEqual(SyncedSheet.Reloaded, Run(scene.Page.OnDiskChangedAsync(new DiskChanges([], [], Everything: true))));
+        Assert.AreEqual(SyncedSheet.Reloaded, Run(scene.Page.OnDiskChangedAsync(new DiskChanges([], [id]))));
+    }
+
+    [STATestMethod]
     public void Keeping_my_version_puts_the_disk_one_in_the_history()
     {
         using var scene = new Scene();
@@ -930,14 +1003,18 @@ public sealed class WritingTests
         KyfRev.DesignSystem.Controls.Transitions.Skip = false;
         try
         {
-            // D'Écrire à Lire : le texte mis en forme revient en fondu, sans bouger. Le ruban part d'un coup, avec l'éditeur
-            // qu'il montrait : les barres de la lecture prennent sa rangée au même instant.
+            // D'Écrire à Lire : l'image de l'éditeur reste, puis s'efface en fondu sur la lecture, qui ne paraît pas depuis rien.
+            // Le ruban part d'un coup, avec l'éditeur qu'il montrait : les barres de la lecture prennent sa rangée au même instant.
             scene.Page.ToggleWritingCommand.Execute(null);
             UiThread.Until(() => !scene.Page.IsWriting);
-            Assert.IsTrue(page.SheetText.HasAnimatedProperties, "le texte paraît en fondu, une fois l'écran prêt");
+            // En Markdown, tout s'est enregistré sans attendre : la suite se fait avant l'image suivante, que l'on attend ici.
+            TestShell.Flush();
+            Assert.IsTrue(page.IsCovered, "l'image de l'éditeur, le temps que la lecture se mette en place");
+            Assert.IsFalse(page.SheetText.HasAnimatedProperties, "la lecture ne paraît pas en fondu depuis rien");
             Assert.AreEqual(Visibility.Collapsed, page.RibbonRow.Visibility, "le ruban ne reste pas par-dessus les barres de la lecture");
             Assert.IsNull(page.RibbonRow.DataContext, "ni lié à un éditeur qui n'existe plus");
             Assert.IsInstanceOfType<System.Windows.Media.TranslateTransform>(page.Body.RenderTransform, "ce qui était sous lui remonte en glissant");
+            UiThread.Until(() => !page.IsCovered);
             TestShell.Flush();
             Assert.IsNotInstanceOfType<System.Windows.Media.TranslateTransform>(page.SheetText.RenderTransform, "le texte qu'on lit ne bouge pas");
 
@@ -989,6 +1066,55 @@ public sealed class WritingTests
         {
             KyfRev.DesignSystem.Controls.Transitions.Skip = true;
         }
+    }
+
+    [STATestMethod]
+    public void From_writing_reading_and_revising_wait_for_the_save_and_the_last_one_wins()
+    {
+        using var scene = new Scene();
+        var modes = new List<(bool Writing, bool Revising)>();
+        scene.Page.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(SheetPageViewModel.IsWriting) or nameof(SheetPageViewModel.IsRevising))
+            {
+                modes.Add((scene.Page.IsWriting, scene.Page.IsRevising));
+            }
+        };
+
+        // « Réviser » depuis Écrire : l'éditeur s'efface d'abord sur la lecture, en Lire, puis la révision s'y pose. Fondre
+        // l'éditeur directement dans la fiche à trous montrait deux mises en page qui ne se ressemblent pas.
+        scene.Page.IsReviseOn = true;
+        UiThread.Until(() => scene.Page.IsReading && scene.Page.IsRevising);
+        Assert.AreEqual((false, false), modes[0], "l'éditeur s'en va sur la lecture, en Lire");
+        Assert.AreEqual((false, true), modes[^1], "puis la révision s'y pose");
+        CollectionAssert.DoesNotContain(modes, (true, true), "jamais la révision sous l'éditeur");
+        Assert.IsTrue(scene.Page.IsReviseOn);
+
+        // « Réviser » puis « Lire » pendant l'enregistrement : la lecture paraît en Lire, sans passer par Réviser, et relue.
+        scene.Page.ToggleWritingCommand.Execute(null);
+        UiThread.Until(() => scene.Page.IsWriting && scene.Page.Editor?.Preview is not null);
+        TestShell.Flush();
+        Assert.IsFalse(scene.Page.IsRevising, "de Réviser, l'écriture passe par Lire");
+        scene.Type("\n\nUne suite.");
+        modes.Clear();
+        scene.Page.IsReviseOn = true;
+        scene.Page.IsReadOn = true;
+        UiThread.Until(() => scene.Page.IsReading && !scene.Page.IsLoading);
+        TestShell.Flush();
+        Assert.IsFalse(scene.Page.IsRevising);
+        Assert.IsTrue(scene.Page.IsReadOn);
+        CollectionAssert.DoesNotContain(modes, (false, true), "jamais en révision à l'écran");
+        Assert.Contains("Une suite.", scene.OnDisk);
+        Assert.IsFalse(scene.Page.ShowsOpening, "relue au retour, la fiche ne dit pas qu'elle s'ouvre");
+
+        // Ctrl+E depuis Réviser, puis Ctrl+E : le retour se fait en Réviser, par Lire.
+        scene.Page.IsReviseOn = true;
+        UiThread.Until(() => scene.Page.IsRevising);
+        scene.Page.ToggleWritingCommand.Execute(null);
+        UiThread.Until(() => scene.Page.IsWriting && scene.Page.Editor?.Preview is not null);
+        Assert.IsFalse(scene.Page.IsRevising);
+        scene.Page.ToggleWritingCommand.Execute(null);
+        UiThread.Until(() => scene.Page.IsReading && scene.Page.IsRevising);
     }
 
     [STATestMethod]

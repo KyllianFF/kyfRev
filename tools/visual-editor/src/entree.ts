@@ -61,3 +61,28 @@ export function hautDuTexte(fiche: HTMLElement): number {
   plage.selectNodeContents(premier);
   return (plage.getClientRects()[0] ?? premier.getBoundingClientRect()).top;
 }
+
+/** Le plus long qu'une page attend d'avoir dessiné avant de répondre quand même (une page cachée ne dessine rien). */
+export const PATIENCE_DESSIN = 150;
+
+/**
+ * Appelle <rappel> une fois la page dessinée telle qu'elle est maintenant : deux images plus tard, ou au bout de
+ * <patience> si elle ne dessine pas. L'application montre la fenêtre de la page sur cette réponse : sans attendre, elle
+ * montrait encore, quelques images, le texte d'avant le défilement (essai à l'écran).
+ */
+export function apresDessin(rappel: () => void, vue: Pick<Window, "requestAnimationFrame"> = window, patience = PATIENCE_DESSIN): void {
+  let fait = false;
+  const une = () => {
+    if (!fait) {
+      fait = true;
+      rappel();
+    }
+  };
+  const minuterie = setTimeout(une, patience);
+  vue.requestAnimationFrame(() =>
+    vue.requestAnimationFrame(() => {
+      clearTimeout(minuterie);
+      une();
+    }),
+  );
+}

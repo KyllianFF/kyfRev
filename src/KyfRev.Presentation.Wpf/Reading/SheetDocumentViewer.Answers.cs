@@ -55,6 +55,27 @@ internal sealed partial class SheetDocumentViewer
     {
         ArgumentNullException.ThrowIfNull(e);
         base.OnPreviewTextInput(e);
+        // La touche vient de répondre (voir OnConfidenceKey) : son caractère (« 1 », « & », « é »…) ne s'écrit pas en plus.
+        if (_answeredByKey && e.OriginalSource is not TextBoxBase)
+        {
+            _answeredByKey = false;
+            e.Handled = true;
+            return;
+        }
+        // L'indice ouvert : la frappe va à son champ, chiffres compris, même si le clavier est resté sur le texte.
+        if (!e.Handled && e.OriginalSource is not TextBoxBase && TypeInHint(e.Text))
+        {
+            e.Handled = true;
+            return;
+        }
+        // Avant de voir (rangée 32D) : 1 et 2 disent « sûr » et « hésitant », et affichent le trou de la bulle ou le suivant ; ils
+        // ne s'écrivent pas. Le caractère compte aussi : un clavier virtuel l'envoie sans touche.
+        if (!e.Handled && e.OriginalSource is not TextBoxBase && Holes is { IsActive: true } && AnswerOf(e.Text) is { } typed)
+        {
+            e.Handled = true;
+            Answer(typed);
+            return;
+        }
         if (!e.Handled && e.OriginalSource is not TextBoxBase && e.Text is [var first, ..] && !char.IsControl(first) && !char.IsWhiteSpace(first) && OpenAnswer(e.Text))
         {
             e.Handled = true;

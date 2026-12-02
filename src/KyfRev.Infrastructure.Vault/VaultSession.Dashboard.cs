@@ -171,9 +171,9 @@ public sealed partial class VaultSession
 
     /// <summary>
     /// Les problèmes de santé qu'il faut chercher en parcourant tout le dossier du coffre : liens cassés et copies en
-    /// conflit laissées par un service de synchronisation.
+    /// conflit laissées par un service de synchronisation, fichiers d'un coffre chiffré revenus à une version plus ancienne.
     /// </summary>
-    public int DiskProblems() => BrokenLinks().Count + ConflictCopyPaths().Count;
+    public int DiskProblems() => BrokenLinks().Count + ConflictCopyPaths().Count + OlderVersionPaths().Count;
 
     /// <summary>
     /// Révisions validées chacun des sept derniers jours, sur les fiches (archivées comprises) et

@@ -114,6 +114,7 @@ internal sealed class DocumentBuilder
     private bool _isCancelled;
     private bool _afterBreak;
     private readonly ReadingComfort _comfort;
+    private readonly Func<string, Brush?> _findBrush;
     private double _inlineSize;
     private int _boldDepth;
 
@@ -124,7 +125,8 @@ internal sealed class DocumentBuilder
         _reading = reading;
         _pieces = reading.Map.Pieces.ToDictionary(piece => piece.Node);
         TextLength = reading.Map.Text.Length;
-        Layer = new TextLayer(findBrush ?? (_ => null)) { Engine = () => Pictures };
+        _findBrush = findBrush ?? (_ => null);
+        Layer = new TextLayer(_findBrush) { Engine = () => Pictures };
         _follow = follow;
         _opensLinks = opensLinks;
         _showsHeader = showsHeader;
@@ -159,6 +161,9 @@ internal sealed class DocumentBuilder
     /// ajoutent un trou par champ caché.
     /// </summary>
     public List<(NetworkView View, int Position)> NetworkViews { get; } = [];
+
+    /// <summary>Les blocs <c>exercice</c> de la fiche (rangée 33D), dans l'ordre, avec ce qu'ils disent.</summary>
+    public List<(ExerciseView View, KyfRev.Domain.Exercises.ExerciseBlock Block)> ExerciseViews { get; } = [];
 
     /// <summary>Les cases des colonnes de tableau cachées en révision : des trous, comme le gras.</summary>
     public List<(int Start, int End)> ReviewCells { get; } = [];
@@ -242,7 +247,18 @@ internal sealed class DocumentBuilder
     }
 
     /// <summary>Ajoute tout de suite ce qui reste du contenu : il faut aller quelque part dans la suite.</summary>
-    public void Complete() => AppendContent(int.MaxValue);
+    /// <param name="drawsFormulas">
+    /// Dessine aussi tout de suite les formules qui attendent leur tour : une feuille imprimée les montre dessinées, et
+    /// <see cref="Images"/> attend alors aussi celles que la page cachée compose.
+    /// </param>
+    public void Complete(bool drawsFormulas = false)
+    {
+        AppendContent(int.MaxValue);
+        if (drawsFormulas)
+        {
+            DrawPendingFormulas(int.MaxValue);
+        }
+    }
 
     /// <summary>Tout le texte est construit.</summary>
     public bool IsComplete => !HasPendingContent;
@@ -792,6 +808,14 @@ internal sealed class DocumentBuilder
             blocks.Add(new BlockUIContainer(view) { Margin = new Thickness(0, 4, 0, 16) });
             return;
         }
+        if (code.Language == KyfRev.Domain.Exercises.ExerciseBlock.Language)
+        {
+            // Un exercice (33D) : un exemple en lecture, l'énoncé du jour en révision. Le fichier garde un bloc de code ordinaire.
+            var exercise = new ExerciseView { MaxWidth = DiagramWidth, HorizontalAlignment = HorizontalAlignment.Left };
+            blocks.Add(new BlockUIContainer(exercise) { Margin = new Thickness(0, 4, 0, 16) });
+            ExerciseViews.Add((exercise, KyfRev.Domain.Exercises.ExerciseBlock.Parse(code.CodeArguments, text)));
+            return;
+        }
         if (code.Language == SmartArt.Language && SmartArt.Draw(code.CodeArguments, text) is { } scene)
         {
             var drawing = new DiagramView { Scene = scene, MaxWidth = DiagramWidth };
@@ -1071,7 +1095,7 @@ internal sealed class DocumentBuilder
     {
         if (_formulas++ < FormulasAtOnce)
         {
-            slot.Child = FormulaOrText(source, size, block);
+            slot.Child = FormulaOf(source, size, block);
         }
         else
         {
@@ -1080,13 +1104,35 @@ internal sealed class DocumentBuilder
         }
     }
 
-    private void DrawPendingFormulas()
+    private void DrawPendingFormulas(int count = FormulasPerTurn)
     {
-        for (var i = 0; i < FormulasPerTurn && _pendingFormulas.TryDequeue(out var formula); i++)
+        for (var i = 0; i < count && _pendingFormulas.TryDequeue(out var formula); i++)
         {
-            formula.Slot.Child = FormulaOrText(formula.Source, Math.Abs(formula.Size), formula.Size > 0);
+            formula.Slot.Child = FormulaOf(formula.Source, Math.Abs(formula.Size), formula.Size > 0);
         }
     }
+
+    /// <summary>
+    /// Une formule dessinée par WpfMath ; sinon, avec le moteur web, composée par KaTeX dans la page cachée (le repli du plan,
+    /// §2.6), à la taille et dans la couleur du texte ; sinon, ou fausse, sa source, lisible.
+    /// </summary>
+    private UIElement FormulaOf(string source, double size, bool block)
+    {
+        var formula = FormulaOrPicture(source, size, block, Pictures, WebFormula.ColorOf(_findBrush(Text)), () => Grew?.Invoke());
+        if (formula is WebFormula web)
+        {
+            _images.Add(web.Drawn);
+        }
+        return formula;
+    }
+
+    /// <summary>
+    /// Une formule dessinée par WpfMath ; sinon, avec <paramref name="engine"/>, celle que compose la page cachée dans la
+    /// couleur <paramref name="color"/> (celle de l'endroit où elle se pose, si elle ne se sait pas encore) ; sinon sa source.
+    /// </summary>
+    internal static UIElement FormulaOrPicture(string source, double size, bool block, IMermaidEngine? engine, string? color, Action? grew = null) =>
+        Drawn(source, size, block)
+        ?? (engine is null ? FormulaAsText(source, block) : new WebFormula(engine, source, block, size, FormulaAsText(source, block), color) { Grew = grew });
 
     /// <summary>
     /// Ce que ce moteur ne connaît pas et qui se traduit : deux fractions de KaTeX, qui se lisent très bien comme une fraction
@@ -1096,7 +1142,10 @@ internal sealed class DocumentBuilder
         ChemicalFormula.Expand(source).Replace("\\tfrac", "\\frac", StringComparison.Ordinal).Replace("\\dfrac", "\\frac", StringComparison.Ordinal);
 
     /// <summary>Une formule dessinée ; une large se réduit plutôt que de faire défiler la page. Inconnue, elle reste lisible.</summary>
-    internal static UIElement FormulaOrText(string source, double size, bool block)
+    internal static UIElement FormulaOrText(string source, double size, bool block) => Drawn(source, size, block) ?? FormulaAsText(source, block);
+
+    /// <summary>La formule dessinée par WpfMath ; rien si elle a une commande qu'il ne connaît pas.</summary>
+    private static UIElement? Drawn(string source, double size, bool block)
     {
         var drawn = Drawable(source);
         try
@@ -1105,7 +1154,7 @@ internal sealed class DocumentBuilder
         }
         catch (TexException)
         {
-            return FormulaAsText(source, block);
+            return null;
         }
         var control = new FormulaControl { Formula = drawn, Scale = size, SnapsToDevicePixels = true };
         control.SetResourceReference(Control.ForegroundProperty, Text);
@@ -1113,7 +1162,7 @@ internal sealed class DocumentBuilder
         return block ? new Viewbox { StretchDirection = StretchDirection.DownOnly, Child = control } : control;
     }
 
-    private static TextBlock FormulaAsText(string source, bool block)
+    internal static TextBlock FormulaAsText(string source, bool block)
     {
         var text = new TextBlock { Text = block ? $"$${source}$$" : $"${source}$", TextWrapping = TextWrapping.Wrap, ToolTip = ReadingText.FormulaAsText };
         text.SetResourceReference(TextElement.FontFamilyProperty, CodeFont);

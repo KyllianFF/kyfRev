@@ -32,6 +32,9 @@ public sealed partial class VaultSession
         var toCheck = AllAnnotations.Where(a => a.TrashedAt is null && a.AnchorState != AnchorState.Anchored).Select(Passage).ToList();
         var brokenLinks = BrokenLinks();
         var conflicts = ConflictCopyPaths();
+        var older = OlderVersionPaths();
+        var sheetConflicts = SheetConflictSummaries();
+        var others = conflicts.Except(sheetConflicts.Select(conflict => conflict.CopyPath), StringComparer.Ordinal).ToList();
         return new HealthDetails(
             [.. health.Moved.Select(move => new MovedSheet(TitleOf(move.Id), move.From.Value, move.To.Value))],
             [.. health.ModifiedOutside.Select(Concerned)],
@@ -44,10 +47,49 @@ public sealed partial class VaultSession
             brokenLinks,
             orphans,
             toCheck,
-            health.Problems + toCheck.Count + brokenLinks.Count + conflicts.Count)
+            health.Problems + toCheck.Count + brokenLinks.Count + conflicts.Count + older.Count)
         {
-            ConflictCopies = conflicts,
+            ConflictCopies = others,
+            SheetConflicts = sheetConflicts,
+            KeepableConflicts = KeepableConflicts(others),
+            MergedTrackings = MergedTrackingNotices(),
+            OlderVersions = older,
         };
+    }
+
+    /// <summary>
+    /// Les fichiers d'un coffre chiffré revenus à une version plus ancienne que la dernière que son index a retenue (voir
+    /// <see cref="KyfRev.Application.Ports.VaultStorage.OlderVersions"/>) ; rien pour un coffre en clair. Un dossier
+    /// d'objets illisible n'empêche pas le reste du rapport.
+    /// </summary>
+    public IReadOnlyList<string> OlderVersionPaths()
+    {
+        try
+        {
+            return _storage.OlderVersions();
+        }
+        catch (Exception exception) when (IsIo(exception))
+        {
+            // Les objets illisibles sont signalés ailleurs, à leur lecture.
+            return [];
+        }
+    }
+
+    /// <summary>
+    /// Garde comme dernière version d'un fichier revenu à une version plus ancienne celle qui est sur le disque, à la
+    /// demande : rien ne change dans le fichier.
+    /// </summary>
+    public void KeepCurrentVersion(VaultPath path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        try
+        {
+            _storage.KeepCurrentVersion(Path.Combine(Root, path.Value.Replace('/', Path.DirectorySeparatorChar)));
+        }
+        catch (Exception exception) when (IsIo(exception))
+        {
+            throw VaultException.Io(path.Value, exception);
+        }
     }
 
     /// <summary>

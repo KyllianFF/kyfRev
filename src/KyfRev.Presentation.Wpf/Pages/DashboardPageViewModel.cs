@@ -478,6 +478,24 @@ public sealed partial class DashboardPageViewModel : ObservableObject, INavigati
     /// <summary>Ouvre Statistiques, sur les éléments qui résistent.</summary>
     public Action? OpenResisting { get; set; }
 
+    /// <summary>
+    /// La question des révisions cochées ailleurs dans <c>Aujourd'hui.md</c> (rangée 35D), posée à chaque lecture de la vue ; rien
+    /// sans elle. Des révisions enregistrées relisent la vue.
+    /// </summary>
+    public TodayFilePromptViewModel? TodayFile
+    {
+        get;
+        set
+        {
+            field?.Recorded -= OnTodayFileRecorded;
+            field = value;
+            field?.Recorded += OnTodayFileRecorded;
+            OnPropertyChanged();
+        }
+    }
+
+    private void OnTodayFileRecorded(object? sender, EventArgs e) => RefreshCommand.Execute(null);
+
     /// <summary>« 4 éléments résistent », une ligne discrète ; rien s'il n'y en a pas.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasResisting))]
@@ -707,6 +725,10 @@ public sealed partial class DashboardPageViewModel : ObservableObject, INavigati
                 _lastHealth = _freshHealth;
                 ShowHealth(shown);
             }
+        }
+        if (generation == _generation && _dashboard is not null && TodayFile is { } todayFile)
+        {
+            await todayFile.LookAsync().ConfigureAwait(true);
         }
         if (generation == _generation && _dashboard is not null && CountResisting is { } countResisting)
         {
@@ -1189,7 +1211,15 @@ public sealed partial class DashboardPageViewModel : ObservableObject, INavigati
         var count = _freshHealth ?? (waiting ? Math.Max(dashboard.HealthProblems, _lastHealth ?? 0) : dashboard.HealthProblems);
         HealthWarning = count > 0 ? Dates.Plural(count, DashboardText.HealthWarningOneOf, DashboardText.HealthWarningManyOf) : null;
         IsHealthStale = waiting && count > 0;
+        // La pastille du menu ne montre que le compte complet : pas celui qui attend encore le disque.
+        if (!waiting)
+        {
+            HealthCounted?.Invoke(count);
+        }
     }
+
+    /// <summary>Le nombre de problèmes de santé est connu, à chaque visite : la pastille de « Santé du coffre » le reprend.</summary>
+    public Action<int>? HealthCounted { get; set; }
 
     /// <summary>L'en-tête d'un groupe non vide (ou vide, s'il se montre <paramref name="always"/>), et ses lignes s'il est déplié.</summary>
     private static void Add(List<object> rows, DashboardGroup group, IEnumerable<object> items, bool always = false)

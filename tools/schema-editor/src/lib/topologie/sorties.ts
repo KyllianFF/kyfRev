@@ -4,6 +4,7 @@
 
 import { api } from "../api";
 import { dessinerSchema } from "./dessin";
+import { chargerImages } from "./images";
 import { ecrireDrawio, type IconesDrawio } from "./drawio";
 import { ecrireSchema } from "./format";
 import type { Schema, Vue } from "./modele";
@@ -141,6 +142,8 @@ export async function enPng(svg: string, echelleDe = echellePng): Promise<Uint8A
 /** Les octets d'un export, dans le format voulu : une image montre une page, draw.io et le modèle les gardent toutes. */
 async function octetsDe(schema: Schema, format: FormatExport, vue?: Vue, icones?: IconesDrawio, page?: string): Promise<Uint8Array> {
   if (format === "json") return new TextEncoder().encode(ecrireSchema(schema));
+  // Les images du coffre (37C) entrent dans le fichier : elles se lisent toutes d'abord.
+  await chargerImages(schema);
   if (format === "drawio") return new TextEncoder().encode(ecrireDrawio(schema, icones, vue));
   if (format === "svg") return new TextEncoder().encode(svgAutonome(schema, vue, page));
   return enPng(svgAutonome(schema, vue, page));
@@ -193,6 +196,7 @@ export async function exporterSchemas(
 
 /** Copie l'image PNG du schéma (sa première page, ou `page`) dans le presse-papiers, prête à être collée ailleurs. */
 export async function partagerSchema(schema: Schema, vue?: Vue, page?: string): Promise<void> {
+  await chargerImages(schema);
   await api.copierImageSchema(await enPng(svgAutonome(schema, vue, page)));
 }
 
@@ -226,6 +230,7 @@ export function feuilleMontree(feuilles: readonly FeuilleImprimee[], page?: stri
  */
 export async function imprimerSchema(schema: Schema, vue?: Vue, page?: string): Promise<string | null> {
   const feuilles = feuillesAImprimer(schema);
+  await chargerImages(schema);
   const images: [string, Uint8Array][] = [];
   for (const feuille of feuilles) {
     images.push([feuille.titre, await enPng(svgAutonome(schema, vue, feuille.page), echelleImpression)]);

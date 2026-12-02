@@ -147,6 +147,30 @@ public abstract class VaultStorage
     public virtual void Reload()
     {
     }
+
+    /// <summary>
+    /// Les fichiers du coffre revenus à une version plus ancienne que la dernière qu'il connaît, par leurs chemins dans le
+    /// coffre (<c>fiches/…</c>), triés : rien pour le disque, qui ne garde pas de versions ; pour un coffre chiffré, ceux dont
+    /// l'objet n'est pas celui que son index a retenu.
+    /// </summary>
+    public virtual IReadOnlyList<string> OlderVersions() => [];
+
+    /// <summary>
+    /// Les fichiers du coffre derrière des chemins changés sur le disque (relatifs au dossier du coffre, séparés par
+    /// <c>/</c>) : les mêmes pour le disque ; pour un coffre chiffré, l'index du disque repris s'il a changé (fusionné avec
+    /// celui de ce poste), et chaque objet changé remplacé par le chemin qu'il porte. <see cref="IDiskWatcher.Everything"/>
+    /// reste tel quel.
+    /// </summary>
+    public virtual IReadOnlyList<string> VaultPathsOf(IReadOnlyList<string> changed) => changed;
+
+    /// <summary>
+    /// Garde comme dernière version du fichier <paramref name="path"/> (chemin complet) celle qui est sur le disque, à la
+    /// demande : rien pour le disque.
+    /// </summary>
+    /// <exception cref="IOException">La version ne peut pas être retenue ; rien n'a changé.</exception>
+    public virtual void KeepCurrentVersion(string path)
+    {
+    }
 }
 
 /// <summary>Un élément d'un dossier : fichier ou dossier, son nom, sa taille, sa date.</summary>

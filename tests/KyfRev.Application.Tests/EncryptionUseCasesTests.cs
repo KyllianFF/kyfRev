@@ -75,6 +75,21 @@ public sealed class EncryptionUseCasesTests
     }
 
     [TestMethod]
+    public void An_encrypted_vault_never_gets_a_today_file_in_clear()
+    {
+        using var scene = new Scene();
+        scene.CreateEncrypted();
+        Assert.AreEqual(scene.Folder.Vault, scene.App.Vaults.Unlock(scene.Folder.Vault, VaultSecret.Password(Password), remember: false).Vault);
+        scene.App.Sheets.Create(null, "Mitose", string.Empty);
+        var today = scene.App.TodayFile;
+
+        Assert.IsTrue(today.IsEncrypted().Value);
+        Assert.AreEqual(TodayFileWrite.Encrypted, today.Write(null, keepsChecks: true).Value);
+        Assert.IsEmpty(today.Pending(null).Value);
+        Assert.IsFalse(File.Exists(Path.Combine(scene.Folder.Vault, KyfRev.Application.Text.TodayFile.FileName)), "rien en clair à côté du coffre");
+    }
+
+    [TestMethod]
     public void The_password_of_the_open_vault_changes_and_only_the_new_one_opens_it_again()
     {
         using var scene = new Scene();

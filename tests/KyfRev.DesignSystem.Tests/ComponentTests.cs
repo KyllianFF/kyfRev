@@ -1139,6 +1139,41 @@ public sealed class ComponentTests
     }
 
     [STATestMethod]
+    public void A_confirmation_does_not_change_its_template_while_its_page_is_leaving_the_window()
+    {
+        // Paramètres › Révisions puis une autre section : la page qui part emporte sa confirmation, dont la page où poser la
+        // pastille devient « aucune ». Changer de modèle à ce moment-là, au milieu du retrait, laissait toute la page peinte à
+        // l'écran, par-dessus la suivante. Le changement attend la fin du retrait.
+        var design = new DesignResources(ThemeKind.Light, reducedMotion: false);
+        var saved = new Notification { Severity = NotificationSeverity.Success, Message = "Réglages enregistrés." };
+        var page = new StackPanel { Children = { saved, new TextBlock { Text = "Révisions" } } };
+        var host = new ContentControl { Content = page };
+        var area = new Border { Child = host, Width = 600, Height = 400 };
+        Notification.SetToastArea(area, area);
+        var window = new Window { Content = area, Resources = design.Dictionary, SizeToContent = SizeToContent.WidthAndHeight, Left = -10000, Top = -10000, ShowActivated = false, ShowInTaskbar = false, WindowStyle = WindowStyle.None };
+        window.Show();
+        try
+        {
+            Host.Flush();
+            Assert.IsTrue(saved.IsToast, "dans sa page, une confirmation est une pastille");
+
+            host.Content = new TextBlock { Text = "Feuilles" };
+            Assert.IsTrue(saved.IsToast, "pendant le retrait, rien ne change encore");
+            Host.Flush();
+            Assert.IsFalse(saved.IsToast, "une fois partie, elle n'a plus de page où se poser");
+
+            // Revenue dans une page, elle redevient pastille.
+            host.Content = page;
+            Host.Flush();
+            Assert.IsTrue(saved.IsToast);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [STATestMethod]
     public void A_success_goes_away_by_itself_and_comes_back_with_the_next_message()
     {
         var done = new Notification { Severity = NotificationSeverity.Success, Message = "Supprimé définitivement.", Lifetime = TimeSpan.FromMilliseconds(600) };

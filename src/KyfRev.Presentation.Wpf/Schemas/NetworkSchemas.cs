@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using KyfRev.Application.Model;
+using KyfRev.Domain.Reviews;
 using KyfRev.Modules.Schemas;
 using KyfRev.Presentation.Wpf.Pages;
 using KyfRev.Presentation.Wpf.Shell;
@@ -33,6 +34,13 @@ public interface INetworkSchemas
     /// <summary>Ouvre les réglages de « S'entraîner au dépannage » (34B) sur ce schéma ; les fermer revient d'où l'on vient.</summary>
     void Troubleshoot(string id) => Open(id);
 
+    /// <summary>
+    /// Ouvre les réglages de « Refaire ce schéma de mémoire » (34C) ; les fermer revient d'où l'on vient. Depuis une fiche en
+    /// révision, <paramref name="outcome"/> reçoit l'issue choisie (« Valider », « J'avais oublié »), une fois revenu à la fiche ;
+    /// rien : l'issue ne s'écrit nulle part.
+    /// </summary>
+    void RebuildFromMemory(string id, Action<ReviewRecall>? outcome = null) => Open(id);
+
     /// <summary>Les équipements des schémas du coffre, pour les marquer dans les fiches (34D) ; aucun sans le module.</summary>
     Task<IReadOnlyList<SchemaDevices>> DevicesAsync() => Task.FromResult<IReadOnlyList<SchemaDevices>>([]);
 
@@ -41,6 +49,12 @@ public interface INetworkSchemas
 
     /// <summary>Retient la page à montrer d'un schéma, dans les fiches et à l'impression, le temps de la session.</summary>
     void ChoosePage(string id, string page);
+
+    /// <summary>
+    /// Le texte d'un schéma, ses images (37C) jointes pour le dessin des fiches : la page qui dessine ne lit pas le coffre.
+    /// Sans images, ou sans module, le texte tel quel.
+    /// </summary>
+    Task<string> WithImagesAsync(string text) => Task.FromResult(text);
 }
 
 /// <summary>Une page d'un schéma à plusieurs pages (30A).</summary>
@@ -125,6 +139,22 @@ public static partial class NetworkBlock
     /// <summary>La ligne du bloc qui dit ce que la révision cache dans le schéma (34A), sous <c>schema:</c>.</summary>
     public const string HiddenKey = "reviser-cache";
 
+    /// <summary>La ligne du bloc par laquelle une fiche demande de refaire le schéma de mémoire en révision (34C).</summary>
+    public const string ReviseKey = "reviser";
+
+    /// <summary>La valeur de cette ligne : <c>reviser: de-memoire</c>.</summary>
+    public const string FromMemoryValue = "de-memoire";
+
+    /// <summary>
+    /// La fiche demande de refaire ce schéma de mémoire en révision (34C) : une ligne <c>reviser: de-memoire</c> sous
+    /// <c>schema:</c>. Sans elle, rien ne change.
+    /// </summary>
+    public static bool FromMemoryOf(string? source) =>
+        ReferenceOf(source) is not null
+        && LinesOf(source).Skip(1).Select(line => SettingPattern().Match(line))
+            .Any(setting => setting.Groups[1].Value.Equals(ReviseKey, StringComparison.OrdinalIgnoreCase)
+                && setting.Groups[2].Value.Trim().Equals(FromMemoryValue, StringComparison.OrdinalIgnoreCase));
+
     /// <summary>Ce que la révision peut cacher, dans l'ordre où la ligne l'écrit et où l'onglet « Schéma » le propose.</summary>
     public static IReadOnlyList<string> HiddenKinds { get; } = ["adresses", "vlan", "interfaces", "noms"];
 
@@ -177,6 +207,23 @@ public static partial class NetworkBlock
         return string.Join('\n', written);
     }
 
+    /// <summary>
+    /// Le bloc qui demande, ou non, de refaire le schéma de mémoire en révision (34C) : la ligne <c>reviser: de-memoire</c> se
+    /// pose à la fin du bloc, ou s'en va ; le reste ne change pas. Un bloc qui ne cite pas de schéma reste tel quel.
+    /// </summary>
+    public static string WithFromMemory(string source, bool fromMemory)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        if (ReferenceOf(source) is null || FromMemoryOf(source) == fromMemory)
+        {
+            return source;
+        }
+        var lines = LinesOf(source);
+        var kept = lines.Where(line => !SettingPattern().Match(line).Groups[1].Value.Equals(ReviseKey, StringComparison.OrdinalIgnoreCase));
+        var written = fromMemory ? [.. kept, $"{ReviseKey}: {FromMemoryValue}"] : kept;
+        return string.Join('\n', written);
+    }
+
     private static List<string> LinesOf(string? source) =>
         [.. (source ?? string.Empty).ReplaceLineEndings("\n").Split('\n').Select(line => line.Trim()).Where(line => line.Length > 0)];
 
@@ -189,7 +236,7 @@ public static partial class NetworkBlock
         ArgumentNullException.ThrowIfNull(schemas);
         if (ReferenceOf(source) is { } id)
         {
-            return await schemas.ReadAsync(id).ConfigureAwait(true);
+            return await schemas.ReadAsync(id).ConfigureAwait(true) is { } text ? await schemas.WithImagesAsync(text).ConfigureAwait(true) : null;
         }
         return IsInline(source) ? source : null;
     }
@@ -274,6 +321,9 @@ public sealed class NetworkSchemas(Func<SchemaUseCases?> current, Func<ShellView
     public void Troubleshoot(string id) => Open(new SchemaOpening(id, Troubleshoot: true));
 
     /// <inheritdoc/>
+    public void RebuildFromMemory(string id, Action<ReviewRecall>? outcome = null) => Open(new SchemaOpening(id, FromMemory: true, InReview: outcome is not null), outcome);
+
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<SchemaDevices>> DevicesAsync()
     {
         if (current() is not { } schemas)
@@ -285,12 +335,67 @@ public sealed class NetworkSchemas(Func<SchemaUseCases?> current, Func<ShellView
 
     private readonly SchemaDeviceIndex _devices = new();
 
-    private void Open(SchemaOpening opening)
+    /// <summary>La clé où le dessin des fiches trouve les images d'un schéma ; elle n'est jamais écrite dans le coffre.</summary>
+    internal const string ImagesKey = "kyfrevImages";
+
+    /// <summary>Les images jointes au dessin d'un schéma ne dépassent pas ce poids, toutes ensemble : au-delà, les autres restent dehors.</summary>
+    internal const int ImagesLimit = 24 * 1024 * 1024;
+
+    /// <inheritdoc/>
+    public async Task<string> WithImagesAsync(string text)
+    {
+        if (current() is not { } schemas || !text.Contains("\"image\"", StringComparison.Ordinal))
+        {
+            return text;
+        }
+        return await Task.Run(() => JoinImages(schemas, text)).ConfigureAwait(true);
+    }
+
+    /// <summary>Le texte du schéma, avec ses images en adresses <c>data:</c> sous <see cref="ImagesKey"/> ; une image illisible est laissée.</summary>
+    internal static string JoinImages(SchemaUseCases schemas, string text)
+    {
+        System.Text.Json.Nodes.JsonObject? root;
+        try
+        {
+            root = System.Text.Json.Nodes.JsonNode.Parse(text) as System.Text.Json.Nodes.JsonObject;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return text;
+        }
+        if (root?["annotations"] is not System.Text.Json.Nodes.JsonArray annotations)
+        {
+            return text;
+        }
+        var images = new System.Text.Json.Nodes.JsonObject();
+        var total = 0L;
+        foreach (var name in annotations.OfType<System.Text.Json.Nodes.JsonObject>()
+            .Where(n => n["forme"]?.GetValueKind() == System.Text.Json.JsonValueKind.String && n["forme"]!.GetValue<string>() == "image")
+            .Select(n => n["fichier"]?.GetValueKind() == System.Text.Json.JsonValueKind.String ? n["fichier"]!.GetValue<string>() : null)
+            .OfType<string>()
+            .Distinct(StringComparer.Ordinal))
+        {
+            if (schemas.ReadImage(name) is not { Succeeded: true } read || total + read.Value.Bytes.Length > ImagesLimit)
+            {
+                continue;
+            }
+            total += read.Value.Bytes.Length;
+            images[name] = $"data:{read.Value.Type};base64,{Convert.ToBase64String(read.Value.Bytes)}";
+        }
+        if (images.Count == 0)
+        {
+            return text;
+        }
+        root[ImagesKey] = images;
+        return root.ToJsonString();
+    }
+
+    private void Open(SchemaOpening opening, Action<ReviewRecall>? outcome = null)
     {
         if (shell() is { } view && view.AllNavigation.FirstOrDefault(item => item.Id == SchemasModule.ModuleId) is { Page: SchemasPageViewModel page } entry)
         {
             var from = view.Current;
-            page.OpenFrom(opening, () => view.Navigate(from));
+            page.OpenFrom(opening, () => view.Navigate(from), outcome);
             view.Navigate(entry);
         }
     }

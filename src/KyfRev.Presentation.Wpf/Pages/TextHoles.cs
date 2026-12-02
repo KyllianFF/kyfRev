@@ -65,7 +65,8 @@ public readonly record struct ReviewRange(int Start, int End, OrderedPlace? Orde
 /// <param name="Expected">Ce qui était masqué.</param>
 /// <param name="Check">La comparaison ; rien pour une zone d'image, qui ne se compare pas.</param>
 /// <param name="Accepted">« Je l'avais quand même » : l'écart compte comme retrouvé, pour cette fois.</param>
-public sealed record HoleAnswer(string Key, string Typed, string Expected, AnswerCheck? Check, bool Accepted = false)
+/// <param name="WithHint">Tapée avec l'indice, après « Hésitant » (rangée 39).</param>
+public sealed record HoleAnswer(string Key, string Typed, string Expected, AnswerCheck? Check, bool Accepted = false, bool WithHint = false)
 {
     /// <summary>Retrouvé : identique, accepté, presque, ou compté par l'utilisateur.</summary>
     public bool IsFound => Accepted || Check?.IsFound == true;
@@ -79,6 +80,7 @@ public sealed partial class TextHoles : ObservableObject
 {
     private readonly HashSet<string> _revealed = new(StringComparer.Ordinal);
     private readonly Dictionary<string, HoleAnswer> _answers = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Domain.Reviews.ReviewConfidence> _said = new(StringComparer.Ordinal);
     private ImmutableArray<TextHole> _all = [];
 
     /// <summary>
@@ -89,6 +91,41 @@ public sealed partial class TextHoles : ObservableObject
 
     /// <summary>La table des abréviations du coffre, pour les lignes de commande ; vide tant qu'elle n'est pas lue ou s'il n'y en a pas.</summary>
     public CommandAbbreviations Abbreviations { get; set; } = CommandAbbreviations.Empty;
+
+    /// <summary>
+    /// Ce qui a été dit avant de voir, pour la révision de la fiche : hésitant dès qu'un trou l'a été, sûr si l'on n'a dit que
+    /// sûr ; rien si l'on n'a rien dit.
+    /// </summary>
+    public Domain.Reviews.ReviewConfidence? Confidence => _said.Count == 0 ? null
+        : _said.ContainsValue(Domain.Reviews.ReviewConfidence.Hesitant) ? Domain.Reviews.ReviewConfidence.Hesitant
+        : Domain.Reviews.ReviewConfidence.Sure;
+
+    /// <summary>Ce qui a été dit avant de voir un trou ; rien sinon.</summary>
+    public Domain.Reviews.ReviewConfidence? SaidOf(string key) => _said.TryGetValue(key, out var said) ? said : null;
+
+    /// <summary>« Sûr » ou « Hésitant » sur un trou encore masqué : c'est dit, et il s'affiche.</summary>
+    internal void Say(string key, Domain.Reviews.ReviewConfidence confidence)
+    {
+        if (!IsActive || _revealed.Contains(key) || !_all.Any(hole => hole.Key == key))
+        {
+            return;
+        }
+        _said[key] = confidence;
+        _revealed.Add(key);
+        Notify();
+    }
+
+    /// <summary>« Sûr » ou « Hésitant » au clavier : le premier trou encore masqué s'affiche, et c'est dit.</summary>
+    internal TextHole? RevealNext(Domain.Reviews.ReviewConfidence confidence)
+    {
+        var hidden = Hidden;
+        var next = hidden.Count > 0 ? hidden[0] : null;
+        if (next is not null)
+        {
+            Say(next.Key, confidence);
+        }
+        return next;
+    }
 
     /// <summary>Le coffre a une table des abréviations.</summary>
     [ObservableProperty]
@@ -114,13 +151,41 @@ public sealed partial class TextHoles : ObservableObject
         : IsTyping ? AnswerText.TypingHint
         : HasCommands ? (HasTable ? AnswerText.CommandsCaption : AnswerText.CommandsWithoutTable)
         : HasInOrder ? AnswerText.InOrderCaption
+        : CanRevealAll ? ConfidenceText.SheetCaption
         : null;
 
     /// <summary>La barre a quelque chose à dire sous le compte.</summary>
     public bool HasCaption => Caption is not null;
 
-    /// <summary>« 1 identique, 1 presque, 1 différent » ; rien sans réponse tapée.</summary>
-    public string? AnswersSummary => AnswerText.Summary(_answers.Values);
+    /// <summary>
+    /// « 1 identique, 1 presque, 1 différent », et « 3 sur 4 justes à l'exercice » une fois l'énoncé du jour corrigé
+    /// (rangée 33D) ; rien sans réponse tapée.
+    /// </summary>
+    public string? AnswersSummary
+    {
+        get
+        {
+            var typed = AnswerText.Summary(_answers.Values);
+            if (_exercises.Count == 0)
+            {
+                return typed;
+            }
+            var exercise = ExerciseText.SummaryOf(_exercises.Values.Sum(score => score.Right), _exercises.Values.Sum(score => score.Total));
+            return typed is null ? exercise : $"{typed} · {exercise}";
+        }
+    }
+
+    private readonly Dictionary<string, (int Right, int Total)> _exercises = new(StringComparer.Ordinal);
+
+    /// <summary>L'énoncé du jour d'un exercice est corrigé : la bande le résume avec les réponses tapées.</summary>
+    internal void SetExercise(string blockId, int right, int total)
+    {
+        if (IsActive)
+        {
+            _exercises[blockId] = (right, total);
+            Notify();
+        }
+    }
 
     /// <summary>Compare une réponse tapée à ce que cache le trou : une commande avec la table, le reste mot à mot ; rien pour une zone d'image.</summary>
     public AnswerCheck? Compare(TextHole hole, string typed)
@@ -133,14 +198,19 @@ public sealed partial class TextHoles : ObservableObject
     }
 
     /// <summary>Répond dans un trou : la réponse est comparée, et le trou s'affiche. Rien de tapé : il s'affiche, comme avant.</summary>
-    internal HoleAnswer? Answer(TextHole hole, string typed)
+    internal HoleAnswer? Answer(TextHole hole, string typed, bool withHint = false)
     {
         ArgumentNullException.ThrowIfNull(hole);
         var shown = typed.Trim();
         HoleAnswer? answer = null;
+        if (withHint)
+        {
+            // Tapée avec l'indice : c'est « hésitant », quoi qu'il arrive ; l'indice aide à retrouver, il ne change pas ce qui est dit.
+            _said[hole.Key] = Domain.Reviews.ReviewConfidence.Hesitant;
+        }
         if (shown.Length > 0)
         {
-            answer = new HoleAnswer(hole.Key, shown, hole.Expected, Compare(hole, shown));
+            answer = new HoleAnswer(hole.Key, shown, hole.Expected, Compare(hole, shown), WithHint: withHint);
             _answers[hole.Key] = answer;
         }
         _revealed.Add(hole.Key);
@@ -377,6 +447,7 @@ public sealed partial class TextHoles : ObservableObject
     {
         _revealed.Clear();
         _answers.Clear();
+        _said.Clear();
         Notify();
     }
 
@@ -396,6 +467,8 @@ public sealed partial class TextHoles : ObservableObject
     {
         _revealed.Clear();
         _answers.Clear();
+        _said.Clear();
+        _exercises.Clear();
         IsTyping = false;
         Notify();
     }

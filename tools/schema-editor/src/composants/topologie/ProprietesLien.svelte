@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { affichageDe, estCoude } from "../../lib/topologie/dessin";
+  import { affichageDe, estCoude, formeDuLien } from "../../lib/topologie/dessin";
+  import ChoixTrace from "./ChoixTrace.svelte";
   import type { EditeurSchema } from "../../lib/topologie/etat.svelte";
   import {
     type Agregat,
@@ -195,6 +196,17 @@
 
 <div class="proprietes">
   <h3 class="titre">Lien {lien.nom ? `« ${lien.nom} »` : ""}</h3>
+  <ChoixTrace
+    valeur={lien.forme}
+    effectif={formeDuLien(schema, lien)}
+    onchoisir={(forme) =>
+      modifier((l) => {
+        if (forme) l.forme = forme;
+        else delete l.forme;
+        // La courbure ne s'écrit que pour un câble courbe.
+        if (formeDuLien(schema, l) !== "courbe") delete l.courbure;
+      })}
+  />
 
   <details open>
     <summary>Extrémités</summary>
@@ -384,14 +396,6 @@
           <option value="ports">Ports</option>
           <option value="nom">Nom du lien</option>
           <option value="tout">Ports et nom</option>
-        </select>
-      </label>
-      <label>
-        <span>Tracé</span>
-        <select class="champ" value={lien.forme ?? ""} onchange={(e) => modifier((l) => { if (e.currentTarget.value) l.forme = e.currentTarget.value as Lien["forme"]; else delete l.forme; })}>
-          <option value="">Selon le schéma</option>
-          <option value="droite">Droit</option>
-          <option value="coudee">Coudé à angle droit</option>
         </select>
       </label>
       <label>

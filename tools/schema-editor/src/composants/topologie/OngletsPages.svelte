@@ -40,6 +40,7 @@
   const rangMontre = $derived(Math.max(0, pages.findIndex((p) => p.id === montree)));
   const plusieurs = $derived(pages.length > 1);
   const total = $derived(editeur.schema.equipements.length);
+  const aUnFond = $derived(editeur.vuePage.annotations.some((n) => n.forme === "image" && n.fond === true));
 
   /** Le menu d'une page (au clic droit, ou replié en fenêtre étroite), ou celui de « + » (`ajout`). */
   type Menu = { page: string; x: number; y: number; origine: HTMLElement | null; liste?: boolean; ajout?: boolean };
@@ -332,7 +333,10 @@
   >
     <Plus size={16} aria-hidden="true" />
   </button>
-  {#if plusieurs}
+  {#if aUnFond}
+    <!-- La page a une image de fond (37C) : les clics la traversent, Alt+clic la choisit. -->
+    <span class="resume">Alt+clic : choisir l'image de fond</span>
+  {:else if plusieurs}
     <span class="resume">{pluriel(pages.length, "page", "pages")} · {pluriel(total, "équipement", "équipements")}</span>
   {/if}
 </div>

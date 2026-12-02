@@ -126,6 +126,78 @@ public sealed class UpdateCheckerTests
     }
 
     [TestMethod]
+    public async Task A_signed_announcement_older_than_the_one_already_seen_is_refused_and_says_why()
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var folder = Directory.CreateTempSubdirectory("kyfrev-annonce-").FullName;
+        try
+        {
+            var seen = Path.Combine(folder, "donnees", UpdateChecker.SeenFileName);
+            var checker = new UpdateChecker(Signed(key, "1.2.0"), Keys(key), "1.1.0", seen);
+
+            var first = await checker.CheckAsync(CancellationToken.None);
+            Assert.IsTrue(first.Succeeded, first.Error);
+            Assert.AreEqual("{\"format\":1,\"version\":\"1.2.0\",\"publieLe\":\"2026-11-08\"}\n", await File.ReadAllTextAsync(seen), "retenue sur ce poste, sans rien d'autre");
+
+            // Une ancienne annonce, signée elle aussi, rejouée à la place de la dernière : elle cacherait la mise à jour.
+            var replayed = await new UpdateChecker(Signed(key, "1.1.0", new DateOnly(2026, 11, 1)), Keys(key), "1.1.0", seen).CheckAsync(CancellationToken.None);
+            Assert.IsFalse(replayed.Succeeded);
+            Assert.AreEqual(
+                "L'annonce reçue (1.1.0 du 1 novembre 2026) est plus ancienne que celle déjà vue sur cet ordinateur (1.2.0 du 8 novembre 2026) : "
+                + "elle n'est pas prise. Une copie d'avant a pu être servie à la place de la dernière ; réessayez plus tard.",
+                replayed.Error);
+            var earlier = await new UpdateChecker(Signed(key, "1.2.0", new DateOnly(2026, 11, 7)), Keys(key), "1.1.0", seen).CheckAsync(CancellationToken.None);
+            Assert.IsFalse(earlier.Succeeded, "la même version, annoncée un jour plus tôt");
+            Assert.Contains("1.2.0 du 7 novembre 2026", earlier.Error!);
+            StringAssert.Contains(await File.ReadAllTextAsync(seen), "1.2.0", StringComparison.Ordinal, "la dernière vue reste retenue");
+
+            var again = await new UpdateChecker(Signed(key, "1.2.0"), Keys(key), "1.2.0", seen).CheckAsync(CancellationToken.None);
+            Assert.IsTrue(again.Succeeded, "la même annonce, de nouveau");
+            Assert.IsFalse(again.Value.IsNewer);
+
+            var newer = await new UpdateChecker(Signed(key, "1.3.0", new DateOnly(2026, 12, 1)), Keys(key), "1.2.0", seen).CheckAsync(CancellationToken.None);
+            Assert.IsTrue(newer.Succeeded, newer.Error);
+            StringAssert.Contains(await File.ReadAllTextAsync(seen), "\"1.3.0\"", StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public async Task A_seen_announcement_that_cannot_be_read_or_written_never_blocks_the_search()
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var folder = Directory.CreateTempSubdirectory("kyfrev-annonce-").FullName;
+        try
+        {
+            // Illisible : il ne compte pas, et la nouvelle annonce le remplace.
+            var broken = Path.Combine(folder, UpdateChecker.SeenFileName);
+            await File.WriteAllTextAsync(broken, "pas du JSON");
+            var read = await new UpdateChecker(Signed(key, "1.2.0"), Keys(key), "1.1.0", broken).CheckAsync(CancellationToken.None);
+            Assert.IsTrue(read.Succeeded, read.Error);
+            StringAssert.Contains(await File.ReadAllTextAsync(broken), "1.2.0", StringComparison.Ordinal);
+
+            // Sans jour, l'annonce se compare par sa version.
+            await File.WriteAllTextAsync(broken, "{\"format\":1,\"version\":\"1.2.0\",\"publieLe\":\"hier\"}");
+            var undated = await new UpdateChecker(Signed(key, "1.2.0"), Keys(key), "1.1.0", broken).CheckAsync(CancellationToken.None);
+            Assert.IsTrue(undated.Succeeded, undated.Error);
+
+            // Là où rien ne s'écrit (un fichier à la place du dossier), la recherche répond quand même, et le dit pour les essais.
+            var blocked = Path.Combine(broken, UpdateChecker.SeenFileName);
+            var checker = new UpdateChecker(Signed(key, "1.2.0"), Keys(key), "1.1.0", blocked);
+            var written = await checker.CheckAsync(CancellationToken.None);
+            Assert.IsTrue(written.Succeeded, written.Error);
+            Assert.IsNotNull(checker.LastRememberFailure);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [TestMethod]
     public async Task An_altered_manifest_is_refused()
     {
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
@@ -221,9 +293,9 @@ public sealed class UpdateCheckerTests
 
     private static CatalogueKey[] Keys(ECDsa key) => [new("essai", key.ExportSubjectPublicKeyInfoPem())];
 
-    private static Online Signed(ECDsa key, string version)
+    private static Online Signed(ECDsa key, string version, DateOnly? day = null)
     {
-        var manifest = UpdateChecker.Write(version, Day);
+        var manifest = UpdateChecker.Write(version, day ?? Day);
         return new Online { Manifest = manifest, Signature = ExtensionCatalogue.Sign(manifest, key, "essai") };
     }
 

@@ -62,7 +62,7 @@ public sealed class SharedSheetPictures
             }
             if (element.Formula is { } formula)
             {
-                if (drawing && Formula(formula, element.IsFormulaBlock) is { } picture)
+                if (drawing && (Formula(formula, element.IsFormulaBlock) ?? await WebFormulaAsync(formula, element.IsFormulaBlock).ConfigureAwait(true)) is { } picture)
                 {
                     pictures[element] = picture;
                     await Dispatcher.Yield(DispatcherPriority.Background);
@@ -96,6 +96,20 @@ public sealed class SharedSheetPictures
         var width = BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(16)) / Density;
         var height = BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(20)) / Density;
         return string.Create(CultureInfo.InvariantCulture, $"<img src=\"{DataAddress(png)}\" alt=\"{SharedSheet.Escape(source)}\" style=\"width:{width}px;height:{height}px\">");
+    }
+
+    /// <summary>Une formule que WpfMath ne connaît pas, composée par la page cachée comme en lecture ; rien si elle est fausse.</summary>
+    private async Task<string?> WebFormulaAsync(string source, bool block)
+    {
+        var color = WebFormula.ColorOf(Light.TryFindResource(DesignKeys.Brush(ColorRole.Text)) as Brush);
+        if (_engine is not { } engine || color is null)
+        {
+            return null;
+        }
+        var picture = await engine.DrawFormulaAsync(ChemicalFormula.Expand(source), block, TextSize * (block ? BlockScale : 1), color).ConfigureAwait(true);
+        return picture is null
+            ? null
+            : string.Create(CultureInfo.InvariantCulture, $"<img src=\"{DataAddress(picture.Png.Span)}\" alt=\"{SharedSheet.Escape(source)}\" style=\"width:{picture.Width}px;height:{picture.Height}px\">");
     }
 
     private static IEnumerable<RenderElement> Elements(RenderElement root)

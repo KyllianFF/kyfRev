@@ -58,6 +58,12 @@ public sealed class UnansweredSyncTests
             remove { }
         }
 
+        event EventHandler? IEditorSurface.ExerciseSettingsAsked
+        {
+            add { }
+            remove { }
+        }
+
         event EventHandler<Key>? IEditorSurface.ListKeyPressed
         {
             add { }
@@ -208,6 +214,14 @@ public sealed class UnansweredSyncTests
         }
 
         void IEditorSurface.Focus()
+        {
+        }
+
+        void IEditorSurface.InsertExercise(string type)
+        {
+        }
+
+        void IEditorSurface.SetExercise(string change, string? value)
         {
         }
     }

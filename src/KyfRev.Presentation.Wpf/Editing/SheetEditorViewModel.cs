@@ -80,7 +80,8 @@ public sealed record EditorEnvironment(ISpelling Spelling, string WebDataFolder,
 /// La liste numérotée du curseur se révise élément par élément, dans l'ordre (rangée 33C) ; rien hors d'une liste
 /// numérotée qui peut l'être.
 /// </param>
-public sealed record EditorTools(bool Bold, bool Italic, bool Underline, bool Strike, bool Superscript, bool Subscript, int Heading, ListKind? List, bool CanUndo, bool CanRedo, string? Color = null, string? Size = null, TextAlign Align = TextAlign.Left, TableState? Table = null, bool Code = false, bool Quote = false, ImageState? Image = null, NetworkState? Network = null, bool? InOrder = null);
+/// <param name="Exercise">L'exercice choisi, dans le texte mis en forme (rangée 38A) ; rien si la sélection n'en est pas un.</param>
+public sealed record EditorTools(bool Bold, bool Italic, bool Underline, bool Strike, bool Superscript, bool Subscript, int Heading, ListKind? List, bool CanUndo, bool CanRedo, string? Color = null, string? Size = null, TextAlign Align = TextAlign.Left, TableState? Table = null, bool Code = false, bool Quote = false, ImageState? Image = null, NetworkState? Network = null, bool? InOrder = null, ExerciseState? Exercise = null);
 
 /// <summary>L'image choisie dans le texte mis en forme : ses réglages, écrits dans son titre Markdown.</summary>
 /// <param name="Position">Où elle se trouve.</param>
@@ -235,6 +236,9 @@ internal interface IEditorSurface
     /// <summary>La modification d'un dessin est demandée.</summary>
     event EventHandler<DiagramQuestion>? DiagramAsked;
 
+    /// <summary>Les réglages de l'exercice choisi sont demandés (Entrée sur sa carte, ou son clic droit).</summary>
+    event EventHandler? ExerciseSettingsAsked;
+
     /// <summary>Enregistrer tout de suite.</summary>
     event EventHandler? SaveAsked;
 
@@ -345,6 +349,12 @@ internal interface IEditorSurface
 
     /// <summary>Rend le focus au champ.</summary>
     void Focus();
+
+    /// <summary>Insère un exercice neuf de ce type (rangée 38A), sans réglage écrit.</summary>
+    void InsertExercise(string type);
+
+    /// <summary>Règle l'exercice choisi (voir la demande « exercise ») ; rien là où un exercice ne se choisit pas.</summary>
+    void SetExercise(string change, string? value);
 }
 
 /// <summary>
@@ -517,7 +527,9 @@ public sealed partial class SheetEditorViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsInOrder))]
     [NotifyPropertyChangedFor(nameof(IsInTable))]
     [NotifyPropertyChangedFor(nameof(IsOnImage), nameof(CanChangeImage), nameof(ShowsImageCaption), nameof(ImageAlt), nameof(ImageWidthCm), nameof(ImageHeightCm))]
-    [NotifyPropertyChangedFor(nameof(IsCropping), nameof(IsNotCropping), nameof(CanSetImage), nameof(CropRatioLabel), nameof(CropRatioShort), nameof(IsOnNetwork), nameof(NetworkId), nameof(HidesAddresses), nameof(HidesVlans), nameof(HidesInterfaces), nameof(HidesNames))]
+    [NotifyPropertyChangedFor(nameof(IsOnExercise), nameof(ShowsTextTools), nameof(ShowsExerciseTools), nameof(IsSubnetExercise), nameof(IsVlsmExercise), nameof(IsBinaryExercise), nameof(IsHexadecimalExercise), nameof(IsUnknownExercise), nameof(IsKnownExercise), nameof(HasExerciseAddresses), nameof(HasExerciseQuestions))]
+    [NotifyPropertyChangedFor(nameof(IsPrivateExercise), nameof(IsEverywhereExercise), nameof(ExerciseSummary), nameof(ExerciseMaskLow), nameof(ExerciseMaskHigh), nameof(ExerciseNetwork), nameof(ExerciseNeeds), nameof(ExerciseBits), nameof(ExerciseDigits), nameof(ExerciseQuestions), nameof(ShowsExerciseDrawer))]
+    [NotifyPropertyChangedFor(nameof(IsCropping), nameof(IsNotCropping), nameof(CanSetImage), nameof(CropRatioLabel), nameof(CropRatioShort), nameof(IsOnNetwork), nameof(NetworkId), nameof(HidesAddresses), nameof(HidesVlans), nameof(HidesInterfaces), nameof(HidesNames), nameof(RebuildsFromMemory))]
     public partial EditorTools? Tools { get; private set; }
 
     /// <summary>Une image est choisie dans le texte mis en forme : l'onglet Image se montre.</summary>
@@ -1010,6 +1022,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
             surface.LinkAsked += OnLinkAsked;
             surface.FormulaAsked += OnFormulaAsked;
             surface.DiagramAsked += OnDiagramAsked;
+            surface.ExerciseSettingsAsked += OnExerciseSettingsAsked;
             surface.SaveAsked += OnSaveAsked;
             surface.ListKeyPressed += OnListKey;
         }
@@ -1021,6 +1034,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
             surface.LinkAsked -= OnLinkAsked;
             surface.FormulaAsked -= OnFormulaAsked;
             surface.DiagramAsked -= OnDiagramAsked;
+            surface.ExerciseSettingsAsked -= OnExerciseSettingsAsked;
             surface.SaveAsked -= OnSaveAsked;
             surface.ListKeyPressed -= OnListKey;
         }
@@ -1158,6 +1172,51 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         Problem = null;
         surface.Focus();
         await RefreshPreviewAsync().ConfigureAwait(true);
+    }
+
+    /// <summary>
+    /// La synchronisation a changé la fiche sur le disque (un autre poste). Sans changement ici depuis le dernier
+    /// enregistrement, le texte du disque la remplace ; avec, c'est le conflit habituel : comparer, garder ma version, ou
+    /// recharger celle du disque. Rien si le disque dit ce que cet éditeur vient d'écrire, ou si un conflit attend déjà.
+    /// </summary>
+    /// <param name="body">Le texte du disque.</param>
+    /// <param name="fingerprint">Son empreinte.</param>
+    /// <returns>Vrai si le texte du disque a été repris, faux s'il fait un conflit, rien s'il n'y avait rien à faire.</returns>
+    public async Task<bool?> DiskChangedAsync(string body, string fingerprint)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        ArgumentNullException.ThrowIfNull(fingerprint);
+        // Un enregistrement en cours finit d'abord : ce qu'il écrit est ce que ce poste a fait, pas un changement d'ailleurs.
+        if (_running is { } running)
+        {
+            await running.ConfigureAwait(true);
+        }
+        if (fingerprint == _fingerprint || HasConflict || _released || _surface is not { } surface)
+        {
+            return null;
+        }
+        var synced = await surface.SyncAsync().ConfigureAwait(true);
+        if (fingerprint == _fingerprint || HasConflict)
+        {
+            return null;
+        }
+        if (!synced || Full(surface.Text) != _saved)
+        {
+            _saveTimer.Stop();
+            _conflict = new SaveConflict(fingerprint, body);
+            State = SaveState.Conflict;
+            return false;
+        }
+        _saveTimer.Stop();
+        _fingerprint = fingerprint;
+        _saved = Normalize(body);
+        _page = SheetPageLine.Read(_saved);
+        surface.ReplaceAll(SheetPageLine.Without(_saved));
+        State = SaveState.Saved;
+        HasChanged = true;
+        Problem = null;
+        await RefreshPreviewAsync().ConfigureAwait(true);
+        return true;
     }
 
     /// <summary>Après un échec, réessaie d'enregistrer.</summary>
@@ -1595,6 +1654,11 @@ public sealed partial class SheetEditorViewModel : ObservableObject
     private void OnToolsChanged(object? sender, EditorTools tools)
     {
         Tools = tools;
+        // L'exercice n'est plus choisi : son tiroir se referme, et ne se rouvre pas seul sur le prochain.
+        if (tools.Exercise is null)
+        {
+            IsExerciseDrawerOpen = false;
+        }
         UndoCommand.NotifyCanExecuteChanged();
         RedoCommand.NotifyCanExecuteChanged();
         ToggleInOrderCommand.NotifyCanExecuteChanged();

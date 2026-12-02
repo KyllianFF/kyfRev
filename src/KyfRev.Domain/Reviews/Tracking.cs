@@ -99,7 +99,11 @@ public sealed class Tracking
     /// La veille d'un examen à venir : l'étape suivante ne tombe pas après elle, tant que la révision la précède. Une étape
     /// qui tomberait après l'examen ne servirait plus à le préparer.
     /// </param>
-    public ReviewResult ValidateReview(Moment now, DateOnly? reviewDate, ReminderRules? rules, ReviewRecall recall = ReviewRecall.Remembered, Func<DateOnly, int>? load = null, DateOnly? notAfter = null)
+    /// <param name="confidence">
+    /// Sûr ou hésitant, dit avant de voir (rangée 32D) ; rien s'il ne l'a pas dit. Il s'inscrit dans la révision et ne change
+    /// rien au calendrier : un « sûr mais oublié » recule d'un cran, comme tout oubli, et pas davantage.
+    /// </param>
+    public ReviewResult ValidateReview(Moment now, DateOnly? reviewDate, ReminderRules? rules, ReviewRecall recall = ReviewRecall.Remembered, Func<DateOnly, int>? load = null, DateOnly? notAfter = null, ReviewConfidence? confidence = null)
     {
         var day = reviewDate ?? now.Day;
         if (day > now.Day)
@@ -131,7 +135,10 @@ public sealed class Tracking
             cycle.DueDate,
             CivilCalendar.DaysBetween(cycle.DueDate, day),
             Origin: null,
-            Forgotten: recall == ReviewRecall.Forgotten);
+            Forgotten: recall == ReviewRecall.Forgotten)
+        {
+            Confidence = confidence,
+        };
 
         if (recall == ReviewRecall.Forgotten)
         {

@@ -13,7 +13,7 @@ public sealed class MaintenanceUseCases(VaultHost host, IBackupFiles backups, Ti
     [ZeroXCommand("rapport_sante")]
     public Outcome<HealthDetails> Health() => host.Use(vault => vault.HealthDetails());
 
-    /// <summary>Analyse complète du coffre, à la demande ; rend le nouveau rapport.</summary>
+    /// <summary>Analyse complète du coffre, à la demande ; les suivis en conflit se fusionnent seuls ; rend le nouveau rapport.</summary>
     [ZeroXCommand("analyser_coffre")]
     public Outcome<HealthDetails> Analyze()
     {
@@ -21,9 +21,41 @@ public sealed class MaintenanceUseCases(VaultHost host, IBackupFiles backups, Ti
         return host.Use(vault =>
         {
             vault.Analyze(now);
+            if (!vault.IsReadOnly)
+            {
+                vault.MergeTrackingCopies(now);
+            }
             return vault.HealthDetails();
         });
     }
+
+    /// <summary>Une fiche et sa copie de conflit, lues pour la fusion (rangée 37A).</summary>
+    public Outcome<SheetConflict> ReadConflict(string copyPath) => host.Use(vault => vault.ReadSheetConflict(copyPath));
+
+    /// <summary>« Fusionner » : la fiche fusionnée s'écrit ; la copie et la fiche d'avant vont dans la corbeille.</summary>
+    public Outcome<SheetMergeDone> MergeConflict(SheetConflict conflict, string merged)
+    {
+        ArgumentNullException.ThrowIfNull(conflict);
+        var now = Present.Of(time).Now;
+        return host.Use(vault => vault.MergeSheetConflict(conflict.CopyPath, merged, conflict.HereFingerprint, conflict.CopyFingerprint, now));
+    }
+
+    /// <summary>Schéma ou citation en conflit : garder la copie, ou l'original ; l'autre va dans la corbeille.</summary>
+    public Outcome<string> KeepConflictSide(string copyPath, bool keepCopy)
+    {
+        var now = Present.Of(time).Now;
+        return host.Use(vault => vault.KeepConflictSide(copyPath, keepCopy, now));
+    }
+
+    /// <summary>« Défaire » : ce qu'un conflit réglé a mis dans la corbeille reprend sa place.</summary>
+    public Outcome<Done> UndoConflict(string record)
+    {
+        var now = Present.Of(time).Now;
+        return host.Use(vault => vault.UndoSettledConflict(record, now));
+    }
+
+    /// <summary>Les conflits réglés qui se défont encore (Paramètres › Données).</summary>
+    public Outcome<IReadOnlyList<SettledConflict>> SettledConflicts() => host.Use(vault => vault.SettledConflicts());
 
     /// <summary>Fichier qui porte un identifiant sans fichier de suivi : son suivi est recréé (J0) ; rend l'identifiant.</summary>
     [ZeroXCommand("recreer_suivi")]
@@ -32,6 +64,16 @@ public sealed class MaintenanceUseCases(VaultHost host, IBackupFiles backups, Ti
         var now = Present.Of(time).Now;
         return host.Use(vault => vault.RecreateTracking(path, now));
     }
+
+    /// <summary>
+    /// Un fichier d'un coffre chiffré revenu à une version plus ancienne : celle qui est sur le disque devient sa dernière
+    /// version, à la demande. Rien ne change dans le fichier ; rend son chemin.
+    /// </summary>
+    public Outcome<string> KeepCurrentVersion(string path) => host.Use(vault =>
+    {
+        vault.KeepCurrentVersion(path);
+        return path;
+    });
 
     /// <summary>Doublon d'identifiant : <paramref name="original"/> le garde, les copies en reçoivent un neuf ; rend ceux-ci.</summary>
     [ZeroXCommand("garder_original")]

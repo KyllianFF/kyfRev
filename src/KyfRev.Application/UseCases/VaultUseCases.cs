@@ -158,6 +158,17 @@ public sealed partial class VaultUseCases(
     }
 
     /// <summary>
+    /// Relit ce que la synchronisation vient de changer dans le coffre ouvert (voir <see cref="IVault.Reread"/>) ; rien sans
+    /// coffre, ou si le disque ne se lit pas pour l'instant.
+    /// </summary>
+    public DiskChanges Reread(IReadOnlyList<string> paths)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        var changes = host.Use(vault => vault.Reread(paths));
+        return changes.Succeeded ? changes.Value : DiskChanges.None;
+    }
+
+    /// <summary>
     /// Un autre poste a le coffre de <paramref name="root"/> ouvert, et l'utilisateur n'a pas encore répondu : l'état
     /// l'attend, sans rien ouvrir ni écrire. Rien sinon.
     /// </summary>
