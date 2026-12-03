@@ -104,7 +104,7 @@ public sealed class AnswerTypingTests
             Assert.IsNull(viewer.AnswerField);
             Assert.AreEqual(0, holes.RevealedCount);
             Assert.AreNotEqual(0.5, bold.FontSize, "il reprend sa place");
-            Assert.AreEqual(bold.Background, bold.Foreground, "toujours masqué");
+            Assert.AreEqual(KyfRev.Presentation.Wpf.Reading.TextLayer.HiddenInk, bold.Foreground, "toujours masqué");
             Assert.AreSame(viewer, FocusManager.GetFocusedElement(FocusManager.GetFocusScope(viewer)), "le clavier revient au texte");
 
             Assert.IsTrue(viewer.OpenAnswer(" "));
@@ -213,7 +213,7 @@ public sealed class AnswerTypingTests
             holes.HasTable = true;
             Assert.AreEqual(AnswerText.CommandsCaption, holes.Caption);
             var prompt = LogicalChildren(viewer).OfType<Run>().First(run => run.Text.StartsWith("R1#", StringComparison.Ordinal));
-            Assert.AreNotEqual(prompt.Background, prompt.Foreground, "l'invite reste en vue");
+            Assert.AreNotEqual(KyfRev.Presentation.Wpf.Reading.TextLayer.HiddenInk, prompt.Foreground, "l'invite reste en vue");
 
             viewer.Capture("33B-avant");
             Assert.IsTrue(viewer.OpenAnswer("s"));

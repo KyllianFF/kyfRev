@@ -9,16 +9,17 @@ using KyfRev.Presentation.Wpf.Pages;
 namespace KyfRev.Presentation.Wpf.Reading;
 
 /// <remarks>
-/// L'indice quand on hésite (rangée 39 : la 39C, avec les paliers de la 39B). « Hésitant » ne dévoile plus le trou : la bulle
-/// reste posée, et s'y ajoutent « Indice : », une part des lettres de chaque mot dans leurs cases (<see cref="HoleHint"/>),
-/// « Plus d'indice » avec le palier (« 1 / 3 »), puis un champ, le clavier dedans. Entrée compare comme « L'écrire » ; Échap,
-/// ou « Voir » au dernier palier, affiche le trou. C'est dit « hésitant » quoi qu'il arrive. Une zone d'image n'a pas d'indice :
+/// L'indice quand on hésite (rangée 39 : la 39C, avec les paliers de la 39B ; mise en forme de la rangée 43B). « Hésitant »
+/// ne dévoile plus le trou : la bulle reste posée et change de titre ; les trois réponses s'en vont, et paraissent une part
+/// des lettres de chaque mot dans de petites pilules (<see cref="HoleHint"/>), un champ, le clavier dedans, puis « Plus
+/// d'indice » et « Voir » côte à côte. Entrée compare comme « L'écrire » ; Échap ou « Voir » affiche le trou. C'est dit
+/// « hésitant » quoi qu'il arrive, et la dernière ligne le rappelle avec le palier. Une zone d'image n'a pas d'indice :
 /// « Hésitant » l'affiche, comme avant.
 /// </remarks>
 internal sealed partial class SheetDocumentViewer
 {
     /// <summary>La largeur d'une case de lettre de l'indice.</summary>
-    private const double HintCellWidth = 11;
+    private const double HintCellWidth = 14;
 
     /// <summary>« Hésitant » sur le trou de la bulle : l'indice et le champ s'y ajoutent ; une zone d'image s'affiche.</summary>
     internal void Hesitate(TextHole hole)
@@ -34,30 +35,27 @@ internal sealed partial class SheetDocumentViewer
             FocusHint(popup, open.Box);
             return;
         }
-        var title = new TextBlock { Text = ConfidenceText.HintTitle, Margin = new Thickness(0, 0, 0, 6) };
-        title.SetResourceReference(StyleProperty, "Kyf.Text.Caption");
-        var letters = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
+        var letters = new WrapPanel { Margin = new Thickness(0, 8, 0, 4) };
         AutomationProperties.SetLiveSetting(letters, AutomationLiveSetting.Polite);
-        var more = new Button { MinHeight = 32, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 0, 10, 0) };
-        more.SetResourceReference(StyleProperty, "Kyf.Button");
-        more.Click += (_, _) => MoreHint();
-        var count = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
-        count.SetResourceReference(StyleProperty, "Kyf.Text.Caption");
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8), Children = { more, count } };
         var box = new TextBox { MinHeight = 36, Margin = new Thickness(0, 0, 0, 8) };
         AutomationProperties.SetName(box, ConfidenceText.HintField);
         box.PreviewKeyDown += OnHintKey;
-        var rule = new Border { Height = 1, Margin = new Thickness(0, 2, 0, 10) };
-        rule.SetResourceReference(Border.BackgroundProperty, "Kyf.Brush.Divider");
-        // La ligne des touches est la dernière de la carte : l'indice se pose juste avant elle, et elle dit les siennes.
+        var more = AskButton(ConfidenceText.MoreHint, "Kyf.Button", string.Empty, MoreHint, ConfidenceText.MoreHintName);
+        more.Tag = ConfidenceText.MoreHintKey;
+        var see = AskButton(ConfidenceText.HintSee, "Kyf.Button", string.Empty, () => Say(hole, Domain.Reviews.ReviewConfidence.Hesitant), ConfidenceText.SeeName);
+        see.Tag = ConfidenceText.SeeKey;
+        var row = EqualRow(0, 8, more, see);
+        // La bulle change de titre au lieu de s'allonger : la question et ses trois réponses laissent la place à l'indice. La
+        // ligne du bas, la dernière de la carte, dit le palier et ce qui est noté.
+        ((TextBlock)content.Children[0]).Text = ConfidenceText.HintTitle;
+        content.Children[1].Visibility = Visibility.Collapsed;
         var keys = (TextBlock)content.Children[^1];
         var at = content.Children.Count - 1;
-        foreach (var part in new UIElement[] { rule, title, letters, row, box })
+        foreach (var part in new UIElement[] { letters, box, row })
         {
             content.Children.Insert(at++, part);
         }
-        MarkChosen(content);
-        _hint = new HintState(hole, box, letters, more, count, keys);
+        _hint = new HintState(hole, box, letters, more, keys);
         ShowHint(_hint);
         // Plus haute, la bulle se repose : sous le trou, ou au-dessus s'il n'y a plus la place.
         bubble.UpdateLayout();
@@ -65,7 +63,7 @@ internal sealed partial class SheetDocumentViewer
         FocusHint(popup, box);
     }
 
-    /// <summary>« Plus d'indice » (ou ↓) : le palier suivant ajoute des lettres ; au dernier, « Voir » affiche le trou.</summary>
+    /// <summary>« Plus d'indice » (ou ↓) : le palier suivant ajoute des lettres ; au dernier, ↓ affiche le trou, comme « Voir ».</summary>
     internal void MoreHint()
     {
         if (_hint is not { } hint)
@@ -102,7 +100,7 @@ internal sealed partial class SheetDocumentViewer
 
     private IReadOnlyList<HintSign> HintOf(HintState hint) => HoleHint.Of(hint.Hole.Expected, hint.Hole.Key, HintDay(), hint.Tier);
 
-    /// <summary>Montre le palier de l'indice : ses lettres dans leurs cases, le bouton et le compte.</summary>
+    /// <summary>Montre le palier de l'indice : ses lettres dans leurs pilules, et le palier sur la dernière ligne.</summary>
     private void ShowHint(HintState hint)
     {
         var signs = HintOf(hint);
@@ -122,31 +120,32 @@ internal sealed partial class SheetDocumentViewer
                 word = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
                 hint.Letters.Children.Add(word);
             }
-            word.Children.Add(sign.IsLetter ? LetterCell(sign) : Punctuation(sign.Sign));
+            word.Children.Add(sign.IsLetter ? LetterCell(sign, hint.Hole.PassageId is not null) : Punctuation(sign.Sign));
         }
-        var last = hint.Tier >= HoleHint.Tiers - 1;
-        hint.More.Content = last ? ConfidenceText.HintSee : $"+ {ConfidenceText.MoreHint}  ↓";
-        AutomationProperties.SetName(hint.More, last ? ConfidenceText.SeeName : ConfidenceText.MoreHintName);
-        hint.Count.Text = ConfidenceText.HintCountOf(hint.Tier + 1, HoleHint.Tiers);
-        hint.Keys.Text = last ? ConfidenceText.LastHintKeys : ConfidenceText.HintKeys;
+        // Au dernier palier il n'y a plus d'indice à donner : il reste « Voir ».
+        hint.More.IsEnabled = hint.Tier < HoleHint.Tiers - 1;
+        hint.Keys.Text = ConfidenceText.HintStatusOf(hint.Tier + 1, HoleHint.Tiers);
         AutomationProperties.SetName(hint.Letters, ConfidenceText.HintSpokenOf(hint.Tier + 1, HoleHint.Tiers, HoleHint.Written(signs)));
     }
 
-    /// <summary>Une case de lettre : la lettre si elle se voit, vide sinon ; toutes soulignées, rien ne tient à la couleur seule.</summary>
-    private static Border LetterCell(HintSign sign)
+    /// <summary>
+    /// Une lettre de l'indice dans sa petite pilule : pleine, de la teinte de son trou, tant qu'elle est cachée ; un simple
+    /// contour autour de la lettre une fois montrée. Rien ne tient à la couleur seule : la lettre se lit, ou n'y est pas.
+    /// </summary>
+    private static Border LetterCell(HintSign sign, bool passage)
     {
-        var cell = new Border { Width = HintCellWidth, Height = 20, Margin = new Thickness(0, 0, 2, 0), BorderThickness = new Thickness(0, 0, 0, 1.5), CornerRadius = new CornerRadius(2, 2, 0, 0) };
+        var cell = new Border { Width = HintCellWidth, Height = 22, Margin = new Thickness(0, 0, 3, 0), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6) };
         if (sign.Shown)
         {
-            var letter = new TextBlock { Text = sign.Sign.ToString(), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, LineHeight = double.NaN };
+            var letter = new TextBlock { Text = sign.Sign.ToString(), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, LineHeight = double.NaN };
             letter.SetResourceReference(TextBlock.FontFamilyProperty, "Kyf.Font.Code");
             cell.Child = letter;
-            cell.SetResourceReference(Border.BorderBrushProperty, "Kyf.Brush.Text");
+            cell.SetResourceReference(Border.BorderBrushProperty, "Kyf.Brush.Divider");
         }
         else
         {
-            cell.SetResourceReference(Border.BackgroundProperty, "Kyf.Brush.SurfaceAlt");
-            cell.SetResourceReference(Border.BorderBrushProperty, "Kyf.Brush.TextSecondary");
+            cell.SetResourceReference(Border.BackgroundProperty, passage ? "Kyf.Brush.PillPassageBackground" : "Kyf.Brush.PillSheetBackground");
+            cell.SetResourceReference(Border.BorderBrushProperty, passage ? "Kyf.Brush.Highlight" : "Kyf.Brush.Selection");
         }
         return cell;
     }
@@ -157,17 +156,6 @@ internal sealed partial class SheetDocumentViewer
         var text = new TextBlock { Text = sign.ToString(), VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 2, 0), LineHeight = double.NaN };
         text.SetResourceReference(TextBlock.FontFamilyProperty, "Kyf.Font.Code");
         return text;
-    }
-
-    /// <summary>« Hésitant » reste marqué dans la bulle : c'est ce qui a été dit.</summary>
-    private static void MarkChosen(StackPanel content)
-    {
-        if (content.Children.OfType<WrapPanel>().FirstOrDefault() is { } answers
-            && answers.Children.OfType<Button>().FirstOrDefault(button => Equals(button.Content, ConfidenceText.Hesitant)) is { } chosen)
-        {
-            chosen.BorderThickness = new Thickness(2);
-            chosen.SetResourceReference(Control.BorderBrushProperty, "Kyf.Brush.Focus");
-        }
     }
 
     /// <summary>Entrée compare, ↓ donne plus d'indice, Échap affiche le trou ; le reste s'écrit.</summary>

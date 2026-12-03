@@ -332,6 +332,15 @@ public static class ReviewText
     /// <summary>Le bouton qui règle le zoom pour que la feuille tienne dans la largeur.</summary>
     public const string PageFitWidth = "Ajuster à la largeur";
 
+    /// <summary>Le volet du pourcentage, en révision : le zoom, l'ajustement et le papier (rangée 43C).</summary>
+    public const string ZoomFlyout = "Zoom et papier";
+
+    /// <summary>Dans le menu « ⋯ » de la bande étroite : ouvre le même volet.</summary>
+    public const string ZoomFlyoutInMenu = "Zoom et papier…";
+
+    /// <summary>Dans le volet : montre ou cache le papier de la feuille.</summary>
+    public const string ShowPaper = "Montrer le papier";
+
     /// <summary>Le pourcentage, qui ramène à 100 % d'un clic.</summary>
     public const string SheetZoomReset = "Revenir à 100 %";
 

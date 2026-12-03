@@ -117,6 +117,7 @@ internal sealed partial class SheetPage : UserControl
             if (e.OldValue is SheetPageViewModel previous)
             {
                 previous.PropertyChanged -= OnPageChanged;
+                WatchReview(null);
                 previous.ModeChanging -= OnModeChanging;
                 previous.WritingKept -= OnWritingKept;
                 previous.LeavingWriting = null;
@@ -140,6 +141,8 @@ internal sealed partial class SheetPage : UserControl
                 page.ModeSettled = SettledAsync;
                 page.PageSetup?.PageWanted += OnPageWanted;
                 FitFooter(ActualWidth);
+                WatchReview(page);
+                ShowFooterLine();
                 // Une autre fiche : son mode est le point de départ, il ne s'anime pas.
                 _mode = -1;
                 // Ses volets aussi : la fiche ne glisse pas pour les rejoindre.
@@ -514,6 +517,12 @@ internal sealed partial class SheetPage : UserControl
         if (e.PropertyName is nameof(SheetPageViewModel.IsWriting) or nameof(SheetPageViewModel.IsReading) or nameof(SheetPageViewModel.IsRevising))
         {
             ShowPageCount();
+            ShowFooterLine();
+        }
+        if (e.PropertyName == nameof(SheetPageViewModel.Review))
+        {
+            WatchReview(sender as SheetPageViewModel);
+            ShowFooterLine();
         }
         if (e.PropertyName == nameof(SheetPageViewModel.ShownSheetZoom) && sender is SheetPageViewModel zoomed)
         {

@@ -56,7 +56,7 @@ public sealed class AnswerClickTests
             Assert.AreEqual(ConfidenceText.BubbleSpoken(3, 3), AutomationProperties.GetName(card), "le lecteur d'écran dit où l'on est");
             var texts = Descendants(bubble.Child).OfType<TextBlock>().Select(text => text.Text).ToList();
             CollectionAssert.Contains(texts, ConfidenceText.Question);
-            CollectionAssert.Contains(texts, ConfidenceText.BubbleKeys);
+            CollectionAssert.Contains(texts, ConfidenceText.EnterShows);
             CollectionAssert.DoesNotContain(texts, "Vous le savez ?", "l'ancienne question n'est plus posée");
             var buttons = Descendants(bubble.Child).OfType<Button>().ToList();
             Assert.AreEqual($"{ConfidenceText.Sure}|{ConfidenceText.Hesitant}|{ConfidenceText.Write}", string.Join('|', buttons.Select(button => button.Content)));
@@ -227,11 +227,10 @@ public sealed class AnswerClickTests
             StringAssert.StartsWith(first, "__ ", StringComparison.Ordinal);
             var texts = Descendants(viewer.AskBubble!.Child).OfType<TextBlock>().Select(text => text.Text).ToList();
             CollectionAssert.Contains(texts, ConfidenceText.HintTitle);
-            CollectionAssert.Contains(texts, ConfidenceText.HintCountOf(1, 3));
-            CollectionAssert.Contains(texts, ConfidenceText.HintKeys);
-            CollectionAssert.DoesNotContain(texts, ConfidenceText.BubbleKeys, "les touches de l'indice remplacent celles de la question");
+            CollectionAssert.Contains(texts, ConfidenceText.HintStatusOf(1, 3));
+            CollectionAssert.DoesNotContain(texts, ConfidenceText.EnterShows, "le palier de l'indice remplace la ligne de la question");
 
-            // ↓ : plus d'indice ; les lettres d'avant restent. Au dernier palier, le bouton devient « Voir ».
+            // ↓ : plus d'indice ; les lettres d'avant restent. Au dernier palier, il ne reste que « Voir ».
             Press(viewer.HintField!, Key.Down);
             Assert.AreEqual(2, viewer.HintTier);
             var second = viewer.HintWritten!;
@@ -244,7 +243,8 @@ public sealed class AnswerClickTests
             Assert.AreEqual(3, viewer.HintTier);
             var buttons = Descendants(viewer.AskBubble!.Child).OfType<Button>().ToList();
             Assert.IsTrue(buttons.Any(button => Equals(button.Content, ConfidenceText.HintSee)), "« Voir » au dernier palier");
-            CollectionAssert.Contains(Descendants(viewer.AskBubble!.Child).OfType<TextBlock>().Select(text => text.Text).ToList(), ConfidenceText.LastHintKeys);
+            Assert.IsFalse(buttons.Single(button => Equals(button.Content, ConfidenceText.MoreHint)).IsEnabled, "plus d'indice à donner");
+            CollectionAssert.Contains(Descendants(viewer.AskBubble!.Child).OfType<TextBlock>().Select(text => text.Text).ToList(), ConfidenceText.HintStatusOf(3, 3));
 
             // Entrée compare comme « L'écrire » : c'est « hésitant », avec l'indice, et la comparaison le dit.
             viewer.HintField!.Text = "la membrane plasmique";

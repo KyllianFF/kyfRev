@@ -28,6 +28,9 @@ internal sealed partial class ReviewBar : UserControl
                 PlaceTip();
             }
         };
+        // Le pourcentage du zoom s'ajoute au bout de la bande (rangée 43C) : elle s'élargit d'autant, pour que l'étape et son
+        // échéance gardent leur place.
+        ZoomChipHolder.IsVisibleChanged += (_, _) => BandContent.MaxWidth = BandWidth + (ZoomChipHolder.IsVisible ? ZoomChipRoom : 0);
         DataContextChanged += (_, e) =>
         {
             if (e.OldValue is ReviewBarViewModel previous)
@@ -155,6 +158,8 @@ internal sealed partial class ReviewBar : UserControl
         var narrow = e.NewSize.Width < NarrowBand;
         PostponeButton.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
         PostponeInMore.Visibility = narrow ? Visibility.Visible : Visibility.Collapsed;
+        // Le pourcentage du zoom aussi (rangée 43C) : il n'a pas la place sur la ligne.
+        ZoomChip.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
         _narrowBand = narrow;
         FollowNarrow();
     }
@@ -174,6 +179,12 @@ internal sealed partial class ReviewBar : UserControl
             ShowNarrow();
         }
     }
+
+    /// <summary>La largeur que le contenu de la bande ne dépasse pas.</summary>
+    internal const double BandWidth = 980;
+
+    /// <summary>La place du pourcentage du zoom au bout de la bande : son bouton et son écart.</summary>
+    internal const double ZoomChipRoom = 72;
 
     /// <summary>La bande a moins de <see cref="NarrowBand"/> points de large.</summary>
     private bool _narrowBand;
@@ -285,9 +296,21 @@ internal sealed partial class ReviewBar : UserControl
     {
         var button = (Button)sender;
         _menuButton = button;
+        ZoomInMore.Visibility = _narrowBand && ZoomChipHolder.Visibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
         button.ContextMenu.PlacementTarget = button;
         button.ContextMenu.Placement = PlacementMode.Top;
         button.ContextMenu.IsOpen = true;
+    }
+
+    /// <summary>Le pourcentage de la bande, ou « Zoom et papier… » dans « ⋯ » : le volet du zoom de la fiche s'ouvre au-dessus.</summary>
+    private void OnZoomChip(object sender, RoutedEventArgs e)
+    {
+        DependencyObject? above = this;
+        while (above is not null and not SheetPage)
+        {
+            above = System.Windows.Media.VisualTreeHelper.GetParent(above);
+        }
+        (above as SheetPage)?.OpenZoomFlyout(ReferenceEquals(sender, ZoomChip) ? ZoomChip : MoreButton);
     }
 
     /// <summary>Le champ de date prend le focus dès qu'il paraît, et le rend quand il se referme.</summary>

@@ -177,6 +177,16 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   qui est mis de côté va dans `.suivi/corbeille/conflits/`.
 
 ### Modifié
+- Réviser plus doux (rangée 43, planches A à D). Les trous sont des pilules aux coins arrondis, de la largeur du texte
+  caché : vert pâle pour le gras, ambre pâle pour un passage surligné. Afficher un trou efface sa pilule en 120 ms, sans
+  que le texte bouge ; « Tout afficher » les efface ensemble. Le prochain trou au clavier porte l'anneau de focus, et le
+  trou survolé change de filet. La bulle « Avant de voir » a trois boutons de même largeur, chacun avec sa touche (1, 2,
+  O) ; avec l'indice elle change de titre au lieu de s'allonger, les lettres sont dans de petites pilules, et « Plus
+  d'indice » et « Voir » sont côte à côte. En Réviser et en séance, la ligne du bas (format du papier, « Ajuster à la
+  largeur », papier, zoom) se replie : il reste le pourcentage au bout de la bande de révision, qui ouvre un petit volet
+  avec le zoom, l'ajustement et le papier ; à l'étroit, ce volet s'ouvre depuis « ⋯ ». En séance, la fiche quittée part de
+  28 px vers la gauche et la suivante arrive de 28 px depuis la droite ; la bande de révision ne bouge pas. Animations
+  réduites ou coupées : tout se fait d'un coup.
 - Lire, Réviser, Écrire : un seul geste (rangée 42). De Réviser à Écrire, la fiche ne s'arrête plus en Lire : le ruban
   descend, les barres de la révision partent et les trous s'effacent en même temps, dès le clic, et l'éditeur prend le
   relais. Entre la lecture et l'écriture, qui ne coupent pas leurs lignes au même endroit, le relais passe par la feuille :

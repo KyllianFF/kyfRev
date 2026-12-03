@@ -12,7 +12,7 @@ namespace KyfRev.Presentation.Wpf.Reading;
 
 /// <remarks>
 /// Un clic sur un trou encore masqué pose sur lui une petite bulle (rangée 32D) : « Avant de voir, vous êtes : Sûr,
-/// Hésitant, ou L'écrire ». Sûr affiche le trou en le disant pour la révision ; L'écrire ouvre le champ dans ce trou-là, prêt à
+/// Hésitant, ou L'écrire », trois boutons de même largeur qui portent chacun leur touche (rangée 43B). Sûr affiche le trou en le disant pour la révision ; L'écrire ouvre le champ dans ce trou-là, prêt à
 /// taper. Hésitant laisse la bulle posée et y ajoute un indice et un champ (rangée 39, 39C avec les paliers de la 39B) : une
 /// part des lettres de chaque mot, plus à chaque « Plus d'indice » ; Entrée compare, Échap ou « Voir » affiche, et c'est dit
 /// « hésitant » quoi qu'il arrive. La bulle se ferme par Échap ou un clic ailleurs ; 1, 2 et O y répondent. Au clavier, rien ne change : Entrée et Espace affichent le trou suivant, et taper une lettre ouvre le champ du
@@ -36,7 +36,7 @@ internal sealed partial class SheetDocumentViewer
     private HintState? _hint;
 
     /// <summary>L'indice de la bulle : son trou, son palier (0 pour le premier) et ce qui le montre.</summary>
-    private sealed class HintState(TextHole hole, TextBox box, WrapPanel letters, Button more, TextBlock count, TextBlock keys)
+    private sealed class HintState(TextHole hole, TextBox box, WrapPanel letters, Button more, TextBlock keys)
     {
         public TextHole Hole { get; } = hole;
 
@@ -45,8 +45,6 @@ internal sealed partial class SheetDocumentViewer
         public WrapPanel Letters { get; } = letters;
 
         public Button More { get; } = more;
-
-        public TextBlock Count { get; } = count;
 
         public TextBlock Keys { get; } = keys;
 
@@ -116,7 +114,12 @@ internal sealed partial class SheetDocumentViewer
         var spoken = ConfidenceText.BubbleSpoken(rank, holes.All.Count);
         var yes = AskButton(ConfidenceText.Sure, "Kyf.Button.Primary", spoken, () => Say(hole, Domain.Reviews.ReviewConfidence.Sure), ConfidenceText.SureName);
         var no = AskButton(ConfidenceText.Hesitant, "Kyf.Button", spoken, () => Hesitate(hole), ConfidenceText.HesitantName);
-        var bubble = BuildAsk(spoken, ConfidenceText.Question, ConfidenceText.BubbleKeys, out var content, yes, no, AskButton(ConfidenceText.Write, "Kyf.Button.Subtle", spoken, () => Know(hole)));
+        var write = AskButton(ConfidenceText.Write, "Kyf.Button", spoken, () => Know(hole), ConfidenceText.WriteName);
+        yes.Tag = ConfidenceText.SureKey;
+        no.Tag = ConfidenceText.HesitantKey;
+        write.Tag = ConfidenceText.WriteKey;
+        // Ce qui n'a pas de bouton est dit dessous : Entrée affiche sans rien dire.
+        var bubble = BuildAsk(spoken, ConfidenceText.Question, ConfidenceText.EnterShows, out var content, yes, no, write);
         bubble.PreviewKeyDown += (_, e) =>
         {
             // Maj est permis : sur un clavier français, 1 et 2 se tapent avec Maj. Ctrl ou Alt font un raccourci. Dans le champ de
@@ -178,12 +181,15 @@ internal sealed partial class SheetDocumentViewer
                 _askContent = null;
                 _hint = null;
                 AskedHole = null;
+                UpdatePills();
             }
         };
         _ask = popup;
         _askContent = content;
         _askPlace = place ?? (() => HoleRect(hole));
         AskedHole = hole;
+        // Le trou de la bulle porte l'anneau tant qu'elle est ouverte.
+        UpdatePills();
         popup.IsOpen = true;
         // Ouverte, la bulle a ses styles et sa taille : elle se pose ensuite, avant d'être dessinée.
         bubble.UpdateLayout();
@@ -326,6 +332,7 @@ internal sealed partial class SheetDocumentViewer
         _askContent = null;
         _hint = null;
         AskedHole = null;
+        UpdatePills();
         popup.IsOpen = false;
         if (refocus)
         {
@@ -397,17 +404,50 @@ internal sealed partial class SheetDocumentViewer
         return new Rect(origin.X, origin.Y, width, start.Height);
     }
 
-    /// <summary>La bulle : la question, ses réponses et leurs touches, sur une carte flottante aux couleurs du thème.</summary>
+    /// <summary>L'écart entre deux boutons d'une rangée de la bulle.</summary>
+    private const double AskGap = 8;
+
+    /// <summary>
+    /// Le contenu d'un bouton de la bulle : son nom, puis sa touche (dans <c>Tag</c>) sur une petite pastille de la couleur
+    /// du texte du bouton, très atténuée : elle se lit sur le bouton principal comme sur les autres, sans couleur de plus.
+    /// </summary>
+    private static readonly Lazy<DataTemplate> KeyedLabel = new(() => (DataTemplate)System.Windows.Markup.XamlReader.Parse(
+        """
+        <DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{Binding}" VerticalAlignment="Center" />
+            <Grid Margin="6,0,0,0" VerticalAlignment="Center" MinWidth="18">
+              <Border CornerRadius="5" Opacity="0.16" Background="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ButtonBase}}" />
+              <TextBlock Text="{Binding Tag, RelativeSource={RelativeSource AncestorType=ButtonBase}}" Margin="4,1" HorizontalAlignment="Center"
+                         FontFamily="{DynamicResource Kyf.Font.Code}" FontSize="{DynamicResource Kyf.FontSize.Caption}" FontWeight="SemiBold" />
+            </Grid>
+          </StackPanel>
+        </DataTemplate>
+        """));
+
+    /// <summary>
+    /// Des boutons de même largeur sur une ligne, quel que soit leur texte : celle du plus large, ou leur part de la bulle.
+    /// L'écart entre deux boutons est fait de leurs marges ; celles du bord sont reprises par la rangée.
+    /// </summary>
+    private static UniformGrid EqualRow(double above, double below, params Button[] buttons)
+    {
+        var row = new UniformGrid { Rows = 1, Margin = new Thickness(-AskGap / 2, above, -AskGap / 2, below) };
+        foreach (var button in buttons)
+        {
+            button.Margin = new Thickness(AskGap / 2, 0, AskGap / 2, 0);
+            button.Padding = new Thickness(6, 0, 6, 0);
+            button.MinWidth = 0;
+            row.Children.Add(button);
+        }
+        return row;
+    }
+
+    /// <summary>La bulle : la question, ses réponses avec leur touche, sur une carte flottante aux couleurs du thème.</summary>
     private static Border BuildAsk(string spoken, string asked, string keysText, out StackPanel content, params Button[] buttons)
     {
         var question = new TextBlock { Text = asked, TextWrapping = TextWrapping.Wrap };
         question.SetResourceReference(StyleProperty, "Kyf.Text.BodyStrong");
-        var answers = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
-        for (var index = 0; index < buttons.Length; index++)
-        {
-            buttons[index].Margin = new Thickness(0, 0, index < buttons.Length - 1 ? 8 : 0, 8);
-            answers.Children.Add(buttons[index]);
-        }
+        var answers = EqualRow(10, 8, buttons);
         var keys = new TextBlock { Text = keysText, TextWrapping = TextWrapping.Wrap };
         keys.SetResourceReference(StyleProperty, "Kyf.Text.Caption");
         content = new StackPanel { Children = { question, answers, keys } };
@@ -438,7 +478,7 @@ internal sealed partial class SheetDocumentViewer
 
     private static Button AskButton(string text, string style, string spoken, Action action, string? name = null)
     {
-        var button = new Button { Content = text, MinHeight = 40 };
+        var button = new Button { Content = text, MinHeight = 40, ContentTemplate = KeyedLabel.Value };
         button.SetResourceReference(StyleProperty, style);
         AutomationProperties.SetHelpText(button, spoken);
         if (name is not null)

@@ -128,8 +128,10 @@
     </Border>
 
     <!-- L'élément en cours : sa fiche ou son passage, avec sa barre de révision. -->
-    <!-- L'élément suivant arrive en fondu ; la vue quittée part d'un coup (plan des animations, rang 3). -->
-    <ContentControl x:Name="Item" Grid.Row="1" Content="{Binding Current}" kyf:Transitions.SwapKey="{Binding Current}" Focusable="False" IsTabStop="False" />
+    <!-- D'un élément au suivant (rangée 43D) : la fiche quittée part de 28 px vers la gauche en s'effaçant, par son image
+         (Leaving) ; la suivante arrive de 28 px depuis la droite. La bande de révision, en bas, ne bouge pas. -->
+    <ContentControl x:Name="Item" Grid.Row="1" Content="{Binding Current}" Focusable="False" IsTabStop="False" />
+    <Image x:Name="Leaving" Grid.Row="1" HorizontalAlignment="Left" VerticalAlignment="Top" Stretch="Fill" IsHitTestVisible="False" Visibility="Collapsed" />
 
     <!-- Le bilan de fin. -->
     <StackPanel x:Name="SummaryPanel" Grid.Row="0" Grid.RowSpan="2" MaxWidth="560" Margin="16" HorizontalAlignment="Center" VerticalAlignment="Center"

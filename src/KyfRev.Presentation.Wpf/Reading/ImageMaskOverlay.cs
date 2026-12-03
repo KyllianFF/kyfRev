@@ -98,7 +98,10 @@ internal sealed class ImageMaskOverlay : FrameworkElement
         var pen = Stroke is { } stroke ? new Pen(stroke, 1) : null;
         foreach (var index in _hidden.Order())
         {
-            drawingContext.DrawRectangle(fill, pen, RectOf(Masks[index]));
+            // Les mêmes coins que les trous du texte (rangée 43A), bornés par la taille de la zone.
+            var zone = RectOf(Masks[index]);
+            var radius = Math.Min(HolePillsLayer.Radius, Math.Min(zone.Width, zone.Height) / 2);
+            drawingContext.DrawRoundedRectangle(fill, pen, zone, radius, radius);
         }
     }
 

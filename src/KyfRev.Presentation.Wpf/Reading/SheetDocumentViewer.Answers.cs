@@ -262,6 +262,8 @@ internal sealed partial class SheetDocumentViewer
             run.ClearValue(TextElement.BackgroundProperty);
         }
         _built?.Layer.SetHoles(Holes?.Hidden ?? []);
+        ForgetPills();
+        UpdatePills();
         Tighten();
         Holes?.IsTyping = false;
         if (refocus)
