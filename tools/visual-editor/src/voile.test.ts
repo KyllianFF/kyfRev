@@ -1,7 +1,7 @@
 // Le voile de la bascule vers Écrire : posé avant que la page ne se montre, effacé en fondu une fois à l'écran.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CLASSE_VOILE, type ImageDuVoile, PATIENCE_VOILE, STYLE_VOILE, Voile } from "./voile";
+import { CLASSE_VOILE, type ImageDuVoile, PART_DU_DEPART, PATIENCE_VOILE, STYLE_VOILE, Voile } from "./voile";
 
 /** Une image de page pour les essais : elle dit ce qu'on lui a fait. */
 function nouvelleImage(decodage: Promise<void> = Promise.resolve()) {
@@ -29,8 +29,16 @@ function nouvelleImage(decodage: Promise<void> = Promise.resolve()) {
 
 function nouveauVoile(image: ImageDuVoile) {
   const posees: ImageDuVoile[] = [];
-  const voile = new Voile({ creerImage: () => image, poser: (posee) => posees.push(posee) });
-  return { voile, posees };
+  const arrivees: { images: Keyframe[]; rythme: KeyframeAnimationOptions; annulee: boolean }[] = [];
+  const texte = {
+    animate(images: Keyframe[], rythme: KeyframeAnimationOptions) {
+      const arrivee = { images, rythme, annulee: false };
+      arrivees.push(arrivee);
+      return { cancel: () => void (arrivee.annulee = true) };
+    },
+  };
+  const voile = new Voile({ creerImage: () => image, poser: (posee) => posees.push(posee), textes: () => [texte] });
+  return { voile, posees, arrivees };
 }
 
 describe("le voile de la bascule", () => {
@@ -61,19 +69,43 @@ describe("le voile de la bascule", () => {
     expect(image.style.transform).toBe("");
   });
 
-  it("s'efface en fondu enchaîné une fois levé, puis s'en va", async () => {
+  it("s'efface sur la feuille, puis le texte paraît, sans que les deux se voient ensemble (rangée 42B)", async () => {
     const { image, fondus } = nouvelleImage();
-    const { voile } = nouveauVoile(image);
+    const { voile, arrivees } = nouveauVoile(image);
     voile.poser("data:,", 220);
     voile.lever();
     expect(fondus).toHaveLength(1);
     expect(fondus[0]?.images).toEqual([{ opacity: 1 }, { opacity: 0 }]);
-    expect(fondus[0]?.rythme.duration).toBe(220);
+    // Le voile part en 90 ms ; le texte reste caché jusque-là, puis paraît pendant les 130 ms qui restent.
+    expect(fondus[0]?.rythme.duration).toBeCloseTo(90);
+    expect(arrivees).toHaveLength(1);
+    expect(arrivees[0]?.rythme.duration).toBe(220);
+    expect(arrivees[0]?.images).toEqual([{ opacity: 0 }, { opacity: 0, offset: PART_DU_DEPART }, { opacity: 1 }]);
+    expect(PART_DU_DEPART * 220).toBeCloseTo(90);
     expect(image.retiree).toBe(false);
     fondus[0]?.finir();
     await vi.runAllTimersAsync();
     expect(image.retiree).toBe(true);
     expect(voile.pose).toBe(false);
+    expect(arrivees[0]?.annulee).toBe(false);
+  });
+
+  it("rend le texte tout de suite à un geste pendant le relais", () => {
+    const { image } = nouvelleImage();
+    const { voile, arrivees } = nouveauVoile(image);
+    voile.poser("data:,", 220);
+    voile.lever();
+    voile.retirer();
+    expect(arrivees[0]?.annulee).toBe(true);
+    expect(image.retiree).toBe(true);
+  });
+
+  it("s'efface seul quand la page ne dit pas où est son texte", () => {
+    const { image, fondus } = nouvelleImage();
+    const voile = new Voile({ creerImage: () => image, poser: () => {} });
+    voile.poser("data:,", 220);
+    voile.lever();
+    expect(fondus).toHaveLength(1);
   });
 
   it("s'en va d'un coup sans fondu (animations coupées), à un geste, ou au bout de sa patience", () => {

@@ -31,6 +31,13 @@ internal sealed partial class SheetPage
     /// <summary>Le plus long que la lecture garde le texte en place, même pendant une relecture qui dure.</summary>
     private static readonly TimeSpan MostPinned = TimeSpan.FromSeconds(5);
 
+    /// <summary>
+    /// Le relais « par la feuille » (rangée 42B) : la lecture et l'éditeur ne coupent pas leurs lignes au même endroit, et
+    /// un fondu enchaîné montrait les deux textes l'un sur l'autre. L'image de ce qui part s'efface donc d'abord, sur la
+    /// feuille nue, pendant cette part de la durée ; le texte qui arrive ne paraît qu'ensuite, pendant le reste.
+    /// </summary>
+    internal const double LeavingShare = 90.0 / 220.0;
+
     /// <summary>Le plus de pixels qu'une image de bascule prend : au-delà, elle est un peu moins fine.</summary>
     private const double MostCoverPixels = 16_000_000;
 
@@ -83,6 +90,12 @@ internal sealed partial class SheetPage
     private int _coverRun;
 
     private DispatcherTimer? _coverPatience;
+
+    /// <summary>Le texte de la lecture qui paraît sur la feuille, pendant un relais ; rien hors de ce moment.</summary>
+    private FrameworkElement? _arrivingText;
+
+    /// <summary>Le texte de la lecture paraît sur la feuille, après l'image de l'éditeur (pour les essais).</summary>
+    internal bool IsTextArriving => _arrivingText is not null;
 
     /// <summary>L'image de bascule est posée sur la fiche (pour les essais).</summary>
     internal bool IsCovered => ModeCover.Visibility == Visibility.Visible;
@@ -196,21 +209,35 @@ internal sealed partial class SheetPage
         }
     }
 
-    /// <summary>Retire l'image d'un coup.</summary>
-    private void HideCover()
+    /// <summary>Retire l'image d'un coup ; le texte qui paraissait sur la feuille est là tout de suite, sauf s'il finit de paraître.</summary>
+    private void HideCover(bool textStillArrives = false)
     {
+        if (!textStillArrives && _arrivingText is { } text)
+        {
+            text.BeginAnimation(OpacityProperty, null);
+            _arrivingText = null;
+        }
         _coverPatience?.Stop();
         ModeCover.BeginAnimation(OpacityProperty, null);
         ModeCover.Visibility = Visibility.Collapsed;
         ModeCover.Source = null;
         ModeCover.RenderTransform = Transform.Identity;
+        _holesLeaving = false;
+        if (_placesAfterHoles)
+        {
+            _placesAfterHoles = false;
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, PlaceEditor);
+        }
     }
 
     /// <summary>
     /// Efface l'image en fondu une fois ce qui est dessous en place : <paramref name="ready"/> vrai et l'application au
-    /// repos, ou au bout de <see cref="CoverPatience"/>. D'un coup si les animations des vues sont réduites ou coupées.
+    /// repos, ou au bout de <see cref="CoverPatience"/> : aucune image ne reste posée plus longtemps, quoi qu'il arrive
+    /// dessous (rangée 42D). D'un coup si les animations des vues sont réduites ou coupées.
     /// </summary>
-    private void UncoverWhenSettled(Func<bool> ready)
+    /// <param name="ready">Ce qui est dessous est en place ; rien : seule la patience retire l'image (elle attend l'éditeur).</param>
+    /// <param name="throughSheet">L'image et ce qui est dessous ne rangent pas le texte pareil : le relais passe par la feuille.</param>
+    private void UncoverWhenSettled(Func<bool>? ready, bool throughSheet = false)
     {
         if (!IsCovered)
         {
@@ -219,8 +246,12 @@ internal sealed partial class SheetPage
         var run = _coverRun;
         _coverPatience?.Stop();
         _coverPatience = new DispatcherTimer(DispatcherPriority.Normal, Dispatcher) { Interval = CoverPatience };
-        _coverPatience.Tick += (_, _) => Uncover(run);
+        _coverPatience.Tick += (_, _) => Uncover(run, throughSheet);
         _coverPatience.Start();
+        if (ready is null)
+        {
+            return;
+        }
         void Check()
         {
             if (run != _coverRun || !IsCovered)
@@ -229,7 +260,7 @@ internal sealed partial class SheetPage
             }
             if (ready())
             {
-                Uncover(run);
+                Uncover(run, throughSheet);
                 return;
             }
             Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, Check);
@@ -237,8 +268,12 @@ internal sealed partial class SheetPage
         Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, Check);
     }
 
-    /// <summary>L'image de cette bascule s'efface, en fondu enchaîné sur ce qui est dessous.</summary>
-    private void Uncover(int run)
+    /// <summary>
+    /// L'image de cette bascule s'efface : en fondu enchaîné sur ce qui est dessous quand la mise en page est la même (entre
+    /// Lire et Réviser) ; par la feuille sinon (<see cref="LeavingShare"/>), le texte de la lecture ne paraissant qu'une
+    /// fois l'image partie.
+    /// </summary>
+    private void Uncover(int run, bool throughSheet = false)
     {
         _coverPatience?.Stop();
         if (run != _coverRun || !IsCovered)
@@ -252,12 +287,33 @@ internal sealed partial class SheetPage
             HideCover();
             return;
         }
-        var fade = new DoubleAnimation(1, 0, duration) { EasingFunction = CoverEase, FillBehavior = FillBehavior.HoldEnd };
+        var leaving = duration;
+        if (throughSheet && SheetText.IsVisible && SheetText.TextOnly is { } text)
+        {
+            leaving = TimeSpan.FromMilliseconds(duration.TotalMilliseconds * LeavingShare);
+            var arriving = new DoubleAnimationUsingKeyFrames { Duration = duration, FillBehavior = FillBehavior.Stop };
+            arriving.KeyFrames.Add(new DiscreteDoubleKeyFrame(0, KeyTime.FromPercent(0)));
+            arriving.KeyFrames.Add(new DiscreteDoubleKeyFrame(0, KeyTime.FromPercent(LeavingShare)));
+            arriving.KeyFrames.Add(new LinearDoubleKeyFrame(1, KeyTime.FromPercent(1)));
+            arriving.Completed += (_, _) =>
+            {
+                if (ReferenceEquals(_arrivingText, text) && faded == _coverRun)
+                {
+                    // Arrivé : il ne garde rien de son trajet, pas même une horloge arrêtée.
+                    text.BeginAnimation(OpacityProperty, null);
+                    _arrivingText = null;
+                }
+            };
+            _arrivingText = text;
+            text.BeginAnimation(OpacityProperty, arriving);
+        }
+        var fade = new DoubleAnimation(1, 0, leaving) { EasingFunction = CoverEase, FillBehavior = FillBehavior.HoldEnd };
         fade.Completed += (_, _) =>
         {
             if (faded == _coverRun)
             {
-                HideCover();
+                // L'image est partie ; le texte, lui, finit de paraître.
+                HideCover(textStillArrives: true);
             }
         };
         ModeCover.BeginAnimation(OpacityProperty, fade);
@@ -383,8 +439,9 @@ internal sealed partial class SheetPage
 
     /// <summary>
     /// Le mode va changer, et rien n'a bougé : la lecture relève son ancre, et son image se pose par-dessus elle. Vers Écrire,
-    /// elle reste là, inerte, jusqu'à ce que l'éditeur se montre ; entre Lire et Réviser, le temps que la révision se mette
-    /// en place.
+    /// elle reste là, inerte, jusqu'à ce que l'éditeur se montre (au plus <see cref="CoverPatience"/>) ; entre Lire et
+    /// Réviser, le temps que la révision se mette en place. Une bascule encore en cours se termine d'abord sur place
+    /// (rangée 42D) : l'image prise est celle de la lecture seule, jamais celle d'un fondu arrêté au milieu.
     /// </summary>
     private void OnModeChanging(object? sender, EventArgs e)
     {
@@ -393,47 +450,50 @@ internal sealed partial class SheetPage
             return;
         }
         ReleasePin();
+        HideCover();
+        HideBarCover();
         UpdateLayout();
         _departure = new Departure(ReadingAnchor(), RowTopInPage(), TopInPage(Body));
         Cover(PictureOfTextRow());
         if (sender is SheetPageViewModel { IsRevising: true })
         {
-            CaptureBars();
+            CaptureBand(ReadingBars);
         }
     }
 
     // --- Les barres de la révision qui partent -----------------------------------------------------------------
 
-    /// <summary>La hauteur des barres de la lecture quand leur image a été prise.</summary>
+    /// <summary>La place que prenait ce dont l'image a été prise (les barres de la révision, ou le ruban), marges comprises.</summary>
     private double _barsHeight;
 
-    /// <summary>L'image des barres de la révision est posée à leur place (pour les essais).</summary>
+    /// <summary>L'image des barres de la révision, ou du ruban, est posée à leur place (pour les essais).</summary>
     internal bool AreBarsCovered => BarCoverHost.Visibility == Visibility.Visible;
 
     /// <summary>
     /// La révision va s'arrêter : l'image de ses barres (le texte à trous, « sûr mais oublié ») est prise telle qu'elle est,
     /// et posée à leur place. Les barres cèdent ensuite leur place d'un coup (leur contenu change dès que la révision
-    /// s'arrête : il ne se voit pas), et c'est leur image qui part (<see cref="LeaveBars"/>).
+    /// s'arrête : il ne se voit pas), et c'est leur image qui part (<see cref="LeaveBars"/>). Le ruban de l'écriture part de
+    /// la même façon (rangée 42C) : il disparaissait d'un coup, et laissait une bande vide le temps que la fiche remonte.
     /// </summary>
-    private void CaptureBars()
+    private void CaptureBand(FrameworkElement band)
     {
         HideBarCover();
-        if (!ReadingBars.IsVisible || ReadingBars.ActualHeight < 1 || ReadingBars.Parent is not System.Windows.Controls.Grid grid)
+        if (!band.IsVisible || band.ActualHeight < 1 || band.Parent is not System.Windows.Controls.Grid grid)
         {
             return;
         }
-        var size = ReadingBars.RenderSize;
+        var size = band.RenderSize;
         var scale = VisualTreeHelper.GetDpi(this).DpiScaleY * InterfaceScale();
         // La brosse compte depuis le parent des barres (voir PictureOfTextRow) ; le fond de la page dessous, pour qu'en partant
         // l'image ne laisse pas voir le texte entre ses lettres.
-        var offset = VisualTreeHelper.GetOffset(ReadingBars);
+        var offset = VisualTreeHelper.GetOffset(band);
         var drawing = new DrawingVisual();
         using (var context = drawing.RenderOpen())
         {
             context.PushTransform(new ScaleTransform(scale, scale));
             context.DrawRectangle(Body.Background, null, new Rect(size));
             context.DrawRectangle(
-                new VisualBrush(ReadingBars)
+                new VisualBrush(band)
                 {
                     Viewbox = new Rect(offset.X, offset.Y, size.Width, size.Height),
                     ViewboxUnits = BrushMappingMode.Absolute,
@@ -449,28 +509,29 @@ internal sealed partial class SheetPage
         var picture = new RenderTargetBitmap(Math.Max(1, (int)Math.Ceiling(size.Width * scale)), Math.Max(1, (int)Math.Ceiling(size.Height * scale)), 96, 96, PixelFormats.Pbgra32);
         picture.Render(drawing);
         picture.Freeze();
-        var at = ReadingBars.TranslatePoint(default, grid);
+        var at = band.TranslatePoint(default, grid);
         System.Windows.Controls.Canvas.SetLeft(BarCoverHost, at.X);
         System.Windows.Controls.Canvas.SetTop(BarCoverHost, at.Y - grid.RowDefinitions[1].Offset);
         BarCoverHost.Width = BarCover.Width = size.Width;
         BarCoverHost.Height = BarCover.Height = size.Height;
         BarCover.Source = picture;
         BarCoverHost.Visibility = Visibility.Visible;
-        _barsHeight = size.Height;
+        _barsHeight = size.Height + band.Margin.Top + band.Margin.Bottom;
     }
 
     /// <summary>
     /// Les barres ont cédé leur place, la mise en page est faite : leur image glisse vers le haut en s'effaçant, au même
     /// instant, sur la même durée et la même courbe que la fiche et le plan qui remontent (<see cref="KeepPinned"/>).
     /// </summary>
-    private void LeaveBars()
+    /// <param name="soon">Elles partent avec le ruban et la fiche, au plus tôt (un passage par l'écriture).</param>
+    private void LeaveBars(bool soon = false)
     {
         if (!AreBarsCovered)
         {
             return;
         }
         var gone = _barsHeight - (ReadingBars.IsVisible ? ReadingBars.ActualHeight : 0);
-        if (gone < 0.5 || !Transitions.FadeAwayOnceShown(BarCover, -gone, done: HideBarCover))
+        if (gone < 0.5 || !Transitions.FadeAwayOnceShown(BarCover, -gone, done: HideBarCover, soon: soon))
         {
             HideBarCover();
         }
@@ -518,6 +579,7 @@ internal sealed partial class SheetPage
         }
         _departure = new Departure(reading, RowTopInPage(), TopInPage(Body));
         Cover(PictureOfTextRow(engine, engineArea));
+        CaptureBand(RibbonRow);
         // L'image n'est à l'écran qu'au prochain rendu de WPF, alors que la fenêtre de l'éditeur, elle, se cache aussitôt :
         // sans attendre, une image entière de la fiche restait blanche entre les deux (essai à l'écran).
         if (IsCovered)
@@ -607,26 +669,67 @@ internal sealed partial class SheetPage
     }
 
     /// <summary>
-    /// D'Écrire à Lire ou Réviser : le ruban parti, le corps de la page remonte en glissant de là où il était, avec l'image de
-    /// l'éditeur. Dessous, la lecture se met à l'ancre de l'éditeur, sans fondu, et l'y garde si la fiche se relit ; l'image
-    /// s'efface une fois la lecture en place.
+    /// D'Écrire à Lire ou Réviser : le ruban a cédé sa place, et son image remonte en s'effaçant pendant que le corps de la
+    /// page remonte en glissant de là où il était, avec l'image de l'éditeur (rangée 42C). Dessous, la lecture se met à
+    /// l'ancre de l'éditeur et l'y garde si la fiche se relit ; une fois en place, elle prend le relais par la feuille
+    /// (rangée 42B).
     /// </summary>
     private void ReturnFromWriting(SheetPageViewModel page)
     {
         var departure = _departure;
         _departure = null;
+        // L'éditeur parti n'attend plus aucun mouvement : celui d'après ne doit pas rester retenu à cause de lui.
+        _moves = 0;
         Transitions.Rest(SheetArea);
         BeforeNextFrame(() =>
         {
-            Transitions.FollowOnceShown(Body, departure is null ? _ribbonPush : departure.BodyTop - TopInPage(Body));
+            Transitions.FollowOnceShown(Body, departure is null ? _ribbonPush : departure.BodyTop - TopInPage(Body), soon: true);
+            LeaveBars(soon: true);
             if (departure?.Anchor is { } anchor)
             {
                 var rowTop = RowTopInPage();
                 StartPin(anchor, rowTop + anchor.Offset, rowTop, page);
             }
-            UncoverWhenSettled(() => !page.IsLoading);
+            UncoverWhenSettled(() => !page.IsLoading, throughSheet: true);
         });
     }
+
+    /// <summary>
+    /// « Écrire » redemandé pendant que l'écriture se quittait (rangée 42D) : l'éditeur est resté, et ce qui avait été posé
+    /// pour son départ (son image, celle du ruban) s'en va.
+    /// </summary>
+    private void OnWritingKept(object? sender, EventArgs e)
+    {
+        _departure = null;
+        _coverRun++;
+        HideCover();
+        HideBarCover();
+    }
+
+    /// <summary>
+    /// De Réviser à Écrire, d'un seul geste (rangée 42A) : pendant que le ruban descend et que la fiche le suit, les barres
+    /// de la révision partent et l'image de la fiche à trous s'efface sur la lecture, dont les trous viennent de se remplir
+    /// sur la même mise en page. L'éditeur, qui s'ouvre pendant ce temps, prendra le relais de la lecture.
+    /// </summary>
+    private void LeaveRevisingForWriting()
+    {
+        _holesLeaving = IsCovered;
+        BeforeNextFrame(() =>
+        {
+            LeaveBars(soon: true);
+            if (IsCovered)
+            {
+                var run = _coverRun;
+                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => Uncover(run));
+            }
+        });
+    }
+
+    /// <summary>L'image de la fiche à trous s'efface sur la lecture, pendant que l'éditeur s'ouvre.</summary>
+    private bool _holesLeaving;
+
+    /// <summary>L'éditeur a eu son texte pendant ce temps : il prendra sa place une fois l'image partie.</summary>
+    private bool _placesAfterHoles;
 
     /// <summary>
     /// L'éditeur a son texte, encore caché : il se met à l'ancre de la lecture, qu'on quitte, au même haut. La page compte
@@ -638,6 +741,19 @@ internal sealed partial class SheetPage
         {
             EditorView.GoToAnchor(null);
             return;
+        }
+        if (_holesLeaving && IsCovered)
+        {
+            // Les trous finissent de s'effacer sur la lecture : l'éditeur la remplacera elle, pas l'image à trous.
+            _placesAfterHoles = true;
+            return;
+        }
+        if (!IsCovered && SheetText.IsVisible)
+        {
+            // L'image posée au départ s'est effacée (les trous de la révision, ou sa patience) : la lecture qu'elle a
+            // laissée à l'écran donne celle que l'éditeur remplacera.
+            UpdateLayout();
+            Cover(PictureOfTextRow());
         }
         var top = visual.TranslatePoint(default, SheetArea).Y - TextRowTop;
         _ = PlaceEditorAsync(visual, anchor.At((anchor.Offset - top) * InterfaceScale() / Math.Max(visual.ZoomFactor, 0.01)));
@@ -724,6 +840,7 @@ internal sealed partial class SheetPage
     {
         _departure = null;
         _writingAnchor = null;
+        _placesAfterHoles = false;
         ReleasePin();
         _coverRun++;
         HideCover();

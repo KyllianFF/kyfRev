@@ -1008,12 +1008,13 @@ public sealed class WritingTests
             scene.Page.ToggleWritingCommand.Execute(null);
             UiThread.Until(() => !scene.Page.IsWriting);
             // En Markdown, tout s'est enregistré sans attendre : la suite se fait avant l'image suivante, que l'on attend ici.
+            // La fiche part avec le ruban, au plus tôt (rangée 42C) : on la voit glisser avant que la lecture ne se range.
+            UiThread.Until(() => page.Body.RenderTransform is System.Windows.Media.TranslateTransform);
             TestShell.Flush();
             Assert.IsTrue(page.IsCovered, "l'image de l'éditeur, le temps que la lecture se mette en place");
             Assert.IsFalse(page.SheetText.HasAnimatedProperties, "la lecture ne paraît pas en fondu depuis rien");
             Assert.AreEqual(Visibility.Collapsed, page.RibbonRow.Visibility, "le ruban ne reste pas par-dessus les barres de la lecture");
             Assert.IsNull(page.RibbonRow.DataContext, "ni lié à un éditeur qui n'existe plus");
-            Assert.IsInstanceOfType<System.Windows.Media.TranslateTransform>(page.Body.RenderTransform, "ce qui était sous lui remonte en glissant");
             UiThread.Until(() => !page.IsCovered);
             TestShell.Flush();
             Assert.IsNotInstanceOfType<System.Windows.Media.TranslateTransform>(page.SheetText.RenderTransform, "le texte qu'on lit ne bouge pas");
@@ -1069,6 +1070,136 @@ public sealed class WritingTests
     }
 
     [STATestMethod]
+    [DataRow(ThemeKind.Light, 470d)]
+    [DataRow(ThemeKind.Dark, 470d)]
+    [DataRow(ThemeKind.Light, 900d)]
+    [DataRow(ThemeKind.Dark, 900d)]
+    [DataRow(ThemeKind.Light, 1200d)]
+    [DataRow(ThemeKind.Dark, 1200d)]
+    [DataRow(ThemeKind.Light, 2560d)]
+    [DataRow(ThemeKind.Dark, 2560d)]
+    public void From_revising_writing_opens_in_one_gesture_and_the_reading_takes_over_through_the_sheet(ThemeKind theme, double width)
+    {
+        using var scene = new Scene(width: width, theme: theme);
+        var page = scene.SheetPage;
+        scene.Page.IsReviseOn = true;
+        UiThread.Until(() => scene.Page.IsReading && scene.Page.IsRevising && !page.IsCovered);
+        TestShell.Flush();
+        var modes = new List<(bool Writing, bool Revising)>();
+        scene.Page.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(SheetPageViewModel.IsWriting) or nameof(SheetPageViewModel.IsRevising))
+            {
+                modes.Add((scene.Page.IsWriting, scene.Page.IsRevising));
+            }
+        };
+        KyfRev.DesignSystem.Controls.Transitions.Skip = false;
+        try
+        {
+            // De Réviser à Écrire (rangée 42A) : un seul geste. L'éditeur est demandé tout de suite, sans arrêt en Lire, et
+            // le ruban descend pendant que l'image de la fiche à trous s'efface.
+            scene.Page.IsWriteOn = true;
+            UiThread.Until(() => scene.Page.IsWriting);
+            CollectionAssert.DoesNotContain(modes, (false, false), "jamais en Lire entre les deux");
+            Assert.IsFalse(scene.Page.IsRevising);
+            Assert.IsTrue(scene.Page.IsWriteOn);
+            Assert.AreEqual(Visibility.Visible, page.RibbonRow.Visibility);
+            Assert.IsTrue(page.Ribbon.HasAnimatedProperties, "le ruban part avec le clic, tenu invisible puis descendant");
+            // Aucune image ne reste posée : ni celle de la fiche à trous, ni celle des barres de la révision.
+            UiThread.Until(() => !page.IsCovered && !page.AreBarsCovered, SheetPage.CoverPatience + TimeSpan.FromSeconds(2));
+            UiThread.Until(() => page.SheetText.Visibility == Visibility.Collapsed);
+            Assert.IsFalse(page.IsTextArriving);
+
+            // D'Écrire à Lire (rangées 42B et 42C) : l'image du ruban remonte avec la fiche, puis l'image de l'éditeur
+            // s'efface sur la feuille et le texte lu n'y paraît qu'ensuite ; jamais les deux textes ensemble.
+            scene.Page.IsReadOn = true;
+            UiThread.Until(() => !scene.Page.IsWriting);
+            UiThread.Until(() => page.Body.RenderTransform is System.Windows.Media.TranslateTransform || !page.IsCovered);
+            Assert.AreEqual(Visibility.Collapsed, page.RibbonRow.Visibility, "le ruban a cédé sa place");
+            var text = page.SheetText.TextOnly;
+            Assert.IsNotNull(text, "la lecture a son texte à part de sa feuille");
+            var together = false;
+            var arrived = false;
+            UiThread.Until(() =>
+            {
+                arrived |= page.IsTextArriving;
+                // Tant que l'image de l'éditeur se voit, le texte lu ne se voit pas.
+                together |= page.IsTextArriving && page.IsCovered && page.ModeCover.Opacity > 0.05 && text.Opacity > 0.05;
+                return !page.IsCovered && !page.IsTextArriving;
+            }, SheetPage.CoverPatience + TimeSpan.FromSeconds(2));
+            Assert.IsTrue(arrived, "le relais est passé par la feuille");
+            Assert.IsFalse(together, "les deux textes ne se sont pas vus l'un sur l'autre");
+            Assert.AreEqual(1d, text.Opacity, "le texte lu est là, entier");
+            Assert.IsFalse(text.HasAnimatedProperties, "et rien ne reste de son arrivée");
+            Assert.IsFalse(page.AreBarsCovered, "l'image du ruban est partie");
+            Assert.IsTrue(scene.Page.IsReadOn);
+        }
+        finally
+        {
+            KyfRev.DesignSystem.Controls.Transitions.Skip = true;
+        }
+    }
+
+    [STATestMethod]
+    public void Asking_to_write_again_while_writing_is_being_left_keeps_the_editor()
+    {
+        using var scene = new Scene();
+        var page = scene.SheetPage;
+        var editor = scene.Page.Editor;
+        var kept = 0;
+        scene.Page.WritingKept += (_, _) => kept++;
+        var modes = new List<(bool Writing, bool Revising)>();
+        scene.Page.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(SheetPageViewModel.IsWriting) or nameof(SheetPageViewModel.IsRevising))
+            {
+                modes.Add((scene.Page.IsWriting, scene.Page.IsRevising));
+            }
+        };
+
+        // « Réviser » puis « Écrire » pendant l'enregistrement (rangée 42D) : le dernier clic gagne. L'éditeur n'est jamais
+        // parti, et la vue n'avait encore rien posé pour son départ : elle n'a rien à retirer.
+        scene.Type("\n\nUne suite.");
+        scene.Page.IsReviseOn = true;
+        scene.Page.IsWriteOn = true;
+        Assert.IsTrue(scene.Page.IsWriteOn, "le cadre revient sous Écrire tout de suite");
+        Assert.IsFalse(scene.Page.IsReviseOn);
+        UiThread.Until(() => scene.OnDisk.Contains("Une suite.", StringComparison.Ordinal));
+        TestShell.Flush();
+        Assert.AreSame(editor, scene.Page.Editor, "le même éditeur");
+        Assert.IsTrue(scene.Page.IsWriting);
+        Assert.IsFalse(scene.Page.IsRevising);
+        Assert.IsEmpty(modes, "ni Lire ni Réviser n'ont paru");
+        Assert.AreEqual(0, kept);
+        Assert.IsFalse(page.IsCovered);
+
+        // « Écrire » redemandé plus tard, l'image de l'éditeur et celle du ruban déjà prises : la vue les retire.
+        var leaving = scene.Page.LeavingWriting!;
+        scene.Page.LeavingWriting = async () =>
+        {
+            await leaving().ConfigureAwait(true);
+            scene.Page.IsWriteOn = true;
+        };
+        scene.Page.IsReadOn = true;
+        UiThread.Until(() => kept == 1);
+        TestShell.Flush();
+        scene.Page.LeavingWriting = leaving;
+        Assert.AreSame(editor, scene.Page.Editor, "toujours le même éditeur");
+        Assert.IsTrue(scene.Page.IsWriting);
+        Assert.IsEmpty(modes);
+        Assert.IsFalse(page.IsCovered, "pas d'image de l'éditeur par-dessus lui");
+        Assert.IsFalse(page.AreBarsCovered, "ni d'image du ruban");
+        Assert.AreEqual(Visibility.Visible, page.RibbonRow.Visibility);
+
+        // Et l'on peut encore le quitter, cette fois pour de bon.
+        scene.Page.IsReadOn = true;
+        UiThread.Until(() => scene.Page.IsReading && !scene.Page.IsLoading);
+        Assert.AreEqual(1, kept);
+        Assert.IsNull(scene.Page.Editor);
+        Assert.IsFalse(scene.Page.IsRevising);
+    }
+
+    [STATestMethod]
     public void From_writing_reading_and_revising_wait_for_the_save_and_the_last_one_wins()
     {
         using var scene = new Scene();
@@ -1094,7 +1225,7 @@ public sealed class WritingTests
         scene.Page.ToggleWritingCommand.Execute(null);
         UiThread.Until(() => scene.Page.IsWriting && scene.Page.Editor?.Preview is not null);
         TestShell.Flush();
-        Assert.IsFalse(scene.Page.IsRevising, "de Réviser, l'écriture passe par Lire");
+        Assert.IsFalse(scene.Page.IsRevising, "en écriture, la révision est quittée");
         scene.Type("\n\nUne suite.");
         modes.Clear();
         scene.Page.IsReviseOn = true;
@@ -1107,7 +1238,7 @@ public sealed class WritingTests
         Assert.Contains("Une suite.", scene.OnDisk);
         Assert.IsFalse(scene.Page.ShowsOpening, "relue au retour, la fiche ne dit pas qu'elle s'ouvre");
 
-        // Ctrl+E depuis Réviser, puis Ctrl+E : le retour se fait en Réviser, par Lire.
+        // Ctrl+E depuis Réviser (d'un seul geste), puis Ctrl+E : le retour se fait en Réviser, par Lire.
         scene.Page.IsReviseOn = true;
         UiThread.Until(() => scene.Page.IsRevising);
         scene.Page.ToggleWritingCommand.Execute(null);

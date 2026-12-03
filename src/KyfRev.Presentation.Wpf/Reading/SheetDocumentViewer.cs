@@ -285,6 +285,19 @@ internal sealed partial class SheetDocumentViewer : FlowDocumentScrollViewer
         }
     }
 
+    /// <summary>
+    /// Le texte seul, avec son titre, sans les feuilles ni les écarts entre elles : ce qui paraît sur la feuille quand la
+    /// lecture prend le relais de l'écriture (rangée 42B). Rien tant que la vue n'a pas son gabarit.
+    /// </summary>
+    internal FrameworkElement? TextOnly
+    {
+        get
+        {
+            _scroller?.ApplyTemplate();
+            return _scroller?.Template?.FindName("PART_ScrollContentPresenter", _scroller) as FrameworkElement;
+        }
+    }
+
     public override void OnApplyTemplate()
     {
         _scroller?.ScrollChanged -= OnScrollChanged;

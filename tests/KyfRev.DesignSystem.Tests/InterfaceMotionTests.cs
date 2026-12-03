@@ -557,6 +557,46 @@ public sealed class InterfaceMotionTests
     }
 
     [STATestMethod]
+    public void A_mode_switch_starts_its_moves_as_soon_as_layout_is_done_before_pending_input()
+    {
+        var design = new DesignResources(ThemeKind.Light, reducedMotion: false);
+        var ribbon = new Border { Width = 200, Height = 40 };
+        var body = new Border { Width = 200, Height = 100 };
+        var bars = new Border { Width = 200, Height = 30 };
+        var later = new Border { Width = 200, Height = 30 };
+        Host.Of(design, new StackPanel { Children = { ribbon, body, bars, later } });
+
+        // Ce qui attend à la priorité des saisies (l'ouverture de l'éditeur, par exemple) retenait le départ d'un quart de
+        // seconde (rangée 42A). « soon » : le trajet part dès la mise en page faite, avant elles.
+        var input = false;
+        var arrived = false;
+        var gone = false;
+        ribbon.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, () => input = true);
+        Assert.IsTrue(Transitions.EnterOnceShown(ribbon, rise: -8, soon: true));
+        Assert.IsTrue(Transitions.FollowOnceShown(body, -40, done: () => arrived = true, soon: true));
+        Assert.IsTrue(Transitions.FadeAwayOnceShown(bars, -30, done: () => gone = true, soon: true));
+        Assert.IsTrue(Transitions.EnterOnceShown(later, rise: -8));
+        Assert.IsNotInstanceOfType<TranslateTransform>(ribbon.RenderTransform, "pas avant la mise en page");
+        ribbon.Dispatcher.Invoke(System.Windows.Threading.DispatcherPriority.Loaded, () => { });
+        Assert.IsFalse(input, "ce qui attendait n'a pas encore tourné");
+        Assert.IsInstanceOfType<TranslateTransform>(ribbon.RenderTransform, "le ruban est parti");
+        Assert.IsTrue(((TranslateTransform)body.RenderTransform).HasAnimatedProperties, "la fiche le suit");
+        Assert.IsTrue(bars.HasAnimatedProperties, "les barres s'effacent en même temps");
+        Assert.IsNotInstanceOfType<TranslateTransform>(later.RenderTransform, "sans « soon », le départ attend comme avant");
+        Host.Flush();
+        Assert.IsTrue(input);
+        Assert.IsInstanceOfType<TranslateTransform>(later.RenderTransform);
+        Wait(() => arrived && gone);
+        Assert.AreEqual(Transform.Identity, body.RenderTransform, "arrivée, la fiche ne garde rien du trajet");
+
+        // Animations coupées : rien ne part, tôt ou non.
+        design.ReducedMotion = true;
+        Assert.IsFalse(Transitions.EnterOnceShown(ribbon, rise: -8, soon: true));
+        Assert.IsFalse(Transitions.FollowOnceShown(body, -40, soon: true));
+        Assert.IsFalse(Transitions.FadeAwayOnceShown(bars, -30, soon: true));
+    }
+
+    [STATestMethod]
     public void What_appears_after_a_busy_moment_waits_to_be_on_screen_before_fading_in()
     {
         var design = new DesignResources(ThemeKind.Light, reducedMotion: false);

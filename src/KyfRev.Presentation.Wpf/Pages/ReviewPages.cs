@@ -901,10 +901,19 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
     public Func<Task>? LeavingWriting { get; set; }
 
     /// <summary>
-    /// Ce que la vue rend pour attendre la fin d'une bascule (son fondu fini, la fiche à sa place) : entre Réviser et Écrire,
-    /// la fiche passe par Lire, et l'étape suivante attend que la première soit finie. Rien : pas d'étape, d'un coup.
+    /// Ce que la vue rend pour attendre la fin d'une bascule (son fondu fini, la fiche à sa place) : d'Écrire à Réviser, la
+    /// fiche passe par Lire, et les trous attendent que la lecture soit posée. Rien : pas d'étape, d'un coup.
     /// </summary>
     public Func<Task>? ModeSettled { get; set; }
+
+    /// <summary>
+    /// « Écrire » redemandé pendant que l'écriture se quittait, l'éditeur encore là (rangée 42D) : il reste, et la vue retire
+    /// ce qu'elle avait posé pour le départ.
+    /// </summary>
+    public event EventHandler? WritingKept;
+
+    /// <summary>« Écrire » a été redemandé pendant le retour à la lecture en cours : l'écriture reste.</summary>
+    private bool _keepsWriting;
 
     /// <summary>L'écriture a été ouverte depuis Réviser par Ctrl+E : elle y revient (en passant par Lire).</summary>
     private bool _returnsToRevising;
@@ -1399,11 +1408,24 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
     private Task StartWritingAsync() => EnterWritingAsync(leavesRevision: false);
 
     /// <summary>
-    /// Passe à l'écriture. Par le bouton « Écrire », la révision se quitte en même temps : une fois l'éditeur là, pour que la
-    /// lecture, encore à l'écran le temps qu'il s'ouvre, ne change pas sous les yeux.
+    /// Passe à l'écriture. Depuis Réviser, d'un seul geste (rangée 42A) : l'éditeur est demandé tout de suite, et la révision
+    /// se quitte au même instant ; la vue efface les trous sur la lecture pendant que le ruban descend, et l'éditeur prend
+    /// le relais dès qu'il est prêt. Par Ctrl+E, le retour se fera en Réviser.
     /// </summary>
     private async Task EnterWritingAsync(bool leavesRevision)
     {
+        if (Editor is not null && _stopping is not null)
+        {
+            // Le dernier mode demandé gagne (rangée 42D) : l'éditeur n'est pas encore parti, il reste. Lire ou Réviser,
+            // demandés juste avant, sont oubliés.
+            _keepsWriting = true;
+            _readingRequest++;
+            _wantedRevising = null;
+            OnPropertyChanged(nameof(IsReadOn));
+            OnPropertyChanged(nameof(IsReviseOn));
+            OnPropertyChanged(nameof(IsWriteOn));
+            return;
+        }
         // Deux demandes coup sur coup (« Écrire » puis Ctrl+E, ou un clic répété) ne font qu'un éditeur : la seconde
         // attend la première, qui n'a pas encore rendu le sien.
         if (Editor is null && !_startsWriting)
@@ -1413,25 +1435,24 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
             {
                 CloseOverlay();
                 CancelRebinding();
-                var opening = Task.Run(() => _sheets.Open(SheetId));
-                if (IsRevising && ModeSettled is { } settled)
-                {
-                    // De Réviser, la fiche passe d'abord par Lire : les trous s'effacent sur place, puis l'éditeur vient
-                    // comme depuis Lire. Fondre la fiche à trous directement dans l'éditeur montrait deux mises en page
-                    // qui ne se ressemblent pas. Par Ctrl+E, le retour se fera en Réviser, par le même chemin.
-                    _returnsToRevising = !leavesRevision;
-                    SetRevising(false);
-                    await settled().ConfigureAwait(true);
-                }
-                var opened = await opening.ConfigureAwait(true);
+                var opened = await Task.Run(() => _sheets.Open(SheetId)).ConfigureAwait(true);
                 if (!opened.Succeeded)
                 {
                     Problem = opened.Error;
                 }
                 else if (Editor is null)
                 {
+                    var revised = IsRevising;
                     ModeChanging?.Invoke(this, EventArgs.Empty);
                     Editor = _editor(opened.Value);
+                    if (revised)
+                    {
+                        // La lecture reste à l'écran sous l'image de la fiche à trous, le temps que l'éditeur s'ouvre : ses
+                        // trous s'effacent dessous, sur la même mise en page, et l'image s'efface sur elle.
+                        _returnsToRevising = !leavesRevision;
+                        Holes.IsActive = false;
+                        IsRevising = false;
+                    }
                 }
             }
             finally
@@ -1481,20 +1502,25 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
     /// </summary>
     private async Task LeaveWritingAsync()
     {
-        if (Editor is { } editor && await editor.FinishAsync().ConfigureAwait(true) && ReferenceEquals(Editor, editor))
+        _keepsWriting = false;
+        if (Editor is { } editor && await editor.FinishAsync().ConfigureAwait(true) && ReferenceEquals(Editor, editor) && !_keepsWriting)
         {
             if (LeavingWriting is { } leaving)
             {
                 await leaving().ConfigureAwait(true);
             }
-            if (ReferenceEquals(Editor, editor))
+            if (_keepsWriting)
+            {
+                WritingKept?.Invoke(this, EventArgs.Empty);
+            }
+            else if (ReferenceEquals(Editor, editor))
             {
                 // Vers Réviser, la fiche passe d'abord par Lire : l'éditeur s'efface sur la lecture, puis les trous s'y
                 // posent, chaque étape en fondu sur une mise en page qui ne change pas.
                 var revising = _wantedRevising ?? (IsRevising || _returnsToRevising);
                 var throughReading = revising && ModeSettled is not null;
                 _returnsToRevising = false;
-                if (throughReading || _wantedRevising is not null)
+                if (throughReading || _wantedRevising is not null || revising != IsRevising)
                 {
                     Holes.IsActive = revising && !throughReading && _activeRecall();
                     IsRevising = revising && !throughReading;

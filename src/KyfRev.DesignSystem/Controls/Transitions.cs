@@ -79,6 +79,16 @@ public static partial class Transitions
     /// </summary>
     internal const System.Windows.Threading.DispatcherPriority WhenShown = System.Windows.Threading.DispatcherPriority.Input;
 
+    /// <summary>
+    /// Le départ « au plus tôt » : dès la nouvelle vue mise en page et dessinée, sans attendre que ce qui s'ouvre à côté
+    /// (l'éditeur d'une fiche) ait fini de s'installer. Pour un changement de mode, où plusieurs éléments partent ensemble
+    /// et où <see cref="WhenShown"/> les retenait près d'un quart de seconde après le clic (rangée 42A).
+    /// </summary>
+    internal const System.Windows.Threading.DispatcherPriority WhenLaidOut = System.Windows.Threading.DispatcherPriority.Loaded;
+
+    /// <summary>La priorité du départ d'un trajet : au plus tôt, ou une fois l'application disponible.</summary>
+    private static System.Windows.Threading.DispatcherPriority Start(bool soon) => soon ? WhenLaidOut : WhenShown;
+
     /// <summary>La décélération douce de tout ce qui arrive : sans rebond.</summary>
     internal static IEasingFunction Ease { get; } = Frozen(new CubicEase { EasingMode = EasingMode.EaseOut });
 

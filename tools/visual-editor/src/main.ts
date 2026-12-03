@@ -61,6 +61,8 @@ const envoyer = (message: DepuisEditeur) => chrome.webview.postMessage(message);
 const voile = new Voile({
   creerImage: () => document.createElement("img") as unknown as ImageDuVoile,
   poser: (image) => document.body.appendChild(image as unknown as HTMLImageElement),
+  // Le texte seul : la feuille, ses coupures et son papier restent, et ne clignotent pas (rangée 42B).
+  textes: () => Array.from(document.querySelectorAll<HTMLElement>("#fiche > .editeur-visuel")),
 });
 // Le moindre geste rend la page tout de suite : le voile ne cache jamais ce qu'on touche.
 for (const geste of GESTES) document.addEventListener(geste, () => voile.retirer(), { capture: true, passive: true });
