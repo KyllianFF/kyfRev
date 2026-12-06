@@ -156,12 +156,12 @@ public sealed class SharingViewsTests
             var dialog = Named<Dialog>(window, "ShareDialog");
             Assert.IsTrue(Named<Notification>(window, "ClearWarning").IsOpen, "un fichier partagé est en clair");
             Assert.AreEqual(SharingText.Cancel, dialog.SecondaryButtonText);
-            var formats = Descendants(Named<ItemsControl>(window, "Formats")).OfType<RadioButton>().ToList();
-            Assert.HasCount(6, formats);
-            Assert.IsTrue(formats[0].IsChecked);
-            formats[2].IsChecked = true;
+            var formats = Descendants(Named<ListBox>(window, "Formats")).OfType<ListBoxItem>().ToList();
+            Assert.HasCount(5, formats);
+            Assert.IsTrue(formats[0].IsSelected);
+            formats[2].IsSelected = true;
             TestShell.Flush();
-            Assert.IsFalse(formats[0].IsChecked, "un seul format à la fois");
+            Assert.IsFalse(formats[0].IsSelected, "un seul format à la fois");
             Assert.AreEqual(ShareKind.Markdown, scene.Sharing.Selected!.Kind);
 
             var outside = scene.Vaults.Folder("Dehors");
@@ -230,7 +230,7 @@ public sealed class SharingViewsTests
             scene.Sharing.RequestShare(scene.SheetId, "Mitose");
             TestShell.Flush();
             var dialog = Named<Dialog>(window, "ShareDialog");
-            Descendants(Named<ItemsControl>(window, "Formats")).OfType<RadioButton>().ElementAt(2).IsChecked = true;
+            Descendants(Named<ListBox>(window, "Formats")).OfType<ListBoxItem>().ElementAt(2).IsSelected = true;
             var scroller = (ScrollViewer)dialog.Template.FindName("PART_Content", dialog);
             Assert.IsGreaterThan(0, scroller.ScrollableHeight, "c'est bien le cas où le contenu défile");
 
@@ -360,7 +360,7 @@ public sealed class SharingViewsTests
             var dialog = Named<Dialog>(window, "ShareDialog");
             var secondary = (Button)dialog.Template.FindName(Dialog.SecondaryButtonPart, dialog);
             var primary = (Button)dialog.Template.FindName(Dialog.PrimaryButtonPart, dialog);
-            Descendants(Named<ItemsControl>(window, "Formats")).OfType<RadioButton>().ElementAt(2).IsChecked = true;
+            Descendants(Named<ListBox>(window, "Formats")).OfType<ListBoxItem>().ElementAt(2).IsSelected = true;
             using var hold = new VaultHold(scene.App);
 
             scene.Vaults.Picker.Answers.Enqueue(scene.Vaults.Folder("Dehors"));
@@ -522,7 +522,7 @@ public sealed class SharingViewsTests
             more.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             TestShell.Flush();
             var items = more.ContextMenu.Items.OfType<MenuItem>().Where(item => item.IsVisible).Select(item => (string)item.Header).ToList();
-            CollectionAssert.AreEqual(SharingEntries, items);
+            CollectionAssert.AreEqual((string[])[ReviewText.Paper, .. SharingEntries], items, "le papier de la fiche, puis le partage (rangée 43G)");
             more.ContextMenu.IsOpen = false;
 
             var ribbon = Descendants(window).OfType<SheetPage>().Single().Ribbon;

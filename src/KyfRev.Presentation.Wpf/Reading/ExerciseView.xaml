@@ -24,16 +24,23 @@
         <WrapPanel x:Name="Answer" Grid.Column="1" VerticalAlignment="Center">
           <TextBox x:Name="Box" Text="{Binding Typed, UpdateSourceTrigger=PropertyChanged}" Width="200" MinHeight="32" VerticalContentAlignment="Center" Margin="0,2,12,2"
                    FontFamily="{DynamicResource Kyf.Font.Code}" AutomationProperties.Name="{Binding Label}" AutomationProperties.HelpText="{x:Static pages:ExerciseText.Instruction}" />
-          <StackPanel x:Name="Right" Orientation="Horizontal" VerticalAlignment="Center" Visibility="{Binding IsRight, Converter={StaticResource Visible}}"
-                      AutomationProperties.Name="{Binding Spoken}" AutomationProperties.LiveSetting="Polite">
-            <kyf:Icon Text="{x:Static kyf:Icons.Check}" FontSize="14" Foreground="{DynamicResource Kyf.Brush.Success}" Margin="0,0,4,0" VerticalAlignment="Center" />
-            <TextBlock Text="{Binding ResultText}" Foreground="{DynamicResource Kyf.Brush.Success}" FontWeight="SemiBold" VerticalAlignment="Center" />
-          </StackPanel>
-          <StackPanel x:Name="Wrong" Orientation="Horizontal" VerticalAlignment="Center" Visibility="{Binding IsWrong, Converter={StaticResource Visible}}"
-                      AutomationProperties.Name="{Binding Spoken}" AutomationProperties.LiveSetting="Polite">
-            <kyf:Icon Text="{x:Static kyf:Icons.Close}" FontSize="14" Foreground="{DynamicResource Kyf.Brush.Warning}" Margin="0,0,4,0" VerticalAlignment="Center" />
-            <TextBlock Text="{Binding ResultText}" Foreground="{DynamicResource Kyf.Brush.Warning}" FontWeight="SemiBold" VerticalAlignment="Center" FontFamily="{DynamicResource Kyf.Font.Ui}" />
-          </StackPanel>
+          <!-- Une pastille : juste en vert pâle, ce qui était attendu en ambre pâle (rangée 43E). Jamais la couleur seule : l'icône et le mot. -->
+          <Border x:Name="Right" Background="{DynamicResource Kyf.Brush.SuccessBackground}" CornerRadius="{DynamicResource Kyf.Radius.Control}" Padding="8,3" Margin="0,2" VerticalAlignment="Center"
+                  Visibility="{Binding IsRight, Converter={StaticResource Visible}}" kyf:Transitions.SwapKey="{Binding IsRight}" kyf:Transitions.SwapKind="Feedback"
+                  AutomationProperties.Name="{Binding Spoken}" AutomationProperties.LiveSetting="Polite">
+            <StackPanel Orientation="Horizontal">
+              <kyf:Icon Text="{x:Static kyf:Icons.Check}" FontSize="14" Foreground="{DynamicResource Kyf.Brush.Success}" Margin="0,0,4,0" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding ResultText}" Foreground="{DynamicResource Kyf.Brush.Success}" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </StackPanel>
+          </Border>
+          <Border x:Name="Wrong" Background="{DynamicResource Kyf.Brush.WarningBackground}" CornerRadius="{DynamicResource Kyf.Radius.Control}" Padding="8,3" Margin="0,2" VerticalAlignment="Center"
+                  Visibility="{Binding IsWrong, Converter={StaticResource Visible}}" kyf:Transitions.SwapKey="{Binding IsWrong}" kyf:Transitions.SwapKind="Feedback"
+                  AutomationProperties.Name="{Binding Spoken}" AutomationProperties.LiveSetting="Polite">
+            <StackPanel Orientation="Horizontal">
+              <kyf:Icon Text="{x:Static kyf:Icons.Close}" FontSize="14" Foreground="{DynamicResource Kyf.Brush.Warning}" Margin="0,0,4,0" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding ResultText}" Foreground="{DynamicResource Kyf.Brush.Warning}" FontWeight="SemiBold" VerticalAlignment="Center" FontFamily="{DynamicResource Kyf.Font.Ui}" />
+            </StackPanel>
+          </Border>
         </WrapPanel>
       </Grid>
       <DataTemplate.Triggers>
@@ -97,42 +104,47 @@
         <TextBlock x:Name="ExampleNote" Text="{x:Static pages:ExerciseText.ExampleNote}" Style="{DynamicResource Kyf.Text.Caption}" TextWrapping="Wrap" VerticalAlignment="Center" />
       </kyf:AdaptiveRow>
 
-      <!-- Les champs, puis « Corriger ». -->
+      <!-- Les champs, puis la ligne d'action, toujours au même endroit (rangée 43E) : « Corriger » avant ; après, « Recommencer »
+           à sa place, « Un autre énoncé » à côté et le score à droite. -->
       <StackPanel x:Name="FieldsArea" Margin="0,12,0,0" Visibility="{Binding ShowsFields, Converter={StaticResource Visible}}">
         <ItemsControl x:Name="FieldList" ItemsSource="{Binding Fields}" ItemTemplate="{StaticResource FieldTemplate}" Focusable="False" />
-        <Button x:Name="CorrectButton" Command="{Binding CorrectCommand}" Style="{DynamicResource Kyf.Button.Primary}" HorizontalAlignment="Left" MinHeight="32" Padding="14,0" Margin="0,4,0,0"
-                Content="{x:Static pages:ExerciseText.Correct}" />
+        <Grid x:Name="ActionRow" Margin="0,4,0,0" kyf:Transitions.SwapKey="{Binding IsCorrected}" kyf:Transitions.SwapKind="Feedback">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+          <!-- Les boutons d'abord, toujours : à l'étroit, le score passe dessous (le code le range, avec les champs). -->
+          <WrapPanel x:Name="Actions" VerticalAlignment="Center">
+            <Button x:Name="CorrectButton" Command="{Binding CorrectCommand}" Style="{DynamicResource Kyf.Button.Primary}" MinHeight="32" Padding="14,0" Margin="0,0,8,0"
+                    Content="{x:Static pages:ExerciseText.Correct}" Visibility="{Binding ShowsCorrect, Converter={StaticResource Visible}}" />
+            <Button x:Name="RestartButton" Command="{Binding RestartCommand}" MinHeight="32" Padding="14,0" Margin="0,0,8,0"
+                    Content="{x:Static pages:ExerciseText.Restart}" Visibility="{Binding IsCorrected, Converter={StaticResource Visible}}"
+                    ToolTip="{x:Static pages:ExerciseText.RestartHelp}" AutomationProperties.HelpText="{x:Static pages:ExerciseText.RestartHelp}" />
+            <Button x:Name="AnotherButton" Command="{Binding AnotherCommand}" Style="{DynamicResource Kyf.Button.Subtle}" MinHeight="32" Padding="10,0"
+                    Visibility="{Binding IsCorrected, Converter={StaticResource Visible}}" AutomationProperties.HelpText="{x:Static pages:ExerciseText.AnotherNote}">
+              <StackPanel Orientation="Horizontal">
+                <kyf:Icon Text="{x:Static kyf:Icons.Sync}" FontSize="14" Margin="0,0,6,0" VerticalAlignment="Center" />
+                <TextBlock Text="{x:Static pages:ExerciseText.Another}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </WrapPanel>
+          <TextBlock x:Name="Score" Grid.Column="1" Text="{Binding Score}" Style="{DynamicResource Kyf.Text.Secondary}" TextWrapping="Wrap" TextAlignment="Right" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.LiveSetting="Polite" />
+        </Grid>
       </StackPanel>
 
-      <!-- La correction, pas à pas. -->
-      <StackPanel x:Name="CorrectionArea" Margin="0,14,0,0">
-        <StackPanel.Style>
-          <Style TargetType="StackPanel">
-            <Setter Property="Visibility" Value="Collapsed" />
-            <Style.Triggers>
-              <MultiDataTrigger>
-                <MultiDataTrigger.Conditions>
-                  <Condition Binding="{Binding IsCorrected}" Value="True" />
-                  <Condition Binding="{Binding ShowsFields}" Value="True" />
-                </MultiDataTrigger.Conditions>
-                <Setter Property="Visibility" Value="Visible" />
-              </MultiDataTrigger>
-            </Style.Triggers>
-          </Style>
-        </StackPanel.Style>
-        <TextBlock Text="{x:Static pages:ExerciseText.Correction}" Style="{DynamicResource Kyf.Text.BodyStrong}" AutomationProperties.HeadingLevel="Level3" />
-        <ItemsControl x:Name="StepList" ItemsSource="{Binding Steps}" ItemTemplate="{StaticResource StepTemplate}" Focusable="False" Margin="0,2,0,0" />
-        <kyf:AdaptiveRow Margin="0,12,0,0" MainMinWidth="160" Spacing="12" StackedSpacing="8">
-          <TextBlock x:Name="Score" Text="{Binding Score}" Style="{DynamicResource Kyf.Text.Secondary}" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
-          <Button x:Name="AnotherButton" kyf:AdaptiveRow.Part="Trailing" Command="{Binding AnotherCommand}" MinHeight="32" Padding="12,0"
-                  AutomationProperties.HelpText="{x:Static pages:ExerciseText.AnotherNote}">
-            <StackPanel Orientation="Horizontal">
-              <kyf:Icon Text="{x:Static kyf:Icons.Sync}" FontSize="14" Margin="0,0,6,0" VerticalAlignment="Center" />
-              <TextBlock Text="{x:Static pages:ExerciseText.Another}" VerticalAlignment="Center" />
-            </StackPanel>
-          </Button>
-        </kyf:AdaptiveRow>
-        <TextBlock Text="{x:Static pages:ExerciseText.AnotherNote}" Style="{DynamicResource Kyf.Text.Caption}" TextWrapping="Wrap" Margin="0,8,0,0" />
+      <!-- La correction, pas à pas : elle se déplie sous la ligne d'action, qui ne bouge pas. -->
+      <StackPanel x:Name="CorrectionArea" Margin="0,12,0,0" Visibility="Collapsed" kyf:Transitions.Shown="{Binding ShowsCorrection}" kyf:Transitions.ShownFrom="Top">
+        <Border x:Name="CorrectionBox" Background="{DynamicResource Kyf.Brush.SurfaceAlt}" CornerRadius="{DynamicResource Kyf.Radius.Control}" Padding="14,10">
+          <StackPanel>
+            <TextBlock Text="{x:Static pages:ExerciseText.Correction}" Style="{DynamicResource Kyf.Text.BodyStrong}" AutomationProperties.HeadingLevel="Level3" />
+            <ItemsControl x:Name="StepList" ItemsSource="{Binding Steps}" ItemTemplate="{StaticResource StepTemplate}" Focusable="False" Margin="0,2,0,0" />
+          </StackPanel>
+        </Border>
+        <TextBlock x:Name="AnotherNote" Text="{x:Static pages:ExerciseText.AnotherNote}" Style="{DynamicResource Kyf.Text.Caption}" TextWrapping="Wrap" Margin="0,8,0,0" />
       </StackPanel>
     </StackPanel>
   </kyf:Card>

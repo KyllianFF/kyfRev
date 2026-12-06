@@ -379,7 +379,7 @@ public sealed class ConfidenceAndExercisesTests
             Assert.IsTrue(Named<StackPanel>(exerciseView, "CorrectionArea").IsVisible);
             Assert.AreEqual(4, exercise.Steps.Count);
             StringAssert.Contains(exercise.Steps[3].Spoken, "compte aussi le réseau et la diffusion", StringComparison.Ordinal);
-            Assert.AreEqual(1, Descendants(exerciseView).OfType<StackPanel>().Count(panel => panel.Name == "Wrong" && panel.IsVisible), "le faux est écrit en toutes lettres");
+            Assert.AreEqual(1, Descendants(exerciseView).OfType<Border>().Count(pill => pill.Name == "Wrong" && pill.IsVisible), "le faux est écrit en toutes lettres");
             Assert.IsLessThanOrEqualTo(reviewView.SheetText.ActualWidth + 0.5, exerciseView.ActualWidth);
             Assert.AreEqual(width < ExerciseView.NarrowBelow + 64, exerciseView.IsNarrow, "à l'étroit, le champ passe sous son libellé");
             exerciseView.BringIntoView();

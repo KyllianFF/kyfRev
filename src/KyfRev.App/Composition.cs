@@ -528,7 +528,11 @@ internal static class Composition
                 shell.Navigate(entry);
             }
         }
-        var resisting = provider.GetRequiredService<StatisticsPageViewModel>().Resisting;
+        var statistics = provider.GetRequiredService<StatisticsPageViewModel>();
+        // L'état vide des Statistiques (rangée 43H) mène à ce qu'il y a à réviser, ou au carnet.
+        statistics.OpenToday = () => Open(CorePages.Today);
+        statistics.OpenNotebook = () => Open(CorePages.Sheets);
+        var resisting = statistics.Resisting;
         resisting.WriteSheet = opener.WriteSheet;
         // « Grouper avec… » ouvre la fenêtre des notions à ne pas confondre (rangée 33E).
         resisting.Confusables = provider.GetRequiredService<SheetActionsViewModel>().Confusables;

@@ -29,6 +29,9 @@ public static class SharingText
     /// <summary>« Fiche copiée : collez-la où vous voulez (Ctrl+V). ».</summary>
     public static string Copied => Text(nameof(Copied));
 
+    /// <summary>« Copier la fiche » : le geste direct, en tête de la fenêtre.</summary>
+    public static string CopyTitle => Text(nameof(CopyTitle));
+
     /// <summary>« Fichier créé : … ».</summary>
     public static string CreatedOf(object path) => Format("Created", path);
 
@@ -44,11 +47,8 @@ public static class SharingText
     /// <summary>« Markdown avec images (.zip) ».</summary>
     public static string FormatArchive => Text(nameof(FormatArchive));
 
-    /// <summary>« La fiche et ses images, réunies dans une archive. ».</summary>
+    /// <summary>« La fiche et ses images, dans une archive. ».</summary>
     public static string FormatArchiveHelp => Text(nameof(FormatArchiveHelp));
-
-    /// <summary>« Copier dans le presse-papiers ».</summary>
-    public static string FormatCopy => Text(nameof(FormatCopy));
 
     /// <summary>« Pour coller dans un e-mail, Teams, Word… ».</summary>
     public static string FormatCopyHelp => Text(nameof(FormatCopyHelp));
@@ -56,28 +56,28 @@ public static class SharingText
     /// <summary>« Page web (.html) ».</summary>
     public static string FormatHtml => Text(nameof(FormatHtml));
 
-    /// <summary>« Un seul fichier, images, formules et diagrammes compris… ».</summary>
+    /// <summary>« Un seul fichier, images et formules comprises. S'ouvre aussi dans Word. ».</summary>
     public static string FormatHtmlHelp => Text(nameof(FormatHtmlHelp));
 
-    /// <summary>« Format ».</summary>
-    public static string FormatLegend => Text(nameof(FormatLegend));
+    /// <summary>« Ou en faire un fichier » : au-dessus des cartes.</summary>
+    public static string FileLegend => Text(nameof(FileLegend));
 
     /// <summary>« Markdown (.md) ».</summary>
     public static string FormatMarkdown => Text(nameof(FormatMarkdown));
 
-    /// <summary>« Le texte de la fiche, lisible par Obsidian, Typora, GitHub… ».</summary>
+    /// <summary>« Le texte de la fiche : Obsidian, Typora, GitHub… ».</summary>
     public static string FormatMarkdownHelp => Text(nameof(FormatMarkdownHelp));
 
     /// <summary>« PDF (.pdf) ».</summary>
     public static string FormatPdf => Text(nameof(FormatPdf));
 
-    /// <summary>« Un document à envoyer ou à imprimer… ».</summary>
+    /// <summary>« À envoyer ou à imprimer, au format A4. ».</summary>
     public static string FormatPdfHelp => Text(nameof(FormatPdfHelp));
 
     /// <summary>« Texte brut (.txt) ».</summary>
     public static string FormatText => Text(nameof(FormatText));
 
-    /// <summary>« Sans mise en forme ; les formules restent en notation TeX. ».</summary>
+    /// <summary>« Sans mise en forme ; formules en TeX. ».</summary>
     public static string FormatTextHelp => Text(nameof(FormatTextHelp));
 
     /// <summary>« [Image] ».</summary>

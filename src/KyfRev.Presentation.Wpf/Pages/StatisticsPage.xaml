@@ -375,7 +375,7 @@
   <ScrollViewer x:Name="Scroller" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Focusable="False">
     <StackPanel MaxWidth="1440" Margin="16">
       <TextBlock x:Name="Heading" Text="{Binding Title}" Style="{DynamicResource Kyf.Text.Title}" AutomationProperties.HeadingLevel="Level1" />
-      <TextBlock x:Name="Summary" Text="{Binding Summary}" Style="{DynamicResource Kyf.Text.Secondary}" TextWrapping="Wrap" Margin="0,4,0,12" />
+      <TextBlock x:Name="Summary" Text="{Binding Summary}" Style="{DynamicResource Kyf.Text.Secondary}" TextWrapping="Wrap" Margin="0,4,0,12" Visibility="{Binding ShowsSummary, Converter={StaticResource Visible}}" />
       <kyf:Notification x:Name="ErrorMessage" Severity="Critical" Message="{Binding Error}" IsOpen="{Binding HasError, Mode=OneWay}" Margin="0,0,0,8" />
 
       <StackPanel x:Name="Loading" kyf:Transitions.StandsIn="{Binding IsLoading}" AutomationProperties.Name="{x:Static pages:StatisticsText.Loading}">
@@ -384,7 +384,37 @@
         <kyf:Skeleton Height="180" />
       </StackPanel>
 
-      <StackPanel x:Name="Figures" Visibility="{Binding IsLoaded, Converter={StaticResource Visible}}">
+      <!-- Avant la première révision (rangée 43H) : quoi faire, et ce que la page montrera, sans faux chiffres. -->
+      <StackPanel x:Name="EmptyArea" Visibility="{Binding IsEmpty, Converter={StaticResource Visible}}">
+        <kyf:EmptyState x:Name="Empty" Glyph="{x:Static kyf:Icons.Chart}" Title="{x:Static pages:StatisticsText.EmptyTitle}"
+                        Description="{x:Static pages:StatisticsText.EmptyDescription}" Margin="0,16,0,20">
+          <kyf:EmptyState.Action>
+            <Button x:Name="EmptyActionButton" Content="{Binding EmptyActionLabel}" Style="{DynamicResource Kyf.Button.Primary}" Command="{Binding EmptyActionCommand}" HorizontalAlignment="Center" />
+          </kyf:EmptyState.Action>
+        </kyf:EmptyState>
+        <UniformGrid x:Name="Soon" Columns="{Binding SoonColumns}" Margin="0,0,-8,0" AutomationProperties.Name="{x:Static pages:StatisticsText.SoonName}">
+          <Border Background="{DynamicResource Kyf.Brush.SurfaceAlt}" CornerRadius="{DynamicResource Kyf.Radius.Control}" Padding="14,12" Margin="0,0,8,8">
+            <StackPanel>
+              <TextBlock Text="{x:Static pages:StatisticsText.SoonOnTimeTitle}" Style="{DynamicResource Kyf.Text.BodyStrong}" TextWrapping="Wrap" />
+              <TextBlock Text="{x:Static pages:StatisticsText.SoonOnTimeText}" Style="{DynamicResource Kyf.Text.Secondary}" TextWrapping="Wrap" Margin="0,2,0,0" />
+            </StackPanel>
+          </Border>
+          <Border Background="{DynamicResource Kyf.Brush.SurfaceAlt}" CornerRadius="{DynamicResource Kyf.Radius.Control}" Padding="14,12" Margin="0,0,8,8">
+            <StackPanel>
+              <TextBlock Text="{x:Static pages:StatisticsText.SoonRetentionTitle}" Style="{DynamicResource Kyf.Text.BodyStrong}" TextWrapping="Wrap" />
+              <TextBlock Text="{x:Static pages:StatisticsText.SoonRetentionText}" Style="{DynamicResource Kyf.Text.Secondary}" TextWrapping="Wrap" Margin="0,2,0,0" />
+            </StackPanel>
+          </Border>
+          <Border Background="{DynamicResource Kyf.Brush.SurfaceAlt}" CornerRadius="{DynamicResource Kyf.Radius.Control}" Padding="14,12" Margin="0,0,8,8">
+            <StackPanel>
+              <TextBlock Text="{x:Static pages:StatisticsText.SoonCalendarTitle}" Style="{DynamicResource Kyf.Text.BodyStrong}" TextWrapping="Wrap" />
+              <TextBlock Text="{x:Static pages:StatisticsText.SoonCalendarText}" Style="{DynamicResource Kyf.Text.Secondary}" TextWrapping="Wrap" Margin="0,2,0,0" />
+            </StackPanel>
+          </Border>
+        </UniformGrid>
+      </StackPanel>
+
+      <StackPanel x:Name="Figures" Visibility="{Binding HasFigures, Converter={StaticResource Visible}}">
         <ItemsControl x:Name="TilesList" ItemsSource="{Binding Tiles}" Focusable="False" Margin="0,0,-8,0" AutomationProperties.Name="{x:Static pages:StatisticsText.KeyFigures}">
           <ItemsControl.ItemsPanel>
             <ItemsPanelTemplate>

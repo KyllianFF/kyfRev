@@ -69,7 +69,7 @@ public sealed record ExerciseStepLine(string Number, ImmutableArray<ExercisePart
 /// <summary>
 /// Un bloc <c>exercice</c> d'une fiche (rangée 33D). En lecture et en écriture, il montre son type et un exemple d'énoncé, et
 /// « Essayer » ; en révision, l'énoncé du jour (la graine est le jour et le bloc), un champ par réponse, « Corriger » (Entrée)
-/// et la correction pas à pas, puis « Un autre énoncé » pour s'entraîner encore. Rien ne s'écrit dans la fiche, et le
+/// et la correction pas à pas, puis « Recommencer » (le même énoncé) ou « Un autre énoncé » pour s'entraîner encore. Rien ne s'écrit dans la fiche, et le
 /// calendrier reste décidé par Valider et « J'avais oublié » : « 3 sur 4 justes » aide seulement à choisir.
 /// </summary>
 public sealed partial class ExerciseViewModel : ObservableObject
@@ -114,12 +114,12 @@ public sealed partial class ExerciseViewModel : ObservableObject
 
     /// <summary>La fiche est en révision : l'énoncé du jour, ses champs.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowsFields), nameof(ShowsExample), nameof(ShowsInstruction))]
+    [NotifyPropertyChangedFor(nameof(ShowsFields), nameof(ShowsExample), nameof(ShowsInstruction), nameof(ShowsCorrection))]
     public partial bool IsRevising { get; set; }
 
     /// <summary>« Essayer » : l'exemple de la lecture devient un exercice, sans compter.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowsFields), nameof(ShowsExample), nameof(ShowsInstruction))]
+    [NotifyPropertyChangedFor(nameof(ShowsFields), nameof(ShowsExample), nameof(ShowsInstruction), nameof(ShowsCorrection))]
     public partial bool IsTrying { get; private set; }
 
     /// <summary>La variante de l'énoncé : 0 pour celui du jour, plus après « Un autre énoncé », l'exemple sinon.</summary>
@@ -155,11 +155,17 @@ public sealed partial class ExerciseViewModel : ObservableObject
 
     /// <summary>La correction ; rien avant « Corriger ».</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsCorrected), nameof(Steps), nameof(Score))]
+    [NotifyPropertyChangedFor(nameof(IsCorrected), nameof(ShowsCorrect), nameof(ShowsCorrection), nameof(Steps), nameof(Score))]
     public partial ExerciseCorrection? Correction { get; private set; }
 
-    /// <summary>Corrigé : la correction et « Un autre énoncé » se montrent.</summary>
+    /// <summary>Corrigé : la correction, « Recommencer » et « Un autre énoncé » se montrent.</summary>
     public bool IsCorrected => Correction is not null;
+
+    /// <summary>« Corriger » se montre : rien n'est encore corrigé. Après, « Recommencer » prend sa place.</summary>
+    public bool ShowsCorrect => !IsCorrected;
+
+    /// <summary>La correction se déplie : corrigé, et les champs sont là.</summary>
+    public bool ShowsCorrection => IsCorrected && ShowsFields;
 
     /// <summary>Les étapes de la correction, numérotées.</summary>
     public IReadOnlyList<ExerciseStepLine> Steps => Correction is { } correction
@@ -199,6 +205,18 @@ public sealed partial class ExerciseViewModel : ObservableObject
             FirstCorrection = correction;
             Corrected?.Invoke(correction);
         }
+    }
+
+    /// <summary>« Recommencer » : le même énoncé, ses champs vides et sa correction repliée ; il ne compte pas davantage.</summary>
+    [RelayCommand]
+    private void Restart()
+    {
+        foreach (var entry in Fields)
+        {
+            entry.Typed = string.Empty;
+            entry.Show(null);
+        }
+        Correction = null;
     }
 
     /// <summary>« Un autre énoncé » : la variante suivante, ses champs vides ; il ne compte pas.</summary>

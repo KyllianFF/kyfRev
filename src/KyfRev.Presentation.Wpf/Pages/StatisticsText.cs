@@ -8,6 +8,39 @@ public static class StatisticsText
 {
     private static readonly ResourceManager Resources = new("KyfRev.Presentation.Wpf.Resources.StatisticsText", typeof(StatisticsText).Assembly);
 
+    /// <summary>« Vos statistiques commencent à la première révision ».</summary>
+    public static string EmptyTitle => Text(nameof(EmptyTitle));
+
+    /// <summary>« Validez une révision… ».</summary>
+    public static string EmptyDescription => Text(nameof(EmptyDescription));
+
+    /// <summary>« Voir les révisions du jour ».</summary>
+    public static string EmptyToday => Text(nameof(EmptyToday));
+
+    /// <summary>« Ouvrir le carnet » : rien à réviser aujourd'hui.</summary>
+    public static string EmptyNotebook => Text(nameof(EmptyNotebook));
+
+    /// <summary>« Ce que la page montrera ».</summary>
+    public static string SoonName => Text(nameof(SoonName));
+
+    /// <summary>« À l'heure ».</summary>
+    public static string SoonOnTimeTitle => Text(nameof(SoonOnTimeTitle));
+
+    /// <summary>« La part des révisions faites le jour prévu. ».</summary>
+    public static string SoonOnTimeText => Text(nameof(SoonOnTimeText));
+
+    /// <summary>« Ce qui reste ».</summary>
+    public static string SoonRetentionTitle => Text(nameof(SoonRetentionTitle));
+
+    /// <summary>« Ce que vous retenez à J1, J3, J7… ».</summary>
+    public static string SoonRetentionText => Text(nameof(SoonRetentionText));
+
+    /// <summary>« Calendrier ».</summary>
+    public static string SoonCalendarTitle => Text(nameof(SoonCalendarTitle));
+
+    /// <summary>« Vos jours actifs sur 52 semaines. ».</summary>
+    public static string SoonCalendarText => Text(nameof(SoonCalendarText));
+
     /// <summary>« {0} jours actifs ».</summary>
     public static string ActiveDayManyOf(object count) => Format("ActiveDayMany", count);
 

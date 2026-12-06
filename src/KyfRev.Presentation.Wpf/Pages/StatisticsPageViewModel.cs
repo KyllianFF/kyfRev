@@ -85,6 +85,10 @@ public sealed partial class StatisticsPageViewModel : ObservableObject, INavigat
     private readonly MachineSettings? _machine;
     private bool _shown;
 
+    /// <summary>Les statistiques lues ne comptent ni révision ni rappel ; et l'historique, aucune révision.</summary>
+    private bool _noActivity;
+    private bool _hasMarks;
+
     /// <summary>Compte les oublis du coffre : une lecture partie avant le dernier oubli est ignorée.</summary>
     private int _generation;
 
@@ -163,7 +167,46 @@ public sealed partial class StatisticsPageViewModel : ObservableObject, INavigat
 
     /// <summary>Les statistiques sont là.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFigures))]
     public partial bool IsLoaded { get; private set; }
+
+    /// <summary>Largeur à partir de laquelle les trois repères de l'état vide tiennent côte à côte.</summary>
+    public const double SoonBesideMinimum = 640;
+
+    /// <summary>
+    /// Aucune révision validée ni rappel traité, jamais, et aucun historique de révision (rangée 43H) : la page dit quoi faire
+    /// et ce qu'elle montrera, à la place de ses cartes à zéro.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFigures), nameof(ShowsSummary))]
+    public partial bool IsEmpty { get; private set; }
+
+    /// <summary>Les chiffres se montrent : lus, et il y en a.</summary>
+    public bool HasFigures => IsLoaded && !IsEmpty;
+
+    /// <summary>La phrase d'en-tête se montre : l'état vide dit déjà tout.</summary>
+    public bool ShowsSummary => !IsEmpty;
+
+    /// <summary>Quelque chose est à réviser aujourd'hui : le bouton de l'état vide y mène ; sinon, au carnet.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EmptyActionLabel))]
+    public partial bool HasDueToday { get; private set; }
+
+    /// <summary>« Voir les révisions du jour », ou « Ouvrir le carnet ».</summary>
+    public string EmptyActionLabel => HasDueToday ? StatisticsText.EmptyToday : StatisticsText.EmptyNotebook;
+
+    /// <summary>Ouvre « Aujourd'hui ».</summary>
+    public Action? OpenToday { get; set; }
+
+    /// <summary>Ouvre le carnet.</summary>
+    public Action? OpenNotebook { get; set; }
+
+    /// <summary>Les trois repères de l'état vide : côte à côte, ou l'un sous l'autre à l'étroit.</summary>
+    public int SoonColumns => PageWidth >= SoonBesideMinimum ? 3 : 1;
+
+    /// <summary>Le bouton de l'état vide : vers ce qu'il y a à réviser, ou vers le carnet.</summary>
+    [RelayCommand]
+    private void EmptyAction() => (HasDueToday ? OpenToday : OpenNotebook)?.Invoke();
 
     /// <summary>Première lecture en cours.</summary>
     [ObservableProperty]
@@ -179,7 +222,7 @@ public sealed partial class StatisticsPageViewModel : ObservableObject, INavigat
 
     /// <summary>Largeur de la page.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(TileColumns), nameof(IsSideBySide), nameof(IsRetentionBeside))]
+    [NotifyPropertyChangedFor(nameof(TileColumns), nameof(IsSideBySide), nameof(IsRetentionBeside), nameof(SoonColumns))]
     public partial double PageWidth { get; set; } = double.PositiveInfinity;
 
     partial void OnPageWidthChanged(double value)
@@ -241,6 +284,10 @@ public sealed partial class StatisticsPageViewModel : ObservableObject, INavigat
         Retention.Forget();
         Resisting.Forget();
         Calibration.Forget();
+        _noActivity = false;
+        _hasMarks = false;
+        IsEmpty = false;
+        HasDueToday = false;
         IsLoaded = false;
         IsLoading = false;
         Error = null;
@@ -250,6 +297,8 @@ public sealed partial class StatisticsPageViewModel : ObservableObject, INavigat
     public void ShowMeasures(ReviewMeasures measures)
     {
         ArgumentNullException.ThrowIfNull(measures);
+        _hasMarks = measures.History.Items.Any(item => !item.Marks.IsDefaultOrEmpty);
+        IsEmpty = _noActivity && !_hasMarks;
         Retention.Show(measures.History);
         Calibration.Show(measures.History);
         Resisting.Show(measures.Resisting, Threshold, measures.History.Day);
@@ -270,6 +319,8 @@ public sealed partial class StatisticsPageViewModel : ObservableObject, INavigat
         ArgumentNullException.ThrowIfNull(statistics);
         _shown = true;
         Error = null;
+        _noActivity = statistics.FirstActivity is null && statistics.Reviews == 0 && statistics.Reminders == 0;
+        IsEmpty = _noActivity && !_hasMarks;
         Summary = statistics.FirstActivity is { } first ? StatisticsText.SummarySinceOf(Dates.Short(first).TrimEnd('.')) : StatisticsText.Summary;
         Tiles = BuildTiles(statistics);
         var weeks = WeeksOf(statistics.From, statistics.Day, statistics.Activity);
@@ -440,6 +491,16 @@ public sealed partial class StatisticsPageViewModel : ObservableObject, INavigat
             }
             if (outcome.Succeeded)
             {
+                if (outcome.Value.FirstActivity is null)
+                {
+                    // Peut-être l'état vide : son bouton mène à ce qu'il y a à réviser aujourd'hui, s'il y en a.
+                    var today = await Task.Run(_reminders.Dashboard).ConfigureAwait(true);
+                    if (generation != _generation)
+                    {
+                        return;
+                    }
+                    HasDueToday = today is { Succeeded: true, Value: var due } && due.Overdue.Length + due.Today.Length + due.Reminders.Length > 0;
+                }
                 Show(outcome.Value);
                 if (measures.Succeeded)
                 {
