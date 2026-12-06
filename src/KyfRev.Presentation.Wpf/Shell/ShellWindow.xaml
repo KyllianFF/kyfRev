@@ -473,7 +473,13 @@
                           IsOpen="{Binding Computers.HasArrival, Mode=OneWay, FallbackValue=False}" Closed="OnArrivalClosed" />
         <kyf:Notification x:Name="NoticeMessage" DockPanel.Dock="Top" Severity="Info" Placement="Toast" Message="{Binding Notice}"
                           IsOpen="{Binding HasNotice, Mode=OneWay}" Closed="OnNoticeClosed" />
-        <ContentControl x:Name="Page" Content="{Binding Current.Page}" Focusable="False" IsTabStop="False" />
+        <Grid>
+          <ContentControl x:Name="Page" Content="{Binding Current.Page}" Focusable="False" IsTabStop="False" />
+          <!-- L'image de la vue quittée : elle tient la place tant que la suivante, invisible, se met en page (voir
+               HoldPage). Sans effet sur la mise en page, et rien ne s'y clique. -->
+          <Image x:Name="PageGhost" Stretch="Fill" HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False"
+                 Visibility="Collapsed" />
+        </Grid>
       </DockPanel>
 
       <!-- Le rideau du menu : quand le menu se réduit ou se masque, il tient un instant la place quittée et se retire vers le

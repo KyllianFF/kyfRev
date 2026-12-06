@@ -44,6 +44,9 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   Archives et de la Charge, le bouton « Filtres » et le contour des champs changent de couleur en fondu.
 
 ### Corrigé
+- Changement de vue : la zone centrale ne reste plus vide pendant que la vue suivante se prépare (près d'une demi-seconde
+  à la première ouverture du Carnet). La vue quittée reste affichée, immobile, jusqu'à ce que la suivante commence à
+  paraître.
 - Désinstallation en supprimant les réglages : une écriture que kyfRev n'avait pas finie (fermé net pendant qu'il
   enregistrait ses préférences) laissait un fichier « .ecriture » dans le dossier des réglages ; il s'en va aussi.
 - Fiche en pages : du texte disparaissait en bas et en haut des feuilles, sous l'écart entre deux feuilles, et ne revenait

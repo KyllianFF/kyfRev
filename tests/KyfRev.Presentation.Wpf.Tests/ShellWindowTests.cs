@@ -906,7 +906,9 @@ public sealed class ShellWindowTests
             var page = (FrameworkElement)window.FindName("Page");
             var menu = test.Shell.MainNavigation;
             Assert.IsGreaterThanOrEqualTo(3, menu.Count);
-            Assert.IsNull(window.FindName("PageGhost"), "plus d'image de la vue quittée : la vue qui arrive est seule à bouger");
+            // L'image de la vue quittée ne bouge pas et ne s'efface pas : la vue qui arrive est seule à bouger.
+            var ghost = (Image)window.FindName("PageGhost");
+            Assert.AreEqual(Visibility.Collapsed, ghost.Visibility, "rien tant que la vue ne change pas");
             Assert.IsFalse(Transitions.GetIsArriving(page));
 
             // On change de vue : la page est tenue invisible le temps de se mettre en page, puis monte et se pose.
@@ -914,6 +916,22 @@ public sealed class ShellWindowTests
             Assert.AreSame(menu[2], test.Shell.Current);
             Assert.IsTrue(Transitions.GetIsArriving(page), "elle arrive");
             Assert.IsTrue(page.HasAnimatedProperties, "invisible en attendant");
+            // Pendant ce temps, la vue quittée reste à l'écran par son image, posée à sa place : la zone n'est jamais vide.
+            Assert.AreEqual(Visibility.Visible, ghost.Visibility);
+            var held = ghost.Source;
+            Assert.IsNotNull(held);
+            Assert.IsFalse(ghost.IsHitTestVisible);
+            Assert.IsFalse(ghost.HasAnimatedProperties, "elle ne bouge pas");
+            window.UpdateLayout();
+            Assert.AreEqual(page.TranslatePoint(default, window), ghost.TranslatePoint(default, window));
+            Assert.AreEqual(page.ActualWidth, ghost.ActualWidth, 0.5);
+            Assert.AreEqual(page.ActualHeight, ghost.ActualHeight, 0.5);
+            // Une seconde demande pendant qu'elle tient la place : la même image reste.
+            Assert.IsTrue(window.HoldPage());
+            Assert.AreSame(held, ghost.Source);
+            Wait(() => ghost.Visibility == Visibility.Collapsed);
+            Assert.IsNull(ghost.Source, "la nouvelle vue commence à paraître : l'image a rendu la place");
+            Assert.IsTrue(Transitions.GetIsArriving(page), "et la vue monte encore");
             // Le trajet lui-même est vérifié dans le design system ; ici, qu'il a lieu et que la page finit à sa place.
             Wait(() => !Transitions.GetIsArriving(page));
             Assert.AreEqual(Transform.Identity, page.RenderTransform, "posée, elle n'est plus décalée");
@@ -923,8 +941,11 @@ public sealed class ShellWindowTests
 
             // Deux changements coup sur coup : la seconde arrivée remplace la première, et la page finit à sa place.
             test.Shell.Navigate(menu[1]);
+            var first = ghost.Source;
             test.Shell.Navigate(menu[0]);
             Assert.IsTrue(Transitions.GetIsArriving(page));
+            Assert.AreSame(first, ghost.Source, "l'image reste celle de la dernière vue qu'on a vue");
+            Wait(() => ghost.Visibility == Visibility.Collapsed);
             Wait(() => !Transitions.GetIsArriving(page));
             Assert.AreEqual(Transform.Identity, page.RenderTransform);
             Assert.AreEqual(1.0, page.Opacity);
@@ -932,7 +953,9 @@ public sealed class ShellWindowTests
             // Animations coupées : la vue change d'un coup.
             Transitions.Skip = true;
             Assert.IsFalse(window.ArrivePage());
+            Assert.IsFalse(window.HoldPage(), "pas d'image : la vue suivante est montrée tout de suite");
             test.Shell.Navigate(menu[2]);
+            Assert.AreEqual(Visibility.Collapsed, ghost.Visibility);
             Assert.IsFalse(Transitions.GetIsArriving(page));
             Assert.IsFalse(page.RenderTransform is TranslateTransform { Y: > 0 });
             Assert.AreEqual(1.0, page.Opacity);
@@ -1132,6 +1155,7 @@ public sealed class ShellWindowTests
             test.Shell.Navigate(new NavigationItem("fiche", "Fiche", Icons.Document, int.MaxValue, sheet));
             Assert.AreSame(sheet, test.Shell.Current.Page);
             Assert.IsFalse(Transitions.GetIsArriving(page), "elle n'arrive pas en montant");
+            Assert.AreEqual(Visibility.Collapsed, ((Image)window.FindName("PageGhost")).Visibility, "aucune image de la vue quittée ne la couvre");
             Assert.IsFalse(page.HasAnimatedProperties, "rien ne la cache");
             Assert.AreEqual(1.0, page.Opacity);
             Assert.AreEqual(Transform.Identity, page.RenderTransform);

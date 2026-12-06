@@ -75,6 +75,14 @@ public sealed partial class ShellWindow : Window
         // Le thème bascule en fondu : l'image de l'ancien s'efface par-dessus le nouveau.
         shell.Appearance.ThemeChanging += (_, _) => FadeTheme();
         // Une vue qui en remplace une autre arrive en montant un peu.
+        // La vue quittée reste à l'écran, par son image, le temps que la suivante soit prête.
+        shell.PropertyChanging += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ShellViewModel.Current))
+            {
+                HoldPage();
+            }
+        };
         shell.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(ShellViewModel.Current))
@@ -277,10 +285,55 @@ public sealed partial class ShellWindow : Window
     {
         if (_shell.Current.Page is SheetPageViewModel)
         {
+            ReleasePage();
             Transitions.ArriveInPlace(Page);
             return false;
         }
-        return Transitions.Arrive(Page, () => HostsNativeWindow(Page));
+        // L'image de la vue quittée s'en va à l'instant où la nouvelle commence à paraître.
+        var arrives = Transitions.Arrive(Page, () =>
+        {
+            ReleasePage();
+            return HostsNativeWindow(Page);
+        });
+        if (!arrives)
+        {
+            ReleasePage();
+        }
+        return arrives;
+    }
+
+    /// <summary>
+    /// La vue va changer : l'image de celle qu'on quitte est posée par-dessus, à sa place. La suivante reste invisible le
+    /// temps de se mettre en page (voir <see cref="Transitions.Arrive"/>) ; sans cette image, la zone centrale restait vide
+    /// pendant ce temps, près d'une demi-seconde à la première ouverture du Carnet. Rien quand les vues ne bougent pas
+    /// (la suivante est montrée tout de suite), ni sous une fenêtre native, qu'une image ne montre pas. Une image déjà
+    /// posée reste : deux changements coup sur coup gardent la dernière vue qu'on a vraiment vue.
+    /// </summary>
+    /// <returns>Vrai si une image tient la place.</returns>
+    internal bool HoldPage()
+    {
+        if (PageGhost.Visibility == Visibility.Visible)
+        {
+            return true;
+        }
+        if (!IsLoaded || Page.ActualWidth < 1 || Page.ActualHeight < 1 || Page.Content is null
+            || Transitions.DurationOf(Page, KyfRev.DesignSystem.DesignKeys.PageDuration) == TimeSpan.Zero
+            || HostsNativeWindow(Page))
+        {
+            return false;
+        }
+        PageGhost.Source = Portrait(Page);
+        PageGhost.Width = Page.ActualWidth;
+        PageGhost.Height = Page.ActualHeight;
+        PageGhost.Visibility = Visibility.Visible;
+        return true;
+    }
+
+    /// <summary>L'image de la vue quittée rend la place : la nouvelle vue est là.</summary>
+    internal void ReleasePage()
+    {
+        PageGhost.Visibility = Visibility.Collapsed;
+        PageGhost.Source = null;
     }
 
     internal bool FollowSidebar()
