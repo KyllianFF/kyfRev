@@ -289,10 +289,10 @@ public sealed partial class ShellWindow : Window
             Transitions.ArriveInPlace(Page);
             return false;
         }
-        // L'image de la vue quittée s'en va à l'instant où la nouvelle commence à paraître.
+        // L'image de la vue quittée s'efface pendant que la nouvelle paraît : les deux fondus se croisent.
         var arrives = Transitions.Arrive(Page, () =>
         {
-            ReleasePage();
+            FadePageOut();
             return HostsNativeWindow(Page);
         });
         if (!arrives)
@@ -307,13 +307,14 @@ public sealed partial class ShellWindow : Window
     /// temps de se mettre en page (voir <see cref="Transitions.Arrive"/>) ; sans cette image, la zone centrale restait vide
     /// pendant ce temps, près d'une demi-seconde à la première ouverture du Carnet. Rien quand les vues ne bougent pas
     /// (la suivante est montrée tout de suite), ni sous une fenêtre native, qu'une image ne montre pas. Une image déjà
-    /// posée reste : deux changements coup sur coup gardent la dernière vue qu'on a vraiment vue.
+    /// posée reste, entière même si elle s'effaçait : deux changements coup sur coup ne montrent jamais le vide.
     /// </summary>
     /// <returns>Vrai si une image tient la place.</returns>
     internal bool HoldPage()
     {
         if (PageGhost.Visibility == Visibility.Visible)
         {
+            Transitions.StopExit(PageGhost);
             return true;
         }
         if (!IsLoaded || Page.ActualWidth < 1 || Page.ActualHeight < 1 || Page.Content is null
@@ -329,9 +330,19 @@ public sealed partial class ShellWindow : Window
         return true;
     }
 
-    /// <summary>L'image de la vue quittée rend la place : la nouvelle vue est là.</summary>
+    /// <summary>
+    /// La nouvelle vue commence à paraître : l'image de la vue quittée s'efface sur la même durée que son fondu, sans
+    /// bouger, puis rend la place. Sans cela il restait une image vide entre les deux.
+    /// </summary>
+    /// <returns>Vrai si le fondu a commencé.</returns>
+    internal bool FadePageOut() =>
+        PageGhost.Visibility == Visibility.Visible
+        && Transitions.Exit(PageGhost, ReleasePage, KyfRev.DesignSystem.DesignKeys.FastDuration, kind: KyfRev.DesignSystem.MotionKinds.Views);
+
+    /// <summary>L'image de la vue quittée rend la place d'un coup : la nouvelle vue est là.</summary>
     internal void ReleasePage()
     {
+        Transitions.StopExit(PageGhost);
         PageGhost.Visibility = Visibility.Collapsed;
         PageGhost.Source = null;
     }
