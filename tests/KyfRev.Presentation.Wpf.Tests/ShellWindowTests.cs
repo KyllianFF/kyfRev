@@ -921,6 +921,10 @@ public sealed class ShellWindowTests
             var held = ghost.Source;
             Assert.IsNotNull(held);
             Assert.IsFalse(ghost.IsHitTestVisible);
+            // Sur un fond plein, à la même place : la vue qui paraît dessous ne se voit pas à travers elle.
+            var back = (Border)window.FindName("PageGhostBack");
+            Assert.IsTrue(back.IsVisible && !back.IsHitTestVisible);
+            Assert.AreSame(window.FindResource("Kyf.Brush.Background"), back.Background);
             Assert.IsFalse(ghost.HasAnimatedProperties, "elle ne bouge pas");
             window.UpdateLayout();
             Assert.AreEqual(page.TranslatePoint(default, window), ghost.TranslatePoint(default, window));
@@ -931,6 +935,9 @@ public sealed class ShellWindowTests
             Assert.AreSame(held, ghost.Source);
             Wait(() => ghost.Visibility == Visibility.Collapsed);
             Assert.IsNull(ghost.Source, "la nouvelle vue commence à paraître : l'image a rendu la place");
+            Assert.IsGreaterThanOrEqualTo(ShellWindow.SeenEnough, page.Opacity, "elle ne part qu'une fois la nouvelle vue bien visible : jamais d'image vide ni pâle entre les deux");
+            Assert.IsFalse(window.WatchesArrival, "plus rien ne regarde les images");
+            Assert.IsFalse(((Border)window.FindName("PageGhostBack")).IsVisible, "son fond s'en va avec elle");
             Assert.IsTrue(Transitions.GetIsArriving(page), "et la vue monte encore");
             // Le trajet lui-même est vérifié dans le design system ; ici, qu'il a lieu et que la page finit à sa place.
             Wait(() => !Transitions.GetIsArriving(page));
@@ -1130,6 +1137,66 @@ public sealed class ShellWindowTests
             Transitions.Skip = true;
             window.Close();
         }
+    }
+
+    [STATestMethod]
+    public void Quick_clicks_in_the_menu_never_leave_a_view_half_shown_or_shifted()
+    {
+        var test = new TestShell();
+        var window = Open(test);
+        Transitions.Skip = false;
+        try
+        {
+            var page = (FrameworkElement)window.FindName("Page");
+            var ghost = (Image)window.FindName("PageGhost");
+            var menu = test.Shell.MainNavigation;
+
+            // Tant que la nouvelle vue est invisible, l'image de la vue quittée reste, même si on la regarde image après image.
+            test.Shell.Navigate(menu[2]);
+            Assert.AreEqual(Visibility.Visible, ghost.Visibility);
+            Assert.IsFalse(window.ReleaseIfSeen(-1), "un rappel d'un changement plus ancien ne fait rien");
+            Assert.AreEqual(Visibility.Visible, ghost.Visibility);
+            Assert.IsFalse(window.ReleaseWhenSeen(-1));
+            Wait(() => ghost.Visibility == Visibility.Collapsed);
+            Assert.IsFalse(window.ReleaseWhenSeen(-1), "sans image, rien n'attend");
+
+            // Un clic pendant que la vue monte encore : elle est remise entière et à sa place avant d'être prise en image.
+            Wait(() => page.RenderTransform is TranslateTransform);
+            Assert.IsTrue(Transitions.GetIsArriving(page));
+            Assert.IsTrue(window.HoldPage());
+            Assert.AreEqual(1.0, page.Opacity, "entière");
+            Assert.IsFalse(page.HasAnimatedProperties);
+            Assert.AreEqual(Transform.Identity, page.RenderTransform, "à sa place");
+            Assert.IsFalse(Transitions.GetIsArriving(page));
+            Assert.IsNotNull(ghost.Source);
+            window.ReleasePage();
+            Assert.IsNull(ghost.Source, "l'image est rendue, sa mémoire avec");
+
+            // Trois clics coup sur coup, puis encore un pendant la montée : la dernière vue finit entière, à sa place, sans image.
+            test.Shell.Navigate(menu[0]);
+            test.Shell.Navigate(menu[1]);
+            test.Shell.Navigate(menu[2]);
+            Wait(() => ghost.Visibility == Visibility.Collapsed);
+            test.Shell.Navigate(menu[0]);
+            Assert.AreEqual(Visibility.Visible, ghost.Visibility, "la vue interrompue tient la place, nette");
+            test.Shell.Navigate(menu[1]);
+            Assert.AreSame(menu[1], test.Shell.Current);
+            Wait(() => !Transitions.GetIsArriving(page) && ghost.Visibility == Visibility.Collapsed);
+            Assert.AreEqual(1.0, page.Opacity);
+            Assert.AreEqual(Transform.Identity, page.RenderTransform);
+            Assert.IsNull(ghost.Source);
+            Assert.IsFalse(window.WatchesArrival);
+
+            // Fermée pendant qu'une image attend : plus rien ne regarde les images.
+            test.Shell.Navigate(menu[2]);
+            Wait(() => window.WatchesArrival || ghost.Visibility == Visibility.Collapsed);
+        }
+        finally
+        {
+            Transitions.Skip = true;
+            window.Close();
+        }
+        Assert.IsFalse(window.WatchesArrival);
     }
 
     [STATestMethod]

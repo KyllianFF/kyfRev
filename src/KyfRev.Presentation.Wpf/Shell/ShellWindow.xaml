@@ -475,8 +475,12 @@
                           IsOpen="{Binding HasNotice, Mode=OneWay}" Closed="OnNoticeClosed" />
         <Grid>
           <ContentControl x:Name="Page" Content="{Binding Current.Page}" Focusable="False" IsTabStop="False" />
-          <!-- L'image de la vue quittée : elle tient la place tant que la suivante, invisible, se met en page (voir
-               HoldPage). Sans effet sur la mise en page, et rien ne s'y clique. -->
+          <!-- L'image de la vue quittée : elle tient la place tant que la suivante n'est pas assez visible (voir HoldPage
+               et ReleaseIfSeen). Sur un fond plein, de la couleur de la fenêtre : la vue qui paraît dessous ne se voit pas à
+               travers elle. Sans effet sur la mise en page, et rien ne s'y clique. -->
+          <Border x:Name="PageGhostBack" Background="{DynamicResource Kyf.Brush.Background}" HorizontalAlignment="Left" VerticalAlignment="Top"
+                  IsHitTestVisible="False" Width="{Binding Width, ElementName=PageGhost}" Height="{Binding Height, ElementName=PageGhost}"
+                  Visibility="{Binding Visibility, ElementName=PageGhost}" />
           <Image x:Name="PageGhost" Stretch="Fill" HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False"
                  Visibility="Collapsed" />
         </Grid>

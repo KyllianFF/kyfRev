@@ -76,6 +76,7 @@ public sealed partial class ShellWindow : Window
         shell.Appearance.ThemeChanging += (_, _) => FadeTheme();
         // Une vue qui en remplace une autre arrive en montant un peu.
         // La vue quittée reste à l'écran, par son image, le temps que la suivante soit prête.
+        Closed += (_, _) => StopWatchingArrival();
         shell.PropertyChanging += (_, e) =>
         {
             if (e.PropertyName == nameof(ShellViewModel.Current))
@@ -283,16 +284,19 @@ public sealed partial class ShellWindow : Window
     /// <returns>Vrai si une arrivée est prévue.</returns>
     internal bool ArrivePage()
     {
+        // Un changement de vue en remplace un autre : ce que le précédent attendait encore ne touche plus à rien.
+        var navigation = ++_navigation;
+        StopWatchingArrival();
         if (_shell.Current.Page is SheetPageViewModel)
         {
             ReleasePage();
             Transitions.ArriveInPlace(Page);
             return false;
         }
-        // L'image de la vue quittée s'en va à l'instant où la nouvelle commence à paraître.
+        // L'image de la vue quittée s'en va à la première image où la nouvelle se voit.
         var arrives = Transitions.Arrive(Page, () =>
         {
-            ReleasePage();
+            ReleaseWhenSeen(navigation);
             return HostsNativeWindow(Page);
         });
         if (!arrives)
@@ -309,6 +313,11 @@ public sealed partial class ShellWindow : Window
     /// (la suivante est montrée tout de suite), ni sous une fenêtre native, qu'une image ne montre pas. Une image déjà
     /// posée reste : deux changements coup sur coup gardent la dernière vue qu'on a vraiment vue.
     /// </summary>
+    /// <remarks>
+    /// Une vue quittée pendant qu'elle arrivait encore (des clics rapprochés dans le menu) est d'abord remise au repos,
+    /// entière et à sa place : sans cela son image la montrait à demi transparente ou décalée, figée ainsi jusqu'à la
+    /// vue suivante.
+    /// </remarks>
     /// <returns>Vrai si une image tient la place.</returns>
     internal bool HoldPage()
     {
@@ -322,6 +331,7 @@ public sealed partial class ShellWindow : Window
         {
             return false;
         }
+        Transitions.ArriveInPlace(Page);
         PageGhost.Source = Portrait(Page);
         PageGhost.Width = Page.ActualWidth;
         PageGhost.Height = Page.ActualHeight;
@@ -329,9 +339,72 @@ public sealed partial class ShellWindow : Window
         return true;
     }
 
-    /// <summary>L'image de la vue quittée rend la place : la nouvelle vue est là.</summary>
+    // Le numéro du dernier changement de vue : un rappel prévu pour un changement plus ancien ne fait plus rien.
+    private int _navigation;
+
+    // Ce qui regarde, image après image, si la nouvelle vue se voit ; rien quand personne n'attend.
+    private EventHandler? _arrivalWatch;
+
+    /// <summary>Vrai tant que l'image de la vue quittée attend que la nouvelle se voie.</summary>
+    internal bool WatchesArrival => _arrivalWatch is not null;
+
+    /// <summary>
+    /// La nouvelle vue commence son fondu. À ses premières images elle est invisible, puis très pâle : retirer l'image de la
+    /// vue quittée à cet instant laissait une image vide, un éclair de la couleur du fond, très visible en thème clair.
+    /// L'image reste donc, sur son fond plein, jusqu'à ce que la nouvelle vue soit assez visible dessous (voir
+    /// <see cref="SeenEnough"/>), et s'en va alors d'un coup : jamais de vide, jamais deux vues l'une sur l'autre, et seule
+    /// la vue qui arrive s'anime. Le fondu et la montée ne changent pas ; leur début se passe sous l'image.
+    /// </summary>
+    /// <param name="navigation">Le changement de vue qui le demande.</param>
+    /// <returns>Vrai si l'image attend.</returns>
+    internal bool ReleaseWhenSeen(int navigation)
+    {
+        StopWatchingArrival();
+        if (navigation != _navigation || PageGhost.Visibility != Visibility.Visible)
+        {
+            return false;
+        }
+        _arrivalWatch = (_, _) => ReleaseIfSeen(navigation);
+        CompositionTarget.Rendering += _arrivalWatch;
+        return true;
+    }
+
+    /// <summary>
+    /// L'opacité à partir de laquelle la vue qui arrive remplace l'image de la vue quittée. À 0,6 le passage de l'une à
+    /// l'autre ne fait plus d'éclair pâle ; le fondu de 120 ms y arrive en trois ou quatre images.
+    /// </summary>
+    internal const double SeenEnough = 0.6;
+
+    /// <summary>À chaque image : la vue se voit-elle assez ? Si oui, ou si elle n'arrive plus, l'image de la vue quittée s'en va.</summary>
+    /// <returns>Vrai si l'image a rendu la place.</returns>
+    internal bool ReleaseIfSeen(int navigation)
+    {
+        if (navigation != _navigation)
+        {
+            StopWatchingArrival();
+            return false;
+        }
+        if (Page.Opacity < SeenEnough && Transitions.GetIsArriving(Page))
+        {
+            return false;
+        }
+        ReleasePage();
+        return true;
+    }
+
+    private void StopWatchingArrival()
+    {
+        if (_arrivalWatch is { } watch)
+        {
+            CompositionTarget.Rendering -= watch;
+            _arrivalWatch = null;
+        }
+    }
+
+    /// <summary>L'image de la vue quittée rend la place d'un coup, et sa mémoire avec : la nouvelle vue est là.</summary>
     internal void ReleasePage()
     {
+        StopWatchingArrival();
         PageGhost.Visibility = Visibility.Collapsed;
         PageGhost.Source = null;
     }
