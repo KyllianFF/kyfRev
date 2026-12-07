@@ -475,8 +475,8 @@
                           IsOpen="{Binding HasNotice, Mode=OneWay}" Closed="OnNoticeClosed" />
         <Grid>
           <ContentControl x:Name="Page" Content="{Binding Current.Page}" Focusable="False" IsTabStop="False" />
-          <!-- L'image de la vue quittée : elle tient la place tant que la suivante, invisible, se met en page, puis
-               s'efface pendant qu'elle paraît (voir HoldPage). Sans effet sur la mise en page, et rien ne s'y clique. -->
+          <!-- L'image de la vue quittée : elle tient la place tant que la suivante, invisible, se met en page (voir
+               HoldPage). Sans effet sur la mise en page, et rien ne s'y clique. -->
           <Image x:Name="PageGhost" Stretch="Fill" HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False"
                  Visibility="Collapsed" />
         </Grid>

@@ -45,8 +45,9 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 
 ### Corrigé
 - Changement de vue : la zone centrale ne reste plus vide pendant que la vue suivante se prépare (près d'une demi-seconde
-  à la première ouverture du Carnet). La vue quittée reste affichée, immobile, puis s'efface pendant que la suivante
-  paraît.
+  à la première ouverture du Carnet). La vue quittée reste affichée, immobile, et s'en va d'un coup quand la suivante
+  commence à paraître : les deux ne se superposent jamais. Dans le Carnet, l'aperçu de la fiche choisie se construit une
+  fois la vue posée, pour que rien de lourd ne se mette en page pendant qu'elle monte.
 - Désinstallation en supprimant les réglages : une écriture que kyfRev n'avait pas finie (fermé net pendant qu'il
   enregistrait ses préférences) laissait un fichier « .ecriture » dans le dossier des réglages ; il s'en va aussi.
 - Fiche en pages : du texte disparaissait en bas et en haut des feuilles, sous l'écart entre deux feuilles, et ne revenait
