@@ -8,6 +8,17 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 ## [Non publié]
 
 ### Ajouté
+- Schémas réseau, plan dense (rangée 44) : les câbles d'un même agrégat (Port-Channel) ne s'étiquettent plus qu'une fois.
+  Un badge par bout, écrit en entier et posé hors des traits (« Po12 (G1/0/1–4) », « Po3 (G1/0/1–2,5) », jamais de « … »),
+  et une seule pilule du mode contre le cercle (« Trunk · U 999 · T 100,101,102 »). Aucune étiquette ne couvre plus le nom
+  ni l'adresse IP d'un équipement ; celle qui manque de place attend le survol de son câble. Dans l'éditeur, le câble
+  survolé ou choisi ressort avec tout son faisceau et ses deux équipements, le reste s'estompe, et une barre au bas du plan
+  dit son branchement (« Source D1 G1/0/1–4 · Po12 ↔ Destination D2 … Mode Trunk (natif 999 · tagués 100, 101, 102) ») ; un
+  équipement survolé ou choisi fait ressortir tous ses câbles. « Étiquettes » (dans le menu de l'affichage, et dans la barre
+  d'une fenêtre très large) règle la densité : Épuré (un badge court par agrégat ou trunk, « Po12 · Trunk »), Équilibré
+  (par défaut), Détaillé (en plus la note de chaque câble, et les étiquettes qui manquent de place). Le choix s'enregistre
+  avec le schéma (`affichage.densite`) ; le format ne change pas autrement, et rien n'est recalculé au mouvement de la
+  souris.
 - Révision : l'indice quand on hésite (39C avec les paliers de la 39B). Sur un trou, « Hésitant » (ou 2) laisse la bulle
   ouverte et y montre environ 30 % des lettres de chaque mot, tirées au hasard, à leur place, avec un champ pour tenter sa
   réponse. « Plus d'indice » (ou ↓) passe à 50 % puis 70 % sans changer les lettres déjà montrées ; au dernier palier,

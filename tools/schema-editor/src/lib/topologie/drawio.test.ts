@@ -509,7 +509,7 @@ describe("draw.io : ce que montre kyfRev (schéma d'essai : cœur ×2, pare-feux
         (c) => ["port-a", "port-b", "nom", "vlan"].includes(c.attributs.decor ?? "") && attendues.some((a) => a.pour === c.attributs.pour),
       );
       expect(pastilles.map((c) => c.attributs.label).sort()).toEqual(attendues.map((a) => a.e.texte).sort());
-      for (const texte of ["Access · U 1234", "Trk1 · 1/5,3/5", "Trk7 · 1/12,2/12", "Trunk · U 1 · T 10,20,30", "LAN1", "port3"]) {
+      for (const texte of ["Access · U 1234", "Trk1 (1/5, 3/5)", "Trk7 (1/12, 2/12)", "Trunk · U 1 · T 10,20,30", "LAN1", "port3"]) {
         expect(pastilles.map((c) => c.attributs.label)).toContain(texte);
       }
       for (const { pour, e } of attendues) {

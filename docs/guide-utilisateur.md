@@ -404,7 +404,13 @@ plateau du bas, on tire un câble d'un équipement à un autre sans choisir de p
 adresse IP à un équipement, un type et un nombre de câbles à une liaison, et l'on pose du texte où l'on veut. « Avancé »
 règle le reste : interfaces, VLAN, vues, diagnostic. C'est le même schéma dans les deux. Sur une liaison, « Agrégat de
 liens » regroupe plusieurs câbles (ils se voient tous, sous un cercle) et « Trunk » demande ses VLAN, non tagué et tagués,
-écrits sur le câble (« Trunk · U 1 · T 10,20,30 ») ; les deux se cumulent. Au clic droit sur la carte d'un schéma, ou dans son Détail : « Exporter… », « Partager » (son image
+écrits sur le câble (« Trunk · U 1 · T 10,20,30 ») ; les deux se cumulent. Les câbles d'un même agrégat ne s'étiquettent
+qu'une fois : un badge par bout, en entier (« Po12 (G1/0/1–4) »), et une pilule contre le cercle. En mode avancé, le câble
+ou l'équipement survolé (ou choisi) ressort et le reste du plan s'estompe ; pour un câble, une barre au bas du plan dit son
+branchement en clair, source, destination, mode et VLAN. Dans le menu de l'affichage (l'œil, en bas à gauche du plan),
+« Étiquettes » règle leur densité pour ce schéma : « Épuré » ne garde qu'un badge court par agrégat ou trunk (les
+interfaces paraissent au survol), « Équilibré » montre les interfaces aux bouts et la pilule du mode, « Détaillé » ajoute
+la note de chaque câble et montre les étiquettes qui manquaient de place. Au clic droit sur la carte d'un schéma, ou dans son Détail : « Exporter… », « Partager » (son image
 va dans le presse-papiers) et « Imprimer… ». Un export draw.io montre le schéma comme kyfRev, dans la vue montrée et
 avec l'affichage choisi : noms et adresses, étiquettes des ports et des câbles, câbles parallèles côte à côte, agrégats
 sous leur cercle ; avec les icônes de kyfRev ou les formes réseau de draw.io. Il porte aussi le modèle complet : c'est lui
