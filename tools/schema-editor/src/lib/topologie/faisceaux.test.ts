@@ -126,7 +126,7 @@ describe("agrégat de liens : autant de traits que de câbles, sous un cercle", 
     expect(hauteurs(traitsDe(schema))).toEqual([-8, 0, 8]);
     expect(cerclesDe(schema).length).toBe(1);
     // En vue physique, les étiquettes de l'agrégat restent ce qu'elles étaient.
-    expect(textesDe(schema, "physique")).toEqual(["Trk1 · 1/1,1/2,1/3", "Trk1 · 1/1,1/2,1/3"]);
+    expect(textesDe(schema, "physique")).toEqual(["Trk1 (1/1–3)", "Trk1 (1/1–3)"]);
   });
 
   it("un câble ordinaire à côté d'un agrégat reste hors du cercle", () => {

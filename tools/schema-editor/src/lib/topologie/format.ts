@@ -9,6 +9,7 @@ import { migrerFormat1 } from "./migration";
 import {
   type Adresse,
   AFFICHAGES,
+  DENSITES,
   type AffichageLibelles,
   type Agregat,
   angleLisible,
@@ -453,6 +454,9 @@ function lireAffichage(valeur: unknown): Schema["affichage"] {
   for (const { valeur: cle } of AFFICHAGES) {
     if (typeof brut[cle] === "boolean") resultat[cle] = brut[cle] as boolean;
   }
+  // La densité des étiquettes : « Équilibré », le défaut, ne s'écrit pas.
+  const densite = DENSITES.find((d) => d.valeur === brut.densite)?.valeur;
+  if (densite && densite !== "equilibre") resultat.densite = densite;
   return Object.keys(resultat).length ? resultat : undefined;
 }
 
