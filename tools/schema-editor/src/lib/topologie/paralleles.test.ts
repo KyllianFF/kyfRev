@@ -430,6 +430,31 @@ describe("ce qui reste hors du faisceau", () => {
     expect(dessinerAvecChamps(s, { masque: { genres: ["noms"] } }).svg).toContain('rx="8.0"');
     expect(page(s, { sansParalleles: true }).paralleles.size).toBe(0);
   });
+
+  it("là où la vue ne montre pas les ports, pas de nom de port devant une pilule : chaque câble garde la sienne", () => {
+    // Le mode simplifié ne montre aucune interface.
+    const simple = mettreEnPage(construire(DIVERS).s, vue("simplifiee"), new Set());
+    expect(simple.paralleles.size).toBe(0);
+    const textes = [...simple.etiquettes.values()].flat().map((e) => e.texte);
+    expect(textes.filter((t) => t.includes("U ")).sort()).toEqual([
+      "Access · U 10",
+      "Access · U 10",
+      "Access · U 20",
+      "Trunk · U 999 · T 100,101",
+    ]);
+    expect(textes.filter((t) => t.includes("1/"))).toEqual([]);
+    // Le schéma masque ses ports, dans la vue physique : pareil.
+    const { s } = construire(DIVERS);
+    s.affichage = { ports: false };
+    expect(page(s).paralleles.size).toBe(0);
+    expect(badges(s)).toEqual([]);
+    expect(pilules(s).map((e) => e.texte).sort()).toEqual([
+      "Access · U 10",
+      "Access · U 10",
+      "Access · U 20",
+      "Trunk · U 999 · T 100,101",
+    ]);
+  });
 });
 
 describe("un brin pris seul (45D)", () => {

@@ -32,7 +32,9 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   choisi ressort seul, ses deux ports et sa configuration écrits sur lui, et la barre du bas dit son branchement de bout
   en bout ; les étiquettes du faisceau s'estompent. Un câble qui a son propre réglage « Libellés », ou dont un port a été
   déplacé à la main, garde ses étiquettes à lui. En révision, un port ou un VLAN caché reste un champ par câble. L'export
-  draw.io écrit la pile sur plusieurs lignes. Rien ne change dans le fichier du schéma : tout se calcule au dessin.
+  draw.io écrit la pile sur plusieurs lignes. Là où les ports ne sont pas montrés (mode simplifié, ports masqués par le
+  schéma), rien ne change : chaque câble garde sa pilule, sans nom de port devant. Rien ne change dans le fichier du
+  schéma : tout se calcule au dessin.
 - Révision : l'indice quand on hésite (39C avec les paliers de la 39B). Sur un trou, « Hésitant » (ou 2) laisse la bulle
   ouverte et y montre environ 30 % des lettres de chaque mot, tirées au hasard, à leur place, avec un champ pour tenter sa
   réponse. « Plus d'indice » (ou ↓) passe à 50 % puis 70 % sans changer les lettres déjà montrées ; au dernier palier,

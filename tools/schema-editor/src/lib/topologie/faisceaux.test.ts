@@ -268,9 +268,14 @@ describe("trunk : une annotation sur le câble, pas de cercle", () => {
     expect(cerclesDe(schema)).toEqual([]);
     expect(textesDe(schema)).toEqual(["Trunk · U 1 · T 10,20"]);
     expect([...annotationsDeVlan(schema, schema.liens).keys()]).toEqual([cables[0]?.id]);
-    // Des VLAN différents d'un câble à l'autre : chacun dit les siens, avec ses ports devant (rangée 45).
+    // Des VLAN différents d'un câble à l'autre : chacun dit les siens. Là où la vue montre les interfaces, avec ses
+    // ports devant (rangée 45) ; en mode simplifié, qui ne montre aucun port, sans rien devant.
     ecrireVlansDuTrunk(schema, [ids[1] as string], { tagues: "30" });
-    expect(textesDe(schema).sort()).toEqual(["1/1 : Trunk · U 1 · T 10,20", "1/2 : Trunk · T 30"]);
+    expect(textesDe(schema).sort()).toEqual(["Trunk · T 30", "Trunk · U 1 · T 10,20"]);
+    expect(textesDe(schema, "physique").filter((t) => t.includes("Trunk"))).toEqual([
+      "1/1 : Trunk · U 1 · T 10,20",
+      "1/2 : Trunk · T 30",
+    ]);
     // L'écart ne dépend pas du trunk.
     expect([...ecartsParalleles(schema.liens, faisceauxDe(schema, schema.liens)).values()].map(Math.abs)).toEqual([8, 8]);
   });

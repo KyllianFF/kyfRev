@@ -2207,10 +2207,12 @@ export function mettreEnPage(
         if (e) e.trait = { ...e.trait, epaisseur: Math.min(e.trait.epaisseur, EPAISSEUR_FAISCEAU) };
       }
   }
-  // Des câbles parallèles sans agrégat (rangée 45) : un badge par bout, une pilule par configuration.
+  // Des câbles parallèles sans agrégat (rangée 45) : un badge par bout, une pilule par configuration. Là où la vue
+  // montre les interfaces seulement : ailleurs (mode simplifié, vue logique, ports masqués par le schéma), chaque
+  // câble garde sa pilule sur lui, sans nom de port devant.
   const paralleles = new Map<string, string>();
   const cotes = new Map<string, { rang: number; lien: Lien; ecart: number }[]>();
-  for (const [rang, { lien }] of options.sansParalleles ? [] : liens.entries()) {
+  for (const [rang, { lien }] of options.sansParalleles || !affichage.ports ? [] : liens.entries()) {
     // Ceux que le plan dessine déjà côte à côte : mêmes équipements, même tracé, sans point de passage.
     if (faisceaux.has(lien.id) || lien.points.length > 0 || lien.a.equipement === lien.b.equipement) continue;
     const cle = [
