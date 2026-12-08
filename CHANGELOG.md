@@ -71,6 +71,16 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   Archives et de la Charge, le bouton « Filtres » et le contour des champs changent de couleur en fondu.
 
 ### Corrigé
+- Schémas réseau, faisceau plus large que l'icône (planche 46A) : des câbles parallèles sont écartés de 16 px, et le côté de
+  l'icône d'un switch n'en fait que 29. À partir de trois câbles, ceux du bord passaient à côté de l'icône, filaient
+  jusqu'à la hauteur de son centre, et celui du bas barrait le nom de l'équipement. Les câbles se posent maintenant en
+  éventail : ils gardent leurs 16 px sur tout le trajet, et se rapprochent sur les 20 à 30 derniers pixels pour arriver
+  sur le côté de l'icône, à intervalles égaux, dans le même ordre. Chaque bout se règle à part (vers un serveur, étroit,
+  l'éventail ne se forme que de son côté), pour les câbles droits, coudés et courbes, et pour les traits d'un agrégat. Un
+  faisceau qui tient sur le côté ne change pas : deux câbles, ou quatre qui arrivent par le dessus d'un switch. Les
+  badges, les pilules et le cercle d'un agrégat restent où ils étaient. L'image exportée dessine les mêmes tracés ; dans
+  un export draw.io, chaque câble reste un seul connecteur, attaché aux deux équipements. Rien ne change dans le
+  fichier du schéma.
 - Désinstallation en supprimant les réglages : une écriture que kyfRev n'avait pas finie (fermé net pendant qu'il
   enregistrait ses préférences) laissait un fichier « .ecriture » dans le dossier des réglages ; il s'en va aussi.
 - Fiche en pages : du texte disparaissait en bas et en haut des feuilles, sous l'écart entre deux feuilles, et ne revenait

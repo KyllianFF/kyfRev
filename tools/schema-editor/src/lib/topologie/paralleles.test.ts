@@ -277,7 +277,8 @@ describe("des configurations différentes : une pilule par configuration, avec s
   it("les pilules s'empilent à côté du faisceau, dans l'ordre des câbles, sans se toucher", () => {
     const { s } = construire(DIVERS);
     const mise = page(s);
-    const haut = Math.min(...mise.liens.map((l) => l.trace[0]?.y ?? 0));
+    // Le haut du faisceau le long du trajet (ses bouts se posent sur l'icône, en éventail : 46A).
+    const haut = Math.min(...mise.liens.map((l) => l.trace[1]?.y ?? 0));
     const boites = pilules(s).map((e) => boiteEtiquette(e, 0));
     // De haut en bas comme les câbles, centrées l'une sous l'autre, 3 px entre deux, la dernière à 3 px du faisceau.
     expect(boites.map((b) => Math.round(b.y1 - b.y0))).toEqual([16, 16, 16]);
@@ -469,7 +470,8 @@ describe("un brin pris seul (45D)", () => {
       ["port-b", "1/3", brin.id],
       ["vlan", "Trunk · U 999 · T 100,101", brin.id],
     ]);
-    for (const e of siennes) expect(e.y).toBeCloseTo(trace[0]?.y ?? Number.NaN, 5);
+    // Sur le trajet du brin : son premier point, lui, est posé sur l'icône (46A).
+    for (const e of siennes) expect(e.y).toBeCloseTo(trace[1]?.y ?? Number.NaN, 5);
     // Les ports près de leur bout, hors des icônes ; la configuration au milieu.
     const [a, b, vlan] = siennes as [Etiquette, Etiquette, Etiquette];
     expect(a.x).toBeLessThan(vlan.x);

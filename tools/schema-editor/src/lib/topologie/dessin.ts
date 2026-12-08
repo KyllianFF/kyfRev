@@ -474,6 +474,140 @@ export function traceDuLien(
     : traceEntre(de.position, vers.position, lien.points, ecart, bornes);
 }
 
+/** Ce qu'un câble garde entre lui et le coin de l'icône, sur le côté où il se pose (46A). */
+const MARGE_EVENTAIL = 2.5;
+/** La longueur de l'éventail le long du câble : 20 pixels quand la place y est, jamais moins de 4. */
+const [EVENTAIL_COURT, EVENTAIL_LONG] = [4, 20];
+
+/** Les bornes de la boîte sur l'axe `n` qui passe par `c`. */
+function etendueSur(boite: Boite, c: Point, n: Point): [number, number] {
+  const coins = [
+    [boite.x0, boite.y0],
+    [boite.x1, boite.y0],
+    [boite.x0, boite.y1],
+    [boite.x1, boite.y1],
+  ].map(([x, y]) => ((x as number) - c.x) * n.x + ((y as number) - c.y) * n.y);
+  return [Math.min(...coins), Math.max(...coins)];
+}
+
+/** Où la droite qui part de `o` dans la direction `u` sort de la boîte (en pixels depuis `o`) ; rien si elle la manque. */
+function sortieDe(boite: Boite, o: Point, u: Point): number | undefined {
+  let [t0, t1] = [Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY];
+  for (const [p, d, min, max] of [
+    [o.x, u.x, boite.x0, boite.x1],
+    [o.y, u.y, boite.y0, boite.y1],
+  ] as [number, number, number, number][]) {
+    if (Math.abs(d) < 1e-9) {
+      if (p < min || p > max) return undefined;
+      continue;
+    }
+    const [x, y] = [(min - p) / d, (max - p) / d];
+    t0 = Math.max(t0, Math.min(x, y));
+    t1 = Math.min(t1, Math.max(x, y));
+  }
+  return t1 >= t0 ? t1 : undefined;
+}
+
+/**
+ * Le bout d'un trait d'un faisceau plus large que le côté de l'icône : le point où il se pose sur ce côté, à sa
+ * place parmi les autres, et le point où il rejoint son trajet. `points` et `axe` partent de l'équipement ;
+ * `suite` est le rang du premier point gardé ensuite. Rien si le faisceau tient sur le côté. `bords` : le
+ * premier point des deux traits du bord du faisceau ; l'un d'eux hors de l'icône, et le faisceau la manque, même
+ * s'il tiendrait sur son côté (un trait en biais qui part d'au-dessus d'elle, une courbe décalée selon sa corde).
+ */
+function boutEnEventail(
+  points: Point[],
+  axe: Point[],
+  equipement: Pick<Equipement, "type" | "position" | "taille">,
+  demi: number,
+  courbe: boolean,
+  bords: Point[],
+): { tete: Point[]; suite: number } | undefined {
+  const [depart, suivant, premier] = [axe[0] as Point, axe[1] as Point, points[0] as Point];
+  const longueur = Math.hypot(suivant.x - depart.x, suivant.y - depart.y);
+  if (longueur === 0) return undefined;
+  const c = equipement.position;
+  const u = { x: (suivant.x - depart.x) / longueur, y: (suivant.y - depart.y) / longueur };
+  const n = { x: -u.y, y: u.x };
+  const deCote = (p: Point) => (p.x - c.x) * n.x + (p.y - c.y) * n.y;
+  const enLong = (p: Point) => (p.x - c.x) * u.x + (p.y - c.y) * u.y;
+  const boite = boiteDe(equipement);
+  const [m0, m1] = etendueSur(boite, c, n);
+  const [bas, haut] = [m0 + MARGE_EVENTAIL, m1 - MARGE_EVENTAIL];
+  const milieu = deCote(depart);
+  const dehors = (p: Point) => p.x < boite.x0 - 0.01 || p.x > boite.x1 + 0.01 || p.y < boite.y0 - 0.01 || p.y > boite.y1 + 0.01;
+  if (milieu - demi >= bas - 0.01 && milieu + demi <= haut + 0.01 && !bords.some(dehors)) return undefined;
+  // Le faisceau se serre s'il est plus large que le côté ; s'il y tient mais en déborde, il glisse seulement.
+  const moitie = Math.min(demi, Math.max(0, haut - bas) / 2);
+  const centre = haut < bas ? (m0 + m1) / 2 : Math.max(bas + moitie, Math.min(haut - moitie, milieu));
+  const sien = deCote(premier);
+  const pose = centre + Math.max(-1, Math.min(1, (sien - milieu) / demi)) * moitie;
+  // Un trait déjà posé sur l'icône, à sa place : il y reste.
+  if (!dehors(premier) && Math.abs(pose - sien) < 0.01) return undefined;
+  const origine = { x: c.x + n.x * pose, y: c.y + n.y * pose };
+  const t = sortieDe(boite, origine, u);
+  if (t === undefined) return undefined;
+  const sur = { x: origine.x + u.x * t, y: origine.y + u.y * t };
+  // La place le long du trait : jusqu'à son premier coin, ou jusqu'à la moitié d'un trait droit ou courbe (l'autre
+  // moitié revient à l'autre bout).
+  const libre = (courbe || points.length === 2 ? enLong(points.at(-1) as Point) / 2 : enLong(points[1] as Point)) - t;
+  // Trop peu de place, ou un trait qui garde sa ligne (seul son départ manquait l'icône) : il part du côté, sans coude.
+  if (libre <= EVENTAIL_COURT || (!courbe && Math.abs(pose - sien) < 0.01)) return { tete: [sur], suite: 1 };
+  // Assez long pour que la pente reste douce quand le trait vient de loin.
+  const cible = t + Math.max(EVENTAIL_COURT, Math.min(Math.max(EVENTAIL_LONG, Math.abs(sien - pose) * 1.6), libre * 0.6));
+  if (!courbe) return { tete: [sur, { x: c.x + n.x * sien + u.x * cible, y: c.y + n.y * sien + u.y * cible }], suite: 1 };
+  // Une courbe : elle se rejoint là où elle est assez loin de l'icône.
+  const j = points.findIndex((p, i) => i > 0 && enLong(p) >= cible);
+  if (j < 1) return undefined;
+  const [avant, apres] = [points[j - 1] as Point, points[j] as Point];
+  const k = Math.max(0, Math.min(1, (cible - enLong(avant)) / (enLong(apres) - enLong(avant) || 1)));
+  return { tete: [sur, { x: avant.x + (apres.x - avant.x) * k, y: avant.y + (apres.y - avant.y) * k }], suite: j };
+}
+
+/**
+ * L'éventail (46A). Des câbles parallèles sont écartés de 16 pixels, et le côté de l'icône d'un switch n'en fait
+ * que 29 : à partir de trois câbles, ceux du bord passaient à côté de l'icône. Ils gardent ici leur écart le long
+ * du trajet, et se rapprochent sur les derniers pixels pour se poser sur le côté de l'icône, chacun à sa place.
+ *
+ * `tracer` rend le tracé d'un trait décalé de `ecart` ; `demi` est la demi-largeur du faisceau entier. Chaque bout
+ * se règle à part, et un faisceau qui tient sur le côté n'est pas touché : le tracé rendu est alors celui de `tracer`.
+ */
+export function enEventail(
+  tracer: (ecart: number) => Point[],
+  de: Pick<Equipement, "type" | "position" | "taille">,
+  vers: Pick<Equipement, "type" | "position" | "taille">,
+  ecart: number,
+  demi: number,
+  courbe = false,
+): Point[] {
+  const brut = tracer(ecart);
+  if (demi <= 0 || brut.length < 2) return brut;
+  const axe = tracer(0);
+  if (axe.length < 2) return brut;
+  const bords = [tracer(demi), tracer(-demi)];
+  const debut = boutEnEventail(
+    brut,
+    axe,
+    de,
+    demi,
+    courbe,
+    bords.map((b) => b[0] as Point),
+  );
+  const fin = boutEnEventail(
+    [...brut].reverse(),
+    [...axe].reverse(),
+    vers,
+    demi,
+    courbe,
+    bords.map((b) => b.at(-1) as Point),
+  );
+  if (!debut && !fin) return brut;
+  const [d, f] = [debut ?? { tete: [brut[0] as Point], suite: 1 }, fin ?? { tete: [brut.at(-1) as Point], suite: 1 }];
+  // Deux éventails qui se chevaucheraient (une courbe très courte) : le tracé reste comme il était.
+  if (d.suite > brut.length - f.suite) return brut;
+  return [...d.tete, ...brut.slice(d.suite, brut.length - f.suite), ...[...f.tete].reverse()];
+}
+
 /** Le tracé qu'un câble suit vraiment : le sien, sinon celui du schéma. */
 export function formeDuLien(schema: Pick<Schema, "cablesCoudes" | "cablesCourbes">, lien: Pick<Lien, "forme">): FormeLien {
   if (lien.forme) return lien.forme;
@@ -1998,6 +2132,11 @@ export type MiseEnPage = {
     route?: Route;
     brins?: Point[][];
     cercle?: Marque;
+    /**
+     * Le tracé d'avant l'éventail (46A), quand le câble en a un : ses coins sont ceux de sa route, sans les deux
+     * points que l'éventail ajoute à un bout. Le canevas s'en sert pour savoir quel segment on saisit.
+     */
+    ossature?: Point[];
   }[];
   /** `fleche` : relation orientée (une paire haute disponibilité n'en a pas). */
   relations: { relation: Relation; trace: Point[]; trait: Trait; nom: string; fleche: boolean; courbe: boolean }[];
@@ -2037,6 +2176,16 @@ export function mettreEnPage(
   );
   const faisceaux = faisceauxDe(schema, visibles);
   const ecarts = ecartsParalleles(visibles, faisceaux);
+  // La demi-largeur de chaque faisceau de câbles parallèles, traits d'agrégat compris : s'il est plus large que
+  // le côté de l'icône, ses câbles s'y posent en éventail (46A).
+  const demiTraits = (l: Lien) => (((faisceaux.get(l.id)?.brins ?? 1) - 1) * PAS_FAISCEAU) / 2;
+  const paireDe = (l: Lien) => [l.a.equipement, l.b.equipement].sort().join("|");
+  const largeurs = new Map<string, number>();
+  for (const l of visibles) {
+    if (l.points.length > 0) continue;
+    const cle = paireDe(l);
+    largeurs.set(cle, Math.max(largeurs.get(cle) ?? 0, Math.abs(ecarts.get(l.id) ?? 0) + demiTraits(l)));
+  }
   const routes = choisirRoutes(
     schema,
     visibles,
@@ -2083,19 +2232,17 @@ export function mettreEnPage(
     if (!a || !b) continue;
     const ecart = ecarts.get(lien.id) ?? 0;
     const faisceau = faisceaux.get(lien.id);
-    const trace = traceDuLien(schema, lien, a, b, ecart, routes.get(lien.id));
+    // Un câble qui a des points de passage suit sa propre route : seuls ses traits comptent.
+    const demi = lien.points.length > 0 ? demiTraits(lien) : (largeurs.get(paireDe(lien)) ?? 0);
+    const courbe = estCourbe(schema, lien);
+    const tracer = (e: number) => traceDuLien(schema, lien, a, b, e, routes.get(lien.id));
+    const ossature = tracer(ecart);
+    const trace = enEventail(tracer, a, b, ecart, demi, courbe);
     // Un agrégat : un trait par port, de part et d'autre de l'axe du câble.
     const brins =
       faisceau && faisceau.brins > 1
         ? Array.from({ length: faisceau.brins }, (_, k) =>
-            traceDuLien(
-              schema,
-              lien,
-              a,
-              b,
-              ecart + (k - (faisceau.brins - 1) / 2) * PAS_FAISCEAU,
-              routes.get(lien.id),
-            ),
+            enEventail(tracer, a, b, ecart + (k - (faisceau.brins - 1) / 2) * PAS_FAISCEAU, demi, courbe),
           )
         : undefined;
     if (faisceau) {
@@ -2116,9 +2263,12 @@ export function mettreEnPage(
       trace,
       trait: traitDuLien(lien),
       coude,
-      courbe: estCourbe(schema, lien),
+      courbe,
       ...(route ? { route } : {}),
       ...(brins ? { brins } : {}),
+      ...(trace.length === ossature.length && trace.every((p, i) => p.x === ossature[i]?.x && p.y === ossature[i]?.y)
+        ? {}
+        : { ossature }),
     });
     // Le réglage propre au câble passe avant la densité du schéma (44D) : « Épuré » tait les interfaces,
     // « Détaillé » les montre toutes, avec le nom et la note du câble, qu'il est seul à écrire.
@@ -2159,9 +2309,10 @@ export function mettreEnPage(
       return [g.ecart * sens(g.lien) - demi, g.ecart * sens(g.lien) + demi];
     });
     const [bas, haut] = [Math.min(...bords), Math.max(...bords)];
+    // L'axe du faisceau, sans l'éventail de ses bouts (46A) : son cercle et ses étiquettes ne bougent pas.
     const axe =
       grappe.length === 1
-        ? entree.trace
+        ? (entree.ossature ?? entree.trace)
         : traceDuLien(schema, premier.lien, a, b, (bas + haut) / 2, routes.get(premier.lien.id));
     entree.cercle = marqueDeFaisceau(axe, haut - bas);
     marques.push(boiteMarque(entree.cercle));
