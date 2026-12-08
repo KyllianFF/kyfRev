@@ -483,7 +483,7 @@ public interface ISchemaStore
     /// <summary>Copie indépendante d'un schéma, titrée « … (copie) ».</summary>
     SchemaDocument DuplicateSchema(string id);
 
-    /// <summary>Écrit un export (JSON, SVG, PNG, CSV ou draw.io) hors du coffre, sans rien écraser ; rend le fichier créé.</summary>
+    /// <summary>Écrit un export (JSON, SVG, PNG, CSV, draw.io ou bibliothèque draw.io) hors du coffre, sans rien écraser ; rend le fichier créé.</summary>
     string ExportSchema(string folder, string name, string extension, ReadOnlySpan<byte> content);
 
     /// <summary>Écrit la page web du dossier technique d'un schéma (35A) hors du coffre, sans rien écraser ; rend le fichier créé.</summary>
