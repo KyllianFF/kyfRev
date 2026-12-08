@@ -252,20 +252,27 @@ describe("trois densités d'étiquettes (44D)", () => {
     expect(textes(trunk)).toEqual(["Po12"]);
   });
 
-  it("« Équilibré » : les interfaces aux bouts, la pilule du mode, le nom du câble mais pas sa note", () => {
+  it("« Équilibré » : les interfaces aux bouts et la pilule du mode ; ni le nom du câble ni sa note", () => {
     const { s, cables } = paire();
     const [premier] = cables as [Lien];
     premier.nom = "Dorsale";
     premier.description = "fibre du local B";
-    expect(textes(s)).toEqual(["Dorsale", "Po12 (G1/0/1–4)", "Po12 (G1/0/1–4)", "Trunk · U 999 · T 100,101,102"]);
+    expect(textes(s)).toEqual(["Po12 (G1/0/1–4)", "Po12 (G1/0/1–4)", "Trunk · U 999 · T 100,101,102"]);
+    // Le réglage propre au câble le montre quand même, sans la note, à la place de ses interfaces.
+    premier.libelles = "nom";
+    expect(textes(s)).toEqual(["Dorsale", "Trunk · U 999 · T 100,101,102"]);
   });
 
-  it("« Détaillé » : en plus, la note du câble, et les interfaces même si la vue les tait", () => {
+  it("« Détaillé » : en plus, le nom et la note du câble, et les interfaces même si la vue les tait", () => {
     const { s, cables } = paire("detaille");
     const [premier] = cables as [Lien];
     premier.nom = "Dorsale";
     premier.description = "fibre du local B";
     expect(textes(s)).toContain("Dorsale · fibre du local B");
+    // La case « Noms des câbles et relations » décochée les tait, même en « Détaillé ».
+    s.affichage = { densite: "detaille", nomsCables: false };
+    expect(textes(s).some((t) => t.startsWith("Dorsale"))).toBe(false);
+    s.affichage = { densite: "detaille" };
     const logique = mettreEnPage(s, vue("logique"), new Set());
     expect([...logique.etiquettes.values()].flat().map((e) => e.texte)).toContain("Po12 (G1/0/1–4)");
     // Le choix du schéma de masquer les ports reste le plus fort.

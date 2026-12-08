@@ -16,7 +16,9 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   dit son branchement (« Source D1 G1/0/1–4 · Po12 ↔ Destination D2 … Mode Trunk (natif 999 · tagués 100, 101, 102) ») ; un
   équipement survolé ou choisi fait ressortir tous ses câbles. « Étiquettes » (dans le menu de l'affichage, et dans la barre
   d'une fenêtre très large) règle la densité : Épuré (un badge court par agrégat ou trunk, « Po12 · Trunk »), Équilibré
-  (par défaut), Détaillé (en plus la note de chaque câble, et les étiquettes qui manquent de place). Le choix s'enregistre
+  (par défaut : les interfaces aux bouts et la pilule du mode), Détaillé (en plus le nom et la note de chaque câble, et les
+  étiquettes qui manquent de place). Le nom d'un câble ne s'écrit donc plus sur le plan qu'en « Détaillé », ou si le câble
+  le demande dans son volet (« Libellés : Nom du lien ») ; le nom d'une relation reste montré. Le choix s'enregistre
   avec le schéma (`affichage.densite`) ; le format ne change pas autrement, et rien n'est recalculé au mouvement de la
   souris.
 - Révision : l'indice quand on hésite (39C avec les paliers de la 39B). Sur un trou, « Hésitant » (ou 2) laisse la bulle

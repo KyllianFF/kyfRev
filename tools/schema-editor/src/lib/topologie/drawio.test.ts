@@ -557,6 +557,8 @@ describe("draw.io : ce que montre kyfRev (schéma d'essai : cœur ×2, pare-feux
     const lien = schema.liens.find((l) => l.a.equipement === coeur.id && l.b.equipement === maitre.id);
     if (!lien) throw new Error("câble absent");
     lien.nom = "Uplink FW";
+    // Le nom d'un câble ne s'écrit qu'en densité « Détaillé » (44D).
+    schema.affichage = { densite: "detaille" };
     const xml = ecrireDrawio(schema);
     expect(dans(xml, `${lien.id}-nom`)?.attributs).toMatchObject({ label: "Uplink FW", decor: "nom", pour: lien.id });
     // Le libellé du connecteur garde le nom (l'import le lit), caché derrière la pastille.
@@ -606,6 +608,8 @@ describe("draw.io : l'aller-retour du schéma d'essai", () => {
     const lien = schema.liens.find((l) => l.a.equipement === coeur.id && l.b.equipement === maitre.id);
     if (!lien) throw new Error("câble absent");
     lien.nom = "Uplink FW";
+    // Le nom d'un câble ne s'écrit qu'en densité « Détaillé » (44D).
+    schema.affichage = { densite: "detaille" };
     let xml = ecrireDrawio(schema);
     xml = xml.replace(
       new RegExp(`(<object id="${lien.id}"[^]*?)<mxGeometry relative="1" as="geometry"></mxGeometry>`),

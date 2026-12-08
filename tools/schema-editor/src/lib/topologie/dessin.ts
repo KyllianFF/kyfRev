@@ -1981,12 +1981,12 @@ export function mettreEnPage(
       ...(brins ? { brins } : {}),
     });
     // Le réglage propre au câble passe avant la densité du schéma (44D) : « Épuré » tait les interfaces,
-    // « Détaillé » les montre toutes, et ajoute au nom du câble sa note.
+    // « Détaillé » les montre toutes, avec le nom et la note du câble, qu'il est seul à écrire.
     const libelles = lien.libelles;
     const ports = libelles
       ? libelles === "ports" || libelles === "tout"
       : !epure && (affichage.ports || (detaille && schema.affichage?.ports !== false));
-    const nom = libelles ? libelles === "nom" || libelles === "tout" : !epure && affichage.nomsCables;
+    const nom = libelles ? libelles === "nom" || libelles === "tout" : detaille && affichage.nomsCables;
     const texteDuNom = [lien.nom, detaille ? lien.description : ""].filter(Boolean).join(" · ");
     // Une seule étiquette par câble : celle du mode (trunk, accès) tient lieu d'étiquette de VLAN.
     const court = epure && (enAgregat(schema, lien) || (estTrunk(schema, lien) && annotationsVlan.has(lien.id)));

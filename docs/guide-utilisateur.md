@@ -410,7 +410,8 @@ ou l'équipement survolé (ou choisi) ressort et le reste du plan s'estompe ; po
 branchement en clair, source, destination, mode et VLAN. Dans le menu de l'affichage (l'œil, en bas à gauche du plan),
 « Étiquettes » règle leur densité pour ce schéma : « Épuré » ne garde qu'un badge court par agrégat ou trunk (les
 interfaces paraissent au survol), « Équilibré » montre les interfaces aux bouts et la pilule du mode, « Détaillé » ajoute
-la note de chaque câble et montre les étiquettes qui manquaient de place. Au clic droit sur la carte d'un schéma, ou dans son Détail : « Exporter… », « Partager » (son image
+le nom et la note de chaque câble et montre les étiquettes qui manquaient de place. Le nom d'un câble ne s'écrit donc sur
+le plan qu'en « Détaillé », ou si ce câble le demande dans son volet. Au clic droit sur la carte d'un schéma, ou dans son Détail : « Exporter… », « Partager » (son image
 va dans le presse-papiers) et « Imprimer… ». Un export draw.io montre le schéma comme kyfRev, dans la vue montrée et
 avec l'affichage choisi : noms et adresses, étiquettes des ports et des câbles, câbles parallèles côte à côte, agrégats
 sous leur cercle ; avec les icônes de kyfRev ou les formes réseau de draw.io. Il porte aussi le modèle complet : c'est lui
