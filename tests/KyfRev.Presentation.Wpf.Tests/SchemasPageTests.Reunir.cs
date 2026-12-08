@@ -39,6 +39,8 @@ public sealed partial class SchemasPageTests
         scene.WaitFor("[...((" + card + ")?.querySelectorAll('button') ?? [])].some((b) => b.textContent.includes('Modifier'))");
         scene.Script("[...(" + card + ").querySelectorAll('button')].find((b) => b.textContent.includes('Modifier')).click()");
         scene.WaitFor("document.querySelector('dialog[open] svg.canevas') !== null");
+        // Le plan a la main dès qu'il paraît, pas une image plus tard : un menu ouvert aussitôt après ne se la voit pas reprendre.
+        Assert.AreEqual("true", scene.Script("document.activeElement?.matches('svg.canevas') === true"), "le plan a la main dès qu'il paraît");
         scene.Script("document.querySelector('.segments.mode button[data-mode=\"avance\"]').click()");
         scene.WaitFor("document.querySelector('.segments.mode button[data-mode=\"avance\"]').getAttribute('aria-pressed') === 'true'");
     }
