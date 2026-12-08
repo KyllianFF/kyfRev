@@ -19,7 +19,7 @@
 //   Ce qui n'est là que pour l'œil (pastilles, traits d'un agrégat, cercle, pastille d'un stack) porte la
 //   donnée `decor` : l'import ne le prend jamais pour un objet du schéma.
 
-import { definition } from "./catalogue";
+import { definition, TYPES } from "./catalogue";
 import {
   adresseAffichee,
   boiteDe,
@@ -886,6 +886,40 @@ function diagramme(
     `<root>${cellules.join("\n")}</root>`,
     "</mxGraphModel></diagram>",
   ].join("\n");
+}
+
+/** Le nom du fichier de la bibliothèque d'icônes : draw.io en fait le titre de la palette. */
+export const NOM_BIBLIOTHEQUE = "Icônes kyfRev";
+
+/** Une entrée d'une bibliothèque de draw.io : une forme (son XML mxGraph), sa taille et son titre dans la palette. */
+export type EntreeDeBibliotheque = { xml: string; w: number; h: number; aspect: "fixed"; title: string };
+
+/**
+ * Les entrées de la bibliothèque d'icônes (45E) : tout le catalogue, dans l'ordre de la palette, qu'un schéma s'en
+ * serve ou non. Chaque icône est la cellule que l'export .drawio écrit pour un équipement de ce type, avec ses
+ * icônes de kyfRev : la même image, le même style, le carré de 56, le nom dessous. Elle porte son `type` : glissée
+ * dans un dessin puis importée dans kyfRev, elle est reconnue.
+ */
+export function entreesDeBibliotheque(): EntreeDeBibliotheque[] {
+  return TYPES.map((t) => {
+    const forme = style({ shape: "image", image: imageDuType(t.type), aspect: "fixed", imageAspect: 0, ...LIBELLE_DESSOUS });
+    const xml = [
+      '<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>',
+      `<object id="2" label="${echapperXml(`<span style="font-weight:600">${html(t.nom)}</span>`)}"${attributs({ type: t.type })}>`,
+      `<mxCell style="${echapperXml(forme)}" vertex="1" parent="1">${geometrie(0, 0, COTE, COTE)}</mxCell></object>`,
+      "</root></mxGraphModel>",
+    ].join("");
+    return { xml, w: COTE, h: COTE, aspect: "fixed", title: t.nom };
+  });
+}
+
+/**
+ * La bibliothèque d'icônes de kyfRev pour draw.io : un fichier `<mxlibrary>` dont le texte est la liste des
+ * entrées en JSON, le format que draw.io ouvre par « Fichier → Ouvrir une bibliothèque depuis ». Elle ne dépend
+ * d'aucun schéma.
+ */
+export function ecrireBibliothequeDrawio(): string {
+  return `<mxlibrary>${echapperXml(JSON.stringify(entreesDeBibliotheque()))}</mxlibrary>`;
 }
 
 /**

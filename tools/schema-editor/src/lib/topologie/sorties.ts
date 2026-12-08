@@ -5,7 +5,7 @@
 import { api } from "../api";
 import { dessinerSchema } from "./dessin";
 import { chargerImages } from "./images";
-import { ecrireDrawio, type IconesDrawio } from "./drawio";
+import { ecrireBibliothequeDrawio, ecrireDrawio, type IconesDrawio, NOM_BIBLIOTHEQUE } from "./drawio";
 import { ecrireSchema } from "./format";
 import type { Schema, Vue } from "./modele";
 import { aPlusieursPages, equipementsParPage, nomDeLaPage, pagesDe, pageValide } from "./pages";
@@ -165,6 +165,26 @@ export async function exporterSchema(
   if (!dossier) return null;
   const titre = estImage(format) ? titreDeLaSortie(schema, page) : schema.titre;
   return api.exporterSchema(dossier, nomDeFichier(titre, format), await octetsDe(schema, format, vue, icones, page));
+}
+
+/**
+ * La bibliothèque d'icônes de kyfRev pour draw.io (45E) : demande un dossier, y écrit « Icônes kyfRev.xml » et rend le
+ * chemin du fichier écrit (l'application n'écrase rien). Rend `null` si le choix du dossier a été annulé. Elle ne
+ * dépend d'aucun schéma et ne porte rien du coffre : seulement le catalogue des icônes.
+ */
+export async function exporterBibliothequeDrawio(): Promise<string | null> {
+  const dossier = await api.choisirDossier("Dossier où enregistrer la bibliothèque d'icônes pour draw.io");
+  if (!dossier) return null;
+  return api.exporterSchema(dossier, `${NOM_BIBLIOTHEQUE}.xml`, new TextEncoder().encode(ecrireBibliothequeDrawio()));
+}
+
+/** Un chemin réduit à son dernier dossier et à son fichier (« Documents\Icônes kyfRev.xml ») : de quoi tenir sur une ligne. */
+export function cheminCourt(chemin: string): string {
+  return chemin
+    .split(/[/\\]/)
+    .filter((morceau) => morceau !== "")
+    .slice(-2)
+    .join("\\");
 }
 
 /**

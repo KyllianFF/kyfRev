@@ -352,6 +352,11 @@ public abstract class VaultAdapterTests(StorageKind storage)
             var written = vault.ExportSchema(outside, "   ", "svg", [1]);
             Assert.AreEqual(".svg", Path.GetExtension(written));
             Assert.AreEqual(VaultErrorKind.InvalidPath, Assert.ThrowsExactly<VaultException>(() => vault.ExportSchema(outside, "n", "exe", [1])).Kind);
+            var library = vault.ExportSchema(outside, "Icônes kyfRev", "xml", [1]);
+            Assert.AreEqual("Icônes kyfRev.xml", Path.GetFileName(library), "La bibliothèque d'icônes pour draw.io sort en .xml, sous son nom.");
+            var again = vault.ExportSchema(outside, "Icônes kyfRev", "xml", [2]);
+            Assert.AreNotEqual(library, again, "Une deuxième bibliothèque n'écrase pas la première.");
+            CollectionAssert.AreEqual(new byte[] { 1 }, File.ReadAllBytes(library));
             Assert.AreEqual(VaultErrorKind.InvalidSchema, Assert.ThrowsExactly<VaultException>(() => vault.ExportSchema(outside, "n", "png", new byte[(32 * 1024 * 1024) + 1])).Kind);
             Assert.ThrowsExactly<ArgumentNullException>(() => vault.ExportSchema(outside, null!, "png", [1]));
 
