@@ -416,7 +416,9 @@ sans agrégat n'ont eux aussi qu'un badge par bout : une plage si leurs ports se
 pile, une ligne par câble, de haut en bas comme on voit les câbles (de gauche à droite s'ils sont verticaux). Si tous ont la
 même configuration, une seule pilule le dit ; sinon chaque configuration a la sienne, avec ses ports devant (« 1/1,4 :
 Access · U 10 », « 1/2 ↔ 1/3 : Trunk · U 999 · T 100,101 »). Survolez ou choisissez l'un de ces câbles : lui seul ressort,
-avec ses deux ports et sa configuration, et la barre du bas dit d'où il part et où il arrive. Au clic droit sur la carte d'un schéma, ou dans son Détail : « Exporter… », « Partager » (son image
+avec ses deux ports et sa configuration, et la barre du bas dit d'où il part et où il arrive. Quand ces câbles sont
+trop nombreux pour le côté de l'icône, ils s'y posent en éventail : écartés le long du trajet, rapprochés juste avant
+l'équipement. Au clic droit sur la carte d'un schéma, ou dans son Détail : « Exporter… », « Partager » (son image
 va dans le presse-papiers) et « Imprimer… ». Un export draw.io montre le schéma comme kyfRev, dans la vue montrée et
 avec l'affichage choisi : noms et adresses, étiquettes des ports et des câbles, câbles parallèles côte à côte, agrégats
 sous leur cercle ; avec les icônes de kyfRev ou les formes réseau de draw.io. Il porte aussi le modèle complet : c'est lui

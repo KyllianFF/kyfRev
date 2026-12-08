@@ -1210,11 +1210,13 @@
       // L'écart entre le point saisi et la courbe ne compte pas : la courbe ne saute pas sous le pointeur.
       return { genre: "courbure", decal: courbureVers(bouts.de, bouts.vers, point) - bouts.courbure };
     }
-    const k = segmentProche(t.trace, point);
-    const debut = t.trace[k] as Point;
-    const fin = t.trace[k + 1] as Point;
+    // Les segments de sa route : l'éventail d'un faisceau large (46A) ajoute des points à ses bouts, pas des coins.
+    const trace = t.ossature ?? t.trace;
+    const k = segmentProche(trace, point);
+    const debut = trace[k] as Point;
+    const fin = trace[k + 1] as Point;
     // Le segment du milieu d'un Z : son palier, qui reste en place quand les équipements bougent.
-    if (t.route?.forme.startsWith("z") && t.trace.length === 4 && k === 1) {
+    if (t.route?.forme.startsWith("z") && trace.length === 4 && k === 1) {
       const axe = t.route.forme === "z-vertical" ? "y" : "x";
       const base =
         t.route.palier ?? Math.round((a.position[axe] + b.position[axe]) / 2) + (t.route.milieu ?? 0);
@@ -1223,11 +1225,11 @@
     // Un autre segment d'un câble coudé : ses coins deviennent des points de passage.
     const vertical = Math.abs(debut.x - fin.x) < 0.5;
     if (t.coude && (vertical || Math.abs(debut.y - fin.y) < 0.5)) {
-      const coins = (t.trace.length === 2 ? t.trace : t.trace.slice(1, -1)).map((p) => ({
+      const coins = (trace.length === 2 ? trace : trace.slice(1, -1)).map((p) => ({
         x: Math.round(p.x),
         y: Math.round(p.y),
       }));
-      const decales = t.trace.length === 2 ? [0, 1] : [k - 1, k].filter((i) => i >= 0 && i < coins.length);
+      const decales = trace.length === 2 ? [0, 1] : [k - 1, k].filter((i) => i >= 0 && i < coins.length);
       return { genre: "coins", coins, decales, axe: vertical ? "x" : "y" };
     }
     // Un câble droit : un point de passage là où on l'a saisi, dans le segment le plus proche.

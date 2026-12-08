@@ -135,7 +135,8 @@ describe("agrégat de liens : autant de traits que de câbles, sous un cercle", 
     const page = pageDe(schema);
     const [cercle, ...autres] = cerclesDe(schema);
     expect(autres).toEqual([]);
-    const y = (id: string) => page.liens.find((l) => l.lien.id === id)?.trace[0]?.y ?? Number.NaN;
+    // La hauteur du câble le long de son trajet : son premier point peut être posé sur l'icône, en éventail (46A).
+    const y = (id: string) => page.liens.find((l) => l.lien.id === id)?.trace[1]?.y ?? Number.NaN;
     // L'agrégat occupe 8 px ; le câble ordinaire est à un écart de câble de son trait le plus proche.
     expect(Math.abs(y(simple.id) - y(lien.id))).toBe(PAS_FAISCEAU / 2 + 16);
     expect(cercle?.y).toBe(y(lien.id));
