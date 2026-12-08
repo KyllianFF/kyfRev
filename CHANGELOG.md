@@ -8,6 +8,33 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 ## [Non publié]
 
 ### Ajouté
+- Schémas réseau, plan dense (rangée 44) : les câbles d'un même agrégat (Port-Channel) ne s'étiquettent plus qu'une fois.
+  Un badge par bout, écrit en entier et posé hors des traits (« Po12 (G1/0/1–4) », « Po3 (G1/0/1–2,5) », jamais de « … »),
+  et une seule pilule du mode contre le cercle (« Trunk · U 999 · T 100,101,102 »). Aucune étiquette ne couvre plus le nom
+  ni l'adresse IP d'un équipement ; celle qui manque de place attend le survol de son câble. Dans l'éditeur, le câble
+  survolé ou choisi ressort avec tout son faisceau et ses deux équipements, le reste s'estompe, et une barre au bas du plan
+  dit son branchement (« Source D1 G1/0/1–4 · Po12 ↔ Destination D2 … Mode Trunk (natif 999 · tagués 100, 101, 102) ») ; un
+  équipement survolé ou choisi fait ressortir tous ses câbles. « Étiquettes » (dans le menu de l'affichage, et dans la barre
+  d'une fenêtre très large) règle la densité : Épuré (un badge court par agrégat ou trunk, « Po12 · Trunk »), Équilibré
+  (par défaut : les interfaces aux bouts et la pilule du mode), Détaillé (en plus le nom et la note de chaque câble, et les
+  étiquettes qui manquent de place). Le nom d'un câble ne s'écrit donc plus sur le plan qu'en « Détaillé », ou si le câble
+  le demande dans son volet (« Libellés : Nom du lien ») ; le nom d'une relation reste montré. Le choix s'enregistre
+  avec le schéma (`affichage.densite`) ; le format ne change pas autrement, et rien n'est recalculé au mouvement de la
+  souris.
+- Schémas réseau, câbles parallèles sans agrégat (rangée 45) : plusieurs câbles entre deux mêmes équipements, sans
+  Port-Channel, n'ont plus qu'un badge par bout, posé hors des câbles et hors du nom de l'équipement. Des ports qui se
+  suivent dans l'ordre s'écrivent en plage (« 1/1–4 », « G1/0/1–4 ») ; croisés ou non consécutifs, ils s'écrivent en pile
+  dans une seule pastille, une ligne par câble, dans l'ordre où l'on voit les câbles (de haut en bas, ou de gauche à droite
+  pour un faisceau vertical). Deux suites en sens inverse : celle qui descend s'écrit en pile, pour que le croisement se
+  voie. Au milieu, une seule pilule si tous les câbles ont la même configuration ; sinon une pilule par configuration,
+  avec ses ports devant (« 1/1,4 : Access · U 10 », « 1/2 ↔ 1/3 : Trunk · U 999 · T 100,101 »), empilées dans l'ordre des
+  câbles. Pas de cercle ni de nom « Po » : c'est ce qui les distingue d'un agrégat. Dans l'éditeur, le brin survolé ou
+  choisi ressort seul, ses deux ports et sa configuration écrits sur lui, et la barre du bas dit son branchement de bout
+  en bout ; les étiquettes du faisceau s'estompent. Un câble qui a son propre réglage « Libellés », ou dont un port a été
+  déplacé à la main, garde ses étiquettes à lui. En révision, un port ou un VLAN caché reste un champ par câble. L'export
+  draw.io écrit la pile sur plusieurs lignes. Là où les ports ne sont pas montrés (mode simplifié, ports masqués par le
+  schéma), rien ne change : chaque câble garde sa pilule, sans nom de port devant. Rien ne change dans le fichier du
+  schéma : tout se calcule au dessin.
 - Révision : l'indice quand on hésite (39C avec les paliers de la 39B). Sur un trou, « Hésitant » (ou 2) laisse la bulle
   ouverte et y montre environ 30 % des lettres de chaque mot, tirées au hasard, à leur place, avec un champ pour tenter sa
   réponse. « Plus d'indice » (ou ↓) passe à 50 % puis 70 % sans changer les lettres déjà montrées ; au dernier palier,
@@ -50,6 +77,16 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   type : importée dans kyfRev, elle est reconnue. Le fichier .drawio d'un schéma ne change pas.
 
 ### Corrigé
+- Schémas réseau, faisceau plus large que l'icône (planche 46A) : des câbles parallèles sont écartés de 16 px, et le côté de
+  l'icône d'un switch n'en fait que 29. À partir de trois câbles, ceux du bord passaient à côté de l'icône, filaient
+  jusqu'à la hauteur de son centre, et celui du bas barrait le nom de l'équipement. Les câbles se posent maintenant en
+  éventail : ils gardent leurs 16 px sur tout le trajet, et se rapprochent sur les 20 à 30 derniers pixels pour arriver
+  sur le côté de l'icône, à intervalles égaux, dans le même ordre. Chaque bout se règle à part (vers un serveur, étroit,
+  l'éventail ne se forme que de son côté), pour les câbles droits, coudés et courbes, et pour les traits d'un agrégat. Un
+  faisceau qui tient sur le côté ne change pas : deux câbles, ou quatre qui arrivent par le dessus d'un switch. Les
+  badges, les pilules et le cercle d'un agrégat restent où ils étaient. L'image exportée dessine les mêmes tracés ; dans
+  un export draw.io, chaque câble reste un seul connecteur, attaché aux deux équipements. Rien ne change dans le
+  fichier du schéma.
 - Désinstallation en supprimant les réglages : une écriture que kyfRev n'avait pas finie (fermé net pendant qu'il
   enregistrait ses préférences) laissait un fichier « .ecriture » dans le dossier des réglages ; il s'en va aussi.
 - Fiche en pages : du texte disparaissait en bas et en haut des feuilles, sous l'écart entre deux feuilles, et ne revenait

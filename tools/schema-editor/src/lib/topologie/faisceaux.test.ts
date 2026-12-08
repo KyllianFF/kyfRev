@@ -126,7 +126,7 @@ describe("agrégat de liens : autant de traits que de câbles, sous un cercle", 
     expect(hauteurs(traitsDe(schema))).toEqual([-8, 0, 8]);
     expect(cerclesDe(schema).length).toBe(1);
     // En vue physique, les étiquettes de l'agrégat restent ce qu'elles étaient.
-    expect(textesDe(schema, "physique")).toEqual(["Trk1 · 1/1,1/2,1/3", "Trk1 · 1/1,1/2,1/3"]);
+    expect(textesDe(schema, "physique")).toEqual(["Trk1 (1/1–3)", "Trk1 (1/1–3)"]);
   });
 
   it("un câble ordinaire à côté d'un agrégat reste hors du cercle", () => {
@@ -135,7 +135,8 @@ describe("agrégat de liens : autant de traits que de câbles, sous un cercle", 
     const page = pageDe(schema);
     const [cercle, ...autres] = cerclesDe(schema);
     expect(autres).toEqual([]);
-    const y = (id: string) => page.liens.find((l) => l.lien.id === id)?.trace[0]?.y ?? Number.NaN;
+    // La hauteur du câble le long de son trajet : son premier point peut être posé sur l'icône, en éventail (46A).
+    const y = (id: string) => page.liens.find((l) => l.lien.id === id)?.trace[1]?.y ?? Number.NaN;
     // L'agrégat occupe 8 px ; le câble ordinaire est à un écart de câble de son trait le plus proche.
     expect(Math.abs(y(simple.id) - y(lien.id))).toBe(PAS_FAISCEAU / 2 + 16);
     expect(cercle?.y).toBe(y(lien.id));
@@ -268,9 +269,14 @@ describe("trunk : une annotation sur le câble, pas de cercle", () => {
     expect(cerclesDe(schema)).toEqual([]);
     expect(textesDe(schema)).toEqual(["Trunk · U 1 · T 10,20"]);
     expect([...annotationsDeVlan(schema, schema.liens).keys()]).toEqual([cables[0]?.id]);
-    // Des VLAN différents d'un câble à l'autre : chacun dit les siens.
+    // Des VLAN différents d'un câble à l'autre : chacun dit les siens. Là où la vue montre les interfaces, avec ses
+    // ports devant (rangée 45) ; en mode simplifié, qui ne montre aucun port, sans rien devant.
     ecrireVlansDuTrunk(schema, [ids[1] as string], { tagues: "30" });
     expect(textesDe(schema).sort()).toEqual(["Trunk · T 30", "Trunk · U 1 · T 10,20"]);
+    expect(textesDe(schema, "physique").filter((t) => t.includes("Trunk"))).toEqual([
+      "1/1 : Trunk · U 1 · T 10,20",
+      "1/2 : Trunk · T 30",
+    ]);
     // L'écart ne dépend pas du trunk.
     expect([...ecartsParalleles(schema.liens, faisceauxDe(schema, schema.liens)).values()].map(Math.abs)).toEqual([8, 8]);
   });

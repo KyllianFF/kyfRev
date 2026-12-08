@@ -171,10 +171,12 @@ describe("lisibilité des schémas (D50)", () => {
     schema.affichage = { ports: true, vlans: true };
     const page = mettreEnPage(schema, vue("physique"), new Set());
     const toutes = [...page.etiquettes.values()].flat();
-    expect(toutes.some((e) => e.genre === "vlan" && e.texte === "Access · U 10" && e.couleur === "#167a5a")).toBe(
-      true,
-    );
-    expect(toutes.filter((e) => e.genre === "port").length).toBe(6);
+    // Les deux câbles du switch au pare-feu forment un faisceau (rangée 45) : un badge par bout, et la pilule
+    // du seul câble en accès dit ses ports.
+    expect(
+      toutes.some((e) => e.genre === "vlan" && e.texte === "1/2 ↔ port2 : Access · U 10" && e.couleur === "#167a5a"),
+    ).toBe(true);
+    expect(toutes.filter((e) => e.genre === "port").map((e) => e.texte)).toEqual(["LAN1", "1/1", "1/2–3", "port2–3"]);
     const boites = toutes.map((e) => boiteEtiquette(e));
     const croisent = (a: (typeof boites)[number], b: (typeof boites)[number]) =>
       a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;

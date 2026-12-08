@@ -31,6 +31,9 @@
   import {
     AFFICHAGES,
     type Affichage,
+    type Densite,
+    DENSITES,
+    densiteDe,
     type Annotation,
     reglerTraceCables,
     type TraceCables,
@@ -63,6 +66,7 @@
   } from "../../lib/topologie/simplifie";
   import type { IconesDrawio } from "../../lib/topologie/drawio";
   import { ecrireSchema } from "../../lib/topologie/format";
+  import { type Branchement, texteDuBranchement } from "../../lib/topologie/lisibilite";
   import { type CompteRendu, type ImageImportee, type Importe } from "../../lib/topologie/importation";
   import { appliquerLesChoix, lireFichierChoisi, rangerImages, renommerImages } from "../../lib/topologie/garder";
   import { avisEnClair, coffreChiffre, estImage, estVide, exporterSchema, type FormatExport, imprimerSchema } from "../../lib/topologie/sorties";
@@ -516,6 +520,27 @@
       s.affichage = { ...(s.affichage ?? {}), [cle]: valeur };
     });
   }
+  /** La densité des étiquettes (44D) : réglage du schéma ; « Équilibré », le défaut, ne s'écrit pas. */
+  function reglerDensite(densite: Densite) {
+    editeur.agir((s) => {
+      const { densite: _avant, ...reste } = s.affichage ?? {};
+      const affichage = densite === "equilibre" ? reste : { ...reste, densite };
+      if (Object.keys(affichage).length > 0) s.affichage = affichage;
+      else delete s.affichage;
+    });
+  }
+  /** « Selon la vue » : les cases reviennent aux choix de la vue ; la densité, elle, reste. */
+  function affichageSelonLaVue() {
+    editeur.agir((s) => {
+      if (s.affichage?.densite) s.affichage = { densite: s.affichage.densite };
+      else delete s.affichage;
+    });
+  }
+  /** Le branchement du câble survolé ou choisi (44B), dit dans la barre au bas du plan. */
+  let branchement = $state<Branchement | null>(null);
+  let hauteurDuDetail = $state(0);
+  /** Pas pendant un exercice : la barre dirait ce qu'il faut retrouver. */
+  const detailMontre = $derived(branchement !== null && !exercice && !memoire);
   let planIpOuvert = $state(false);
   /** « Marquer dans les fiches… » (34D) : ce que ce schéma marque dans les fiches. */
   let marquageOuvert = $state(false);
@@ -1167,6 +1192,24 @@
 {/snippet}
 
 <!-- « Forme ▾ » (37C) : il remplace « Zone » ; les formes, puis les zones et annotations d'avant. -->
+{#snippet segmentsDeDensite(titre: string)}
+  <div class="segments" role="group" aria-labelledby={titre}>
+    {#each DENSITES as d (d.valeur)}
+      <button
+        type="button"
+        aria-pressed={densiteDe(schema) === d.valeur}
+        data-densite={d.valeur}
+        title={d.valeur === "epure"
+          ? "Un badge court par agrégat ou trunk ; les interfaces au survol"
+          : d.valeur === "equilibre"
+            ? "Les interfaces aux bouts des câbles et la pilule du mode"
+            : "Tout ce qui est écrit sur les câbles, notes comprises"}
+        onclick={() => reglerDensite(d.valeur)}>{d.nom}</button
+      >
+    {/each}
+  </div>
+{/snippet}
+
 {#snippet boutonForme(simple: boolean)}
   <span class="ancre ancre-formes">
     <button type="button" class="outil" aria-pressed={outil === "zone"} aria-expanded={menu === "formes"} aria-haspopup="menu" data-outil="forme" title="Dessiner une forme, une zone, une note ou une flèche" onclick={() => (menu = menu === "formes" ? null : "formes")}>
@@ -1455,6 +1498,12 @@
           {/each}
         </div>
       </span>
+      {#if !simplifie}
+        <span class="groupe separe densite-barre">
+          <span class="etiquette" id="etiquette-densite">Étiquettes</span>
+          {@render segmentsDeDensite("etiquette-densite")}
+        </span>
+      {/if}
       <span class="ressort"></span>
       {#if simplifie}
         <div class="zoom large" role="group" aria-label="Zoom">
@@ -1541,8 +1590,9 @@
     {/if}
 
     <div class="corps" class:avance={!simplifie || comparaison !== null}>
-      <div class="plan" class:avance={!simplifie}>
+      <div class="plan" class:avance={!simplifie} style="--leve: {detailMontre ? hauteurDuDetail : 0}px">
         <Canevas
+          bind:branchement
           bind:this={canevas}
           bind:grille
           bind:main
@@ -1585,15 +1635,18 @@
               {#if menu === "affichage"}
                 {@const actuel = affichageDe(schema, vueDe(schema.vue))}
                 <div class="menu menu-affichage" role="group" aria-label="Affichage">
+                  <span class="titre-menu" id="etiquette-densite-menu">Étiquettes</span>
+                  <div class="densite-menu">{@render segmentsDeDensite("etiquette-densite-menu")}</div>
+                  <hr />
                   {#each AFFICHAGES as a (a.valeur)}
                     <label>
                       <input type="checkbox" checked={actuel[a.valeur]} onchange={(ev) => basculerAffichage(a.valeur, ev.currentTarget.checked)} />
                       {a.nom}
                     </label>
                   {/each}
-                  {#if schema.affichage}
+                  {#if AFFICHAGES.some((a) => schema.affichage?.[a.valeur] !== undefined)}
                     <hr />
-                    <button type="button" onclick={() => editeur.agir((s) => delete s.affichage)}>Selon la vue</button>
+                    <button type="button" onclick={affichageSelonLaVue}>Selon la vue</button>
                   {/if}
                 </div>
               {/if}
@@ -1607,6 +1660,27 @@
             {#if nombreAvertissements > 0}· <button type="button" class="lien-texte" onclick={() => { editeur.selection = []; voletOuvert = true; }}>{nombreAvertissements} point(s) à vérifier</button>{/if}
           </p>
           {/if}
+          </div>
+        {/if}
+        {#if detailMontre && branchement}
+          <!-- Le branchement du câble survolé ou choisi (44B) : par-dessus le bas du plan, qui ne change pas de taille. -->
+          <div class="detail-branchement" role="status" aria-label={texteDuBranchement(branchement)} bind:clientHeight={hauteurDuDetail}>
+            {#each [["Source", branchement.source], ["Destination", branchement.destination]] as const as [role, bout], rang (role)}
+              {#if rang === 1}<span class="fleche" aria-hidden="true">↔</span>{/if}
+              <span class="bout" aria-hidden="true">
+                <span class="role">{role}</span>
+                <b>{bout.equipement}</b>
+                <code>{[bout.interfaces, bout.agregat].filter(Boolean).join(" · ")}</code>
+              </span>
+            {/each}
+            {#if branchement.mode}
+              <span class="bout" aria-hidden="true">
+                <span class="role">Mode</span>
+                <b>{branchement.mode}</b>
+                {#if branchement.vlans}<span class="vlans">({branchement.vlans})</span>{/if}
+              </span>
+            {/if}
+            <span class="precisions" aria-hidden="true">{branchement.precisions}</span>
           </div>
         {/if}
         {#if rechercheOuverte}
@@ -2321,6 +2395,94 @@
     overflow: hidden;
   }
 
+  /* Le branchement du câble survolé ou choisi (44B) : une barre au bas du plan, qui ne prend pas le pointeur. */
+  .detail-branchement {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 4;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 14px;
+    min-height: 44px;
+    padding: 6px 12px;
+    border-top: 1px solid var(--bordure);
+    background: var(--surface);
+    color: var(--texte);
+    font-size: 13px;
+    pointer-events: none;
+  }
+
+  .detail-branchement .bout {
+    display: grid;
+    grid-template-columns: auto auto auto;
+    align-items: baseline;
+    column-gap: 5px;
+    min-width: 0;
+  }
+
+  .detail-branchement .role {
+    grid-column: 1 / -1;
+    color: var(--texte-secondaire);
+    font-size: 10.5px;
+    line-height: 13px;
+  }
+
+  .detail-branchement b {
+    font-weight: 600;
+  }
+
+  .detail-branchement code {
+    padding: 1px 6px;
+    border-radius: 6px;
+    background: var(--surface-2);
+    font-family: var(--police-code);
+    font-size: 12px;
+    overflow-wrap: anywhere;
+  }
+
+  .detail-branchement .fleche {
+    color: var(--principale);
+    font-size: 15px;
+    font-weight: 700;
+  }
+
+  .detail-branchement .precisions {
+    margin-left: auto;
+    color: var(--texte-secondaire);
+    font-size: 12px;
+  }
+
+  /* Les commandes du plan passent au-dessus de la barre, le temps qu'elle est là. */
+  .plan .pied {
+    transform: translateY(calc(-1 * var(--leve, 0px)));
+    transition: transform var(--duree);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .plan .pied {
+      transition: none;
+    }
+  }
+
+  .densite-menu {
+    display: flex;
+    padding: 0 6px 4px;
+  }
+
+  .densite-menu :global(.segments) {
+    flex: 1;
+  }
+
+  /* Trois segments dans la largeur du menu, qui garde la sienne : il tient dans un plan de 470 pixels. */
+  .densite-menu :global(.segments button) {
+    flex: 1;
+    min-height: 30px;
+    padding: 0 6px;
+  }
+
   .volet {
     display: grid;
     grid-template-rows: minmax(0, 1fr);
@@ -2460,6 +2622,25 @@
     color: var(--surface);
     font-size: 13px;
     box-shadow: 0 8px 24px rgb(0 0 0 / 0.2);
+  }
+
+  /* Fenêtre étroite : le menu de l'affichage s'ouvre vers la gauche de son bouton, pour tenir dans le plan. */
+  @media (max-width: 620px) {
+    .commandes .menu-affichage {
+      right: 0;
+      left: auto;
+    }
+  }
+
+  /* La densité des étiquettes : dans la barre d'une fenêtre très large ; sinon, en tête du menu « Affichage ». */
+  .densite-barre {
+    display: none;
+  }
+
+  @media (min-width: 1700px) {
+    .densite-barre {
+      display: inline-flex;
+    }
   }
 
   /* Les cinq vues tiennent côte à côte dans une fenêtre large ; sinon, une liste. */

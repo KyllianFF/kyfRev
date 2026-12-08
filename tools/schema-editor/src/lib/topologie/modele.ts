@@ -589,7 +589,7 @@ export type Schema = {
    */
   cablesCourbes?: true;
   /** Ce qui est affiché (D50) ; sinon, ce que prévoit la vue. */
-  affichage?: Partial<Affichage>;
+  affichage?: Partial<Affichage> & { densite?: Densite };
   /**
    * Étiquettes de classement posées à la main sur l'accueil (31E : « Lycée », « Client »…), pas celles des câbles ;
    * la clé n'est écrite que s'il y en a. Une version qui ne les connaît pas les perd en réécrivant le schéma.
@@ -647,6 +647,20 @@ export const AFFICHAGES: { valeur: keyof Affichage; nom: string }[] = [
   { valeur: "annotations", nom: "Notes, textes et flèches" },
   { valeur: "zones", nom: "Zones" },
 ];
+
+/**
+ * Densité des étiquettes des câbles (44D). Épuré : un badge court par agrégat ou trunk, les interfaces au
+ * survol ; Équilibré : les interfaces aux bouts et la pilule du mode ; Détaillé : en plus, nom et note des
+ * câbles, et les étiquettes qui manquent de place montrées quand même.
+ */
+export type Densite = "epure" | "equilibre" | "detaille";
+export const DENSITES: { valeur: Densite; nom: string }[] = [
+  { valeur: "epure", nom: "Épuré" },
+  { valeur: "equilibre", nom: "Équilibré" },
+  { valeur: "detaille", nom: "Détaillé" },
+];
+/** La densité d'un schéma : « Équilibré » s'il n'en dit rien. */
+export const densiteDe = (schema: Pick<Schema, "affichage">): Densite => schema.affichage?.densite ?? "equilibre";
 
 export const schemaVide = (titre = "Schéma réseau"): Schema => ({
   format: FORMAT,

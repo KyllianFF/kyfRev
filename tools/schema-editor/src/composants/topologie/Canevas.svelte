@@ -36,6 +36,7 @@
     seRedimensionne,
     sousLesCables,
     dessinerEtiquette,
+    etiquettesDuBrin,
     dessinerRenvoi,
     dessinerMarque,
     type Etiquette,
@@ -95,6 +96,7 @@
     type Outil,
     tirerCable,
   } from "../../lib/topologie/simplifie";
+  import { type Branchement, branchementDe, cablesDuFaisceau, enEvidence } from "../../lib/topologie/lisibilite";
   import type { Repere } from "../../lib/topologie/pannes";
   import type { TonEcart } from "../../lib/topologie/memoire";
   import { adoucir, type Boite, DUREE_GLISSEMENT, englobante, glissement, partieVisible } from "../../lib/topologie/recadrage";
@@ -116,6 +118,7 @@
     trouves = null,
     simplifie = false,
     outil = $bindable("choisir"),
+    branchement = $bindable(null),
     pose = $bindable(null),
     genreRelation = "dependance",
     formeOutil = "rectangle",
@@ -175,6 +178,8 @@
     reperes?: Repere[];
     /** Les écarts d'un schéma refait de mémoire (34C), sur le plan du modèle : ce qui manque en tirets, ce qui est faux. */
     ecarts?: Map<string, TonEcart> | null;
+    /** Le branchement du câble (ou du faisceau) survolé ou seul choisi, dit en clair (44B) ; lu par le parent. */
+    branchement?: Branchement | null;
   } = $props();
 
   const PAS = 20;
@@ -351,7 +356,7 @@
   });
 
   // Tracés et étiquettes : la même mise en page que les aperçus et les exports (D50).
-  const page = $derived(mettreEnPage(dessine, v, caches, editeur.cable?.lien));
+  const page = $derived(mettreEnPage(dessine, v, caches, editeur.cable?.lien, { survol: true }));
   const affichage = $derived(page.affichage);
   const traces = $derived(page.liens);
   const tracesRelations = $derived(page.relations);
@@ -595,6 +600,80 @@
   }
   /** Équipement survolé : ses câbles ressortent. */
   let survole = $state<string | null>(null);
+  /** Câble ou relation survolé : son faisceau et ses deux équipements ressortent (44B). */
+  let survolLien = $state<string | null>(null);
+
+  // --- Mise en évidence (rangée 44) : ce que l'on survole, sinon ce que l'on a choisi, ressort ; le reste s'estompe. ---
+
+  /** Rien n'est mis en évidence pendant qu'on tire un câble, qu'on pose un objet ou qu'on fait glisser quelque chose. */
+  const evidencePossible = $derived(
+    outil === "choisir" && !editeur.cable && pose === null && !plan && !(geste && (!("bouge" in geste) || geste.bouge)),
+  );
+  /** Le câble dont on lit le branchement : celui survolé, sinon le seul faisceau choisi. */
+  const lienDuFoyer = $derived.by(() => {
+    if (!evidencePossible || survole) return null;
+    const cables = dessine.liens;
+    if (survolLien) return cables.some((l) => l.id === survolLien) ? survolLien : null;
+    const choisi = cables.filter((l) => editeur.selection.includes(l.id));
+    const [premier] = choisi;
+    if (!premier || choisi.length !== editeur.selection.length) return null;
+    const faisceau = new Set(cablesDuFaisceau(dessine, cables, premier).map((l) => l.id));
+    return choisi.every((l) => faisceau.has(l.id)) ? premier.id : null;
+  });
+  const evidence = $derived.by(() => {
+    if (!evidencePossible) return undefined;
+    const foyer = survolLien
+      ? { liens: [survolLien], equipements: [] }
+      : survole
+        ? { liens: [], equipements: [survole] }
+        : {
+            liens: editeur.selection.filter((id) => !parId.has(id)),
+            equipements: editeur.selection.filter((id) => parId.has(id)),
+          };
+    return enEvidence(
+      dessine,
+      traces.map((t) => t.lien),
+      tracesRelations.map((t) => t.relation),
+      foyer,
+    );
+  });
+  // La mise en page « Détaillé » ne se calcule qu'au premier survol, puis se garde tant que le schéma ne change pas :
+  // passer d'un câble à l'autre ne recalcule rien.
+  const pageDetaillee = $derived(
+    page.densite === "detaille"
+      ? page
+      : mettreEnPage({ ...dessine, affichage: { ...dessine.affichage, densite: "detaille" } }, v, caches, editeur.cable?.lien),
+  );
+  /**
+   * Le câble du foyer, quand il est l'un des brins d'un faisceau de câbles parallèles (45D) : lui seul ressort,
+   * avec ses deux ports et sa configuration ; les étiquettes du faisceau, qui parlent pour tous, s'estompent.
+   */
+  const brinDuFoyer = $derived(lienDuFoyer !== null && page.paralleles.has(lienDuFoyer) ? lienDuFoyer : null);
+  /** Une étiquette du faisceau portée par le brin du foyer : elle n'est pas la sienne, elle s'estompe avec les autres. */
+  const duFaisceau = (e: Etiquette) => brinDuFoyer !== null && e.id === brinDuFoyer && e.cle !== "nom";
+  /** Les étiquettes détaillées de ce qui est en évidence, que le repos ne montre pas déjà telles quelles. */
+  const etiquettesDeDetail = $derived.by(() => {
+    if (!evidence) return [];
+    const detail: Etiquette[] = brinDuFoyer ? etiquettesDuBrin(dessine, caches, page, brinDuFoyer) : [];
+    if (page.densite === "detaille") return detail;
+    for (const id of evidence.liens) {
+      const repos = page.etiquettes.get(id) ?? [];
+      for (const e of pageDetaillee.etiquettes.get(id) ?? []) {
+        // Du brin, « Détaillé » n'ajoute que son nom : ses ports et son VLAN viennent d'être écrits sur lui.
+        if (duFaisceau(e)) continue;
+        if (!repos.some((x) => x.cle === e.cle && x.texte === e.texte)) detail.push(e);
+      }
+    }
+    return detail;
+  });
+  /** Les étiquettes du repos qu'une étiquette détaillée remplace le temps du survol (le badge court d'« Épuré »). */
+  const remplacees = $derived(
+    new Set(etiquettesDeDetail.filter((e) => !duFaisceau(e)).map((e) => `${e.id}|${e.cle}`)),
+  );
+  $effect(() => {
+    const dit = lienDuFoyer ? (branchementDe(dessine, dessine.liens, lienDuFoyer) ?? null) : null;
+    untrack(() => (branchement = dit));
+  });
 
   const groupesTries = $derived(
     [...schema.groupes].sort(
@@ -1131,11 +1210,13 @@
       // L'écart entre le point saisi et la courbe ne compte pas : la courbe ne saute pas sous le pointeur.
       return { genre: "courbure", decal: courbureVers(bouts.de, bouts.vers, point) - bouts.courbure };
     }
-    const k = segmentProche(t.trace, point);
-    const debut = t.trace[k] as Point;
-    const fin = t.trace[k + 1] as Point;
+    // Les segments de sa route : l'éventail d'un faisceau large (46A) ajoute des points à ses bouts, pas des coins.
+    const trace = t.ossature ?? t.trace;
+    const k = segmentProche(trace, point);
+    const debut = trace[k] as Point;
+    const fin = trace[k + 1] as Point;
     // Le segment du milieu d'un Z : son palier, qui reste en place quand les équipements bougent.
-    if (t.route?.forme.startsWith("z") && t.trace.length === 4 && k === 1) {
+    if (t.route?.forme.startsWith("z") && trace.length === 4 && k === 1) {
       const axe = t.route.forme === "z-vertical" ? "y" : "x";
       const base =
         t.route.palier ?? Math.round((a.position[axe] + b.position[axe]) / 2) + (t.route.milieu ?? 0);
@@ -1144,11 +1225,11 @@
     // Un autre segment d'un câble coudé : ses coins deviennent des points de passage.
     const vertical = Math.abs(debut.x - fin.x) < 0.5;
     if (t.coude && (vertical || Math.abs(debut.y - fin.y) < 0.5)) {
-      const coins = (t.trace.length === 2 ? t.trace : t.trace.slice(1, -1)).map((p) => ({
+      const coins = (trace.length === 2 ? trace : trace.slice(1, -1)).map((p) => ({
         x: Math.round(p.x),
         y: Math.round(p.y),
       }));
-      const decales = t.trace.length === 2 ? [0, 1] : [k - 1, k].filter((i) => i >= 0 && i < coins.length);
+      const decales = trace.length === 2 ? [0, 1] : [k - 1, k].filter((i) => i >= 0 && i < coins.length);
       return { genre: "coins", coins, decales, axe: vertical ? "x" : "y" };
     }
     // Un câble droit : un point de passage là où on l'a saisi, dans le segment le plus proche.
@@ -2318,6 +2399,7 @@
   class:texte={outil === "texte"}
   class:effacer={outil === "effacer"}
   class:simplifie
+  class:foyer={evidence !== undefined}
   role="application"
   aria-label="Plan du schéma réseau : faites glisser un équipement du plateau, ou choisissez-le puis cliquez ici. Tab passe d'un objet à l'autre, Entrée le choisit, Suppr retire la sélection, Ctrl+Z annule. Se déplacer : molette ou deux doigts, flèches, Espace ou H et glisser ; zoom : Ctrl+molette ou pincer, + et −, 0 pour tout voir ; Alt maintenu pendant un déplacement : sans grille ni aimantation. Une étiquette se prend et se tire ; sa poignée la fait pivoter par crans de 15° (R au clavier, Alt : au degré près)"
   tabindex="0"
@@ -2472,6 +2554,12 @@
       class:ecart-manquant={ecarts?.get(t.lien.id) === "manquant"}
       class:ecart-faux={ecarts?.get(t.lien.id) === "faux"}
       class:relie={survole !== null && (t.lien.a.equipement === survole || t.lien.b.equipement === survole)}
+      class:vif={evidence?.liens.has(t.lien.id)}
+      style="--epaisseur: {t.trait.epaisseur}px"
+      onpointerenter={() => (survolLien = t.lien.id)}
+      onpointerleave={() => {
+        if (survolLien === t.lien.id) survolLien = null;
+      }}
       data-id={t.lien.id}
       role="button"
       tabindex="0"
@@ -2545,7 +2633,17 @@
   {/each}
 
   {#each tracesRelations as t (t.relation.id)}
-    <g class="relation" class:choisi={choisis.has(t.relation.id)}>
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <g
+      class="relation"
+      class:choisi={choisis.has(t.relation.id)}
+      class:vif={evidence?.liens.has(t.relation.id)}
+      style="--epaisseur: {t.trait.epaisseur}px"
+      onpointerenter={() => (survolLien = t.relation.id)}
+      onpointerleave={() => {
+        if (survolLien === t.relation.id) survolLien = null;
+      }}
+    >
       <path
         d={cheminDe(t.trace)}
         fill="none"
@@ -2606,6 +2704,8 @@
       {#if cible}
         <g
           class="etiquette"
+          class:vif={e.id !== undefined && evidence?.liens.has(e.id) && !duFaisceau(e)}
+          class:remplacee={remplacees.has(`${e.id}|${e.cle}`)}
           class:choisie={memeCible(etiquette, cible)}
           data-etiquette="{e.id}|{e.cle}"
           role="button"
@@ -2617,10 +2717,18 @@
           {@html dessinerEtiquette(e)}
         </g>
       {:else}
-        {@html dessinerEtiquette(e)}
+        <g class="etiquette" class:vif={e.id !== undefined && evidence?.liens.has(e.id) && !duFaisceau(e)}>{@html dessinerEtiquette(e)}</g>
       {/if}
     {/each}
   </g>
+  <!-- Le détail de ce qui est en évidence : il paraît sans rien déplacer, et ne se prend pas à la main. -->
+  {#if etiquettesDeDetail.length > 0}
+    <g class="etiquettes detail" aria-hidden="true">
+      {#each etiquettesDeDetail as e (`${e.id}|${e.cle}`)}
+        <g class="etiquette vif">{@html dessinerEtiquette(e)}</g>
+      {/each}
+    </g>
+  {/if}
 
   <!-- Les câbles vers une autre page (30A) : un clic mène à l'équipement d'en face. -->
   {#each editeur.renvois.filter((r) => !caches.has(r.equipement)) as r (`${r.lien.id}|${r.cle}`)}
@@ -2652,6 +2760,7 @@
       class:choisi={choisis.has(e.id)}
       class:verrouille={e.verrou}
       class:estompe={trouves !== null && !trouves.has(e.id)}
+      class:vif={evidence?.nets.has(e.id)}
       class:depart={tirage?.depart === e.id}
       class:ecart-manquant={ecarts?.get(e.id) === "manquant"}
       class:ecart-faux={ecarts?.get(e.id) === "faux"}
@@ -2710,6 +2819,9 @@
       {#if choisis.has(e.id)}
         {@const c = cadreDe(e)}
         <rect x={c.x0} y={c.y0} width={c.x1 - c.x0} height={c.y1 - c.y0} rx="9" class="cadre-objet" />
+      {:else if evidence?.accentues.has(e.id)}
+        <!-- Un bout du câble en évidence, ou l'équipement survolé : cerclé d'accent, sans être choisi. -->
+        <rect x={b.x0 - 3} y={b.y0 - 3} width={b.x1 - b.x0 + 6} height={b.y1 - b.y0 + 6} rx="8" class="cadre-accent" />
       {/if}
       {#if !simplifie && !e.verrou && def.ports.length + e.interfaces.length > 0}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -3470,6 +3582,8 @@
   }
 
   .mini-carte {
+    /* La barre de détail d'un câble (44B) la soulève, le temps qu'elle est là. */
+    transform: translateY(calc(-1 * var(--leve, 0px)));
     position: absolute;
     right: 10px;
     bottom: 10px;
@@ -3700,6 +3814,62 @@
 
   .lien.relie > .trait {
     filter: drop-shadow(0 0 2.5px var(--focus));
+  }
+
+  /* Mise en évidence (rangée 44) : ce qui est survolé ou choisi garde sa netteté, épaissi et à la couleur d'accent ;
+     le reste s'estompe. Seules des opacités et des traits changent : rien ne se déplace. */
+  .lien,
+  .relation,
+  .equipement,
+  .etiquette {
+    transition: opacity 120ms ease-out 60ms;
+  }
+
+  .canevas.foyer .lien:not(.vif),
+  .canevas.foyer .relation:not(.vif),
+  .canevas.foyer .equipement:not(.vif),
+  .canevas.foyer .etiquette:not(.vif) {
+    opacity: 0.25;
+  }
+
+  .canevas.foyer .lien.vif > .trait,
+  .canevas.foyer .relation.vif > path:first-child {
+    stroke: var(--principale);
+    stroke-width: calc(var(--epaisseur) + 1.2px);
+  }
+
+  .canevas.foyer .lien.vif :global(ellipse) {
+    stroke: var(--principale);
+    stroke-width: 2.2px;
+  }
+
+  /* Le halo des câbles de l'équipement survolé ferait double emploi avec l'accent. */
+  .canevas.foyer .lien.relie > .trait {
+    filter: none;
+  }
+
+  .canevas.foyer .etiquette.remplacee {
+    opacity: 0;
+  }
+
+  .etiquettes.detail :global(rect) {
+    stroke: var(--principale);
+  }
+
+  .cadre-accent {
+    fill: none;
+    stroke: var(--principale);
+    stroke-width: 2;
+    pointer-events: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .lien,
+    .relation,
+    .equipement,
+    .etiquette {
+      transition: none;
+    }
   }
 
   .adresse {

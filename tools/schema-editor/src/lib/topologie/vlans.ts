@@ -239,7 +239,53 @@ export function basculerMembre(schema: Schema, lienId: string, cote: "a" | "b", 
   agregat.membres.push(interfaceId);
 }
 
-/** Texte du bout d'un câble agrégé : « Trk1 · 1/1,2/1 ». */
+/**
+ * Des noms d'interfaces écrits en plages, sans rien couper : « G1/0/1 » à « G1/0/4 » donnent « G1/0/1–4 »,
+ * « G1/0/1, G1/0/2, G1/0/5 » donnent « G1/0/1–2,5 », et les membres d'une pile restent séparés
+ * (« G1/0/1, G2/0/1 »). Seul le dernier nombre d'un nom se range en suite.
+ */
+export function plages(noms: string[]): string {
+  // Par préfixe, dans l'ordre de leur première apparition ; un nom sans numéro final reste tel quel.
+  const groupes: { prefixe: string; numeros: number[]; seul: boolean }[] = [];
+  for (const nom of noms) {
+    const coupe = /^(.*?)(\d+)$/.exec(nom);
+    const prefixe = coupe ? (coupe[1] as string) : nom;
+    let groupe = groupes.find((g) => g.prefixe === prefixe && g.seul === !coupe);
+    if (!groupe) {
+      groupe = { prefixe, numeros: [], seul: !coupe };
+      groupes.push(groupe);
+    }
+    if (coupe) groupe.numeros.push(Number(coupe[2]));
+  }
+  return groupes
+    .map(({ prefixe, numeros, seul }) => {
+      if (seul) return prefixe;
+      const suites: [number, number][] = [];
+      for (const n of [...new Set(numeros)].sort((a, b) => a - b)) {
+        const derniere = suites.at(-1);
+        if (derniere && n === derniere[1] + 1) derniere[1] = n;
+        else suites.push([n, n]);
+      }
+      return prefixe + suites.map(([a, b]) => (a === b ? `${a}` : `${a}–${b}`)).join(",");
+    })
+    .join(", ");
+}
+
+/**
+ * Des noms d'interfaces qui se suivent sans trou sur un même préfixe, dans l'ordre donné : en montant
+ * (« 1/1, 1/2, 1/3 »), en descendant (« 1/3, 1/2, 1/1 »), ou ni l'un ni l'autre.
+ */
+export function suiteDe(noms: string[]): "montante" | "descendante" | undefined {
+  if (noms.length < 2) return undefined;
+  const coupes = noms.map((n) => /^(.*?)(\d+)$/.exec(n));
+  if (coupes.some((c) => !c) || new Set(coupes.map((c) => c?.[1])).size !== 1) return undefined;
+  const numeros = coupes.map((c) => Number(c?.[2]));
+  if (numeros.every((n, i) => i === 0 || n === (numeros[i - 1] as number) + 1)) return "montante";
+  if (numeros.every((n, i) => i === 0 || n === (numeros[i - 1] as number) - 1)) return "descendante";
+  return undefined;
+}
+
+/** Texte du bout d'un câble agrégé, écrit en entier : « Po12 (G1/0/1–4) », « Trk1 (1/1, 2/1) ». */
 export function texteAgregat(schema: Schema, bout: Extremite): string | undefined {
   const agregat = agregatDe(schema, bout);
   if (!agregat) return undefined;
@@ -247,5 +293,5 @@ export function texteAgregat(schema: Schema, bout: Extremite): string | undefine
   const noms = agregat.membres
     .map((m) => equipement?.interfaces.find((i) => i.id === m)?.nom)
     .filter((n): n is string => Boolean(n));
-  return noms.length ? `${agregat.nom} · ${noms.join(",")}` : agregat.nom;
+  return noms.length ? `${agregat.nom} (${plages(noms)})` : agregat.nom;
 }

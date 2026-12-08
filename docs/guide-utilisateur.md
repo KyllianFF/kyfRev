@@ -404,7 +404,21 @@ plateau du bas, on tire un câble d'un équipement à un autre sans choisir de p
 adresse IP à un équipement, un type et un nombre de câbles à une liaison, et l'on pose du texte où l'on veut. « Avancé »
 règle le reste : interfaces, VLAN, vues, diagnostic. C'est le même schéma dans les deux. Sur une liaison, « Agrégat de
 liens » regroupe plusieurs câbles (ils se voient tous, sous un cercle) et « Trunk » demande ses VLAN, non tagué et tagués,
-écrits sur le câble (« Trunk · U 1 · T 10,20,30 ») ; les deux se cumulent. Au clic droit sur la carte d'un schéma, ou dans son Détail : « Exporter… », « Partager » (son image
+écrits sur le câble (« Trunk · U 1 · T 10,20,30 ») ; les deux se cumulent. Les câbles d'un même agrégat ne s'étiquettent
+qu'une fois : un badge par bout, en entier (« Po12 (G1/0/1–4) »), et une pilule contre le cercle. En mode avancé, le câble
+ou l'équipement survolé (ou choisi) ressort et le reste du plan s'estompe ; pour un câble, une barre au bas du plan dit son
+branchement en clair, source, destination, mode et VLAN. Dans le menu de l'affichage (l'œil, en bas à gauche du plan),
+« Étiquettes » règle leur densité pour ce schéma : « Épuré » ne garde qu'un badge court par agrégat ou trunk (les
+interfaces paraissent au survol), « Équilibré » montre les interfaces aux bouts et la pilule du mode, « Détaillé » ajoute
+le nom et la note de chaque câble et montre les étiquettes qui manquaient de place. Le nom d'un câble ne s'écrit donc sur
+le plan qu'en « Détaillé », ou si ce câble le demande dans son volet. Plusieurs câbles tirés entre deux mêmes équipements
+sans agrégat n'ont eux aussi qu'un badge par bout : une plage si leurs ports se suivent dans l'ordre (« 1/1–4 »), sinon une
+pile, une ligne par câble, de haut en bas comme on voit les câbles (de gauche à droite s'ils sont verticaux). Si tous ont la
+même configuration, une seule pilule le dit ; sinon chaque configuration a la sienne, avec ses ports devant (« 1/1,4 :
+Access · U 10 », « 1/2 ↔ 1/3 : Trunk · U 999 · T 100,101 »). Survolez ou choisissez l'un de ces câbles : lui seul ressort,
+avec ses deux ports et sa configuration, et la barre du bas dit d'où il part et où il arrive. Quand ces câbles sont
+trop nombreux pour le côté de l'icône, ils s'y posent en éventail : écartés le long du trajet, rapprochés juste avant
+l'équipement. Au clic droit sur la carte d'un schéma, ou dans son Détail : « Exporter… », « Partager » (son image
 va dans le presse-papiers) et « Imprimer… ». Un export draw.io montre le schéma comme kyfRev, dans la vue montrée et
 avec l'affichage choisi : noms et adresses, étiquettes des ports et des câbles, câbles parallèles côte à côte, agrégats
 sous leur cercle ; avec les icônes de kyfRev ou les formes réseau de draw.io. Il porte aussi le modèle complet : c'est lui

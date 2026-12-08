@@ -14,6 +14,7 @@ import type {
   Affichage,
   Annotation,
   CleEtiquette,
+  Densite,
   Equipement,
   FormeLien,
   Groupe,
@@ -26,12 +27,15 @@ import type {
   Support,
   Vue,
 } from "./modele";
-import { COURBURE_MAX, interfaceDe, RELATIONS_SYMETRIQUES } from "./modele";
+import { COURBURE_MAX, densiteDe, interfaceDe, RELATIONS_SYMETRIQUES } from "./modele";
+import { badgeCourt } from "./lisibilite";
 import {
   agregatDe,
   configDuBout,
   enAgregat,
   estTrunk,
+  plages,
+  suiteDe,
   texteAcces,
   texteAgregat,
   texteTrunk,
@@ -468,6 +472,140 @@ export function traceDuLien(
   return estCoude(schema, lien)
     ? traceCoudee(de.position, vers.position, lien.points, ecart, bornes, routeDuPalier(lien) ?? route)
     : traceEntre(de.position, vers.position, lien.points, ecart, bornes);
+}
+
+/** Ce qu'un câble garde entre lui et le coin de l'icône, sur le côté où il se pose (46A). */
+const MARGE_EVENTAIL = 2.5;
+/** La longueur de l'éventail le long du câble : 20 pixels quand la place y est, jamais moins de 4. */
+const [EVENTAIL_COURT, EVENTAIL_LONG] = [4, 20];
+
+/** Les bornes de la boîte sur l'axe `n` qui passe par `c`. */
+function etendueSur(boite: Boite, c: Point, n: Point): [number, number] {
+  const coins = [
+    [boite.x0, boite.y0],
+    [boite.x1, boite.y0],
+    [boite.x0, boite.y1],
+    [boite.x1, boite.y1],
+  ].map(([x, y]) => ((x as number) - c.x) * n.x + ((y as number) - c.y) * n.y);
+  return [Math.min(...coins), Math.max(...coins)];
+}
+
+/** Où la droite qui part de `o` dans la direction `u` sort de la boîte (en pixels depuis `o`) ; rien si elle la manque. */
+function sortieDe(boite: Boite, o: Point, u: Point): number | undefined {
+  let [t0, t1] = [Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY];
+  for (const [p, d, min, max] of [
+    [o.x, u.x, boite.x0, boite.x1],
+    [o.y, u.y, boite.y0, boite.y1],
+  ] as [number, number, number, number][]) {
+    if (Math.abs(d) < 1e-9) {
+      if (p < min || p > max) return undefined;
+      continue;
+    }
+    const [x, y] = [(min - p) / d, (max - p) / d];
+    t0 = Math.max(t0, Math.min(x, y));
+    t1 = Math.min(t1, Math.max(x, y));
+  }
+  return t1 >= t0 ? t1 : undefined;
+}
+
+/**
+ * Le bout d'un trait d'un faisceau plus large que le côté de l'icône : le point où il se pose sur ce côté, à sa
+ * place parmi les autres, et le point où il rejoint son trajet. `points` et `axe` partent de l'équipement ;
+ * `suite` est le rang du premier point gardé ensuite. Rien si le faisceau tient sur le côté. `bords` : le
+ * premier point des deux traits du bord du faisceau ; l'un d'eux hors de l'icône, et le faisceau la manque, même
+ * s'il tiendrait sur son côté (un trait en biais qui part d'au-dessus d'elle, une courbe décalée selon sa corde).
+ */
+function boutEnEventail(
+  points: Point[],
+  axe: Point[],
+  equipement: Pick<Equipement, "type" | "position" | "taille">,
+  demi: number,
+  courbe: boolean,
+  bords: Point[],
+): { tete: Point[]; suite: number } | undefined {
+  const [depart, suivant, premier] = [axe[0] as Point, axe[1] as Point, points[0] as Point];
+  const longueur = Math.hypot(suivant.x - depart.x, suivant.y - depart.y);
+  if (longueur === 0) return undefined;
+  const c = equipement.position;
+  const u = { x: (suivant.x - depart.x) / longueur, y: (suivant.y - depart.y) / longueur };
+  const n = { x: -u.y, y: u.x };
+  const deCote = (p: Point) => (p.x - c.x) * n.x + (p.y - c.y) * n.y;
+  const enLong = (p: Point) => (p.x - c.x) * u.x + (p.y - c.y) * u.y;
+  const boite = boiteDe(equipement);
+  const [m0, m1] = etendueSur(boite, c, n);
+  const [bas, haut] = [m0 + MARGE_EVENTAIL, m1 - MARGE_EVENTAIL];
+  const milieu = deCote(depart);
+  const dehors = (p: Point) => p.x < boite.x0 - 0.01 || p.x > boite.x1 + 0.01 || p.y < boite.y0 - 0.01 || p.y > boite.y1 + 0.01;
+  if (milieu - demi >= bas - 0.01 && milieu + demi <= haut + 0.01 && !bords.some(dehors)) return undefined;
+  // Le faisceau se serre s'il est plus large que le côté ; s'il y tient mais en déborde, il glisse seulement.
+  const moitie = Math.min(demi, Math.max(0, haut - bas) / 2);
+  const centre = haut < bas ? (m0 + m1) / 2 : Math.max(bas + moitie, Math.min(haut - moitie, milieu));
+  const sien = deCote(premier);
+  const pose = centre + Math.max(-1, Math.min(1, (sien - milieu) / demi)) * moitie;
+  // Un trait déjà posé sur l'icône, à sa place : il y reste.
+  if (!dehors(premier) && Math.abs(pose - sien) < 0.01) return undefined;
+  const origine = { x: c.x + n.x * pose, y: c.y + n.y * pose };
+  const t = sortieDe(boite, origine, u);
+  if (t === undefined) return undefined;
+  const sur = { x: origine.x + u.x * t, y: origine.y + u.y * t };
+  // La place le long du trait : jusqu'à son premier coin, ou jusqu'à la moitié d'un trait droit ou courbe (l'autre
+  // moitié revient à l'autre bout).
+  const libre = (courbe || points.length === 2 ? enLong(points.at(-1) as Point) / 2 : enLong(points[1] as Point)) - t;
+  // Trop peu de place, ou un trait qui garde sa ligne (seul son départ manquait l'icône) : il part du côté, sans coude.
+  if (libre <= EVENTAIL_COURT || (!courbe && Math.abs(pose - sien) < 0.01)) return { tete: [sur], suite: 1 };
+  // Assez long pour que la pente reste douce quand le trait vient de loin.
+  const cible = t + Math.max(EVENTAIL_COURT, Math.min(Math.max(EVENTAIL_LONG, Math.abs(sien - pose) * 1.6), libre * 0.6));
+  if (!courbe) return { tete: [sur, { x: c.x + n.x * sien + u.x * cible, y: c.y + n.y * sien + u.y * cible }], suite: 1 };
+  // Une courbe : elle se rejoint là où elle est assez loin de l'icône.
+  const j = points.findIndex((p, i) => i > 0 && enLong(p) >= cible);
+  if (j < 1) return undefined;
+  const [avant, apres] = [points[j - 1] as Point, points[j] as Point];
+  const k = Math.max(0, Math.min(1, (cible - enLong(avant)) / (enLong(apres) - enLong(avant) || 1)));
+  return { tete: [sur, { x: avant.x + (apres.x - avant.x) * k, y: avant.y + (apres.y - avant.y) * k }], suite: j };
+}
+
+/**
+ * L'éventail (46A). Des câbles parallèles sont écartés de 16 pixels, et le côté de l'icône d'un switch n'en fait
+ * que 29 : à partir de trois câbles, ceux du bord passaient à côté de l'icône. Ils gardent ici leur écart le long
+ * du trajet, et se rapprochent sur les derniers pixels pour se poser sur le côté de l'icône, chacun à sa place.
+ *
+ * `tracer` rend le tracé d'un trait décalé de `ecart` ; `demi` est la demi-largeur du faisceau entier. Chaque bout
+ * se règle à part, et un faisceau qui tient sur le côté n'est pas touché : le tracé rendu est alors celui de `tracer`.
+ */
+export function enEventail(
+  tracer: (ecart: number) => Point[],
+  de: Pick<Equipement, "type" | "position" | "taille">,
+  vers: Pick<Equipement, "type" | "position" | "taille">,
+  ecart: number,
+  demi: number,
+  courbe = false,
+): Point[] {
+  const brut = tracer(ecart);
+  if (demi <= 0 || brut.length < 2) return brut;
+  const axe = tracer(0);
+  if (axe.length < 2) return brut;
+  const bords = [tracer(demi), tracer(-demi)];
+  const debut = boutEnEventail(
+    brut,
+    axe,
+    de,
+    demi,
+    courbe,
+    bords.map((b) => b[0] as Point),
+  );
+  const fin = boutEnEventail(
+    [...brut].reverse(),
+    [...axe].reverse(),
+    vers,
+    demi,
+    courbe,
+    bords.map((b) => b.at(-1) as Point),
+  );
+  if (!debut && !fin) return brut;
+  const [d, f] = [debut ?? { tete: [brut[0] as Point], suite: 1 }, fin ?? { tete: [brut.at(-1) as Point], suite: 1 }];
+  // Deux éventails qui se chevaucheraient (une courbe très courte) : le tracé reste comme il était.
+  if (d.suite > brut.length - f.suite) return brut;
+  return [...d.tete, ...brut.slice(d.suite, brut.length - f.suite), ...[...f.tete].reverse()];
 }
 
 /** Le tracé qu'un câble suit vraiment : le sien, sinon celui du schéma. */
@@ -1367,14 +1505,23 @@ export type Etiquette = {
   ancre?: Point;
   /** En révision (34A) : son texte en morceaux, dont des champs ; `texte` est alors ce qui se voit. */
   morceaux?: Morceau[];
+  /**
+   * Écrite sur plusieurs lignes (45B) : les ports d'un bout de faisceau, un par ligne, dans l'ordre où l'on
+   * voit ses câbles. `texte` les dit alors à la suite, séparés d'une virgule.
+   */
+  lignes?: string[];
 };
 
 const largeurDe = (texte: string, taille: number) => texte.length * taille * 0.58 + 10;
 
+/** Hauteur d'une ligne dans une étiquette qui en a plusieurs, et rayon de ses coins. */
+const PAS_LIGNE = 12;
+export const RAYON_PILE = 8;
+
 /** Le cadre d'une étiquette, droit (avant sa rotation). */
 export function cadreEtiquette(e: Etiquette, marge = 1): Boite {
-  const l = largeurDe(e.texte, e.taille) / 2 + marge;
-  const h = (e.taille + 6) / 2 + marge;
+  const l = (e.lignes ? Math.max(...e.lignes.map((t) => largeurDe(t, e.taille))) : largeurDe(e.texte, e.taille)) / 2 + marge;
+  const h = (e.lignes ? e.lignes.length * PAS_LIGNE + 6 : e.taille + 6) / 2 + marge;
   return { x0: e.x - l, y0: e.y - h, x1: e.x + l, y1: e.y + h };
 }
 
@@ -1385,15 +1532,15 @@ export function dessinerEtiquette(e: Etiquette): string {
   const b = cadreEtiquette(e, 0);
   const contour = e.couleur ?? BORDURE;
   const tournee = e.angle ? ` transform="rotate(${e.angle} ${e.x.toFixed(1)} ${e.y.toFixed(1)})"` : "";
+  const attributs = `text-anchor="middle" fill="${e.genre === "vlan" && e.couleur ? e.couleur : SECONDAIRE}" font-size="${e.taille}"${e.genre === "port" ? "" : ' font-weight="600"'}`;
   return [
     e.titre || tournee ? `<g${tournee}>${e.titre ? `<title>${echapper(e.titre)}</title>` : ""}` : "",
-    `<rect x="${b.x0.toFixed(1)}" y="${b.y0.toFixed(1)}" width="${(b.x1 - b.x0).toFixed(1)}" height="${(b.y1 - b.y0).toFixed(1)}" rx="${((b.y1 - b.y0) / 2).toFixed(1)}" fill="${SURFACE}" stroke="${contour}"${e.couleur ? ' stroke-width="1.5"' : ""}/>`,
-    texteDeMorceaux(
-      e.x,
-      e.y + e.taille * 0.36,
-      e.morceaux ?? [e.texte],
-      `text-anchor="middle" fill="${e.genre === "vlan" && e.couleur ? e.couleur : SECONDAIRE}" font-size="${e.taille}"${e.genre === "port" ? "" : ' font-weight="600"'}`,
-    ),
+    `<rect x="${b.x0.toFixed(1)}" y="${b.y0.toFixed(1)}" width="${(b.x1 - b.x0).toFixed(1)}" height="${(b.y1 - b.y0).toFixed(1)}" rx="${(e.lignes ? RAYON_PILE : (b.y1 - b.y0) / 2).toFixed(1)}" fill="${SURFACE}" stroke="${contour}"${e.couleur ? ' stroke-width="1.5"' : ""}/>`,
+    e.lignes
+      ? e.lignes
+          .map((ligne, i) => texteSvg(e.x, b.y0 + 3 + PAS_LIGNE * (i + 0.5) + e.taille * 0.36, ligne, attributs))
+          .join("")
+      : texteDeMorceaux(e.x, e.y + e.taille * 0.36, e.morceaux ?? [e.texte], attributs),
     e.titre || tournee ? "</g>" : "",
   ].join("");
 }
@@ -1459,14 +1606,55 @@ export function abregerVlans(texte: string, maximum = VLAN_MAX): string {
 export type ATaguer = {
   id: string;
   trace: Point[];
+  /** Le texte de chaque bout ; plusieurs lignes (séparées d'un retour) pour les ports d'un faisceau écrits en pile. */
   ports?: [string | undefined, string | undefined];
   nom?: string;
-  vlan?: { texte: string; couleur?: string };
+  /** `prefixe` : les ports que cette configuration concerne (45C), écrits devant elle et jamais coupés. */
+  vlan?: { texte: string; couleur?: string; prefixe?: string };
   /** Ses étiquettes placées ou tournées à la main. */
   poses?: PosesDuLien;
+  /**
+   * Le porteur des étiquettes d'un faisceau (44A) : l'axe du faisceau, sa demi-largeur et son cercle. Ses
+   * badges de bout se posent hors du faisceau, sa pilule contre le cercle.
+   */
+  axe?: Point[];
+  demi?: number;
+  cercle?: Marque;
+  /** Son faisceau : les traits de ce faisceau-là ne gênent pas ses propres étiquettes, posées juste à côté. */
+  faisceau?: string;
+  /**
+   * Des câbles parallèles sans agrégat (45A) : les badges de bout se posent en entier après le bord de
+   * l'équipement, jamais à cheval sur son icône.
+   */
+  paralleles?: boolean;
+  /**
+   * Sa pilule fait partie d'une pile (45C), une par configuration du faisceau : `rang` est sa place dans la
+   * pile `cle`, dans l'ordre où l'on voit les câbles. Les pilules d'une pile se posent ensemble.
+   */
+  pile?: { cle: string; rang: number };
+  /**
+   * Un brin lu seul dans son faisceau (45D) : ses étiquettes se posent sur lui, jamais à côté, où elles
+   * seraient sur le câble voisin.
+   */
+  surLeTrace?: boolean;
 };
 
-type Candidat = { e: Etiquette; cout: number };
+/** Un obstacle des étiquettes ; `faisceau` : les traits d'un faisceau, que ses propres étiquettes longent. */
+export type Obstacle = Boite & { faisceau?: string };
+
+/** Réglages du placement : zones où aucune étiquette ne se pose, et où ranger celles qui manquent de place. */
+export type OptionsDePlacement = {
+  /** Les blocs « nom + adresse IP » : une étiquette calculée ne les couvre jamais. */
+  interdits?: Boite[];
+  /** Si donné, une étiquette qui en chevaucherait une autre y est rangée au lieu d'être montrée. */
+  serrees?: Map<string, Etiquette[]>;
+};
+
+/** Gêne au-delà de laquelle une étiquette manque de place (surface commune pondérée, en px²). */
+const GENE_TOLEREE = 48;
+
+/** Une place possible ; `avec` : les autres étiquettes d'une pile, qui se posent avec elle ou pas du tout. */
+type Candidat = { e: Etiquette; cout: number; avec?: Etiquette[] };
 
 /**
  * Places possibles d'une étiquette le long d'un tracé, chacune avec son coût :
@@ -1477,18 +1665,22 @@ function autourDuTrace(
   parcours: ReturnType<typeof parcourir>,
   distances: { d: number; cout: number }[],
   base: Omit<Etiquette, "x" | "y">,
+  demiFaisceau = 0,
+  surLeTrace = false,
 ): Candidat[] {
   const demi = boiteEtiquette({ ...base, x: 0, y: 0 }, 0);
   const candidats: Candidat[] = [];
   for (const { d, cout } of distances) {
     const { p, n } = parcours.a(d);
-    candidats.push({ e: { ...base, x: p.x, y: p.y }, cout });
+    // Sur un faisceau, jamais sur ses traits : l'étiquette se pose à côté.
+    if (demiFaisceau === 0) candidats.push({ e: { ...base, x: p.x, y: p.y }, cout });
+    if (surLeTrace) continue;
     const etendue = Math.abs(n.x) * demi.x1 + Math.abs(n.y) * demi.y1;
     const prefere = n.y < -0.1 || (Math.abs(n.y) <= 0.1 && n.x > 0) ? 1 : -1;
     for (const sens of [prefere, -prefere]) {
       for (const [ecart, surcout] of [
-        [etendue + 3, 14],
-        [3 * etendue + 10, 120],
+        [demiFaisceau + etendue + 3, demiFaisceau ? 0 : 14],
+        [demiFaisceau + 3 * etendue + 10, 120],
       ] as const) {
         candidats.push({
           e: { ...base, x: p.x + n.x * sens * ecart, y: p.y + n.y * sens * ecart },
@@ -1501,6 +1693,81 @@ function autourDuTrace(
 }
 
 /**
+ * Places de la pilule d'un faisceau : contre son cercle, d'un côté puis de l'autre, puis en glissant le long
+ * de l'axe. Jamais sur le cercle, qu'elle cacherait avec les traits.
+ */
+function contreLeCercle(
+  parcours: ReturnType<typeof parcourir>,
+  ou: number,
+  cercle: Marque,
+  base: Omit<Etiquette, "x" | "y">,
+): Candidat[] {
+  const demi = boiteEtiquette({ ...base, x: 0, y: 0 }, 0);
+  const candidats: Candidat[] = [];
+  for (const glisse of [0, 8, -8, 16, -16, 24, -24, 32, -32, 48, -48]) {
+    const d = ou + glisse;
+    if (d < 0 || d > parcours.total) continue;
+    const { p, n } = parcours.a(d);
+    const etendue = Math.abs(n.x) * demi.x1 + Math.abs(n.y) * demi.y1;
+    const prefere = n.y < -0.1 || (Math.abs(n.y) <= 0.1 && n.x > 0) ? 1 : -1;
+    for (const sens of [prefere, -prefere]) {
+      const ecart = cercle.rx + 3 + etendue;
+      candidats.push({
+        e: { ...base, x: p.x + n.x * sens * ecart, y: p.y + n.y * sens * ecart },
+        cout: Math.abs(glisse) + (sens === prefere ? 0 : 2),
+      });
+    }
+  }
+  return candidats;
+}
+
+/**
+ * Places d'une pile de pilules (45C), à côté de son faisceau : autour du milieu, d'un côté puis de l'autre.
+ * Le long d'un faisceau plutôt horizontal, elles s'empilent en travers, la première en haut ; le long d'un
+ * faisceau plutôt vertical, elles se suivent de haut en bas, toutes contre lui.
+ */
+function enPile(
+  parcours: ReturnType<typeof parcourir>,
+  bases: Omit<Etiquette, "x" | "y">[],
+  demiFaisceau: number,
+): Candidat[] {
+  const candidats: Candidat[] = [];
+  const demis = bases.map((base) => boiteEtiquette({ ...base, x: 0, y: 0 }, 0));
+  // Le haut de chaque pilule dans la pile, 3 px entre deux, et la hauteur du tout.
+  const hauts: number[] = [];
+  let hauteur = -3;
+  for (const demi of demis) {
+    hauts.push(hauteur + 3);
+    hauteur += 2 * demi.y1 + 3;
+  }
+  for (const d of autourDuMilieu(parcours.total)) {
+    const { p, n } = parcours.a(d);
+    const couche = Math.abs(n.y) >= Math.abs(n.x);
+    const prefere = n.y < -0.1 || (Math.abs(n.y) <= 0.1 && n.x > 0) ? 1 : -1;
+    for (const sens of [prefere, -prefere]) {
+      const dessus = n.y * sens < 0;
+      const es = bases.map((base, rang) => {
+        const demi = demis[rang] as Boite;
+        const haut = hauts[rang] as number;
+        const ecart = demiFaisceau + Math.abs(n.x) * demi.x1 + Math.abs(n.y) * demi.y1 + 3;
+        // En travers : la dernière pilule contre le faisceau quand la pile est au-dessus de lui, la première
+        // quand elle est en dessous. Le long : la pile centrée sur le point.
+        const glisse = couche
+          ? dessus
+            ? haut + 2 * demi.y1 - hauteur
+            : haut
+          : haut + demi.y1 - hauteur / 2;
+        return { ...base, x: p.x + n.x * sens * ecart, y: p.y + n.y * sens * ecart + glisse };
+      });
+      const [premiere, ...avec] = es;
+      if (premiere)
+        candidats.push({ e: premiere, avec, cout: Math.abs(d - parcours.total / 2) + (sens === prefere ? 0 : 2) });
+    }
+  }
+  return candidats;
+}
+
+/**
  * Place les étiquettes (D50, D51) sans qu'elles se chevauchent ni couvrent un
  * équipement ou son nom. Une pastille de port part du bout de son câble et
  * glisse le long du tracé ; faute de place, elle se met à côté du câble, puis
@@ -1508,38 +1775,61 @@ function autourDuTrace(
  * place libre, la moins recouverte (couvrir un nom, qui la cacherait, coûte
  * plus que frôler une autre étiquette).
  */
-export function placerEtiquettes(elements: ATaguer[], obstacles: Boite[]): Map<string, Etiquette[]> {
+export function placerEtiquettes(
+  elements: ATaguer[],
+  obstacles: Obstacle[],
+  options: OptionsDePlacement = {},
+): Map<string, Etiquette[]> {
   const poses: Boite[] = [];
   const resultat = new Map<string, Etiquette[]>();
-  const choisir = (candidats: Candidat[]): Etiquette | undefined => {
+  const interdits = options.interdits ?? [];
+  const choisir = (tous: Candidat[], faisceau?: string): { choix: Candidat; gene: number } | undefined => {
+    // Une candidate, et celles de sa pile : elles se posent ensemble.
+    const ensemble = (c: Candidat) => (c.avec ? [c.e, ...c.avec] : [c.e]);
+    // Aucune place ne couvre un nom ni une adresse IP : ces candidates sont écartées d'emblée.
+    const candidats = interdits.length
+      ? tous.filter(
+          (c) =>
+            !ensemble(c).some((e) => {
+              const b = boiteEtiquette(e, 1);
+              return interdits.some((i) => chevauche(i, b));
+            }),
+        )
+      : tous;
     if (candidats.length === 0) return undefined;
     // Seuls comptent les obstacles et étiquettes proches des candidates.
-    const boites = candidats.map((c) => boiteEtiquette(c.e, 2));
-    const zone = boites.reduce((z, b) => ({
+    const boites = candidats.map((c) => ensemble(c).map((e) => boiteEtiquette(e, 2)));
+    const zone = boites.flat().reduce((z, b) => ({
       x0: Math.min(z.x0, b.x0),
       y0: Math.min(z.y0, b.y0),
       x1: Math.max(z.x1, b.x1),
       y1: Math.max(z.y1, b.y1),
     }));
-    const proches = obstacles.filter((o) => chevauche(o, zone));
+    const proches = obstacles.filter((o) => chevauche(o, zone) && (o.faisceau === undefined || o.faisceau !== faisceau));
     const posees = poses.filter((o) => chevauche(o, zone));
-    let meilleur: Etiquette | undefined;
+    let meilleur: Candidat | undefined;
     let moindre = Number.POSITIVE_INFINITY;
     for (const [k, c] of candidats.entries()) {
-      const b = boites[k] as Boite;
       let gene = 0;
-      for (const o of proches) gene += 3 * recouvrement(b, o);
-      for (const o of posees) gene += 2 * recouvrement(b, o);
-      if (gene === 0) return c.e;
+      for (const b of boites[k] as Boite[]) {
+        for (const o of proches) gene += 3 * recouvrement(b, o);
+        for (const o of posees) gene += 2 * recouvrement(b, o);
+      }
+      if (gene === 0) return { choix: c, gene };
       if (gene < moindre) {
         moindre = gene;
-        meilleur = c.e;
+        meilleur = c;
       }
     }
-    return meilleur;
+    return meilleur ? { choix: meilleur, gene: moindre } : undefined;
   };
-  const poser = (id: string, e: Etiquette | undefined) => {
+  const poser = (id: string, e: Etiquette | undefined, gene = 0) => {
     if (!e) return;
+    // Faute de place, elle attend le survol de son câble : elle ne gêne alors pas les suivantes.
+    if (options.serrees && gene > GENE_TOLEREE) {
+      options.serrees.set(id, [...(options.serrees.get(id) ?? []), e]);
+      return;
+    }
     poses.push(boiteEtiquette(e, 2));
     resultat.set(id, [...(resultat.get(id) ?? []), e]);
   };
@@ -1549,23 +1839,37 @@ export function placerEtiquettes(elements: ATaguer[], obstacles: Boite[]): Map<s
     el: ATaguer;
     cle: CleEtiquette;
     base: Omit<Etiquette, "x" | "y">;
-    distances: (total: number) => { d: number; cout: number }[];
+    distances: (parcours: ReturnType<typeof parcourir>) => { d: number; cout: number }[];
   };
   const aPlacer: Aplacer[] = [];
   for (const el of elements) {
     for (const [rang, texte] of (el.ports ?? []).entries()) {
       if (!texte) continue;
+      // Les ports d'un bout de faisceau écrits en pile (45B) : une ligne par câble, dans l'ordre où on les voit.
+      const lignes = texte.split("\n");
+      const base: Omit<Etiquette, "x" | "y"> =
+        lignes.length > 1
+          ? { texte: lignes.join(", "), taille: 10, genre: "port", lignes }
+          : // Le badge d'un faisceau s'écrit en entier (« Po12 (G1/0/1–4) »), jamais coupé d'un « … ».
+            { texte: el.axe || el.cercle ? texte : abreger(texte, 22), taille: 10, genre: "port" };
       aPlacer.push({
         el,
         cle: rang === 0 ? "port-a" : "port-b",
-        base: { texte: abreger(texte, 22), taille: 10, genre: "port" },
-        distances: (total) => {
+        base,
+        distances: ({ total, a }) => {
           const fin = Math.max(10, Math.min(total * 0.45, 160));
           const distances: { d: number; cout: number }[] = [];
           // Passé la moitié du câble, la pastille se rapprocherait de l'autre bout : plus coûteux.
           // Au-delà, une pastille n'appartiendrait plus visiblement à son bout.
           const loin = Math.max(8, Math.min(total - 8, fin + 140));
-          for (let d = 8; d <= loin; d += 4)
+          // Le badge de câbles parallèles part en entier après le bord de l'équipement (45A).
+          let debut = 8;
+          if (el.paralleles) {
+            const { n } = a(rang === 0 ? 0 : total);
+            const demi = boiteEtiquette({ ...base, x: 0, y: 0 }, 0);
+            debut = Math.min(loin, 7 + Math.abs(n.y) * demi.x1 + Math.abs(n.x) * demi.y1);
+          }
+          for (let d = debut; d <= loin; d += 4)
             distances.push({ d: rang === 0 ? d : total - d, cout: d + Math.max(0, d - fin) * 2 });
           return distances;
         },
@@ -1579,17 +1883,19 @@ export function placerEtiquettes(elements: ATaguer[], obstacles: Boite[]): Map<s
     ] as const) {
       if (!texte) continue;
       const court = genre === "vlan" ? abregerVlans(texte) : abreger(texte);
+      // Les ports d'une configuration (45C) s'écrivent devant elle, en entier : seule la liste des VLAN se coupe.
+      const prefixe = genre === "vlan" && el.vlan?.prefixe ? `${el.vlan.prefixe} : ` : "";
       aPlacer.push({
         el,
         cle: genre,
         base: {
-          texte: court,
+          texte: prefixe + court,
           taille: genre === "nom" ? 11 : 10,
           genre,
           ...(couleur ? { couleur } : {}),
-          ...(genre === "vlan" && court !== texte ? { titre: texte } : {}),
+          ...(court !== texte ? { titre: prefixe + texte } : {}),
         },
-        distances: (total) => autourDuMilieu(total).map((d) => ({ d, cout: Math.abs(d - total / 2) })),
+        distances: ({ total }) => autourDuMilieu(total).map((d) => ({ d, cout: Math.abs(d - total / 2) })),
       });
     }
   }
@@ -1602,13 +1908,43 @@ export function placerEtiquettes(elements: ATaguer[], obstacles: Boite[]): Map<s
     const angle = pose(a)?.angle;
     poser(a.el.id, { ...a.base, ...centre, ...(angle ? { angle } : {}), id: a.el.id, cle: a.cle, ancre });
   }
+  // Tournée seulement : elle garde sa place calculée, la place qu'il lui faut tournée.
+  const baseDe = (a: Aplacer) => {
+    const angle = pose(a)?.angle;
+    return { ...a.base, ...(angle ? { angle } : {}), id: a.el.id, cle: a.cle };
+  };
+  const enPileDe = (a: Aplacer) => (a.cle === "vlan" && !pose(a)?.place ? a.el.pile : undefined);
+  const piles = new Set<string>();
   for (const a of aPlacer) {
     if (pose(a)?.place) continue;
-    const parcours = parcourir(a.el.trace);
-    const angle = pose(a)?.angle;
-    // Tournée seulement : elle garde sa place calculée, la place qu'il lui faut tournée.
-    const base = { ...a.base, ...(angle ? { angle } : {}), id: a.el.id, cle: a.cle };
-    poser(a.el.id, choisir(autourDuTrace(parcours, a.distances(parcours.total), base)));
+    const axe = a.el.axe ?? a.el.trace;
+    const parcours = parcourir(axe);
+    const pile = enPileDe(a);
+    if (pile) {
+      // Les pilules d'une pile (45C) se posent ensemble, à la première rencontrée : toutes, ou aucune.
+      if (piles.has(pile.cle)) continue;
+      piles.add(pile.cle);
+      const siennes = aPlacer
+        .filter((x) => enPileDe(x)?.cle === pile.cle)
+        .sort((x, y) => (enPileDe(x)?.rang ?? 0) - (enPileDe(y)?.rang ?? 0));
+      const ensemble = choisir(enPile(parcours, siennes.map(baseDe), a.el.demi ?? 0), a.el.faisceau);
+      for (const [rang, e] of [ensemble?.choix.e, ...(ensemble?.choix.avec ?? [])].entries())
+        poser((siennes[rang] as Aplacer).el.id, e, ensemble?.gene);
+      continue;
+    }
+    const base = baseDe(a);
+    const autour = autourDuTrace(parcours, a.distances(parcours), base, a.el.demi ?? 0, a.el.surLeTrace);
+    const cercle = a.cle === "vlan" ? a.el.cercle : undefined;
+    const choix = choisir(
+      cercle
+        ? [
+            ...contreLeCercle(parcours, placeSurLeTrace(axe, cercle).t * parcours.total, cercle, base),
+            ...autour.map((c) => ({ ...c, cout: c.cout + 200 })),
+          ]
+        : autour,
+      a.el.faisceau,
+    );
+    poser(a.el.id, choix?.choix.e, choix?.gene);
   }
   return resultat;
 }
@@ -1652,6 +1988,14 @@ export type AnnotationVlan = { texte: string; couleur?: string };
 export const sAnnoteDeSonVlan = (schema: Schema, lien: Lien): boolean =>
   estTrunk(schema, lien) || vlanDAcces(schema, lien) !== undefined;
 
+/** L'annotation VLAN d'un câble, la sienne, qu'un câble parallèle dise la même ou non. */
+export function annotationDuLien(schema: Schema, lien: Lien): AnnotationVlan | undefined {
+  const acces = estTrunk(schema, lien) ? undefined : vlanDAcces(schema, lien);
+  if (acces === undefined) return estTrunk(schema, lien) ? { texte: texteTrunk(schema, lien) } : undefined;
+  const couleur = schema.vlans.find((v) => v.numero === acces)?.couleur;
+  return { texte: texteAcces(acces), ...(couleur ? { couleur } : {}) };
+}
+
 /**
  * Les annotations VLAN des câbles, par câble : « Trunk · U 1 · T 10,20 » pour un trunk, « Access · U 30 »
  * pour un câble en accès qui a son VLAN. Des câbles parallèles aux mêmes VLAN n'en portent qu'une, sur le
@@ -1662,13 +2006,8 @@ export function annotationsDeVlan(schema: Schema, liens: Lien[]): Map<string, An
   const paires = new Map<string, { lien: Lien; annotation: AnnotationVlan }[]>();
   const annotations = new Map<string, AnnotationVlan>();
   for (const lien of liens) {
-    const acces = estTrunk(schema, lien) ? undefined : vlanDAcces(schema, lien);
-    if (!estTrunk(schema, lien) && acces === undefined) continue;
-    const couleur = acces !== undefined ? schema.vlans.find((v) => v.numero === acces)?.couleur : undefined;
-    const annotation: AnnotationVlan =
-      acces !== undefined
-        ? { texte: texteAcces(acces), ...(couleur ? { couleur } : {}) }
-        : { texte: texteTrunk(schema, lien) };
+    const annotation = annotationDuLien(schema, lien);
+    if (!annotation) continue;
     if (enAgregat(schema, lien)) {
       annotations.set(lien.id, annotation);
       continue;
@@ -1739,6 +2078,18 @@ const boiteMarque = (m: Marque): Boite => ({
   y1: m.y + m.rx + 1,
 });
 
+/** Ce qu'occupent les traits d'un faisceau, en carrés le long de son axe (obstacles des étiquettes). */
+function emprisesDuFaisceau(axe: Point[], demi: number): Boite[] {
+  const parcours = parcourir(axe);
+  const pas = Math.max(8, demi * 2);
+  const boites: Boite[] = [];
+  for (let d = pas / 2; d < parcours.total; d += pas) {
+    const { p } = parcours.a(d);
+    boites.push({ x0: p.x - demi - 1, y0: p.y - demi - 1, x1: p.x + demi + 1, y1: p.y + demi + 1 });
+  }
+  return boites;
+}
+
 /** Épaisseur au plus des traits d'un faisceau qui en compte plusieurs : serrés, ils restent distincts. */
 const EPAISSEUR_FAISCEAU = 2.4;
 /** Ce que la légende dit du cercle. */
@@ -1781,22 +2132,60 @@ export type MiseEnPage = {
     route?: Route;
     brins?: Point[][];
     cercle?: Marque;
+    /**
+     * Le tracé d'avant l'éventail (46A), quand le câble en a un : ses coins sont ceux de sa route, sans les deux
+     * points que l'éventail ajoute à un bout. Le canevas s'en sert pour savoir quel segment on saisit.
+     */
+    ossature?: Point[];
   }[];
   /** `fleche` : relation orientée (une paire haute disponibilité n'en a pas). */
   relations: { relation: Relation; trace: Point[]; trait: Trait; nom: string; fleche: boolean; courbe: boolean }[];
   etiquettes: Map<string, Etiquette[]>;
+  /**
+   * Dans l'éditeur seulement : les étiquettes qui manquent de place en « Épuré » et « Équilibré ». Elles ne se
+   * montrent qu'au survol ou à la sélection de leur câble. Un aperçu ou un export n'en a pas : il dessine tout.
+   */
+  auSurvol: Map<string, Etiquette[]>;
+  /**
+   * Les câbles parallèles sans agrégat regroupés (45A), chacun avec la clé de son faisceau : leurs badges de
+   * bout et leurs pilules sont au faisceau, portés par l'un d'eux ; seul le nom d'un câble reste à lui.
+   */
+  paralleles: Map<string, string>;
   affichage: Affichage;
+  densite: Densite;
 };
 
 /** Tracés et étiquettes d'un schéma : la même mise en page à l'écran et à l'export (D50). */
-export function mettreEnPage(schema: Schema, v: Vue, caches: Set<string>, sauf?: string): MiseEnPage {
+export function mettreEnPage(
+  schema: Schema,
+  v: Vue,
+  caches: Set<string>,
+  sauf?: string,
+  /**
+   * `survol` : l'éditeur, où une étiquette qui manque de place peut attendre le survol de son câble.
+   * `sansParalleles` : chaque câble garde ses étiquettes (en révision, où un port caché est un champ à lui).
+   */
+  options: { survol?: boolean; sansParalleles?: boolean } = {},
+): MiseEnPage {
   const affichage = affichageDe(schema, v);
+  const densite = densiteDe(schema);
+  const [epure, detaille] = [densite === "epure", densite === "detaille"];
   const parId = new Map(schema.equipements.map((e) => [e.id, e]));
   const visibles = liensVisibles(schema, v).filter(
     (l) => !caches.has(l.a.equipement) && !caches.has(l.b.equipement) && l.id !== sauf,
   );
   const faisceaux = faisceauxDe(schema, visibles);
   const ecarts = ecartsParalleles(visibles, faisceaux);
+  // La demi-largeur de chaque faisceau de câbles parallèles, traits d'agrégat compris : s'il est plus large que
+  // le côté de l'icône, ses câbles s'y posent en éventail (46A).
+  const demiTraits = (l: Lien) => (((faisceaux.get(l.id)?.brins ?? 1) - 1) * PAS_FAISCEAU) / 2;
+  const paireDe = (l: Lien) => [l.a.equipement, l.b.equipement].sort().join("|");
+  const largeurs = new Map<string, number>();
+  for (const l of visibles) {
+    if (l.points.length > 0) continue;
+    const cle = paireDe(l);
+    largeurs.set(cle, Math.max(largeurs.get(cle) ?? 0, Math.abs(ecarts.get(l.id) ?? 0) + demiTraits(l)));
+  }
   const routes = choisirRoutes(
     schema,
     visibles,
@@ -1815,11 +2204,26 @@ export function mettreEnPage(schema: Schema, v: Vue, caches: Set<string>, sauf?:
     return texteAgregat(schema, bout) ?? interfaceDe(schema, bout)?.nom;
   };
   const aTaguer: ATaguer[] = [];
-  const marques: Boite[] = [];
+  const elements = new Map<string, ATaguer>();
+  const marques: Obstacle[] = [];
   // Le trunk, et le câble en accès qui a son VLAN, s'annotent sur le câble dans toutes les vues, sauf si le
   // schéma masque les VLAN des câbles.
   const annotationsVlan =
     schema.affichage?.vlans !== false ? annotationsDeVlan(schema, visibles) : new Map<string, AnnotationVlan>();
+  // Ce qu'un câble écrit de son VLAN, d'après son annotation : en « Épuré », le badge court d'un trunk seulement.
+  const vlanAffiche = (lien: Lien, annotation: AnnotationVlan | undefined): AnnotationVlan | undefined => {
+    // Une seule étiquette par câble : celle du mode (trunk, accès) tient lieu d'étiquette de VLAN.
+    const court = epure && (enAgregat(schema, lien) || (estTrunk(schema, lien) && annotation !== undefined));
+    return epure
+      ? court
+        ? { texte: badgeCourt(schema, lien, schema.affichage?.vlans !== false) ?? "" }
+        : undefined
+      : sAnnoteDeSonVlan(schema, lien)
+        ? annotation
+        : affichage.vlans
+          ? vlanDuLien(schema, lien)
+          : undefined;
+  };
   // Les câbles d'un même agrégat : ils partagent un cercle.
   const grappes = new Map<string, { rang: number; lien: Lien; ecart: number; brins: number }[]>();
   for (const lien of visibles) {
@@ -1828,19 +2232,17 @@ export function mettreEnPage(schema: Schema, v: Vue, caches: Set<string>, sauf?:
     if (!a || !b) continue;
     const ecart = ecarts.get(lien.id) ?? 0;
     const faisceau = faisceaux.get(lien.id);
-    const trace = traceDuLien(schema, lien, a, b, ecart, routes.get(lien.id));
+    // Un câble qui a des points de passage suit sa propre route : seuls ses traits comptent.
+    const demi = lien.points.length > 0 ? demiTraits(lien) : (largeurs.get(paireDe(lien)) ?? 0);
+    const courbe = estCourbe(schema, lien);
+    const tracer = (e: number) => traceDuLien(schema, lien, a, b, e, routes.get(lien.id));
+    const ossature = tracer(ecart);
+    const trace = enEventail(tracer, a, b, ecart, demi, courbe);
     // Un agrégat : un trait par port, de part et d'autre de l'axe du câble.
     const brins =
       faisceau && faisceau.brins > 1
         ? Array.from({ length: faisceau.brins }, (_, k) =>
-            traceDuLien(
-              schema,
-              lien,
-              a,
-              b,
-              ecart + (k - (faisceau.brins - 1) / 2) * PAS_FAISCEAU,
-              routes.get(lien.id),
-            ),
+            enEventail(tracer, a, b, ecart + (k - (faisceau.brins - 1) / 2) * PAS_FAISCEAU, demi, courbe),
           )
         : undefined;
     if (faisceau) {
@@ -1861,14 +2263,23 @@ export function mettreEnPage(schema: Schema, v: Vue, caches: Set<string>, sauf?:
       trace,
       trait: traitDuLien(lien),
       coude,
-      courbe: estCourbe(schema, lien),
+      courbe,
       ...(route ? { route } : {}),
       ...(brins ? { brins } : {}),
+      ...(trace.length === ossature.length && trace.every((p, i) => p.x === ossature[i]?.x && p.y === ossature[i]?.y)
+        ? {}
+        : { ossature }),
     });
+    // Le réglage propre au câble passe avant la densité du schéma (44D) : « Épuré » tait les interfaces,
+    // « Détaillé » les montre toutes, avec le nom et la note du câble, qu'il est seul à écrire.
     const libelles = lien.libelles;
-    const ports = libelles ? libelles === "ports" || libelles === "tout" : affichage.ports;
-    const nom = libelles ? libelles === "nom" || libelles === "tout" : affichage.nomsCables;
-    aTaguer.push({
+    const ports = libelles
+      ? libelles === "ports" || libelles === "tout"
+      : !epure && (affichage.ports || (detaille && schema.affichage?.ports !== false));
+    const nom = libelles ? libelles === "nom" || libelles === "tout" : detaille && affichage.nomsCables;
+    const texteDuNom = [lien.nom, detaille ? lien.description : ""].filter(Boolean).join(" · ");
+    const vlan = vlanAffiche(lien, annotationsVlan.get(lien.id));
+    const element: ATaguer = {
       id: lien.id,
       trace,
       ...(lien.poses ? { poses: lien.poses } : {}),
@@ -1877,19 +2288,14 @@ export function mettreEnPage(schema: Schema, v: Vue, caches: Set<string>, sauf?:
             ports: [portUnique(lien.a), portUnique(lien.b)] as [string | undefined, string | undefined],
           }
         : {}),
-      ...(nom && lien.nom ? { nom: lien.nom } : {}),
-      // Une seule étiquette par câble : celle du mode (trunk, accès) tient lieu d'étiquette de VLAN.
-      ...(sAnnoteDeSonVlan(schema, lien)
-        ? annotationsVlan.has(lien.id)
-          ? { vlan: annotationsVlan.get(lien.id) as AnnotationVlan }
-          : {}
-        : affichage.vlans
-          ? { vlan: vlanDuLien(schema, lien) }
-          : {}),
-    });
+      ...(nom && texteDuNom ? { nom: texteDuNom } : {}),
+      ...(vlan?.texte ? { vlan } : {}),
+    };
+    aTaguer.push(element);
+    elements.set(lien.id, element);
   }
   // Le cercle de chaque faisceau, sur son axe, assez large pour entourer tous ses traits.
-  for (const grappe of grappes.values()) {
+  for (const [cle, grappe] of grappes) {
     const premier = grappe[0];
     const entree = premier ? liens[premier.rang] : undefined;
     const a = premier ? parId.get(premier.lien.a.equipement) : undefined;
@@ -1903,18 +2309,185 @@ export function mettreEnPage(schema: Schema, v: Vue, caches: Set<string>, sauf?:
       return [g.ecart * sens(g.lien) - demi, g.ecart * sens(g.lien) + demi];
     });
     const [bas, haut] = [Math.min(...bords), Math.max(...bords)];
+    // L'axe du faisceau, sans l'éventail de ses bouts (46A) : son cercle et ses étiquettes ne bougent pas.
     const axe =
       grappe.length === 1
-        ? entree.trace
+        ? (entree.ossature ?? entree.trace)
         : traceDuLien(schema, premier.lien, a, b, (bas + haut) / 2, routes.get(premier.lien.id));
     entree.cercle = marqueDeFaisceau(axe, haut - bas);
     marques.push(boiteMarque(entree.cercle));
+    // Les traits d'un faisceau large : l'étiquette d'un autre câble ne s'y pose pas.
+    if (haut - bas > 0)
+      marques.push(...emprisesDuFaisceau(axe, (haut - bas) / 2).map((b) => ({ ...b, faisceau: cle })));
+    // Les étiquettes du faisceau (44A) : le premier câble les porte toutes, une fois ; ses badges de bout
+    // se posent hors des traits, sa pilule contre le cercle.
+    // Tout ce qui s'écrit sur un câble du faisceau se pose à côté de ses traits, jamais dessus.
+    for (const g of grappe) {
+      const membre = elements.get(g.lien.id);
+      if (!membre) continue;
+      membre.axe = axe;
+      membre.demi = (haut - bas) / 2;
+      membre.faisceau = cle;
+    }
+    const porteur = elements.get(premier.lien.id);
+    if (porteur) {
+      porteur.cercle = entree.cercle;
+      if (grappe.length > 1) {
+        const boutDe = (bout: Lien["a"]) =>
+          texteAgregat(schema, bout) ??
+          plages(
+            grappe
+              .map((g) => (g.lien.a.equipement === bout.equipement ? g.lien.a : g.lien.b))
+              .map((x) => interfaceDe(schema, x)?.nom)
+              .filter((n): n is string => Boolean(n)),
+          );
+        if (porteur.ports) porteur.ports = [boutDe(premier.lien.a), boutDe(premier.lien.b)];
+        for (const g of grappe.slice(1)) {
+          const membre = elements.get(g.lien.id);
+          if (!membre) continue;
+          if (!porteur.vlan && membre.vlan) porteur.vlan = membre.vlan;
+          delete membre.ports;
+          delete membre.vlan;
+        }
+      }
+    }
     // Plusieurs traits sous un même cercle : affinés, pour rester distincts.
     if (haut - bas > 0)
       for (const g of grappe) {
         const e = liens[g.rang];
         if (e) e.trait = { ...e.trait, epaisseur: Math.min(e.trait.epaisseur, EPAISSEUR_FAISCEAU) };
       }
+  }
+  // Des câbles parallèles sans agrégat (rangée 45) : un badge par bout, une pilule par configuration. Là où la vue
+  // montre les interfaces seulement : ailleurs (mode simplifié, vue logique, ports masqués par le schéma), chaque
+  // câble garde sa pilule sur lui, sans nom de port devant.
+  const paralleles = new Map<string, string>();
+  const cotes = new Map<string, { rang: number; lien: Lien; ecart: number }[]>();
+  for (const [rang, { lien }] of options.sansParalleles || !affichage.ports ? [] : liens.entries()) {
+    // Ceux que le plan dessine déjà côte à côte : mêmes équipements, même tracé, sans point de passage.
+    if (faisceaux.has(lien.id) || lien.points.length > 0 || lien.a.equipement === lien.b.equipement) continue;
+    const cle = [
+      "p",
+      ...[lien.a.equipement, lien.b.equipement].sort(),
+      formeDuLien(schema, lien),
+      lien.palier ? `${lien.palier.axe}${lien.palier.position}` : "",
+      lien.courbure ?? "",
+    ].join("|");
+    cotes.set(cle, [...(cotes.get(cle) ?? []), { rang, lien, ecart: ecarts.get(lien.id) ?? 0 }]);
+  }
+  for (const [cle, tous] of cotes) {
+    // Un câble qui a son propre réglage « Libellés », ou un port déplacé à la main, garde ses étiquettes. Le
+    // premier porte les badges du faisceau : les déplacer ne l'en sort pas.
+    const membres = tous
+      .filter((g) => !g.lien.libelles)
+      .filter((g, i) => i === 0 || !(g.lien.poses?.["port-a"] || g.lien.poses?.["port-b"]));
+    const premier = membres[0];
+    const porteur = premier ? elements.get(premier.lien.id) : undefined;
+    const a = premier ? parId.get(premier.lien.a.equipement) : undefined;
+    const b = premier ? parId.get(premier.lien.b.equipement) : undefined;
+    if (membres.length < 2 || !premier || !porteur || !a || !b) continue;
+    // Dans le sens du premier câble (l'écart d'un câble tracé dans l'autre sens est de signe opposé).
+    const memeSens = (l: Lien) => l.a.equipement === premier.lien.a.equipement;
+    const decalages = membres.map((g) => g.ecart * (memeSens(g.lien) ? 1 : -1));
+    const [bas, haut] = [Math.min(...decalages), Math.max(...decalages)];
+    const axe = traceDuLien(schema, premier.lien, a, b, (bas + haut) / 2, routes.get(premier.lien.id));
+    const [debut, suivant, avant, fin] = [axe[0], axe[1], axe.at(-2), axe.at(-1)];
+    if (!debut || !suivant || !avant || !fin) continue;
+    const demi = (haut - bas) / 2;
+    // L'étiquette d'un autre câble ne se pose pas sur les traits du faisceau.
+    marques.push(...emprisesDuFaisceau(axe, demi).map((boite) => ({ ...boite, faisceau: cle })));
+    for (const g of tous) {
+      const element = elements.get(g.lien.id);
+      if (element) element.faisceau = cle;
+    }
+    for (const g of membres) {
+      const element = elements.get(g.lien.id);
+      if (!element) continue;
+      element.axe = axe;
+      element.demi = demi;
+      element.paralleles = true;
+      paralleles.set(g.lien.id, cle);
+    }
+    // L'ordre où l'on voit les câbles, à un endroit du faisceau : de haut en bas, ou de gauche à droite là où
+    // il est plutôt vertical.
+    const vertical = (p: Point, q: Point) => Math.abs(q.y - p.y) > Math.abs(q.x - p.x);
+    const ranger = (ou: (trace: Point[], direct: boolean) => Point | undefined, enColonne: boolean) =>
+      membres
+        .map((g) => {
+          const p = ou(liens[g.rang]?.trace ?? [], memeSens(g.lien));
+          return { g, v: (enColonne ? p?.x : p?.y) ?? 0 };
+        })
+        .sort((x, y) => x.v - y.v)
+        .map((x) => x.g);
+    const ordres = [
+      ranger((trace, direct) => (direct ? trace[0] : trace.at(-1)), vertical(debut, suivant)),
+      ranger((trace, direct) => (direct ? trace.at(-1) : trace[0]), vertical(avant, fin)),
+    ] as const;
+    const boutDe = (l: Lien, k: number) => (memeSens(l) === (k === 0) ? l.a : l.b);
+    const nomDe = (l: Lien, k: number) => interfaceDe(schema, boutDe(l, k))?.nom ?? "";
+    if (porteur.ports) {
+      const noms = ordres.map((ordre, k) => ordre.map((g) => nomDe(g.lien, k)).filter(Boolean));
+      const suites = noms.map(suiteDe);
+      const anciens = membres.map((g) => ({ lien: g.lien, ports: elements.get(g.lien.id)?.ports }));
+      porteur.ports = [0, 1].map((k) => {
+        // Une seule interface pour tous ces câbles (un nuage) : sa pastille, si aucun autre câble ne l'a déjà.
+        if (new Set(membres.map((g) => boutDe(g.lien, k).interface)).size === 1)
+          return anciens.map((x) => x.ports?.[memeSens(x.lien) ? k : 1 - k]).find(Boolean);
+        // Une suite continue s'écrit en plage ; deux suites en sens inverse se croisent : celle qui descend
+        // s'écrit en pile (45B). Tout autre ordre : en pile, une ligne par câble.
+        const compact = suites[k] === "montante" || (suites[k] === "descendante" && suites[1 - k] !== "montante");
+        return (compact ? plages(noms[k] ?? []) : (noms[k] ?? []).join("\n")) || undefined;
+      }) as [string | undefined, string | undefined];
+      for (const g of membres.slice(1)) delete elements.get(g.lien.id)?.ports;
+    }
+    // Les pilules : une par configuration, dans l'ordre où l'on voit les câbles au milieu du faisceau.
+    const parcours = parcourir(axe);
+    const { n } = parcours.a(parcours.total / 2);
+    const auMilieu = ranger((trace) => milieu(trace), Math.abs(n.x) > Math.abs(n.y));
+    const annoter = schema.affichage?.vlans !== false;
+    const propre = (l: Lien) => {
+      const vlan = vlanAffiche(l, annoter ? annotationDuLien(schema, l) : undefined);
+      return vlan?.texte ? vlan : undefined;
+    };
+    const configurations: { signature: string; vlan?: AnnotationVlan; cables: Lien[] }[] = [];
+    for (const g of auMilieu) {
+      const vlan = propre(g.lien);
+      const signature = vlan ? `${vlan.texte}|${vlan.couleur ?? ""}` : "";
+      let configuration = configurations.find((c) => c.signature === signature);
+      if (!configuration) {
+        configuration = { signature, ...(vlan ? { vlan } : {}), cables: [] };
+        configurations.push(configuration);
+      }
+      configuration.cables.push(g.lien);
+    }
+    // Les ports se lisent comme le plan : le bout de gauche d'abord, ou celui du haut.
+    const [d1, d2] = (vertical(debut, fin) ? debut.y <= fin.y : debut.x <= fin.x) ? [0, 1] : [1, 0];
+    const prefixeDe = (cables: Lien[]) => {
+      const bouts = cables.map((l) => [nomDe(l, d1), nomDe(l, d2)] as const);
+      return bouts.every(([x, y]) => x === y)
+        ? plages(bouts.map(([x]) => x).filter(Boolean))
+        : bouts.map(([x, y]) => (x === y || !x || !y ? x || y : `${x} ↔ ${y}`)).join(", ");
+    };
+    for (const g of membres) {
+      const element = elements.get(g.lien.id);
+      if (element) delete element.vlan;
+    }
+    const ecrites = configurations.filter((c) => c.vlan);
+    for (const [rang, configuration] of ecrites.entries()) {
+      // La pilule est au premier câble de sa configuration, dans l'ordre du schéma : la déplacer ne change rien d'autre.
+      const sien = membres.find((g) => configuration.cables.includes(g.lien));
+      const element = sien ? elements.get(sien.lien.id) : undefined;
+      if (!element || !configuration.vlan) continue;
+      const prefixe = configurations.length > 1 ? prefixeDe(configuration.cables) : "";
+      element.vlan = { ...configuration.vlan, ...(prefixe ? { prefixe } : {}) };
+      if (ecrites.length > 1) element.pile = { cle, rang };
+    }
+    // Un câble resté hors du faisceau dit son VLAN lui-même : la pilule du faisceau ne parle pas pour lui.
+    for (const g of tous) {
+      const element = membres.includes(g) ? undefined : elements.get(g.lien.id);
+      const vlan = element ? propre(g.lien) : undefined;
+      if (element && vlan) element.vlan = vlan;
+    }
   }
   // Une relation entre deux équipements déjà reliés par des câbles droits passe à côté d'eux.
   const paires = new Map<string, number>();
@@ -1971,7 +2544,45 @@ export function mettreEnPage(schema: Schema, v: Vue, caches: Set<string>, sauf?:
     ...marques,
     ...legendes,
   ];
-  return { liens, relations, etiquettes: placerEtiquettes(aTaguer, obstacles), affichage };
+  // Aucune étiquette ne couvre un nom ni son adresse IP. Dans l'éditeur, hors « Détaillé », celle qui manque de
+  // place attend le survol de son câble ; un aperçu ou un export, qu'on ne survole pas, les dessine toutes.
+  const auSurvol = new Map<string, Etiquette[]>();
+  const etiquettes = placerEtiquettes(aTaguer, obstacles, {
+    interdits: schema.equipements
+      .filter((e) => !caches.has(e.id))
+      .map((e) => occupationDuBloc(e, affichage.adresses)),
+    ...(options.survol && !detaille ? { serrees: auSurvol } : {}),
+  });
+  return { liens, relations, etiquettes, auSurvol, paralleles, affichage, densite };
+}
+
+/**
+ * Les étiquettes d'un câble pris seul dans un faisceau de câbles parallèles (45D) : ses deux ports et sa
+ * configuration, sur lui, comme s'il était seul entre ses deux équipements. L'éditeur les montre quand on
+ * le survole ou qu'on le choisit ; rien d'autre ne bouge.
+ */
+export function etiquettesDuBrin(schema: Schema, caches: Set<string>, page: MiseEnPage, id: string): Etiquette[] {
+  const entree = page.liens.find((l) => l.lien.id === id);
+  if (!entree || !page.paralleles.has(id)) return [];
+  const { lien, trace } = entree;
+  const ports: ATaguer["ports"] =
+    schema.affichage?.ports !== false
+      ? [interfaceDe(schema, lien.a)?.nom || undefined, interfaceDe(schema, lien.b)?.nom || undefined]
+      : undefined;
+  const vlan = sAnnoteDeSonVlan(schema, lien)
+    ? schema.affichage?.vlans !== false
+      ? annotationDuLien(schema, lien)
+      : undefined
+    : page.affichage.vlans
+      ? vlanDuLien(schema, lien)
+      : undefined;
+  const presents = schema.equipements.filter((e) => !caches.has(e.id));
+  const etiquettes = placerEtiquettes(
+    [{ id, trace, surLeTrace: true, ...(ports ? { ports } : {}), ...(vlan?.texte ? { vlan } : {}) }],
+    presents.flatMap((e) => occupationDe(e, page.affichage.adresses)),
+    { interdits: presents.map((e) => occupationDuBloc(e, page.affichage.adresses)) },
+  );
+  return etiquettes.get(id) ?? [];
 }
 
 /** Un cadre agrandi pour contenir aussi ces boîtes (des étiquettes placées à la main loin du reste). */
@@ -2034,12 +2645,19 @@ export function dessinerAvecChamps(
   const schema = surLaPage(complet, options.page);
   const v = options.vue ?? vueDe(schema.vue);
   const caches = masques(schema);
-  const page = mettreEnPage(schema, v, caches);
   const champs = options.masque && options.masque.genres.length > 0 ? new Champs(schema, options.masque) : undefined;
+  // Un port ou un VLAN caché est un champ à remplir, câble par câble : le faisceau ne les regroupe pas.
+  const page = mettreEnPage(schema, v, caches, undefined, {
+    sansParalleles: champs !== undefined && (champs.cache("interfaces") || champs.cache("vlan")),
+  });
   if (champs) for (const etiquettes of page.etiquettes.values()) for (const e of etiquettes) champs.etiquette(e);
   const renvois = renvoisDeLaPage(complet, options.page, caches);
   const cadre = elargir(cadreDuSchema(schema), [
-    ...[...page.etiquettes.values()].flat().filter((e) => e.ancre).map((e) => boiteEtiquette(e, 8)),
+    // Les étiquettes placées à la main, et celles d'un faisceau de câbles parallèles, dont une pile dépasse la marge.
+    ...[...page.etiquettes.values()]
+      .flat()
+      .filter((e) => e.ancre || (e.id !== undefined && page.paralleles.has(e.id)))
+      .map((e) => boiteEtiquette(e, 8)),
     ...renvois.map((r) => boiteDuRenvoi(r, 12)),
   ]);
   const parties: string[] = [];
