@@ -29,6 +29,7 @@ import {
   COULEUR_MAINTENANCE,
   cadreAnnotation,
   cadreEtiquette,
+  RAYON_PILE,
   couleurDuType,
   type Etiquette,
   estCoude,
@@ -629,7 +630,8 @@ function cellulePastille(pour: string, e: Etiquette): string {
   const teinte = e.couleur ? couleur(e.couleur) : undefined;
   const corps = style({
     rounded: 1,
-    arcSize: 50,
+    // Une pile de ports (45B) : ses lignes l'une sous l'autre, et des coins de 8 px comme à l'écran.
+    ...(e.lignes ? { absoluteArcSize: 1, arcSize: 2 * RAYON_PILE } : { arcSize: 50 }),
     html: 0,
     whiteSpace: "nowrap",
     fillColor: SURFACE,
@@ -646,7 +648,7 @@ function cellulePastille(pour: string, e: Etiquette): string {
     resizable: 0,
   });
   const cle = e.cle ?? e.genre;
-  return `<object id="${echapperXml(`${pour}-${cle}`)}" label="${echapperXml(e.texte)}"${attributs({ decor: cle, pour, tooltip: e.titre })}><mxCell style="${echapperXml(
+  return `<object id="${echapperXml(`${pour}-${cle}`)}" label="${echapperXml(e.lignes ? e.lignes.join("\n") : e.texte)}"${attributs({ decor: cle, pour, tooltip: e.titre })}><mxCell style="${echapperXml(
     corps,
   )}" vertex="1" connectable="0" parent="1">${geometrie(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0)}</mxCell></object>`;
 }

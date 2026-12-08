@@ -36,6 +36,7 @@
     seRedimensionne,
     sousLesCables,
     dessinerEtiquette,
+    etiquettesDuBrin,
     dessinerRenvoi,
     dessinerMarque,
     type Etiquette,
@@ -643,19 +644,32 @@
       ? page
       : mettreEnPage({ ...dessine, affichage: { ...dessine.affichage, densite: "detaille" } }, v, caches, editeur.cable?.lien),
   );
+  /**
+   * Le câble du foyer, quand il est l'un des brins d'un faisceau de câbles parallèles (45D) : lui seul ressort,
+   * avec ses deux ports et sa configuration ; les étiquettes du faisceau, qui parlent pour tous, s'estompent.
+   */
+  const brinDuFoyer = $derived(lienDuFoyer !== null && page.paralleles.has(lienDuFoyer) ? lienDuFoyer : null);
+  /** Une étiquette du faisceau portée par le brin du foyer : elle n'est pas la sienne, elle s'estompe avec les autres. */
+  const duFaisceau = (e: Etiquette) => brinDuFoyer !== null && e.id === brinDuFoyer && e.cle !== "nom";
   /** Les étiquettes détaillées de ce qui est en évidence, que le repos ne montre pas déjà telles quelles. */
   const etiquettesDeDetail = $derived.by(() => {
-    if (!evidence || page.densite === "detaille") return [];
-    const detail: Etiquette[] = [];
+    if (!evidence) return [];
+    const detail: Etiquette[] = brinDuFoyer ? etiquettesDuBrin(dessine, caches, page, brinDuFoyer) : [];
+    if (page.densite === "detaille") return detail;
     for (const id of evidence.liens) {
       const repos = page.etiquettes.get(id) ?? [];
-      for (const e of pageDetaillee.etiquettes.get(id) ?? [])
+      for (const e of pageDetaillee.etiquettes.get(id) ?? []) {
+        // Du brin, « Détaillé » n'ajoute que son nom : ses ports et son VLAN viennent d'être écrits sur lui.
+        if (duFaisceau(e)) continue;
         if (!repos.some((x) => x.cle === e.cle && x.texte === e.texte)) detail.push(e);
+      }
     }
     return detail;
   });
   /** Les étiquettes du repos qu'une étiquette détaillée remplace le temps du survol (le badge court d'« Épuré »). */
-  const remplacees = $derived(new Set(etiquettesDeDetail.map((e) => `${e.id}|${e.cle}`)));
+  const remplacees = $derived(
+    new Set(etiquettesDeDetail.filter((e) => !duFaisceau(e)).map((e) => `${e.id}|${e.cle}`)),
+  );
   $effect(() => {
     const dit = lienDuFoyer ? (branchementDe(dessine, dessine.liens, lienDuFoyer) ?? null) : null;
     untrack(() => (branchement = dit));
@@ -2688,7 +2702,7 @@
       {#if cible}
         <g
           class="etiquette"
-          class:vif={e.id !== undefined && evidence?.liens.has(e.id)}
+          class:vif={e.id !== undefined && evidence?.liens.has(e.id) && !duFaisceau(e)}
           class:remplacee={remplacees.has(`${e.id}|${e.cle}`)}
           class:choisie={memeCible(etiquette, cible)}
           data-etiquette="{e.id}|{e.cle}"
@@ -2701,7 +2715,7 @@
           {@html dessinerEtiquette(e)}
         </g>
       {:else}
-        <g class="etiquette" class:vif={e.id !== undefined && evidence?.liens.has(e.id)}>{@html dessinerEtiquette(e)}</g>
+        <g class="etiquette" class:vif={e.id !== undefined && evidence?.liens.has(e.id) && !duFaisceau(e)}>{@html dessinerEtiquette(e)}</g>
       {/if}
     {/each}
   </g>
