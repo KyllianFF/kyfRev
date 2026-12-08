@@ -21,6 +21,20 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   le demande dans son volet (« Libellés : Nom du lien ») ; le nom d'une relation reste montré. Le choix s'enregistre
   avec le schéma (`affichage.densite`) ; le format ne change pas autrement, et rien n'est recalculé au mouvement de la
   souris.
+- Schémas réseau, câbles parallèles sans agrégat (rangée 45) : plusieurs câbles entre deux mêmes équipements, sans
+  Port-Channel, n'ont plus qu'un badge par bout, posé hors des câbles et hors du nom de l'équipement. Des ports qui se
+  suivent dans l'ordre s'écrivent en plage (« 1/1–4 », « G1/0/1–4 ») ; croisés ou non consécutifs, ils s'écrivent en pile
+  dans une seule pastille, une ligne par câble, dans l'ordre où l'on voit les câbles (de haut en bas, ou de gauche à droite
+  pour un faisceau vertical). Deux suites en sens inverse : celle qui descend s'écrit en pile, pour que le croisement se
+  voie. Au milieu, une seule pilule si tous les câbles ont la même configuration ; sinon une pilule par configuration,
+  avec ses ports devant (« 1/1,4 : Access · U 10 », « 1/2 ↔ 1/3 : Trunk · U 999 · T 100,101 »), empilées dans l'ordre des
+  câbles. Pas de cercle ni de nom « Po » : c'est ce qui les distingue d'un agrégat. Dans l'éditeur, le brin survolé ou
+  choisi ressort seul, ses deux ports et sa configuration écrits sur lui, et la barre du bas dit son branchement de bout
+  en bout ; les étiquettes du faisceau s'estompent. Un câble qui a son propre réglage « Libellés », ou dont un port a été
+  déplacé à la main, garde ses étiquettes à lui. En révision, un port ou un VLAN caché reste un champ par câble. L'export
+  draw.io écrit la pile sur plusieurs lignes. Là où les ports ne sont pas montrés (mode simplifié, ports masqués par le
+  schéma), rien ne change : chaque câble garde sa pilule, sans nom de port devant. Rien ne change dans le fichier du
+  schéma : tout se calcule au dessin.
 - Révision : l'indice quand on hésite (39C avec les paliers de la 39B). Sur un trou, « Hésitant » (ou 2) laisse la bulle
   ouverte et y montre environ 30 % des lettres de chaque mot, tirées au hasard, à leur place, avec un champ pour tenter sa
   réponse. « Plus d'indice » (ou ↓) passe à 50 % puis 70 % sans changer les lettres déjà montrées ; au dernier palier,

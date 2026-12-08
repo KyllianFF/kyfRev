@@ -176,13 +176,13 @@ describe("un faisceau ne s'étiquette qu'une fois (44A)", () => {
     expect(cablesDuFaisceau(s, s.liens, cables[0] as Lien)).toHaveLength(2);
   });
 
-  it("sans agrégat, des câbles parallèles gardent un badge par port et une seule pilule", () => {
+  it("sans agrégat, des câbles parallèles ont un badge par bout et une seule pilule (rangée 45)", () => {
     const s = schemaVide("Parallèles");
     s.vue = "physique";
     const d1 = equipement(s, "switch-coeur", "D1", 0, 0, "", "G1/0/");
     const d2 = equipement(s, "switch-coeur", "D2", 520, 0, "", "G1/0/");
     relier(s, [d1, g([1, 2])], [d2, g([1, 2])], undefined, "999|100");
-    expect(textes(s)).toEqual(["G1/0/1", "G1/0/1", "G1/0/2", "G1/0/2", "Trunk · U 999 · T 100"]);
+    expect(textes(s)).toEqual(["G1/0/1–2", "G1/0/1–2", "Trunk · U 999 · T 100"]);
   });
 
   it("sur un plan dense, chaque Port-Channel n'est écrit qu'une fois par bout", () => {

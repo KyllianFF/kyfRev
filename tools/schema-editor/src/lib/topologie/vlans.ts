@@ -271,6 +271,20 @@ export function plages(noms: string[]): string {
     .join(", ");
 }
 
+/**
+ * Des noms d'interfaces qui se suivent sans trou sur un même préfixe, dans l'ordre donné : en montant
+ * (« 1/1, 1/2, 1/3 »), en descendant (« 1/3, 1/2, 1/1 »), ou ni l'un ni l'autre.
+ */
+export function suiteDe(noms: string[]): "montante" | "descendante" | undefined {
+  if (noms.length < 2) return undefined;
+  const coupes = noms.map((n) => /^(.*?)(\d+)$/.exec(n));
+  if (coupes.some((c) => !c) || new Set(coupes.map((c) => c?.[1])).size !== 1) return undefined;
+  const numeros = coupes.map((c) => Number(c?.[2]));
+  if (numeros.every((n, i) => i === 0 || n === (numeros[i - 1] as number) + 1)) return "montante";
+  if (numeros.every((n, i) => i === 0 || n === (numeros[i - 1] as number) - 1)) return "descendante";
+  return undefined;
+}
+
 /** Texte du bout d'un câble agrégé, écrit en entier : « Po12 (G1/0/1–4) », « Trk1 (1/1, 2/1) ». */
 export function texteAgregat(schema: Schema, bout: Extremite): string | undefined {
   const agregat = agregatDe(schema, bout);
