@@ -6,7 +6,8 @@
              xmlns:reading="clr-namespace:KyfRev.Presentation.Wpf.Reading"
              xmlns:editing="clr-namespace:KyfRev.Presentation.Wpf.Editing"
              xmlns:shell="clr-namespace:KyfRev.Presentation.Wpf.Shell"
-             xmlns:pages="clr-namespace:KyfRev.Presentation.Wpf.Pages">
+             xmlns:pages="clr-namespace:KyfRev.Presentation.Wpf.Pages"
+             kyf:Transitions.Settling="{Binding IsSettling, FallbackValue=False}">
   <UserControl.Resources>
     <BooleanToVisibilityConverter x:Key="Visible" />
 
@@ -586,8 +587,6 @@
               <RowDefinition Height="*" />
             </Grid.RowDefinitions>
             <StackPanel x:Name="SheetHead" MaxWidth="{Binding ZoomedTextWidth}">
-              <!-- La ligne s'efface sous le texte qui paraît (rangée 19). -->
-              <TextBlock x:Name="Loading" Text="{x:Static pages:ReviewText.OpeningSheet}" Style="{DynamicResource Kyf.Text.Secondary}" kyf:Transitions.StandsIn="{Binding ShowsOpening}" />
               <kyf:Notification x:Name="ErrorMessage" Severity="Critical" Message="{Binding Error}" IsOpen="{Binding HasError, Mode=OneWay}"
                                 IsClosable="False" Margin="0,0,0,12" />
               <kyf:Notification x:Name="ProblemMessage" Severity="Warning" Placement="Toast" Message="{Binding Problem}" IsOpen="{Binding HasProblem, Mode=OneWay}"
@@ -608,6 +607,35 @@
                 <ContextMenu x:Name="TextMenu" />
               </reading:SheetDocumentViewer.ContextMenu>
             </reading:SheetDocumentViewer>
+            <!-- La feuille en attente (rangée 41A) : dès la première image, à la place du texte qui se lit et se met en page
+                 dessous. Elle a le fond de la page, pour ne rien laisser voir de ce travail, puis s'efface en même temps que le
+                 texte paraît (SheetPage.ShowOpening, LeaveOpening). Ses traits ne pulsent pas : elle ne reste qu'un instant. En contraste élevé, une ligne de texte. -->
+            <Grid x:Name="Loading" Grid.Row="1" Background="{DynamicResource Kyf.Brush.Background}" IsHitTestVisible="False"
+                  AutomationProperties.Name="{x:Static pages:ReviewText.OpeningSheet}" AutomationProperties.LiveSetting="Polite">
+              <DockPanel x:Name="OpeningColumn" MaxWidth="{Binding ZoomedTextWidth}" LastChildFill="True">
+                <StackPanel x:Name="OpeningHead" DockPanel.Dock="Top">
+                  <kyf:Skeleton Width="260" Height="12" MinHeight="12" BorderThickness="0" IsAnimated="False" HorizontalAlignment="Left" Margin="0,14,0,24" />
+                  <kyf:Skeleton Width="340" Height="28" BorderThickness="0" IsAnimated="False" HorizontalAlignment="Left" Margin="0,0,0,21" />
+                </StackPanel>
+                <Border x:Name="OpeningPaper">
+                  <StackPanel x:Name="OpeningLines">
+                    <kyf:Skeleton Height="12" MinHeight="12" BorderThickness="0" IsAnimated="False" Margin="0,0,24,14" />
+                    <kyf:Skeleton Height="12" MinHeight="12" BorderThickness="0" IsAnimated="False" Margin="0,0,0,14" />
+                    <kyf:Skeleton Height="12" MinHeight="12" BorderThickness="0" IsAnimated="False" Margin="0,0,64,14" />
+                    <kyf:Skeleton Height="12" MinHeight="12" BorderThickness="0" IsAnimated="False" Margin="0,0,220,14" />
+                    <kyf:Skeleton Width="220" Height="20" BorderThickness="0" IsAnimated="False" HorizontalAlignment="Left" Margin="0,22,0,16" />
+                    <kyf:Skeleton Height="12" MinHeight="12" BorderThickness="0" IsAnimated="False" Margin="0,0,0,14" />
+                    <kyf:Skeleton Height="12" MinHeight="12" BorderThickness="0" IsAnimated="False" Margin="0,0,40,14" />
+                    <kyf:Skeleton Height="12" MinHeight="12" BorderThickness="0" IsAnimated="False" Margin="0,0,0,14" />
+                    <kyf:Skeleton Height="12" MinHeight="12" BorderThickness="0" IsAnimated="False" Margin="0,0,72,14" />
+                    <kyf:Skeleton Height="12" MinHeight="12" BorderThickness="0" IsAnimated="False" Margin="0,0,16,14" />
+                    <kyf:Skeleton Height="12" MinHeight="12" BorderThickness="0" IsAnimated="False" Margin="0,0,180,14" />
+                  </StackPanel>
+                </Border>
+              </DockPanel>
+              <TextBlock x:Name="OpeningText" Text="{x:Static pages:ReviewText.OpeningSheet}" Style="{DynamicResource Kyf.Text.Secondary}" MaxWidth="{Binding ZoomedTextWidth}"
+                         VerticalAlignment="Top" Visibility="Collapsed" />
+            </Grid>
             <!-- Pendant une bascule entre Lire, Réviser et Écrire : l'image de la fiche telle qu'elle était, par-dessus ce qui se
                  met en place, puis effacée en fondu enchaîné (SheetPage.Switch.cs). Elle ne prend ni la souris ni le clavier. -->
             <Image x:Name="ModeCover" Grid.Row="1" HorizontalAlignment="Left" VerticalAlignment="Top" Stretch="Fill" Visibility="Collapsed"

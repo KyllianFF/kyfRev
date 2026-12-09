@@ -229,6 +229,28 @@ internal sealed partial class SheetDocumentViewer : FlowDocumentScrollViewer
     public bool HasPendingWork => _built?.HasPendingWork == true;
 
     /// <summary>
+    /// Vrai tant que la fiche n'a pas fini de se construire ou de se mettre en pages : le nombre de ses pages et de ses trous
+    /// change encore. Qui les affiche attend qu'ils soient posés (rangée 41B).
+    /// </summary>
+    public bool IsCounting { get; private set; }
+
+    /// <summary><see cref="IsCounting"/> a changé.</summary>
+    public event EventHandler? CountingChanged;
+
+    /// <summary>Relit <see cref="IsCounting"/> après un morceau arrivé ou une passe de mise en pages.</summary>
+    private void AnnounceCounting()
+    {
+        var counting = HasPendingWork || PagesPending;
+        // Les trous le savent avant d'être recomptés : aucun total de passage ne s'écrit.
+        Holes?.IsCounting = counting;
+        if (counting != IsCounting)
+        {
+            IsCounting = counting;
+            CountingChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>
     /// Le gabarit de la vue : la zone qui défile, entre la couche des feuilles et celle des écarts, et la place de la barre de
     /// recherche du texte.
     /// </summary>
@@ -963,11 +985,13 @@ internal sealed partial class SheetDocumentViewer : FlowDocumentScrollViewer
             _built.Layer.SetWords(Words ?? []);
             Document = _built.Build();
             _built.Grew = OnDocumentGrew;
+            AnnounceCounting();
             ForgetPages();
             FitTables();
             ComputeHoles();
             ShowDevices();
             ShowExercises();
+            AnnounceCounting();
         }
         else
         {
@@ -1058,6 +1082,7 @@ internal sealed partial class SheetDocumentViewer : FlowDocumentScrollViewer
         {
             RestartPages();
         }
+        AnnounceCounting();
     }
 
     private void ShowAtTop(TextElement element)

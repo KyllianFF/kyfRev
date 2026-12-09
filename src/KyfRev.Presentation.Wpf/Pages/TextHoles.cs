@@ -259,10 +259,17 @@ public sealed partial class TextHoles : ObservableObject
     {
         get
         {
-            var around = IsBySection ? ReadingText.SectionsSummaryAround(_all.Length) : ReadingText.HolesSummaryAround(_all.Length);
+            // Tant que la fiche se construit, le total change à chaque morceau : « … » tient sa place (rangée 41B).
+            var total = IsCounting ? PageSetupViewModel.Counting : _all.Length.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var around = IsBySection ? ReadingText.SectionsSummaryAround(total) : ReadingText.HolesSummaryAround(total);
             return IsSecondPass ? (RelearnText.HolesAgain, around.After) : around;
         }
     }
+
+    /// <summary>Le nombre de trous change encore : la fiche n'a pas fini de se construire.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SummaryBefore), nameof(SummaryAfter))]
+    public partial bool IsCounting { get; set; }
 
     /// <summary>Le second passage d'un oubli, en fin de séance (rangée 32C) : la barre dit que tout est de nouveau masqué.</summary>
     [ObservableProperty]

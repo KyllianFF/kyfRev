@@ -268,8 +268,20 @@ public sealed partial class ShellWindow : Window
     /// La vue courante vient de changer : elle arrive en montant un peu et se pose (voir <see cref="Transitions.Arrive"/>).
     /// Une vue qui montre une fenêtre native (l'éditeur, les schémas) est montrée telle quelle : sa fenêtre ne suivrait pas.
     /// </summary>
+    /// <remarks>
+    /// Une fiche n'arrive pas ainsi (rangée 41A) : invisible le temps de sa mise en page, elle laissait la fenêtre vide un tiers
+    /// de seconde. Son cadre est posé tout de suite, avec une feuille en attente, et c'est son texte qui paraît en fondu.
+    /// </remarks>
     /// <returns>Vrai si une arrivée est prévue.</returns>
-    internal bool ArrivePage() => Transitions.Arrive(Page, () => HostsNativeWindow(Page));
+    internal bool ArrivePage()
+    {
+        if (_shell.Current.Page is SheetPageViewModel)
+        {
+            Transitions.ArriveInPlace(Page);
+            return false;
+        }
+        return Transitions.Arrive(Page, () => HostsNativeWindow(Page));
+    }
 
     internal bool FollowSidebar()
     {

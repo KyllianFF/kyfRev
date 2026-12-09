@@ -75,8 +75,9 @@ public static partial class Transitions
         var wasSliding = IsSliding(element);
         StopSlide(element);
         var fresh = IsFreshContext(element);
-        // Pas encore à l'écran, une autre fiche dans la même vue (son état est le point de départ), ou sans animation : d'un coup.
-        if (!element.IsLoaded || fresh || (!shown && GetLeavesAtOnce(element)) || !Moves(element, DesignKeys.NormalDuration, out var duration, MotionKinds.Panels))
+        // Pas encore à l'écran, une autre fiche dans la même vue (son état est le point de départ), une vue qui se pose, ou sans
+        // animation : d'un coup.
+        if (!element.IsLoaded || fresh || GetSettling(element) || (!shown && GetLeavesAtOnce(element)) || !Moves(element, DesignKeys.NormalDuration, out var duration, MotionKinds.Panels))
         {
             element.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
             return;

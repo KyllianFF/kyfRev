@@ -220,6 +220,14 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   qui est mis de côté va dans `.suivi/corbeille/conflits/`.
 
 ### Modifié
+- Ouvrir une fiche ne laisse plus la fenêtre vide (rangée 41). La page restait invisible un tiers de seconde, le temps de
+  se mettre en page. Son cadre est maintenant à l'écran dès la première image, avec une feuille en attente (des traits
+  gris, une ligne de texte en contraste élevé), et le texte paraît en fondu par-dessus dès qu'il est prêt. La fiche ne
+  monte plus de quelques pixels en arrivant ; les autres pages gardent leur arrivée.
+- Fiche : un volet trouvé ouvert en arrivant (Plan, Passages, Liens) est à sa place tout de suite, au lieu de glisser et
+  de pousser le texte. Ouvert ou fermé à la main, il glisse comme avant.
+- Fiche : le nombre de pages et le nombre de trous s'écrivent « … » tant que la fiche se construit, puis se posent une
+  seule fois, au lieu de changer à chaque morceau arrivé (« Page 1 sur 6 », puis 10, puis 12).
 - Aujourd'hui plus calme (rangée 40). Les pastilles « 2 en retard · 2 aujourd'hui · 1 rappel » sous le nombre sont
   retirées : les tuiles de la liste le disent déjà. Deux avertissements (coffre à vérifier, rappels en souffrance) tiennent
   en une ligne, « 2 points d'attention », qui se déplie sur place et se replie à chaque visite ; un seul reste écrit en

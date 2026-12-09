@@ -51,6 +51,33 @@ public static partial class Transitions
         DependencyProperty.RegisterAttached("Arrival", typeof(int), typeof(Transitions), new PropertyMetadata(0));
 
     /// <summary>
+    /// Vrai sous une vue qui se pose : elle vient d'être montrée et reçoit encore ce qu'elle lit. Ce qui y paraît ou s'en va
+    /// (un volet déjà ouvert quand on arrive) prend sa place d'un coup, au lieu de glisser et de pousser ce qui est déjà là.
+    /// </summary>
+    public static readonly DependencyProperty SettlingProperty =
+        DependencyProperty.RegisterAttached("Settling", typeof(bool), typeof(Transitions), new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.Inherits));
+
+    /// <summary>Lit <see cref="SettlingProperty"/>.</summary>
+    public static bool GetSettling(DependencyObject element) => (bool)(element ?? throw new ArgumentNullException(nameof(element))).GetValue(SettlingProperty);
+
+    /// <summary>Écrit <see cref="SettlingProperty"/>.</summary>
+    public static void SetSettling(DependencyObject element, bool value) => (element ?? throw new ArgumentNullException(nameof(element))).SetValue(SettlingProperty, value);
+
+    /// <summary>
+    /// Montre <paramref name="page"/> telle quelle, dès la première image : pour une vue longue à se mettre en page (une
+    /// fiche), que <see cref="Arrive"/> garderait invisible tout ce temps. Son cadre est là tout de suite, et c'est son
+    /// contenu qui paraît quand il est prêt. Une arrivée en cours s'arrête : la page est entière, à sa place.
+    /// </summary>
+    public static void ArriveInPlace(FrameworkElement page)
+    {
+        ArgumentNullException.ThrowIfNull(page);
+        page.SetValue(ArrivalProperty, (int)page.GetValue(ArrivalProperty) + 1);
+        page.BeginAnimation(UIElement.OpacityProperty, null);
+        Rest(page);
+        page.ClearValue(IsArrivingProperty);
+    }
+
+    /// <summary>
     /// Fait arriver <paramref name="page"/>, dont le contenu vient de changer : elle reste invisible le temps de se mettre en
     /// page (sans cela, le mouvement commencerait pendant que l'application est occupée et sauterait des images), puis monte
     /// de <see cref="PageRise"/> pixels en se posant, et paraît en fondu sur le tout début du trajet.
