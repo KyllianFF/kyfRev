@@ -87,6 +87,11 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   badges, les pilules et le cercle d'un agrégat restent où ils étaient. L'image exportée dessine les mêmes tracés ; dans
   un export draw.io, chaque câble reste un seul connecteur, attaché aux deux équipements. Rien ne change dans le
   fichier du schéma.
+- Changement de vue : la zone centrale ne reste plus vide pendant que la vue suivante se prépare (près d'une demi-seconde
+  à la première ouverture du Carnet). La vue quittée reste affichée, immobile, et s'en va d'un coup dès que la suivante
+  se voit nettement : ni image vide entre les deux (un éclair clair en thème clair), ni superposition. Des clics
+  rapprochés dans le menu ne laissent plus de vue à demi transparente ou décalée. Dans le Carnet, l'aperçu de la fiche choisie se construit une
+  fois la vue posée, pour que rien de lourd ne se mette en page pendant qu'elle monte.
 - Désinstallation en supprimant les réglages : une écriture que kyfRev n'avait pas finie (fermé net pendant qu'il
   enregistrait ses préférences) laissait un fichier « .ecriture » dans le dossier des réglages ; il s'en va aussi.
 - Fiche en pages : du texte disparaissait en bas et en haut des feuilles, sous l'écart entre deux feuilles, et ne revenait

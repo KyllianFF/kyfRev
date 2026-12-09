@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using KyfRev.Application.Model;
+using KyfRev.DesignSystem.Controls;
 using KyfRev.Presentation.Wpf.Pages;
 
 namespace KyfRev.Presentation.Wpf.Tests;
@@ -102,6 +103,75 @@ public sealed class SheetsPaneTests
 
         page.GoTo("Biologie/Cellule");
         Assert.AreEqual(2, arrived, "déjà là : rien ne bouge");
+    }
+
+    [STATestMethod]
+    public void While_the_notebook_arrives_its_preview_waits_until_the_view_has_settled()
+    {
+        using var ui = new UiThread();
+        using var vaults = new TestVaults(AppMode.Development);
+        vaults.App.Vaults.Create(vaults.PathOf("Coffre"));
+        vaults.App.Sheets.Create("Biologie/Cellule", "Mitose", null).Value.ToString();
+        var model = Page(vaults);
+        model.RefreshCommand.Execute(null);
+        UiThread.Until(() => model.Rows.Count > 0);
+        model.SelectedRow = model.Rows.OfType<SheetRow>().First();
+        UiThread.Until(() => model.Preview is not null);
+        var test = new TestShell();
+
+        // La vue arrive en montant : l'aperçu, le plus long à mettre en page, n'est pas construit avec elle.
+        var page = new SheetsPage { DataContext = model };
+        var host = new Border { Width = 1400, Height = 800, Child = page };
+        host.Resources.MergedDictionaries.Add(test.Design.Dictionary);
+        host.SetValue(Transitions.IsArrivingProperty, true);
+        var window = new Window { Content = host, Left = -10000, Top = -10000, Width = 1400, Height = 800, ShowActivated = false, ShowInTaskbar = false };
+        window.Show();
+        TestShell.Flush();
+        try
+        {
+            Assert.IsTrue(model.ShowsPreview, "il y a la place pour l'aperçu");
+            Assert.IsTrue(page.PreviewWaits);
+            Assert.IsNull(page.PreviewHost.Content, "rien de lourd pendant que la vue monte");
+            Assert.AreEqual(Visibility.Hidden, page.PreviewHost.Visibility, "sa place est gardée, ses boutons ne flottent pas seuls");
+            var place = page.PreviewCard.ActualWidth;
+            Assert.IsGreaterThan(0, place);
+            Assert.IsTrue(page.HoldPreviewWhileArriving(), "redemandé : il attend toujours, une seule fois");
+
+            // Posée : l'aperçu se construit, et suit de nouveau la fiche choisie.
+            host.ClearValue(Transitions.IsArrivingProperty);
+            UiThread.Until(() => !page.PreviewWaits);
+            Assert.AreSame(model.Preview, page.PreviewHost.Content);
+            // Il paraît une fois mis en page, à la même place.
+            UiThread.Until(() => page.PreviewHost.Visibility == Visibility.Visible);
+            Assert.AreEqual(place, page.PreviewCard.ActualWidth);
+            page.RevealPreview();
+            Assert.AreEqual(Visibility.Visible, page.PreviewHost.Visibility);
+            page.ShowPreview();
+            Assert.AreSame(model.Preview, page.PreviewHost.Content, "déjà montré : rien ne change");
+            Assert.IsFalse(page.HoldPreviewWhileArriving());
+        }
+        finally
+        {
+            window.Close();
+        }
+
+        // Une vue montrée telle quelle (animations réduites) a son aperçu tout de suite.
+        var still = new SheetsPage { DataContext = model };
+        var plain = new Border { Width = 1400, Height = 800, Child = still };
+        plain.Resources.MergedDictionaries.Add(test.Design.Dictionary);
+        var other = new Window { Content = plain, Left = -10000, Top = -10000, Width = 1400, Height = 800, ShowActivated = false, ShowInTaskbar = false };
+        other.Show();
+        TestShell.Flush();
+        try
+        {
+            Assert.IsFalse(still.PreviewWaits);
+            Assert.AreEqual(Visibility.Visible, still.PreviewHost.Visibility);
+            Assert.AreSame(model.Preview, still.PreviewHost.Content);
+        }
+        finally
+        {
+            other.Close();
+        }
     }
 
     [STATestMethod]
