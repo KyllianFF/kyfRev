@@ -1,7 +1,17 @@
 <script lang="ts">
+  import Book from "@lucide/svelte/icons/book";
+  import Check from "@lucide/svelte/icons/check";
   import { onMount, untrack } from "svelte";
+  import { messageErreur } from "../../lib/api";
   import { ICONES_DRAWIO, type IconesDrawio } from "../../lib/topologie/drawio";
-  import { AVIS_EXPORT_EN_CLAIR, coffreChiffre, FORMATS_EXPORT, type FormatExport } from "../../lib/topologie/sorties";
+  import {
+    AVIS_EXPORT_EN_CLAIR,
+    cheminCourt,
+    coffreChiffre,
+    exporterBibliothequeDrawio,
+    FORMATS_EXPORT,
+    type FormatExport,
+  } from "../../lib/topologie/sorties";
 
   // « Exporter le schéma » : le format d'abord ; le dossier se choisit ensuite, dans la fenêtre de l'application.
   let {
@@ -33,6 +43,27 @@
     dialogue.showModal();
     void coffreChiffre().then((reponse) => (chiffre = reponse));
   });
+
+  /**
+   * La bibliothèque d'icônes pour draw.io (45E) : elle ne dépend pas du schéma, elle s'exporte à part et la fenêtre
+   * reste ouverte. Ce qui vient d'arriver se dit sous le bouton : le fichier écrit, ou pourquoi il ne l'a pas été.
+   */
+  let bibliotheque = $state<{ chemin: string } | { erreur: string } | null>(null);
+  let enCours = $state(false);
+
+  async function exporterBibliotheque() {
+    if (enCours) return;
+    enCours = true;
+    try {
+      const chemin = await exporterBibliothequeDrawio();
+      // Choix du dossier annulé : rien n'est écrit, et ce qui était dit le reste.
+      if (chemin !== null) bibliotheque = { chemin };
+    } catch (e) {
+      bibliotheque = { erreur: messageErreur(e) };
+    } finally {
+      enCours = false;
+    }
+  }
 
   function valider(evenement: SubmitEvent) {
     evenement.preventDefault();
@@ -85,6 +116,23 @@
                 {i.nom}
               </label>
             {/each}
+          </div>
+          <div class="bibliotheque">
+            <button type="button" class="bouton" disabled={enCours} onclick={exporterBibliotheque}>
+              <Book size={15} aria-hidden="true" />
+              Exporter la bibliothèque d'icônes (.xml)…
+            </button>
+            <!-- La zone d'annonce est là dès le départ : un lecteur d'écran dit ce qui y arrive. -->
+            <div role="status">
+              {#if bibliotheque && "chemin" in bibliotheque}
+                <p class="faite" title={bibliotheque.chemin}>
+                  <Check size={15} aria-hidden="true" />
+                  <span>Bibliothèque enregistrée : {cheminCourt(bibliotheque.chemin)}</span>
+                </p>
+              {:else if bibliotheque}
+                <p class="echec">Bibliothèque non enregistrée : {bibliotheque.erreur}</p>
+              {/if}
+            </div>
           </div>
         {/if}
       {/each}
@@ -222,6 +270,48 @@
     position: absolute;
     opacity: 0;
     pointer-events: none;
+  }
+
+  /* La bibliothèque d'icônes (45E) : un bouton sous les puces, au même retrait, et ce qu'il vient de faire dessous. */
+  .bibliotheque {
+    padding: 0 0 4px 38px;
+  }
+
+  .bibliotheque .bouton {
+    gap: 7px;
+    height: auto;
+    min-height: 32px;
+    padding: 3px 12px;
+    font-size: 13px;
+    text-align: left;
+  }
+
+  .bibliotheque .bouton :global(svg),
+  .faite :global(svg) {
+    flex: none;
+  }
+
+  .faite,
+  .echec {
+    margin: 6px 0 0;
+    font-size: 13px;
+    line-height: 18px;
+    overflow-wrap: anywhere;
+  }
+
+  .faite {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    color: var(--principale);
+  }
+
+  .faite :global(svg) {
+    margin-top: 2px;
+  }
+
+  .echec {
+    color: var(--retard);
   }
 
   .note {

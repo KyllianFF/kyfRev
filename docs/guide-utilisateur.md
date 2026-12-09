@@ -424,6 +424,12 @@ avec l'affichage choisi : noms et adresses, étiquettes des ports et des câbles
 sous leur cercle ; avec les icônes de kyfRev ou les formes réseau de draw.io. Il porte aussi le modèle complet : c'est lui
 qui revient à l'import, avec ce qui a changé dans draw.io.
 
+Pour dessiner dans draw.io avec les icônes de kyfRev, la même fenêtre, sous « draw.io », propose « Exporter la bibliothèque
+d'icônes (.xml)… » : elle écrit « Icônes kyfRev.xml » dans le dossier choisi et reste ouverte. Dans draw.io, « Fichier ›
+Ouvrir une bibliothèque depuis › Périphérique » : les 52 icônes du catalogue paraissent dans la palette, sous leur nom, à
+la taille de l'export. La bibliothèque ne dépend d'aucun schéma : une fois suffit. Une icône posée depuis elle garde son
+type, et kyfRev la reconnaît à l'import.
+
 Un plan d'étage ou une photo de baie se pose sur le plan : « Image… » (dans la barre du mode avancé, et sous « Forme ▾ »
 en mode simplifié) choisit un PNG, un JPEG ou un SVG, qui est copié dans le dossier schemas/images/ du coffre. La première
 image d'une page se pose en fond, à 50 % : sous tout, verrouillée, les clics la traversent ; Alt+clic sur le plan la

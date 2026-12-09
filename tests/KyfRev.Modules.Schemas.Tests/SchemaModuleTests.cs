@@ -154,7 +154,7 @@ public sealed class SchemaModuleTests
         {
             Assert.IsTrue(schemas.Export(outside, $"Réseau.{extension}", Png).Succeeded);
         }
-        StringAssert.Contains(schemas.Export(outside, "Réseau.exe", Png).Error, "JSON, SVG, PNG, CSV ou draw.io", StringComparison.Ordinal);
+        StringAssert.Contains(schemas.Export(outside, "Réseau.exe", Png).Error, "JSON, SVG, PNG, CSV, draw.io ou bibliothèque draw.io (.xml)", StringComparison.Ordinal);
         Assert.IsFalse(schemas.Export(outside, "Réseau.vsdx", Png).Succeeded, "Visio passe par draw.io.");
 
         // Un fichier draw.io ne remplace pas plus qu'un autre celui qui porte déjà son nom.

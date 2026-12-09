@@ -69,6 +69,12 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   son contenu ; les onglets Tableau et Image paraissent en fondu ; le menu montré au survol en mode concentration paraît en
   fondu ; « Ouverture de la fiche… » s'efface sous le texte, qui paraît en fondu ; les pastilles du Carnet, le survol des
   Archives et de la Charge, le bouton « Filtres » et le contour des champs changent de couleur en fondu.
+- Schémas réseau, bibliothèque d'icônes pour draw.io (planche 45E) : dans la fenêtre d'export, sous « draw.io »,
+  « Exporter la bibliothèque d'icônes (.xml)… » écrit « Icônes kyfRev.xml » dans le dossier choisi, sans rien écraser, et la
+  fenêtre reste ouverte pour l'export du schéma. Le fichier est une bibliothèque de draw.io (« Fichier → Ouvrir une
+  bibliothèque depuis ») : les 52 types du catalogue, dans l'ordre de la palette, chacun avec l'image, le style et la
+  taille (56 × 56, proportions gardées) de l'export .drawio, sous son nom. Une icône glissée dans draw.io garde son
+  type : importée dans kyfRev, elle est reconnue. Le fichier .drawio d'un schéma ne change pas.
 
 ### Corrigé
 - Schémas réseau, faisceau plus large que l'icône (planche 46A) : des câbles parallèles sont écartés de 16 px, et le côté de

@@ -126,9 +126,9 @@ public sealed partial class VaultSession
     public string ExportSchema(string folder, string name, string extension, ReadOnlySpan<byte> content)
     {
         ArgumentNullException.ThrowIfNull(name);
-        if (extension is not ("json" or "svg" or "png" or "csv" or "drawio"))
+        if (extension is not ("json" or "svg" or "png" or "csv" or "drawio" or "xml"))
         {
-            throw VaultException.InvalidPath(extension, "export d'un schéma : JSON, SVG, PNG, CSV ou draw.io seulement");
+            throw VaultException.InvalidPath(extension, "export d'un schéma : JSON, SVG, PNG, CSV, draw.io ou bibliothèque draw.io (.xml) seulement");
         }
         if (content.Length > MaxSchemaExportBytes)
         {
