@@ -119,6 +119,66 @@ public static partial class Transitions
     }
 
     /// <summary>
+    /// Ouvre par le haut, le temps d'un glissement, la découpe d'un conteneur rogné à ses bords : ce qu'il contient et qui
+    /// suit la mise en page depuis plus haut (<see cref="FollowOnceShown"/>, un volet qu'une barre parue au-dessus vient de
+    /// pousser) reste entier pendant son trajet, au lieu d'être coupé au bord du conteneur. La découpe part de
+    /// <paramref name="fromY"/> pixels au-dessus et se referme du même pas, sur la même courbe et au même instant que le
+    /// trajet : le conteneur retrouve ensuite sa découpe à ses bords.
+    /// </summary>
+    /// <param name="host">Le conteneur rogné à ses bords.</param>
+    /// <param name="fromY">D'où part ce qui glisse, depuis sa nouvelle place : négatif s'il a été poussé vers le bas.</param>
+    /// <param name="durationKey">La durée, par sa clé du design system : celle du trajet.</param>
+    /// <param name="kind">La famille de l'animation : celle du trajet.</param>
+    /// <param name="soon">Part dès la vue dessinée, comme le trajet.</param>
+    /// <returns>Vrai si la découpe s'ouvre ; faux s'il n'y a rien à découvrir : le conteneur est alors rogné à ses bords.</returns>
+    public static bool OpenAboveOnceShown(FrameworkElement host, double fromY, string durationKey = DesignKeys.NormalDuration, MotionKinds kind = MotionKinds.Views, bool soon = false)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        if (fromY > -0.5 || host.ActualWidth <= 0 || host.ActualHeight <= 0 || !Moves(host, durationKey, out var duration, kind))
+        {
+            CloseAbove(host);
+            return false;
+        }
+        var whole = new Rect(0, 0, host.ActualWidth, host.ActualHeight);
+        var open = new RectangleGeometry(new Rect(0, fromY, whole.Width, whole.Height - fromY));
+        host.ClipToBounds = false;
+        host.Clip = open;
+        host.Dispatcher.BeginInvoke(Start(soon), () =>
+        {
+            if (!ReferenceEquals(host.Clip, open))
+            {
+                // Une autre ouverture a pris le relais.
+                return;
+            }
+            var close = new RectAnimation(open.Rect, whole, duration) { EasingFunction = Ease, FillBehavior = FillBehavior.Stop };
+            close.Completed += (_, _) =>
+            {
+                if (ReferenceEquals(host.Clip, open))
+                {
+                    CloseAbove(host);
+                }
+            };
+            open.Rect = whole;
+            open.BeginAnimation(RectangleGeometry.RectProperty, close);
+        });
+        return true;
+    }
+
+    /// <summary>Vrai tant que la découpe du conteneur est ouverte par le haut (<see cref="OpenAboveOnceShown"/>).</summary>
+    internal static bool IsOpenAbove(FrameworkElement host) => !host.ClipToBounds && host.Clip is RectangleGeometry { IsFrozen: false };
+
+    /// <summary>Le conteneur est de nouveau rogné à ses bords.</summary>
+    internal static void CloseAbove(FrameworkElement host)
+    {
+        if (host.Clip is RectangleGeometry { IsFrozen: false } open)
+        {
+            open.BeginAnimation(RectangleGeometry.RectProperty, null);
+            host.ClearValue(UIElement.ClipProperty);
+        }
+        host.ClipToBounds = true;
+    }
+
+    /// <summary>
     /// Décale un élément de <paramref name="toY"/> pixels, en glissant, et l'y laisse jusqu'à <see cref="Rest"/> : le temps
     /// qu'un autre prenne sa place, exactement là.
     /// </summary>

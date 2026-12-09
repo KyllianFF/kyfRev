@@ -77,6 +77,10 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   type : importée dans kyfRev, elle est reconnue. Le fichier .drawio d'un schéma ne change pas.
 
 ### Corrigé
+- Fiche, de Lire à Réviser : le volet Plan n'est plus coupé en haut pendant que la bande du texte à trous paraît. Il
+  glissait bien vers sa nouvelle place, mais le bord haut du corps de la page le rognait pendant tout le trajet : son
+  titre et sa première ligne disparaissaient un instant, avec un vide à leur place. La découpe s'ouvre maintenant du
+  même pas que le glissement : le Plan reste entier, la bande semble le pousser. Le retour vers Lire ne change pas.
 - Schémas réseau, faisceau plus large que l'icône (planche 46A) : des câbles parallèles sont écartés de 16 px, et le côté de
   l'icône d'un switch n'en fait que 29. À partir de trois câbles, ceux du bord passaient à côté de l'icône, filaient
   jusqu'à la hauteur de son centre, et celui du bas barrait le nom de l'équipement. Les câbles se posent maintenant en

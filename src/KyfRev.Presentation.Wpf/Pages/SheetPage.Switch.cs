@@ -404,10 +404,16 @@ internal sealed partial class SheetPage
             if (Math.Abs(rowTop - pin.RowTop) >= 0.5)
             {
                 // Une barre au-dessus pousse le corps de la page : le texte reste, les volets à côté de lui glissent avec elle.
+                var above = 0d;
                 foreach (var pane in new FrameworkElement[] { OutlinePane, SidePanes }.Where(pane => pane.IsVisible))
                 {
-                    Transitions.FollowOnceShown(pane, pin.RowTop - rowTop + GlideOf(pane));
+                    var from = pin.RowTop - rowTop + GlideOf(pane);
+                    Transitions.FollowOnceShown(pane, from);
+                    above = Math.Min(above, from);
                 }
+                // Poussés vers le bas, ils partent d'au-dessus du corps de la page : sa découpe s'ouvre du même pas, pour
+                // qu'ils restent entiers sous la barre qui paraît, au lieu d'être coupés à son bord.
+                Transitions.OpenAboveOnceShown(BodyClip, above);
                 pin.RowTop = rowTop;
             }
             var wanted = pin.PageTop - rowTop;
