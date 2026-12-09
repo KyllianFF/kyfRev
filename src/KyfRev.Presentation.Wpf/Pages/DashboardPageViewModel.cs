@@ -140,7 +140,6 @@ public sealed partial class DashboardPageViewModel : ObservableObject, INavigati
         DayLabel = string.Empty;
         ReviewNoun = string.Empty;
         WeekNoun = string.Empty;
-        Chips = [];
         SideReminders = [];
         Forecast = [];
         Week = [];
@@ -386,11 +385,54 @@ public sealed partial class DashboardPageViewModel : ObservableObject, INavigati
 
     /// <summary>Largeur de la page, en pixels indépendants, zoom déjà compté.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Layout), nameof(HasRoom), nameof(HasPreview))]
+    [NotifyPropertyChangedFor(nameof(Layout), nameof(HasRoom), nameof(HasPreview), nameof(CanFoldSide), nameof(ShowsSide))]
     public partial double PageWidth { get; set; }
 
     /// <summary>Disposition de la vue.</summary>
-    public TodayLayout Layout => LayoutFor(PageWidth);
+    public TodayLayout Layout => LayoutFor(PageWidth, IsSideFolded);
+
+    /// <summary>Largeur de la colonne latérale : repliée, elle la rend à l'aperçu et à la liste en deux cartes, qui viennent d'autant plus tôt.</summary>
+    public const double SideColumnWidth = 300;
+
+    /// <summary>
+    /// La colonne latérale est repliée (rangée 40A) : ses rappels reviennent dans la liste, les jours à venir, la semaine et
+    /// les encarts ne se voient plus. Gardé d'un lancement à l'autre par <see cref="SideFoldedChanged"/>.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Layout), nameof(HasPreview), nameof(ShowsSide), nameof(SideBreadth), nameof(SideToggleLabel))]
+    public partial bool IsSideFolded { get; set; }
+
+    /// <summary>Ce qui retient le repli de la colonne ; rien dans un essai qui ne le garde pas.</summary>
+    public Action<bool>? SideFoldedChanged { get; set; }
+
+    /// <summary>La page a la place d'une colonne latérale : elle peut se replier et se rouvrir.</summary>
+    public bool CanFoldSide => PageWidth >= SideColumnMinimum;
+
+    /// <summary>La colonne latérale est à l'écran.</summary>
+    public bool ShowsSide => CanFoldSide && !IsSideFolded;
+
+    /// <summary>La place de la colonne, sa marge comprise ; repliée, il n'en reste que la bande de son bouton, qui ne bouge pas.</summary>
+    public double SideBreadth => IsSideFolded ? SideStripBreadth : SideColumnWidth + SideGap;
+
+    /// <summary>La bande du bouton quand la colonne est repliée : ses 36 pixels et 16 de marge.</summary>
+    public const double SideStripBreadth = 52;
+
+    /// <summary>L'espace entre la liste et la colonne.</summary>
+    public const double SideGap = 32;
+
+    /// <summary>« Replier la colonne » ou « Afficher la colonne ».</summary>
+    public string SideToggleLabel => IsSideFolded ? DashboardText.ShowSide : DashboardText.FoldSide;
+
+    /// <summary>Replie la colonne latérale, ou la rouvre.</summary>
+    [RelayCommand]
+    private void ToggleSide() => IsSideFolded = !IsSideFolded;
+
+    partial void OnIsSideFoldedChanged(bool value)
+    {
+        SideFoldedChanged?.Invoke(value);
+        // Les rappels changent de place, et l'aperçu ou la seconde carte peuvent paraître.
+        BuildRows();
+    }
 
     /// <summary>La ligne choisie se lit à côté de la liste : un clic la choisit, un double clic l'ouvre.</summary>
     public bool HasPreview => Layout is TodayLayout.WithPreview or TodayLayout.WithSplit;
@@ -432,10 +474,6 @@ public sealed partial class DashboardPageViewModel : ObservableObject, INavigati
     /// <summary>« éléments à réviser » ; « Rien à réviser aujourd'hui » s'il n'y a rien.</summary>
     [ObservableProperty]
     public partial string ReviewNoun { get; private set; }
-
-    /// <summary>Le détail : en retard, aujourd'hui, rappels ; rien pour ce qui est à zéro.</summary>
-    [ObservableProperty]
-    public partial IReadOnlyList<HeroChip> Chips { get; private set; }
 
     /// <summary>Rappels à montrer dans la colonne latérale ; sans elle, ils restent dans la liste.</summary>
     [ObservableProperty]
@@ -534,7 +572,7 @@ public sealed partial class DashboardPageViewModel : ObservableObject, INavigati
 
     /// <summary>Points à vérifier dans le coffre ; rien s'il n'y en a pas.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasHealthWarning))]
+    [NotifyPropertyChangedFor(nameof(HasHealthWarning), nameof(HasManyWarnings), nameof(WarningsTitle), nameof(ShowsHealthLine), nameof(ShowsPriorityLine))]
     public partial string? HealthWarning { get; private set; }
 
     /// <summary>Un avertissement de santé est affiché.</summary>
@@ -558,11 +596,35 @@ public sealed partial class DashboardPageViewModel : ObservableObject, INavigati
 
     /// <summary>Fiches qui attendent un rappel depuis trop longtemps ; rien s'il n'y en a pas.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasPriorityWarning))]
+    [NotifyPropertyChangedFor(nameof(HasPriorityWarning), nameof(HasManyWarnings), nameof(WarningsTitle), nameof(ShowsHealthLine), nameof(ShowsPriorityLine))]
     public partial string? PriorityWarning { get; private set; }
 
     /// <summary>Un avertissement de rappels en souffrance est affiché.</summary>
     public bool HasPriorityWarning => PriorityWarning is not null;
+
+    /// <summary>
+    /// Plusieurs avertissements (rangée 40B) : ils tiennent en une ligne, « 2 points d'attention », qui se déplie sur place.
+    /// Un seul reste écrit en entier.
+    /// </summary>
+    public bool HasManyWarnings => HasHealthWarning && HasPriorityWarning;
+
+    /// <summary>« 2 points d'attention ».</summary>
+    public string WarningsTitle => DashboardText.WarningsOf((HasHealthWarning ? 1 : 0) + (HasPriorityWarning ? 1 : 0));
+
+    /// <summary>La ligne des avertissements est dépliée ; repliée à chaque visite.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsHealthLine), nameof(ShowsPriorityLine))]
+    public partial bool AreWarningsOpen { get; set; }
+
+    /// <summary>L'avertissement de santé est écrit : seul, ou la ligne dépliée.</summary>
+    public bool ShowsHealthLine => HasHealthWarning && (!HasManyWarnings || AreWarningsOpen);
+
+    /// <summary>L'avertissement des rappels en souffrance est écrit : seul, ou la ligne dépliée.</summary>
+    public bool ShowsPriorityLine => HasPriorityWarning && (!HasManyWarnings || AreWarningsOpen);
+
+    /// <summary>Déplie la ligne des avertissements, ou la replie.</summary>
+    [RelayCommand]
+    private void ToggleWarnings() => AreWarningsOpen = !AreWarningsOpen;
 
     /// <summary>Le tableau de bord n'a pas pu être lu.</summary>
     [ObservableProperty]
@@ -604,6 +666,7 @@ public sealed partial class DashboardPageViewModel : ObservableObject, INavigati
     /// <inheritdoc/>
     public void OnNavigatedTo()
     {
+        AreWarningsOpen = false;
         Exams?.ClearFeedback();
         Spread?.ClearFeedback();
         RefreshCommand.Execute(null);
@@ -654,7 +717,6 @@ public sealed partial class DashboardPageViewModel : ObservableObject, INavigati
         DayLabel = string.Empty;
         ReviewCount = 0;
         ReviewNoun = string.Empty;
-        Chips = [];
         SideReminders = [];
         Forecast = [];
         Week = [];
@@ -977,7 +1039,7 @@ public sealed partial class DashboardPageViewModel : ObservableObject, INavigati
     partial void OnPageWidthChanged(double oldValue, double newValue)
     {
         // Les rappels et les encarts changent de place : la liste n'est refaite que si la disposition change.
-        if (LayoutFor(oldValue) != LayoutFor(newValue))
+        if (LayoutFor(oldValue, IsSideFolded) != LayoutFor(newValue, IsSideFolded))
         {
             BuildRows();
         }
@@ -985,13 +1047,16 @@ public sealed partial class DashboardPageViewModel : ObservableObject, INavigati
 
     partial void OnSelectedRowChanged(object? value) => LoadPreviewCommand.Execute(value);
 
-    private static TodayLayout LayoutFor(double width) => width switch
+    /// <summary>La disposition : repliée, la colonne rend sa largeur, et l'aperçu puis la seconde carte viennent d'autant plus tôt.</summary>
+    private static TodayLayout LayoutFor(double width, bool sideFolded) => width switch
     {
-        >= SplitMinimum => TodayLayout.WithSplit,
-        >= PreviewMinimum => TodayLayout.WithPreview,
-        >= SideColumnMinimum => TodayLayout.WithSide,
-        _ => TodayLayout.OneColumn,
+        < SideColumnMinimum => TodayLayout.OneColumn,
+        _ when Room(width, sideFolded) >= SplitMinimum => TodayLayout.WithSplit,
+        _ when Room(width, sideFolded) >= PreviewMinimum => TodayLayout.WithPreview,
+        _ => TodayLayout.WithSide,
     };
+
+    private static double Room(double width, bool sideFolded) => sideFolded ? width + SideColumnWidth : width;
 
     /// <summary>Ce qui identifie une ligne d'une lecture à l'autre ; rien pour un en-tête.</summary>
     private static string? KeyOf(object? row) => row switch
@@ -1117,7 +1182,7 @@ public sealed partial class DashboardPageViewModel : ObservableObject, INavigati
         var second = Layout == TodayLayout.WithSplit ? [] : rows;
         Add(rows, _overdue, overdue.Select(item => new DueItemRow(item, dashboard.ActiveRecall, showDueDate: false)));
         Add(second, _today, today.Select(item => new DueItemRow(item, dashboard.ActiveRecall, showDueDate: false)));
-        var hasSide = Layout is TodayLayout.WithSide or TodayLayout.WithPreview;
+        var hasSide = !IsSideFolded && Layout is TodayLayout.WithSide or TodayLayout.WithPreview;
         // Les rappels choisis par leur tuile viennent dans la liste, même quand la colonne latérale les montre d'habitude.
         var remindersAside = hasSide && chosen != DayTileKind.Reminders;
         Add(rows, _reminderGroup, (remindersAside ? [] : reminders).Select(reminder => new ReminderRow(reminder)));
@@ -1142,20 +1207,6 @@ public sealed partial class DashboardPageViewModel : ObservableObject, INavigati
         DayLabel = Dates.Capitalized(Dates.Long(dashboard.Day));
         ReviewCount = total;
         ReviewNoun = total == 0 ? DashboardText.EmptyTitle : total > 1 ? DashboardText.ReviewNounMany : DashboardText.ReviewNounOne;
-        List<HeroChip> chips = [];
-        if (overdue.Count > 0)
-        {
-            chips.Add(new(PillKind.Overdue, DashboardText.OverdueChipOf(overdue.Count)));
-        }
-        if (today.Count > 0)
-        {
-            chips.Add(new(PillKind.Today, DashboardText.TodayChipOf(today.Count)));
-        }
-        if (reminders.Count > 0)
-        {
-            chips.Add(new(PillKind.Reminder, Dates.Plural(reminders.Count, DashboardText.ReminderChipOneOf, DashboardText.ReminderChipManyOf)));
-        }
-        Chips = chips;
         Subtitle = $"{Dates.Capitalized(Dates.Long(dashboard.Day))} · {(total == 0 ? DashboardText.NothingToReview : Dates.Plural(total, DashboardText.ItemsToReviewOneOf, DashboardText.ItemsToReviewManyOf))}";
         ShowHealth(dashboard);
         PriorityWarning = dashboard.UnservedPriorities > 0 ? Dates.Plural(dashboard.UnservedPriorities, DashboardText.PriorityWarningOneOf, DashboardText.PriorityWarningManyOf) : null;

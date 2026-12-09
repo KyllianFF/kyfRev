@@ -104,6 +104,7 @@ Priorité 1 : vu à chaque séance. Priorité 2 : vu chaque jour. Priorité 3 : 
 | Volets Plan, Passages, Liens (en colonne et par-dessus le texte) | d'un coup | glissent depuis leur bord et y retournent ; le texte se recentre une fois | fait |
 | Barre de révision en passant à Écrire, et au retour | d'un coup | descend pour se cacher, remonte pour revenir | fait |
 | Groupes d'Aujourd'hui, dossiers du Carnet | le chevron tourne ; les lignes d'un dossier qu'on ouvre arrivent en cascade, celles d'un dossier qu'on referme s'effacent et la suite remonte (`Transitions.Folds`, 40 lignes au plus). Aujourd'hui est virtualisé : seul un groupe dont toutes les lignes sont à l'écran s'anime, sinon tout change d'un coup | | fait (Aujourd'hui : s'il tient à l'écran) |
+| Colonne de droite d'Aujourd'hui, repliée ou rouverte | sa largeur glisse vers la bande de son bouton et en revient, son contenu s'efface et revient en fondu, la liste grandit ou rétrécit avec elle (`Transitions.Breadth`, `Transitions.Veiled`, 220 ms, famille Volets) | | fait |
 | Barres des trous, de l'écoute, de la révision guidée | glissent depuis le haut (`Transitions.Shown`) | | fait |
 | Historique dans l'aperçu, filtres, étiquettes, diagnostic, options d'un module | historique, filtres et étiquettes se déplient depuis le haut (220 ms) ; diagnostic et options d'un module encore d'un coup | | 2, en partie fait |
 | Carte « Nouvelle définition », carte en cours d'édition | « Nouvelle définition » se déplie ; la carte en cours d'édition change encore d'un coup | | 2, en partie fait |

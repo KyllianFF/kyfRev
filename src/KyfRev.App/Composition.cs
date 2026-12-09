@@ -546,6 +546,9 @@ internal static class Composition
                 ? count.Value
                 : null;
         dashboard.OpenResisting = () => Open(CorePages.Statistics);
+        // La colonne de droite d'Aujourd'hui, repliée ou non (rangée 40A) : comme on l'a laissée sur ce poste.
+        dashboard.IsSideFolded = machine.Current.TodaySideFolded;
+        dashboard.SideFoldedChanged = folded => machine.Update(preferences => preferences with { TodaySideFolded = folded });
         // Aujourd'hui sur le téléphone (rangée 35D) : le réglage, refusé à un coffre chiffré, et la question des cases cochées.
         var vaults = provider.GetRequiredService<VaultUseCases>();
         provider.GetRequiredService<SettingsPageViewModel>().TodayFile = new TodayFileSettingsViewModel(machine, () => vaults.State().Encrypted, () => vaults.State().Vault);

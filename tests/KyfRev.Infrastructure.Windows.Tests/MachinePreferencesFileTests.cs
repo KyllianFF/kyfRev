@@ -19,6 +19,7 @@ public sealed class MachinePreferencesFileTests
         Font = ReadingFont.Serif,
         FocusMode = true,
         RibbonReduced = true,
+        TodaySideFolded = true,
         MarkDefinedWords = false,
         ReducedMotion = true,
         MotionOff = MotionFamilies.Views | MotionFamilies.Opening,

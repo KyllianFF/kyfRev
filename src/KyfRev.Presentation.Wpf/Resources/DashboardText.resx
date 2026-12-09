@@ -195,14 +195,14 @@
   <data name="ForecastDayMany" xml:space="preserve">
     <value>{0} : {1} éléments</value>
   </data>
-  <data name="OverdueChip" xml:space="preserve">
-    <value>{0} en retard</value>
+  <data name="Warnings" xml:space="preserve">
+    <value>{0} points d'attention</value>
   </data>
-  <data name="ReminderChipOne" xml:space="preserve">
-    <value>{0} rappel</value>
+  <data name="FoldSide" xml:space="preserve">
+    <value>Replier la colonne</value>
   </data>
-  <data name="ReminderChipMany" xml:space="preserve">
-    <value>{0} rappels</value>
+  <data name="ShowSide" xml:space="preserve">
+    <value>Afficher la colonne</value>
   </data>
   <data name="ReviewNounOne" xml:space="preserve">
     <value>élément à réviser</value>
@@ -212,9 +212,6 @@
   </data>
   <data name="ThisWeek" xml:space="preserve">
     <value>Cette semaine</value>
-  </data>
-  <data name="TodayChip" xml:space="preserve">
-    <value>{0} aujourd'hui</value>
   </data>
   <data name="WeekDayOne" xml:space="preserve">
     <value>{0} : {1} révision validée</value>

@@ -176,23 +176,20 @@ public static class DashboardText
     /// <summary>« mardi 3 novembre : 3 éléments ».</summary>
     public static string ForecastDayManyOf(object day, object count) => Format("ForecastDayMany", day, count);
 
-    /// <summary>« 2 en retard ».</summary>
-    public static string OverdueChipOf(object count) => Format("OverdueChip", count);
+    /// <summary>« 2 points d'attention ».</summary>
+    public static string WarningsOf(object count) => Format("Warnings", count);
 
-    /// <summary>« 1 rappel ».</summary>
-    public static string ReminderChipOneOf(object count) => Format("ReminderChipOne", count);
+    /// <summary>« Replier la colonne ».</summary>
+    public static string FoldSide => Text(nameof(FoldSide));
 
-    /// <summary>« 2 rappels ».</summary>
-    public static string ReminderChipManyOf(object count) => Format("ReminderChipMany", count);
+    /// <summary>« Afficher la colonne ».</summary>
+    public static string ShowSide => Text(nameof(ShowSide));
 
     /// <summary>« élément à réviser ».</summary>
     public static string ReviewNounOne => Text(nameof(ReviewNounOne));
 
     /// <summary>« éléments à réviser ».</summary>
     public static string ReviewNounMany => Text(nameof(ReviewNounMany));
-
-    /// <summary>« 3 aujourd'hui ».</summary>
-    public static string TodayChipOf(object count) => Format("TodayChip", count);
 
     /// <summary>« Cette semaine ».</summary>
     public static string ThisWeek => Text(nameof(ThisWeek));
