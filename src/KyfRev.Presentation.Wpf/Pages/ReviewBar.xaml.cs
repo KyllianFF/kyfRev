@@ -40,7 +40,11 @@ internal sealed partial class ReviewBar : UserControl
             {
                 bar.PropertyChanged += OnBarChanged;
             }
+            _stepsOpen = false;
+            _narrow = _narrowBand && e.NewValue is not ReviewBarViewModel { InSession: true };
+            ShowNarrow();
         };
+        ShowNarrow();
     }
 
     private void OnBarChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -48,6 +52,14 @@ internal sealed partial class ReviewBar : UserControl
         if (sender is not ReviewBarViewModel bar)
         {
             return;
+        }
+        if (e.PropertyName is nameof(ReviewBarViewModel.ShowsCycle) or nameof(ReviewBarViewModel.ShowsSteps))
+        {
+            ShowNarrow();
+        }
+        if (e.PropertyName == nameof(ReviewBarViewModel.InSession))
+        {
+            FollowNarrow();
         }
         if (e.PropertyName == nameof(ReviewBarViewModel.IsAdvancing))
         {
@@ -143,6 +155,87 @@ internal sealed partial class ReviewBar : UserControl
         var narrow = e.NewSize.Width < NarrowBand;
         PostponeButton.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
         PostponeInMore.Visibility = narrow ? Visibility.Visible : Visibility.Collapsed;
+        _narrowBand = narrow;
+        FollowNarrow();
+    }
+
+    /// <summary>
+    /// La bande étroite ne tient sur une ligne que hors séance. En séance, « Fiche suivante… » prend la place de « Valider » :
+    /// plus large que « Valider J1 », il ferait passer les boutons sous le texte au moment de valider, et la bande ne doit
+    /// pas bouger à ce moment-là (rangée 27A). Elle y garde ses deux rangées.
+    /// </summary>
+    private void FollowNarrow()
+    {
+        var narrow = _narrowBand && DataContext is not ReviewBarViewModel { InSession: true };
+        if (narrow != _narrow)
+        {
+            _narrow = narrow;
+            _stepsOpen = false;
+            ShowNarrow();
+        }
+    }
+
+    /// <summary>La bande a moins de <see cref="NarrowBand"/> points de large.</summary>
+    private bool _narrowBand;
+
+    /// <summary>La bande est étroite, hors séance : l'étape, son échéance et les boutons tiennent sur une ligne (rangée 41C).</summary>
+    private bool _narrow;
+
+    /// <summary>Dans la bande étroite, la frise des étapes est dépliée au-dessus de la ligne.</summary>
+    private bool _stepsOpen;
+
+    /// <summary>Le texte garde au moins cette largeur avant que les boutons passent dessous : celle de « J14 · … ».</summary>
+    internal const double NarrowStatusWidth = 96;
+
+    /// <summary>
+    /// Dans la bande étroite, la frise laisse sa place à « J1 · 2 j de retard », un bouton qui la déplie au-dessus de la ligne ;
+    /// « Valider la révision J1 » se dit « Valider J1 ». Les autres états (note, rappel, archivée) gardent leur texte.
+    /// </summary>
+    private void ShowNarrow()
+    {
+        var steps = !_narrow || _stepsOpen;
+        StepsHolder.Visibility = steps ? Visibility.Visible : Visibility.Collapsed;
+        DockPanel.SetDock(StepsHolder, _narrow ? Dock.Top : Dock.Left);
+        StepsHolder.Margin = new Thickness(0, 0, 0, _narrow ? 8 : 0);
+        StatusColumn.Margin = new Thickness(_narrow ? 0 : 16, 0, 0, 0);
+        StepsToggle.Visibility = _narrow && DataContext is ReviewBarViewModel { ShowsCycle: true, ShowsSteps: true } ? Visibility.Visible : Visibility.Collapsed;
+        CycleLines.Visibility = StepsToggle.Visibility == Visibility.Visible ? Visibility.Collapsed : CycleLinesShown;
+        AnswersHolder.Visibility = CycleLinesShown;
+        ValidateText.Visibility = _narrow ? Visibility.Collapsed : Visibility.Visible;
+        ValidateShortText.Visibility = _narrow ? Visibility.Visible : Visibility.Collapsed;
+        // Ce qui remplace « Valider » ne doit pas être plus large que lui : la bande ne bouge pas quand on valide (rangée 27A).
+        DoneText.Visibility = _narrow ? Visibility.Collapsed : Visibility.Visible;
+        DoneShortText.Visibility = _narrow ? Visibility.Visible : Visibility.Collapsed;
+        Layout.MainMinWidth = _narrow ? NarrowStatusWidth : WideStatusWidth;
+        // Les boutons se resserrent un peu : « J1 · 2 j de retard » tient en entier à 470 points.
+        foreach (var button in new Button[] { ForgotButton, ValidateButton })
+        {
+            if (_narrow)
+            {
+                button.Padding = new Thickness(NarrowButtonPadding, 0, NarrowButtonPadding, 0);
+            }
+            else
+            {
+                button.ClearValue(PaddingProperty);
+            }
+        }
+        System.Windows.Automation.AutomationProperties.SetItemStatus(StepsToggle, _stepsOpen ? ReviewText.Steps : string.Empty);
+    }
+
+    /// <summary>Les deux lignes de l'étape se montrent quand la barre suit un cycle.</summary>
+    private Visibility CycleLinesShown => DataContext is ReviewBarViewModel { ShowsCycle: true } ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>La marge intérieure des boutons de la bande étroite, de chaque côté.</summary>
+    internal const double NarrowButtonPadding = 10;
+
+    /// <summary>La largeur que le texte garde dans la bande large, avant que les boutons passent dessous.</summary>
+    internal const double WideStatusWidth = 400;
+
+    /// <summary>« J1 · 2 j de retard » : déplie la frise des étapes, ou la replie.</summary>
+    private void OnStepsToggle(object sender, RoutedEventArgs e)
+    {
+        _stepsOpen = !_stepsOpen;
+        ShowNarrow();
     }
 
     /// <summary>La bulle garde au moins cette marge avec les bords de la bande.</summary>

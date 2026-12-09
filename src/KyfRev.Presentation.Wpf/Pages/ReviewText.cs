@@ -80,6 +80,21 @@ public static class ReviewText
     /// <summary>« prévue aujourd'hui ».</summary>
     public static string DueToday => Text(nameof(DueToday));
 
+    /// <summary>« … j de retard » : l'échéance, dans la bande étroite.</summary>
+    public static string CompactLateOf(object days) => Format("CompactLate", days);
+
+    /// <summary>« aujourd'hui » : l'échéance, dans la bande étroite.</summary>
+    public static string CompactToday => Text(nameof(CompactToday));
+
+    /// <summary>« Révisée » : à la place de « Valider », dans la bande étroite, où il ne doit pas être plus large que lui.</summary>
+    public static string ReviewedNarrow => Text(nameof(ReviewedNarrow));
+
+    /// <summary>Ce que fait le bouton de l'étape, dans la bande étroite.</summary>
+    public static string StepsToggleHelp => Text(nameof(StepsToggleHelp));
+
+    /// <summary>« Valider J3 » : le bouton, dans la bande étroite.</summary>
+    public static string ValidateShortOf(object step) => Format("ValidateShort", step);
+
     /// <summary>« Valider maintenant ».</summary>
     public static string EarlyConfirm => Text(nameof(EarlyConfirm));
 

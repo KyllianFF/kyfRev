@@ -215,10 +215,10 @@
       <!-- Le retour reste à portée, même la fiche défilée ; les volets s'ouvrent et se ferment ici. -->
       <DockPanel Margin="16,16,16,8">
         <Button x:Name="BackButton" DockPanel.Dock="Left" Command="{Binding BackCommand}" Style="{DynamicResource Kyf.Button.Subtle}" Margin="-8,0,0,0"
-                AutomationProperties.Name="{x:Static pages:ReviewText.Back}">
+                ToolTip="{x:Static pages:ReviewText.Back}" AutomationProperties.Name="{x:Static pages:ReviewText.Back}">
           <StackPanel Orientation="Horizontal">
-            <kyf:Icon Text="{x:Static kyf:Icons.Back}" Margin="0,0,8,0" />
-            <TextBlock Text="{x:Static pages:ReviewText.Back}" VerticalAlignment="Center" />
+            <kyf:Icon Text="{x:Static kyf:Icons.Back}" />
+            <TextBlock x:Name="BackLabel" Text="{x:Static pages:ReviewText.Back}" VerticalAlignment="Center" Margin="8,0,0,0" />
           </StackPanel>
         </Button>
         <!-- Quand la place manque, l'en-tête tient sur une ligne, comme sur la maquette : l'enregistrement en icône, les modes
@@ -595,10 +595,13 @@
             </StackPanel>
             <editing:SheetEditorView x:Name="EditorView" Grid.Row="1" DataContext="{Binding Editor}" TextMaxWidth="{Binding DataContext.TextWidth, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                      WideMaxWidth="{x:Static pages:SheetPageViewModel.TextMaxWidth}"
-                                     SheetZoom="{Binding DataContext.SheetZoom, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                     SheetZoom="{Binding DataContext.ShownSheetZoom, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                      PageSetup="{Binding DataContext.PageSetup, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                      Visibility="{Binding DataContext.IsWriting, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource Visible}}" />
-            <reading:SheetDocumentViewer x:Name="SheetText" Grid.Row="1" HeaderAbovePages="True" TextMaxWidth="{Binding TextWidth}" WideMaxWidth="{x:Static pages:SheetPageViewModel.TextMaxWidth}" Reading="{Binding Reading}" PrintCommand="{Binding RequestPrintCommand}" PageLayout="{Binding PageSetup.Layout}" OpenLinkCommand="{Binding OpenLinkCommand}" LinkPreview="{Binding LinkPreview}"
+            <!-- Une feuille plus large que sa place, parce qu'on a choisi son zoom à la main, se fait défiler de côté, comme en
+                 écriture (rangée 41C) ; ajustée à la place, elle n'a pas de barre (SheetPage.ApplySheetZoom). -->
+            <ScrollViewer x:Name="SheetScroll" Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Disabled" Focusable="False" IsTabStop="False">
+            <reading:SheetDocumentViewer x:Name="SheetText" HeaderAbovePages="True" TextMaxWidth="{Binding TextWidth}" WideMaxWidth="{x:Static pages:SheetPageViewModel.TextMaxWidth}" Reading="{Binding Reading}" PrintCommand="{Binding RequestPrintCommand}" PageLayout="{Binding PageSetup.Layout}" OpenLinkCommand="{Binding OpenLinkCommand}" LinkPreview="{Binding LinkPreview}"
                                          Highlights="{Binding Highlights}" ActiveHighlight="{Binding ActivePassage}" Holes="{Binding Holes}" Words="{Binding Words}" MarksDevices="{Binding MarksDevices}"
                                          PreviewMouseLeftButtonDown="OnTextPressed" PreviewMouseLeftButtonUp="OnTextReleased" PreviewKeyDown="OnTextKey"
                                          ContextMenuOpening="OnTextMenu"
@@ -607,6 +610,7 @@
                 <ContextMenu x:Name="TextMenu" />
               </reading:SheetDocumentViewer.ContextMenu>
             </reading:SheetDocumentViewer>
+            </ScrollViewer>
             <!-- La feuille en attente (rangée 41A) : dès la première image, à la place du texte qui se lit et se met en page
                  dessous. Elle a le fond de la page, pour ne rien laisser voir de ce travail, puis s'efface en même temps que le
                  texte paraît (SheetPage.ShowOpening, LeaveOpening). Ses traits ne pulsent pas : elle ne reste qu'un instant. En contraste élevé, une ligne de texte. -->

@@ -268,7 +268,7 @@ public sealed class SheetOpeningTests
     }
 
     /// <summary>La page d'une fiche, montrée avant d'avoir rien lu.</summary>
-    private sealed class Scene : IDisposable
+    internal sealed class Scene : IDisposable
     {
         private readonly ReadingVault _vault;
 

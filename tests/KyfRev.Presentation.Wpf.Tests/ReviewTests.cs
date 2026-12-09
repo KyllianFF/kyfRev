@@ -1247,7 +1247,7 @@ public sealed class ReviewTests
             var layout = Named<AdaptiveRow>(window, "Layout");
             var status = Named<TextBlock>(window, "Status");
             // La frise et l'état forment la part principale : sur la ligne, ils gardent ensemble leur place.
-            var main = (FrameworkElement)VisualTreeHelper.GetParent(Named<ItemsControl>(window, "Steps"));
+            var main = (FrameworkElement)VisualTreeHelper.GetParent(Named<Border>(window, "StepsHolder"));
             foreach (var width in new[] { 1400.0, 1100.0, 870.0, 760.0 })
             {
                 window.Width = width;
@@ -1256,14 +1256,18 @@ public sealed class ReviewTests
                 Assert.IsTrue(layout.IsStacked || main.ActualWidth >= layout.MainMinWidth, $"à {width} pixels, la frise et l'état gardent leur place");
             }
             // Sur une ligne quand la place le permet : cela dépend de l'écran (1 024 pixels en CI), c'est AdaptiveRow qui le
-            // vérifie. Étroite, en revanche, tout s'empile toujours.
-            window.Width = 420;
+            // vérifie. Étroite, hors séance, la bande tient sur une ligne (rangée 41C) : l'étape et son échéance dans un
+            // bouton, la frise repliée, puis les boutons.
+            window.Width = 470;
             window.UpdateLayout();
             TestShell.Flush();
-            Assert.IsTrue(layout.IsStacked);
-            // Empilée, la bande a deux lignes : la frise et l'état côte à côte, puis les boutons.
-            Assert.AreEqual(Named<ItemsControl>(window, "Steps").TranslatePoint(default, window).Y, status.TranslatePoint(default, window).Y, 12, "la frise et l'état sur la même ligne");
-            Assert.IsGreaterThan(status.TranslatePoint(new Point(0, status.ActualHeight), window).Y, Named<Button>(window, "ValidateButton").TranslatePoint(default, window).Y, "les boutons dessous");
+            window.UpdateLayout();
+            Assert.IsFalse(layout.IsStacked);
+            Assert.IsFalse(status.IsVisible, "les deux lignes de l'étape laissent leur place");
+            Assert.IsFalse(Named<ItemsControl>(window, "Steps").IsVisible, "la frise est repliée");
+            var step = Named<Button>(window, "StepsToggle");
+            Assert.IsTrue(step.IsVisible);
+            Assert.AreEqual(step.TranslatePoint(new Point(0, step.ActualHeight / 2), window).Y, Named<Grid>(window, "ValidateSlot").TranslatePoint(new Point(0, Named<Grid>(window, "ValidateSlot").ActualHeight / 2), window).Y, 12, "l'étape et les boutons sur la même ligne");
             Assert.AreEqual(Visibility.Collapsed, Named<Button>(window, "PostponeButton").Visibility, "à l'étroit, « Reporter » passe dans « ⋯ »");
             Assert.IsLessThanOrEqualTo(window.ActualWidth, Named<Button>(window, "ValidateButton").TranslatePoint(new Point(Named<Button>(window, "ValidateButton").ActualWidth, 0), window).X);
 

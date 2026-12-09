@@ -1107,9 +1107,54 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
     /// reste de l'interface ne bouge pas.
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SheetZoomPercent), nameof(SheetZoomLabel), nameof(ZoomedTextWidth))]
+    [NotifyPropertyChangedFor(nameof(SheetZoomPercent), nameof(SheetZoomLabel), nameof(ZoomedTextWidth), nameof(ShownSheetZoom), nameof(IsFitted))]
     [NotifyCanExecuteChangedFor(nameof(ZoomSheetInCommand), nameof(ZoomSheetOutCommand))]
     public partial double SheetZoom { get; set; } = 1;
+
+    /// <summary>
+    /// L'échelle à laquelle la feuille tient tout entière dans la place qu'elle a (rangée 41C) : 1 quand elle y tient à sa
+    /// taille, moins dans une fenêtre plus étroite qu'elle. La page qui montre la fiche la mesure. Une fiche sans feuille
+    /// (« Sans fin ») n'en a pas : son texte se range dans la place.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SheetZoomLabel), nameof(ZoomedTextWidth), nameof(ShownSheetZoom), nameof(IsFitted))]
+    [NotifyCanExecuteChangedFor(nameof(ZoomSheetInCommand), nameof(ZoomSheetOutCommand))]
+    public partial double FitZoom { get; set; } = 1;
+
+    partial void OnFitZoomChanged(double value)
+    {
+        if (value is not (> 0 and <= 1))
+        {
+            FitZoom = value > 1 ? 1 : MinimumFitZoom;
+            return;
+        }
+        // La place est revenue : le zoom choisi tient de nouveau, et la feuille s'ajustera encore la prochaine fois.
+        if (value >= SheetZoom)
+        {
+            FollowsFit = true;
+        }
+    }
+
+    /// <summary>En deçà, une feuille ne se lit plus du tout : l'ajustement s'arrête là.</summary>
+    public const double MinimumFitZoom = 0.2;
+
+    /// <summary>
+    /// La feuille s'ajuste à la place : c'est le cas tant qu'on n'a pas choisi un zoom à la main dans une fenêtre trop
+    /// étroite pour lui. Choisi à la main, il est tenu, et la feuille se fait défiler de côté.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SheetZoomLabel), nameof(ZoomedTextWidth), nameof(ShownSheetZoom), nameof(IsFitted))]
+    [NotifyCanExecuteChangedFor(nameof(ZoomSheetInCommand), nameof(ZoomSheetOutCommand))]
+    public partial bool FollowsFit { get; private set; } = true;
+
+    /// <summary>L'échelle à laquelle la fiche est montrée : le zoom choisi, ou moins quand la feuille s'ajuste à la place.</summary>
+    public double ShownSheetZoom => FollowsFit && FitZoom < SheetZoom ? FitZoom : SheetZoom;
+
+    /// <summary>La feuille est montrée plus petite que le zoom choisi, pour tenir dans la place.</summary>
+    public bool IsFitted => ShownSheetZoom < SheetZoom;
+
+    /// <summary>« Ajuster à la largeur » : la feuille s'ajuste de nouveau à la place.</summary>
+    public void FollowFit() => FollowsFit = true;
 
     partial void OnSheetZoomChanged(double value)
     {
@@ -1130,30 +1175,37 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
     public double SheetZoomPercent
     {
         get => Math.Round(SheetZoom * 100);
-        set => SheetZoom = value / 100;
+        set => ChooseSheetZoom(value / 100);
     }
 
-    /// <summary>« 100 % ».</summary>
-    public string SheetZoomLabel => string.Create(System.Globalization.CultureInfo.GetCultureInfo("fr-FR"), $"{SheetZoomPercent:0} %");
+    /// <summary>« 100 % » : l'échelle montrée, celle de l'ajustement quand la feuille s'ajuste (« 55 % »).</summary>
+    public string SheetZoomLabel => string.Create(System.Globalization.CultureInfo.GetCultureInfo("fr-FR"), $"{Math.Round(ShownSheetZoom * 100):0} %");
 
     /// <summary>La largeur du texte, zoom compris : la fiche zoomée s'élargit, au lieu de se resserrer dans la même place.</summary>
-    public double ZoomedTextWidth => TextWidth * SheetZoom;
+    public double ZoomedTextWidth => TextWidth * ShownSheetZoom;
 
-    private bool CanZoomSheetIn => SheetZoom < MaximumSheetZoom;
+    private bool CanZoomSheetIn => ShownSheetZoom < MaximumSheetZoom;
 
-    private bool CanZoomSheetOut => SheetZoom > MinimumSheetZoom;
+    private bool CanZoomSheetOut => ShownSheetZoom > MinimumSheetZoom;
 
-    /// <summary>Agrandit la fiche d'un pas.</summary>
+    /// <summary>Agrandit la fiche d'un pas, depuis l'échelle montrée : d'une feuille ajustée à 55 %, on passe à 60 %.</summary>
     [RelayCommand(CanExecute = nameof(CanZoomSheetIn))]
-    private void ZoomSheetIn() => SheetZoom += SheetZoomStep;
+    private void ZoomSheetIn() => ChooseSheetZoom((Math.Floor(Math.Round(ShownSheetZoom / SheetZoomStep, 6)) + 1) * SheetZoomStep);
 
-    /// <summary>Rétrécit la fiche d'un pas.</summary>
+    /// <summary>Rétrécit la fiche d'un pas, depuis l'échelle montrée.</summary>
     [RelayCommand(CanExecute = nameof(CanZoomSheetOut))]
-    private void ZoomSheetOut() => SheetZoom -= SheetZoomStep;
+    private void ZoomSheetOut() => ChooseSheetZoom((Math.Ceiling(Math.Round(ShownSheetZoom / SheetZoomStep, 6)) - 1) * SheetZoomStep);
 
-    /// <summary>Revient à 100 %.</summary>
+    /// <summary>Revient à 100 %, même dans une fenêtre trop étroite pour la feuille : elle se fait alors défiler de côté.</summary>
     [RelayCommand]
-    private void ResetSheetZoom() => SheetZoom = 1;
+    private void ResetSheetZoom() => ChooseSheetZoom(1);
+
+    /// <summary>Un zoom choisi à la main : il est tenu tel quel, la feuille ne s'ajuste plus à la place.</summary>
+    private void ChooseSheetZoom(double zoom)
+    {
+        SheetZoom = zoom;
+        FollowsFit = FitZoom >= SheetZoom;
+    }
 
     /// <summary>Le mode concentration de la coquille : le bouton de la fiche le commande, et il garde le texte à la largeur de lecture.</summary>
     public IFocusMode? FocusMode

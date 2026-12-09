@@ -237,6 +237,21 @@
   <data name="ForgotDone" xml:space="preserve">
     <value>{0} revue, oubli noté. Elle reviendra à l'étape {1}, {2}.</value>
   </data>
+  <data name="CompactLate" xml:space="preserve">
+    <value>{0} j de retard</value>
+  </data>
+  <data name="CompactToday" xml:space="preserve">
+    <value>aujourd'hui</value>
+  </data>
+  <data name="ReviewedNarrow" xml:space="preserve">
+    <value>Révisée</value>
+  </data>
+  <data name="StepsToggleHelp" xml:space="preserve">
+    <value>Montrer ou cacher les étapes du cycle</value>
+  </data>
+  <data name="ValidateShort" xml:space="preserve">
+    <value>Valider {0}</value>
+  </data>
   <data name="Validate" xml:space="preserve">
     <value>Valider la révision {0}</value>
   </data>

@@ -21,6 +21,9 @@ namespace KyfRev.Presentation.Wpf.Pages;
 internal sealed partial class SheetPage : UserControl
 {
     private const double ListenLabelWidth = 520;
+
+    /// <summary>En deçà de cette largeur de page, l'en-tête ne garde que des icônes autour des trois modes.</summary>
+    internal const double NarrowHeaderWidth = 600;
     private const double ShareLabelWidth = 1000;
     private const int WordCardLength = 600;
 
@@ -52,6 +55,7 @@ internal sealed partial class SheetPage : UserControl
         };
         // Seulement quand la fiche change de place ou de largeur (un volet à côté d'elle) : pas à chaque mise en page.
         SheetArea.SizeChanged += (_, _) => FollowCenter();
+        SheetArea.SizeChanged += (_, _) => FitSheet();
         // Son texte chargé, encore caché, l'éditeur se met à l'endroit de la lecture ; arrivé, la lecture le rejoint s'il le faut.
         EditorView.TextReady += (_, _) => PlaceEditor();
         EditorView.Anchored += (_, reached) => AlignOnEditor(reached);
@@ -91,6 +95,9 @@ internal sealed partial class SheetPage : UserControl
         {
             // Quand la place manque, « Écouter » se réduit à son icône : les autres boutons restent lisibles.
             ListenLabel.Visibility = e.NewSize.Width < ListenLabelWidth ? Visibility.Collapsed : Visibility.Visible;
+
+            // Sous 600 points (rangée 41C), « Retour » se réduit à sa flèche : son nom reste dans l'infobulle et pour le lecteur d'écran.
+            BackLabel.Visibility = e.NewSize.Width < NarrowHeaderWidth ? Visibility.Collapsed : Visibility.Visible;
 
             // « Partager » aussi, plutôt que de faire passer les modes à la ligne.
             ShareLabel.Visibility = e.NewSize.Width < ShareLabelWidth ? Visibility.Collapsed : Visibility.Visible;
@@ -166,7 +173,8 @@ internal sealed partial class SheetPage : UserControl
         OpeningColumn.Visibility = contrast ? Visibility.Collapsed : Visibility.Visible;
         OpeningText.Visibility = contrast ? Visibility.Visible : Visibility.Collapsed;
         var paged = page.PageSetup is { IsPaged: true };
-        var margin = paged ? page.PageSetup!.Layout.MarginPixels * page.SheetZoom : 0;
+        FitSheet();
+        var margin = paged ? page.PageSetup!.Layout.MarginPixels * page.ShownSheetZoom : 0;
         var inset = Math.Round(Loading.ActualWidth > 0 ? Math.Min(margin, Loading.ActualWidth / 5) : margin);
         OpeningHead.Margin = new Thickness(inset, 0, inset, 0);
         OpeningPaper.Padding = new Thickness(inset, inset, inset, 0);
@@ -494,9 +502,13 @@ internal sealed partial class SheetPage : UserControl
         {
             ShowPageCount();
         }
-        if (e.PropertyName == nameof(SheetPageViewModel.SheetZoom) && sender is SheetPageViewModel zoomed)
+        if (e.PropertyName == nameof(SheetPageViewModel.ShownSheetZoom) && sender is SheetPageViewModel zoomed)
         {
             ApplySheetZoom(zoomed);
+        }
+        if (e.PropertyName == nameof(SheetPageViewModel.TextWidth))
+        {
+            FitSheet();
         }
         if (e.PropertyName is nameof(SheetPageViewModel.IsEditing) or nameof(SheetPageViewModel.IsDeleting)
             or nameof(SheetPageViewModel.ShowsOutlineOverlay) or nameof(SheetPageViewModel.ShowsPassagesOverlay))
@@ -537,8 +549,53 @@ internal sealed partial class SheetPage : UserControl
     /// <summary>La lecture suit le zoom de la fiche : le texte, ses images et ses schémas grandissent ensemble.</summary>
     private void ApplySheetZoom(SheetPageViewModel page)
     {
-        SheetText.LayoutTransform = page.SheetZoom == 1 ? System.Windows.Media.Transform.Identity : new System.Windows.Media.ScaleTransform(page.SheetZoom, page.SheetZoom);
+        FitSheet();
+        var zoom = page.ShownSheetZoom;
+        SheetText.LayoutTransform = zoom == 1 ? System.Windows.Media.Transform.Identity : new System.Windows.Media.ScaleTransform(zoom, zoom);
+        // Une feuille garde sa largeur : plus large que sa place, elle se fait défiler de côté au lieu de ranger son texte
+        // autrement, ce qui changerait ses sauts de page.
+        var sheet = SheetWidth(page);
+        var wider = sheet > 0 && SheetArea.ActualWidth > 0 && sheet * zoom > SheetArea.ActualWidth + 0.5;
+        SheetScroll.HorizontalScrollBarVisibility = wider ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
+        if (wider)
+        {
+            SheetText.Width = sheet;
+        }
+        else
+        {
+            SheetText.ClearValue(WidthProperty);
+        }
     }
+
+    /// <summary>La largeur qu'il faut à la lecture pour montrer sa feuille entière, à sa taille ; zéro pour une fiche sans feuille.</summary>
+    private static double SheetWidth(SheetPageViewModel page) =>
+        page is { PageSetup: { IsPaged: true } setup, ShowsCode: false } ? setup.Layout.WidthPixels + SystemParameters.VerticalScrollBarWidth + 8 : 0;
+
+    /// <summary>
+    /// Mesure l'échelle à laquelle la feuille tient dans sa place (rangée 41C) : la page la montre à cette échelle, en lecture
+    /// comme en écriture, tant qu'on n'a pas choisi un zoom à la main.
+    /// </summary>
+    internal void FitSheet()
+    {
+        if (DataContext is not SheetPageViewModel page || SheetArea.ActualWidth <= 0)
+        {
+            return;
+        }
+        var sheet = SheetWidth(page);
+        if (sheet <= 0)
+        {
+            page.FitZoom = 1;
+            return;
+        }
+        // Une seule échelle pour lire et pour écrire : la feuille ne change pas de taille d'un mode à l'autre. L'éditeur
+        // garde sa barre de défilement à sa taille, quel que soit le zoom : sa place se retire de la largeur.
+        var reading = SheetArea.ActualWidth / sheet;
+        var writing = (SheetArea.ActualWidth - EditorBarRoom) / page.PageSetup!.Layout.WidthPixels;
+        page.FitZoom = Math.Min(1, Math.Floor(Math.Min(reading, writing) * 1000) / 1000);
+    }
+
+    /// <summary>La place de la barre de défilement de l'éditeur, que son zoom ne réduit pas, et un peu de jeu.</summary>
+    internal const double EditorBarRoom = 24;
 
     /// <summary>
     /// Le nombre de pages est celui du texte montré : lu, ou mis en forme pour l'écriture ; de même la page où l'on est, qui
@@ -638,17 +695,12 @@ internal sealed partial class SheetPage : UserControl
     /// <summary>« Ajuster à la largeur » : le zoom auquel la feuille occupe toute la largeur libre, au dixième en dessous.</summary>
     private void OnFitPageWidth(object sender, RoutedEventArgs e)
     {
-        if (DataContext is SheetPageViewModel { PageSetup.IsPaged: true } page && SheetText.Parent is Grid { Parent: FrameworkElement around })
+        if (DataContext is SheetPageViewModel { PageSetup.IsPaged: true } page && SheetArea.ActualWidth > 0)
         {
-            // Le plan et les passages, quand ils sont ouverts à côté du texte, prennent leur part de la largeur.
-            var beside = around is DockPanel dock
-                ? dock.Children.OfType<FrameworkElement>().Where(child => child != SheetText.Parent && child.IsVisible && DockPanel.GetDock(child) is Dock.Left or Dock.Right).Sum(child => child.ActualWidth + child.Margin.Left + child.Margin.Right)
-                : 0;
-            var room = around.ActualWidth - beside;
-            if (room > 0)
-            {
-                page.SheetZoom = Math.Floor(room / page.TextWidth * 10) / 10;
-            }
+            // La place de la fiche : le plan et les passages, ouverts à côté du texte, ont déjà pris leur part de la largeur.
+            // Dans une place plus étroite que la feuille, c'est l'ajustement qui la fait tenir, au point près.
+            page.SheetZoom = Math.Max(1, Math.Floor(SheetArea.ActualWidth / page.TextWidth * 10) / 10);
+            page.FollowFit();
         }
     }
 

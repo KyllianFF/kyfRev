@@ -204,7 +204,7 @@ public sealed partial class ReviewBarViewModel : ObservableObject
         nameof(ValidateLabel), nameof(ArchivedStatus), nameof(Steps), nameof(ReminderToggleLabel), nameof(ShowsReviewedToday),
         nameof(IsReminder), nameof(ShowsArchivedActions), nameof(ShowsSteps), nameof(ShowsReminderChoices), nameof(ReminderIntro), nameof(CanAntedate), nameof(EarliestDay), nameof(LatestDay),
         nameof(CanForget), nameof(IsSuspended), nameof(ShowsActiveActions), nameof(SuspendedText), nameof(IsNote), nameof(ShowsResume), nameof(ShowsCycle),
-        nameof(JustValidated), nameof(StatusTitle), nameof(StatusDetail), nameof(ShowsToast), nameof(KeepsForgotPlace), nameof(ForgotShown), nameof(ValidateShown),
+        nameof(JustValidated), nameof(StatusTitle), nameof(StatusDetail), nameof(CompactStep), nameof(CompactDue), nameof(ValidateShortLabel), nameof(ShowsToast), nameof(KeepsForgotPlace), nameof(ForgotShown), nameof(ValidateShown),
         nameof(ShowsNextButton), nameof(ShowsDoneText), nameof(OffersTip))]
     [NotifyCanExecuteChangedFor(nameof(ValidateCommand), nameof(ForgotCommand))]
     public partial ReviewState State { get; private set; }
@@ -301,6 +301,22 @@ public sealed partial class ReviewBarViewModel : ObservableObject
     /// <summary>« Valider la révision J3 » ; juste après la validation, caché sous ce qui le remplace, il garde son libellé et sa largeur.</summary>
     public string ValidateLabel => JustValidated && _labelBefore is { } before ? before : ReviewText.ValidateOf(State.Step ?? string.Empty);
 
+    /// <summary>« Valider J3 » : le même bouton dans la bande étroite, où tout tient sur une ligne (rangée 41C).</summary>
+    public string ValidateShortLabel => JustValidated && _shortLabelBefore is { } before ? before : ReviewText.ValidateShortOf(State.Step ?? string.Empty);
+
+    /// <summary>Le libellé court de « Valider » au moment de l'action : caché sous ce qui le remplace, il garde sa largeur.</summary>
+    private string? _shortLabelBefore;
+
+    /// <summary>« J3 » dans la bande étroite ; juste après la validation, « J3 validée ».</summary>
+    public string CompactStep => JustValidated ? DoneTitle! : State.Step ?? string.Empty;
+
+    /// <summary>
+    /// « · 2 j de retard », « · aujourd'hui » ou « · lun. 30 nov. » : l'échéance à la suite de l'étape, dans la bande
+    /// étroite ; rien juste après la validation.
+    /// </summary>
+    public string CompactDue => JustValidated || IsSuspended || State.DueDate is not { } due ? string.Empty
+        : " · " + (State.DaysLate > 0 ? ReviewText.CompactLateOf(State.DaysLate) : due == Today ? ReviewText.CompactToday : Dates.Short(due));
+
     /// <summary>Le libellé de « Valider » au moment de l'action.</summary>
     private string? _labelBefore;
 
@@ -309,7 +325,7 @@ public sealed partial class ReviewBarViewModel : ObservableObject
     /// Elle le dit à la place de l'étape attendue : plus de bulle, et rien ne change de place (rangée 27A).
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(JustValidated), nameof(StatusTitle), nameof(StatusDetail), nameof(ShowsToast), nameof(KeepsForgotPlace), nameof(ForgotShown), nameof(ValidateShown))]
+    [NotifyPropertyChangedFor(nameof(JustValidated), nameof(StatusTitle), nameof(StatusDetail), nameof(CompactStep), nameof(CompactDue), nameof(ValidateShortLabel), nameof(ShowsToast), nameof(KeepsForgotPlace), nameof(ForgotShown), nameof(ValidateShown))]
     public partial string? DoneTitle { get; private set; }
 
     /// <summary>La révision vient d'être faite, ici même.</summary>
@@ -862,6 +878,7 @@ public sealed partial class ReviewBarViewModel : ObservableObject
         Error = null;
         var forgotOffered = CanForget;
         var labelBefore = ValidateLabel;
+        var shortLabelBefore = ValidateShortLabel;
         try
         {
             var outcome = await Task.Run(action).ConfigureAwait(true);
@@ -869,6 +886,7 @@ public sealed partial class ReviewBarViewModel : ObservableObject
             {
                 _forgotOffered = forgotOffered;
                 _labelBefore = labelBefore;
+                _shortLabelBefore = shortLabelBefore;
                 WasForgotten = forgotten;
                 DoneTitle = done;
                 State = outcome.Value;

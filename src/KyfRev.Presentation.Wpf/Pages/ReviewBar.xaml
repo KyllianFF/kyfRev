@@ -85,7 +85,8 @@
 
       <DockPanel kyf:AdaptiveRow.Part="Main">
       <!-- Frise des étapes du cycle : J0 ✓ J1 ✓ J3 ● J7 J14 J30. -->
-      <ItemsControl x:Name="Steps" ItemsSource="{Binding Steps}" Style="{StaticResource StepsSlot}" DockPanel.Dock="Left"
+      <Border x:Name="StepsHolder" DockPanel.Dock="Left">
+      <ItemsControl x:Name="Steps" ItemsSource="{Binding Steps}" Style="{StaticResource StepsSlot}"
                     Visibility="{Binding ShowsSteps, Converter={StaticResource Visible}}"
                     AutomationProperties.Name="{x:Static pages:ReviewText.Steps}">
         <ItemsControl.ItemsPanel>
@@ -135,20 +136,33 @@
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
+      </Border>
 
       <!-- L'étape attendue et son échéance, ou ce qui vient d'être fait ; archivé, l'état des rappels. -->
-      <StackPanel Style="{StaticResource StatusSlot}">
+      <StackPanel x:Name="StatusColumn" Style="{StaticResource StatusSlot}">
         <!-- Une note : ni étape ni échéance. -->
         <TextBlock x:Name="NoteStatus" Text="{x:Static pages:ReviewText.NoteStatus}" TextWrapping="Wrap"
                    Visibility="{Binding IsNote, Converter={StaticResource Visible}}" />
-        <StackPanel Visibility="{Binding ShowsCycle, Converter={StaticResource Visible}}">
+        <!-- Dans la bande étroite (rangée 41C) : l'étape et son échéance sur une ligne, « J1 · 2 j de retard ». C'est un bouton :
+             il déplie la frise des étapes au-dessus de la ligne, et la replie. -->
+        <Button x:Name="StepsToggle" Style="{DynamicResource Kyf.Button.Tool}" Padding="8,0" Margin="-8,0,0,0" HorizontalAlignment="Left" HorizontalContentAlignment="Stretch" Click="OnStepsToggle" Visibility="Collapsed"
+                ToolTip="{Binding StatusDetail}" AutomationProperties.Name="{Binding StatusTitle}" AutomationProperties.HelpText="{x:Static pages:ReviewText.StepsToggleHelp}">
+          <DockPanel>
+            <TextBlock x:Name="CompactStep" DockPanel.Dock="Left" Text="{Binding CompactStep}" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <TextBlock x:Name="CompactDue" Style="{StaticResource DueStyle}" FontSize="{DynamicResource Kyf.FontSize.Body}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                       Text="{Binding CompactDue}" />
+          </DockPanel>
+        </Button>
+        <StackPanel x:Name="CycleLines" Visibility="Collapsed">
           <!-- Toujours deux lignes, l'étape puis l'échéance : la bande garde sa hauteur quel que soit le texte, coupé au besoin. -->
           <TextBlock x:Name="Status" Text="{Binding StatusTitle}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding StatusTitle}" AutomationProperties.LiveSetting="Polite" />
           <TextBlock x:Name="Due" Text="{Binding StatusDetail}" Style="{StaticResource DueStyle}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding StatusDetail}" />
-          <!-- Les réponses tapées, résumées (rangée 33F) : une ligne de plus, seulement quand on a tapé. -->
+        </StackPanel>
+        <!-- Les réponses tapées, résumées (rangée 33F) : une ligne de plus, seulement quand on a tapé ; dans la bande étroite aussi. -->
+        <Grid x:Name="AnswersHolder" Visibility="Collapsed">
           <TextBlock x:Name="AnswersSummary" Text="{Binding Answers}" Style="{DynamicResource Kyf.Text.Caption}" TextWrapping="Wrap"
                      ToolTip="{Binding Answers}" Visibility="{Binding HasAnswers, Converter={StaticResource Visible}}" />
-        </StackPanel>
+        </Grid>
         <TextBlock x:Name="ArchivedStatus" Text="{Binding ArchivedStatus}" TextWrapping="Wrap"
                    Visibility="{Binding ShowsArchivedActions, Converter={StaticResource Visible}}" />
         <!-- Un rappel attend sa réponse : quitter la fiche ne vaut pas réponse. -->
@@ -220,7 +234,8 @@
                     AutomationProperties.Name="{Binding ValidateLabel}" AutomationProperties.AcceleratorKey="{shell:Shortcut valider}">
               <StackPanel Orientation="Horizontal">
                 <kyf:Icon Text="{x:Static kyf:Icons.Success}" Margin="0,0,8,0" />
-                <TextBlock Text="{Binding ValidateLabel}" VerticalAlignment="Center" />
+                <TextBlock x:Name="ValidateText" Text="{Binding ValidateLabel}" VerticalAlignment="Center" />
+                <TextBlock x:Name="ValidateShortText" Text="{Binding ValidateShortLabel}" VerticalAlignment="Center" Visibility="Collapsed" />
               </StackPanel>
             </Button>
             <!-- En séance : la suite, que la séance prend seule après un instant. -->
@@ -236,7 +251,9 @@
             <StackPanel x:Name="Done" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center" MinHeight="44"
                         kyf:Transitions.SwappedIn="{Binding ShowsDoneText}">
               <kyf:Icon Text="{x:Static kyf:Icons.Success}" Foreground="{DynamicResource Kyf.Brush.Success}" Margin="0,0,8,0" VerticalAlignment="Center" />
-              <TextBlock Text="{x:Static pages:ReviewText.ReviewedTodayShort}" VerticalAlignment="Center" />
+              <TextBlock x:Name="DoneText" Text="{x:Static pages:ReviewText.ReviewedTodayShort}" VerticalAlignment="Center" />
+              <TextBlock x:Name="DoneShortText" Text="{x:Static pages:ReviewText.ReviewedNarrow}" VerticalAlignment="Center" Visibility="Collapsed"
+                         ToolTip="{x:Static pages:ReviewText.ReviewedTodayShort}" />
             </StackPanel>
           </Grid>
         </StackPanel>
