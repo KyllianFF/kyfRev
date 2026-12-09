@@ -20,7 +20,7 @@
   import Undo2 from "@lucide/svelte/icons/undo-2";
   import ZoomIn from "@lucide/svelte/icons/zoom-in";
   import ZoomOut from "@lucide/svelte/icons/zoom-out";
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { api, messageErreur } from "../../lib/api";
   import { inscrireEditeur } from "../../lib/fin";
   import { definition } from "../../lib/topologie/catalogue";
@@ -758,8 +758,10 @@
         } else if (page && pagesDe(editeur.schema).some((p) => p.id === page)) {
           editeur.montrerPage(page);
         }
-        // Le plan prend la main : les raccourcis du clavier valent tout de suite.
-        requestAnimationFrame(() => canevas?.focus());
+        // Le plan prend la main dès qu'il est posé, dans le même élan : les raccourcis du clavier valent tout de suite, et
+        // rien de ce qu'on ouvre aussitôt après (un menu, une fenêtre) ne se voit reprendre la main une image plus tard.
+        await tick();
+        canevas?.focus();
       } catch (e) {
         erreur = `Ouverture impossible : ${messageErreur(e)}`;
       }
