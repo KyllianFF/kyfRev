@@ -220,6 +220,14 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   qui est mis de côté va dans `.suivi/corbeille/conflits/`.
 
 ### Modifié
+- Lire, Réviser, Écrire : un seul geste (rangée 42). De Réviser à Écrire, la fiche ne s'arrête plus en Lire : le ruban
+  descend, les barres de la révision partent et les trous s'effacent en même temps, dès le clic, et l'éditeur prend le
+  relais. Entre la lecture et l'écriture, qui ne coupent pas leurs lignes au même endroit, le relais passe par la feuille :
+  le texte qui part s'efface (90 ms), puis celui qui arrive paraît (130 ms), sans que les deux se voient l'un sur l'autre.
+  En quittant Écrire, le ruban s'efface en remontant avec la fiche, au lieu de laisser une bande vide. Sur des clics
+  rapprochés, le dernier mode demandé gagne : « Écrire » redemandé pendant que l'écriture se quittait garde l'éditeur, et
+  aucune image de la bascule ne reste posée. D'Écrire à Réviser, le passage par Lire ne change pas. Animations réduites ou
+  coupées : tout se fait d'un coup, comme avant.
 - Fenêtre étroite (rangée 41C) : une fiche qui a une feuille (A4, A5, A6) la montre entière, à l'échelle qui tient dans la
   place, en Lire, en Réviser et en Écrire, au lieu de ranger son texte autrement (ses sauts de page changeaient) ou de se
   faire défiler de côté. À 470 points, une A4 est montrée vers 53 % ; l'étiquette du zoom le dit. Le zoom choisi n'est pas

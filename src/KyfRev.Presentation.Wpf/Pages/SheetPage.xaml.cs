@@ -118,6 +118,7 @@ internal sealed partial class SheetPage : UserControl
             {
                 previous.PropertyChanged -= OnPageChanged;
                 previous.ModeChanging -= OnModeChanging;
+                previous.WritingKept -= OnWritingKept;
                 previous.LeavingWriting = null;
                 previous.ModeSettled = null;
                 previous.PageSetup?.PageWanted -= OnPageWanted;
@@ -134,6 +135,7 @@ internal sealed partial class SheetPage : UserControl
                 page.PageWidth = ActualWidth;
                 page.PropertyChanged += OnPageChanged;
                 page.ModeChanging += OnModeChanging;
+                page.WritingKept += OnWritingKept;
                 page.LeavingWriting = CaptureWritingAsync;
                 page.ModeSettled = SettledAsync;
                 page.PageSetup?.PageWanted += OnPageWanted;
@@ -276,11 +278,22 @@ internal sealed partial class SheetPage : UserControl
         var departure = _departure;
         _departure = null;
         _writingAnchor = page.Editor is { IsVisualShown: true } ? departure?.Anchor : null;
+        // Un éditeur neuf : aucun mouvement d'une bascule précédente ne le retient (rangée 42D).
+        _moves = 0;
         if (_writingAnchor is not null)
         {
             EditorView.AwaitAnchor();
         }
-        if (!Transitions.EnterOnceShown(Ribbon, KyfRev.DesignSystem.DesignKeys.NormalDuration, rise: -RibbonDrop))
+        if (before == 1)
+        {
+            LeaveRevisingForWriting();
+        }
+        else
+        {
+            // L'image de la lecture attend l'éditeur, mais pas plus que sa patience.
+            UncoverWhenSettled(null);
+        }
+        if (!Transitions.EnterOnceShown(Ribbon, KyfRev.DesignSystem.DesignKeys.NormalDuration, rise: -RibbonDrop, soon: true))
         {
             return false;
         }
@@ -421,7 +434,7 @@ internal sealed partial class SheetPage : UserControl
                 return;
             }
             LayoutUpdated -= Follow;
-            Transitions.FollowOnceShown(Body, bodyTop is { } before ? before - TopInPage(Body) : -(RibbonRow.ActualHeight + RibbonRow.Margin.Bottom), done: Settle);
+            Transitions.FollowOnceShown(Body, bodyTop is { } before ? before - TopInPage(Body) : -(RibbonRow.ActualHeight + RibbonRow.Margin.Bottom), done: Settle, soon: true);
         }
         LayoutUpdated += Follow;
         Follow(this, EventArgs.Empty);

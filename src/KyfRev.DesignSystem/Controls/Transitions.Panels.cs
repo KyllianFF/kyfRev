@@ -17,8 +17,14 @@ public static partial class Transitions
     /// invisible jusque-là. Quand ce qui le montre occupe l'interface un instant (une page qui ouvre son éditeur), une
     /// transition lancée tout de suite serait finie avant la première image.
     /// </summary>
+    /// <param name="element">Ce qui paraît.</param>
+    /// <param name="durationKey">La durée, par sa clé du design system.</param>
+    /// <param name="rise">De combien il monte en paraissant ; négatif : il descend.</param>
+    /// <param name="shift">De combien il vient de côté.</param>
+    /// <param name="kind">La famille de l'animation.</param>
+    /// <param name="soon">Part dès la vue dessinée, sans attendre que l'application soit disponible (un changement de mode).</param>
     /// <returns>Vrai si une transition est prévue ; faux si l'élément est montré tel quel (animations réduites, essais).</returns>
-    public static bool EnterOnceShown(FrameworkElement element, string durationKey = DesignKeys.NormalDuration, double rise = 0, double shift = 0, MotionKinds kind = MotionKinds.Views)
+    public static bool EnterOnceShown(FrameworkElement element, string durationKey = DesignKeys.NormalDuration, double rise = 0, double shift = 0, MotionKinds kind = MotionKinds.Views, bool soon = false)
     {
         ArgumentNullException.ThrowIfNull(element);
         if (!Moves(element, durationKey, out _, kind))
@@ -27,7 +33,7 @@ public static partial class Transitions
         }
         // Invisible en attendant ; la transition, en partant, prend la place de cette attente.
         element.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 0, TimeSpan.Zero) { FillBehavior = FillBehavior.HoldEnd });
-        element.Dispatcher.BeginInvoke(WhenShown, () => Enter(element, durationKey, rise, shift, kind));
+        element.Dispatcher.BeginInvoke(Start(soon), () => Enter(element, durationKey, rise, shift, kind));
         return true;
     }
 
@@ -75,8 +81,9 @@ public static partial class Transitions
     /// <param name="durationKey">La durée, par sa clé du design system.</param>
     /// <param name="kind">La famille de l'animation.</param>
     /// <param name="done">Appelé une fois l'élément à sa place ; tout de suite s'il n'y a pas de trajet.</param>
+    /// <param name="soon">Part dès la vue dessinée, sans attendre que l'application soit disponible (un changement de mode).</param>
     /// <returns>Vrai si un trajet est prévu.</returns>
-    public static bool FollowOnceShown(FrameworkElement element, double fromY, string durationKey = DesignKeys.NormalDuration, MotionKinds kind = MotionKinds.Views, Action? done = null)
+    public static bool FollowOnceShown(FrameworkElement element, double fromY, string durationKey = DesignKeys.NormalDuration, MotionKinds kind = MotionKinds.Views, Action? done = null, bool soon = false)
     {
         ArgumentNullException.ThrowIfNull(element);
         if (Math.Abs(fromY) < 0.5 || !Moves(element, durationKey, out var duration, kind))
@@ -87,7 +94,7 @@ public static partial class Transitions
         }
         var move = new TranslateTransform(0, fromY);
         element.RenderTransform = move;
-        element.Dispatcher.BeginInvoke(WhenShown, () =>
+        element.Dispatcher.BeginInvoke(Start(soon), () =>
         {
             if (!ReferenceEquals(element.RenderTransform, move))
             {
@@ -209,8 +216,9 @@ public static partial class Transitions
     /// <param name="durationKey">La durée, par sa clé du design system.</param>
     /// <param name="kind">La famille de l'animation.</param>
     /// <param name="done">Appelé une fois parti ; tout de suite sans animation.</param>
+    /// <param name="soon">Part dès la vue dessinée, sans attendre que l'application soit disponible (un changement de mode).</param>
     /// <returns>Vrai si l'élément part en glissant ; faux s'il part d'un coup (animations coupées).</returns>
-    public static bool FadeAwayOnceShown(FrameworkElement element, double toY, string durationKey = DesignKeys.NormalDuration, MotionKinds kind = MotionKinds.Views, Action? done = null)
+    public static bool FadeAwayOnceShown(FrameworkElement element, double toY, string durationKey = DesignKeys.NormalDuration, MotionKinds kind = MotionKinds.Views, Action? done = null, bool soon = false)
     {
         ArgumentNullException.ThrowIfNull(element);
         if (!Moves(element, durationKey, out var duration, kind))
@@ -220,7 +228,7 @@ public static partial class Transitions
         }
         var move = new TranslateTransform();
         element.RenderTransform = move;
-        element.Dispatcher.BeginInvoke(WhenShown, () =>
+        element.Dispatcher.BeginInvoke(Start(soon), () =>
         {
             if (!ReferenceEquals(element.RenderTransform, move))
             {
