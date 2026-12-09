@@ -210,4 +210,37 @@
   <data name="Wednesday" xml:space="preserve">
     <value>Mer</value>
   </data>
+  <data name="EmptyTitle" xml:space="preserve">
+    <value>Vos statistiques commencent à la première révision</value>
+  </data>
+  <data name="EmptyDescription" xml:space="preserve">
+    <value>Validez une révision : votre régularité, ce qui reste à chaque étape et votre calendrier d'activité se rempliront ici.</value>
+  </data>
+  <data name="EmptyToday" xml:space="preserve">
+    <value>Voir les révisions du jour</value>
+  </data>
+  <data name="EmptyNotebook" xml:space="preserve">
+    <value>Ouvrir le carnet</value>
+  </data>
+  <data name="SoonName" xml:space="preserve">
+    <value>Ce que la page montrera</value>
+  </data>
+  <data name="SoonOnTimeTitle" xml:space="preserve">
+    <value>À l'heure</value>
+  </data>
+  <data name="SoonOnTimeText" xml:space="preserve">
+    <value>La part des révisions faites le jour prévu.</value>
+  </data>
+  <data name="SoonRetentionTitle" xml:space="preserve">
+    <value>Ce qui reste</value>
+  </data>
+  <data name="SoonRetentionText" xml:space="preserve">
+    <value>Ce que vous retenez à J1, J3, J7… dès 20 révisions par étape.</value>
+  </data>
+  <data name="SoonCalendarTitle" xml:space="preserve">
+    <value>Calendrier</value>
+  </data>
+  <data name="SoonCalendarText" xml:space="preserve">
+    <value>Vos jours actifs sur 52 semaines.</value>
+  </data>
 </root>

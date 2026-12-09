@@ -17,7 +17,7 @@ internal sealed partial class ExerciseView : UserControl
     internal const double NarrowBelow = 480;
 
     /// <summary>À l'étroit : chaque champ passe sous son libellé.</summary>
-    public static readonly DependencyProperty IsNarrowProperty = DependencyProperty.Register(nameof(IsNarrow), typeof(bool), typeof(ExerciseView), new PropertyMetadata(false));
+    public static readonly DependencyProperty IsNarrowProperty = DependencyProperty.Register(nameof(IsNarrow), typeof(bool), typeof(ExerciseView), new PropertyMetadata(false, (view, _) => ((ExerciseView)view).PlaceScore()));
 
     /// <summary>Les morceaux d'un texte d'exercice, posés en lignes : une valeur en gras, un exposant en haut et plus petit.</summary>
     public static readonly DependencyProperty PartsProperty = DependencyProperty.RegisterAttached(
@@ -57,6 +57,21 @@ internal sealed partial class ExerciseView : UserControl
     /// <summary>Le premier champ, pour y mettre le clavier.</summary>
     internal TextBox? FirstBox => FieldList.ItemContainerGenerator.ContainerFromIndex(0) is ContentPresenter presenter
         && presenter.ContentTemplate?.FindName("Box", presenter) is TextBox box ? box : null;
+
+    /// <summary>
+    /// La ligne d'action (rangée 43E) : les boutons, puis le score calé à droite ; à l'étroit, le score passe sous les boutons,
+    /// qui prennent toute la largeur pour passer à la ligne au besoin.
+    /// </summary>
+    private void PlaceScore()
+    {
+        var narrow = IsNarrow;
+        Grid.SetColumnSpan(Actions, narrow ? 2 : 1);
+        Grid.SetRow(Score, narrow ? 1 : 0);
+        Grid.SetColumn(Score, narrow ? 0 : 1);
+        Grid.SetColumnSpan(Score, narrow ? 2 : 1);
+        Score.TextAlignment = narrow ? TextAlignment.Left : TextAlignment.Right;
+        Score.Margin = narrow ? new Thickness(0, 6, 0, 0) : new Thickness(12, 0, 0, 0);
+    }
 
     /// <summary>Entrée dans un champ corrige, comme « Corriger ».</summary>
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)

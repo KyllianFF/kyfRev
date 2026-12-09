@@ -1607,6 +1607,50 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
         return SyncedSheet.Reloaded;
     }
 
+    /// <summary>
+    /// La fiche vient d'être écrite ici, hors de l'écriture (le papier choisi en Lire ou en Réviser, qui va en première
+    /// ligne du fichier). En Lire, elle se relit en silence, le texte en place et sans passer en révision : la surveillance
+    /// du disque, qui verra ce changement un instant plus tard, n'y trouvera rien de neuf et n'annoncera pas un autre
+    /// poste. En Réviser, rien ne se relit sous les trous déjà affichés : l'empreinte seule est retenue, et la fiche se
+    /// relit en quittant la révision.
+    /// </summary>
+    public async Task OnWrittenHereAsync()
+    {
+        if (Editor is not null || IsLoading || Reading is null)
+        {
+            return;
+        }
+        if (IsEditing || IsRevising)
+        {
+            _rereadsAfterRevising = true;
+            var opened = await Task.Run(() => _sheets.Open(SheetId)).ConfigureAwait(true);
+            if (opened.Succeeded && _rereadsAfterRevising)
+            {
+                _readFingerprint = opened.Value.Fingerprint;
+            }
+            return;
+        }
+        await RereadQuietlyAsync().ConfigureAwait(true);
+    }
+
+    /// <summary>Relit la fiche déjà à l'écran, sans la faire passer en révision si elle est due : on y lisait.</summary>
+    private async Task RereadQuietlyAsync()
+    {
+        _rereadsAfterRevising = false;
+        var revisesIfDue = RevisesIfDue;
+        RevisesIfDue = false;
+        try
+        {
+            await ReadSheetAsync(rereading: true).ConfigureAwait(true);
+        }
+        finally
+        {
+            RevisesIfDue = revisesIfDue;
+        }
+    }
+
+    /// <summary>Écrite ici pendant une révision : à relire en la quittant.</summary>
+    private bool _rereadsAfterRevising;
     /// <summary>L'empreinte du texte lu en dernier ; rien avant la première lecture.</summary>
     private string? _readFingerprint;
 
@@ -1635,6 +1679,7 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
                 return;
             }
             _readFingerprint = outcome.Value.Fingerprint;
+            _rereadsAfterRevising = false;
             Reading = reading;
             await ReadAbbreviationsAsync().ConfigureAwait(true);
             FollowPage(reading!);
@@ -2081,7 +2126,7 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
         // Retour à la lecture, seul mode où le panneau se montre : il se relit, comme dans la 0.x.
         if (!value && Reading is not null)
         {
-            _ = ReadBacklinksAsync();
+            _ = _rereadsAfterRevising && Editor is null ? RereadQuietlyAsync() : ReadBacklinksAsync();
         }
     }
 

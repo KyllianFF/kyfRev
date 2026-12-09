@@ -407,6 +407,9 @@
                     <Separator Visibility="{Binding HasPanels, Converter={StaticResource Visible}, FallbackValue=Collapsed}" />
                     <MenuItem x:Name="FocusItem" Header="{x:Static pages:ReadingText.FocusToggleName}" IsCheckable="True" IsChecked="{Binding IsFocusMode}"
                               Visibility="{Binding CanFocus, Converter={StaticResource Visible}}" />
+                    <!-- Le papier de cette fiche (rangée 43G) : ses choix sont posés par le code, les mêmes que sous la fiche. -->
+                    <MenuItem x:Name="PaperItem" Header="{x:Static pages:ReviewText.Paper}" InputGestureText="{Binding PageSetup.PaperLabel}"
+                              AutomationProperties.HelpText="{x:Static pages:ReviewText.PaperHelp}" />
                     <MenuItem x:Name="PrintItem" Header="{x:Static pages:PrintText.PrintSheet}" InputGestureText="{shell:Shortcut imprimer}" Command="{Binding RequestPrintCommand}"
                               Visibility="{Binding CanPrint, Converter={StaticResource Visible}, FallbackValue=Collapsed}" />
                     <MenuItem x:Name="ShareItem" Header="{x:Static pages:SharingText.Share}" Command="{Binding RequestShareCommand}"
@@ -709,8 +712,50 @@
       </Border>
       <StackPanel x:Name="SheetZoomBar" Orientation="Horizontal" HorizontalAlignment="Right" Margin="16,0,16,8">
         <!-- La feuille, la page où l'on est (rangée 36B), puis le zoom qui la fait tenir dans la largeur. -->
-        <TextBlock x:Name="PageStatus" Text="{Binding PageSetup.Status}" Style="{DynamicResource Kyf.Text.Secondary}" VerticalAlignment="Center" Margin="0,0,12,0" TextTrimming="CharacterEllipsis"
-                   Visibility="{Binding PageSetup.ShowsStatus, Converter={StaticResource Visible}, FallbackValue=Collapsed}" />
+        <!-- En Écrire, la feuille se lit ici et se règle dans le ruban. En Lire, la ligne est le bouton qui ouvre le choix du papier (rangée 43G). -->
+        <Border VerticalAlignment="Center" Margin="0,0,12,0">
+          <Border.Style>
+            <Style TargetType="Border">
+              <Setter Property="Visibility" Value="Collapsed" />
+              <Style.Triggers>
+                <MultiDataTrigger>
+                  <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding PageSetup.ShowsStatus}" Value="True" />
+                    <Condition Binding="{Binding IsWriting}" Value="True" />
+                  </MultiDataTrigger.Conditions>
+                  <Setter Property="Visibility" Value="Visible" />
+                </MultiDataTrigger>
+              </Style.Triggers>
+            </Style>
+          </Border.Style>
+          <TextBlock x:Name="PageStatus" Text="{Binding PageSetup.Status}" Style="{DynamicResource Kyf.Text.Secondary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        </Border>
+        <Border VerticalAlignment="Center" Margin="0,0,8,0">
+          <Border.Style>
+            <Style TargetType="Border">
+              <Setter Property="Visibility" Value="Collapsed" />
+              <Style.Triggers>
+                <MultiDataTrigger>
+                  <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding PageSetup.ShowsPaperChoice}" Value="True" />
+                    <Condition Binding="{Binding IsWriting}" Value="False" />
+                  </MultiDataTrigger.Conditions>
+                  <Setter Property="Visibility" Value="Visible" />
+                </MultiDataTrigger>
+              </Style.Triggers>
+            </Style>
+          </Border.Style>
+          <Button x:Name="PaperChoiceButton" Style="{DynamicResource Kyf.Button.Tool}" Padding="10,0" Click="OnPaperChoice"
+                  ToolTip="{x:Static pages:ReviewText.PaperHelp}" AutomationProperties.Name="{Binding PageSetup.PaperChoiceLabel}" AutomationProperties.HelpText="{x:Static pages:ReviewText.PaperHelp}">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock x:Name="PaperChoiceLabel" Text="{Binding PageSetup.PaperChoiceLabel}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+              <kyf:Icon Text="{x:Static kyf:Icons.ChevronDown}" FontSize="10" VerticalAlignment="Center" Margin="8,1,0,0" />
+            </StackPanel>
+            <Button.ContextMenu>
+              <ContextMenu x:Name="PaperMenu" DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}" AutomationProperties.Name="{x:Static pages:ReviewText.Paper}" />
+            </Button.ContextMenu>
+          </Button>
+        </Border>
         <Button x:Name="PageFitButton" Style="{DynamicResource Kyf.Button.Tool}" Padding="12,0" Margin="0,0,8,0" Content="{x:Static pages:ReviewText.PageFitWidth}" Click="OnFitPageWidth"
                 Visibility="{Binding PageSetup.ShowsStatus, Converter={StaticResource Visible}, FallbackValue=Collapsed}" />
         <!-- « Page 3 sur 7 » (« 3/7 » à l'étroit) : un clic ouvre « Aller à la page ». Rien en « Sans fin », ni en révision. -->
@@ -784,6 +829,15 @@
                 <editing:RibbonGlyph Icon="{x:Static editing:RibbonIcons.PaperToggle}" VerticalAlignment="Center" />
                 <TextBlock Text="{x:Static pages:ReviewText.ShowPaper}" VerticalAlignment="Center" Margin="8,0,0,0" />
               </StackPanel>
+            </Button>
+            <Button x:Name="FlyoutPaperChoice" Style="{DynamicResource Kyf.Button.Tool}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="8,0" Margin="0,2,0,0" Click="OnFlyoutPaperChoice"
+                    ToolTip="{x:Static pages:ReviewText.PaperHelp}" AutomationProperties.Name="{x:Static pages:ReviewText.Paper}" AutomationProperties.HelpText="{x:Static pages:ReviewText.PaperHelp}">
+              <DockPanel>
+                <kyf:Icon DockPanel.Dock="Right" Text="{x:Static kyf:Icons.ChevronRight}" FontSize="10" VerticalAlignment="Center" Margin="8,1,0,0" />
+                <TextBlock DockPanel.Dock="Right" Text="{Binding PageSetup.PaperLabel}" Foreground="{DynamicResource Kyf.Brush.TextSecondary}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                <kyf:Icon DockPanel.Dock="Left" Text="{x:Static kyf:Icons.Document}" FontSize="16" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <TextBlock Text="{x:Static pages:ReviewText.Paper}" VerticalAlignment="Center" />
+              </DockPanel>
             </Button>
             <TextBlock x:Name="FlyoutStatus" Text="{Binding PageSetup.Status}" Style="{DynamicResource Kyf.Text.Caption}" TextWrapping="Wrap" Margin="8,8,8,2"
                        Visibility="{Binding PageSetup.HasStatus, Converter={StaticResource Visible}, FallbackValue=Collapsed}" />

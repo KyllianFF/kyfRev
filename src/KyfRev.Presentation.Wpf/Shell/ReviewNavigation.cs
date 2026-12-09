@@ -254,7 +254,12 @@ public sealed class ReviewNavigation : IReviewOpener
         }
         else
         {
-            _editing.WritePage(sheetId, forAll ? null : layout);
+            // La page sait que cette écriture est la sienne : sans cela, la surveillance du disque l'annonce comme venue
+            // d'un autre poste.
+            if (_editing.WritePage(sheetId, forAll ? null : layout) is { Succeeded: true, Value: true } && page is not null)
+            {
+                _ = page.OnWrittenHereAsync();
+            }
         }
     }
 

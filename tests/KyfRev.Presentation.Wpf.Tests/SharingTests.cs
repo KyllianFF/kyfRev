@@ -105,12 +105,13 @@ public sealed class SharingTests
         using var scene = new SharingScene();
         scene.WriteImage("Biologie/carte.png");
         scene.Open();
-        scene.Sharing.Choices.Single(choice => choice.Kind == ShareKind.Clipboard).IsChecked = true;
-        Assert.AreEqual(SharingText.ActionCopy, scene.Sharing.ActionLabel);
+        Assert.IsFalse(scene.Sharing.Choices.Any(choice => choice.Kind == ShareKind.Clipboard), "copier a son propre bouton (rangée 43F)");
 
         scene.Answer(ShareKind.Clipboard, folder: null);
 
-        Assert.AreEqual(SharingText.Copied, scene.Sharing.Message);
+        Assert.AreEqual(SharingText.Copied, scene.Sharing.Copied);
+        Assert.IsNull(scene.Sharing.Message);
+        Assert.IsFalse(scene.Sharing.IsSharing, "copiée, la fenêtre se ferme");
         Assert.IsEmpty(scene.Vaults.Picker.Titles);
         var (page, text, isPrivate) = scene.Copies.Single();
         StringAssert.Contains(page, "<strong>texte</strong>", StringComparison.Ordinal);
@@ -447,7 +448,7 @@ public sealed class SharingTests
         Assert.ThrowsExactly<ArgumentNullException>(() => new SheetSharingViewModel(app.Sheets, app.Templates, app.Vaults, picker, null!, printer, time));
         Assert.ThrowsExactly<ArgumentNullException>(() => new SheetSharingViewModel(app.Sheets, app.Templates, app.Vaults, picker, pictures, null!, time));
         Assert.ThrowsExactly<ArgumentNullException>(() => new SheetSharingViewModel(app.Sheets, app.Templates, app.Vaults, picker, pictures, printer, null!));
-        Assert.HasCount(6, new SheetSharingViewModel(app.Sheets, app.Templates, app.Vaults, picker, pictures, printer, time).Choices);
+        Assert.HasCount(5, new SheetSharingViewModel(app.Sheets, app.Templates, app.Vaults, picker, pictures, printer, time).Choices);
     }
 }
 
@@ -532,11 +533,12 @@ internal sealed class SharingScene : IDisposable
     /// <summary>Choisit le format, répond au dossier, et lance le partage, sans attendre qu'il finisse.</summary>
     public Task Start(ShareKind kind, string? folder)
     {
-        Sharing.Choices.Single(choice => choice.Kind == kind).IsChecked = true;
-        if (kind != ShareKind.Clipboard)
+        if (kind == ShareKind.Clipboard)
         {
-            Vaults.Picker.Answers.Enqueue(folder);
+            return Sharing.CopyCommand.ExecuteAsync(null);
         }
+        Sharing.Choices.Single(choice => choice.Kind == kind).IsChecked = true;
+        Vaults.Picker.Answers.Enqueue(folder);
         return Sharing.AnswerShareCommand.ExecuteAsync(true);
     }
 

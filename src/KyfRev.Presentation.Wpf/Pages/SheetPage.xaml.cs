@@ -35,6 +35,7 @@ internal sealed partial class SheetPage : UserControl
         InitializeComponent();
         // Les raccourcis marqués prennent les touches choisies dans les paramètres.
         KyfRev.Presentation.Wpf.Shell.ShortcutMap.Follow(this);
+        BuildPaperChoices();
         Ribbon.ChooseImages = EditorView.ChooseImages;
         // La liste des champs cachés d'un schéma monte en tiroir en bas de la page, à l'étroit (34E).
         SheetText.FieldsDrawer = FieldsDrawerHost;

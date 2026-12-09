@@ -38,6 +38,12 @@ public static class ExerciseText
     /// <summary>« Corriger ».</summary>
     public const string Correct = "Corriger";
 
+    /// <summary>« Recommencer » : à la place de « Corriger », une fois corrigé.</summary>
+    public const string Restart = "Recommencer";
+
+    /// <summary>Ce que fait « Recommencer ».</summary>
+    public const string RestartHelp = "Vider les champs et refaire le même énoncé, sans compter pour le calendrier.";
+
     /// <summary>« La correction ».</summary>
     public const string Correction = "La correction";
 

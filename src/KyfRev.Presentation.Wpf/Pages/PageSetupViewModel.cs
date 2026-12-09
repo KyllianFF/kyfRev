@@ -98,6 +98,7 @@ public sealed partial class PageSetupViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsPaged), nameof(IsEndless), nameof(IsA4), nameof(IsA5), nameof(IsA6), nameof(IsPortrait), nameof(IsLandscape))]
     [NotifyPropertyChangedFor(nameof(IsNarrow), nameof(IsNormal), nameof(IsWide), nameof(IsCustomMargin), nameof(MarginText), nameof(Summary), nameof(Status), nameof(HasStatus), nameof(ShowsStatus), nameof(HasPagePosition))]
+    [NotifyPropertyChangedFor(nameof(PaperLabel), nameof(PaperChoiceLabel))]
     public partial PageLayout Layout { get; private set; }
 
     /// <summary>Le choix vaut pour toutes les fiches ; sinon, pour cette fiche seule.</summary>
@@ -107,7 +108,7 @@ public sealed partial class PageSetupViewModel : ObservableObject
 
     /// <summary>Le nombre de pages de la fiche, telle qu'elle est affichée ; zéro tant qu'il n'est pas connu.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Status), nameof(HasStatus), nameof(PagePosition), nameof(PagePositionShort), nameof(HasPagePosition), nameof(PagePositionHelp), nameof(GoToOf))]
+    [NotifyPropertyChangedFor(nameof(Status), nameof(HasStatus), nameof(PagePosition), nameof(PagePositionShort), nameof(HasPagePosition), nameof(PagePositionHelp), nameof(GoToOf), nameof(PaperChoiceLabel))]
     [NotifyCanExecuteChangedFor(nameof(GoToCommand))]
     public partial int Pages { get; set; }
 
@@ -123,7 +124,7 @@ public sealed partial class PageSetupViewModel : ObservableObject
     /// Le numéro de page se montre ici : en écriture et en lecture, pas en révision. La page qui montre la fiche le règle.
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasPagePosition), nameof(Status))]
+    [NotifyPropertyChangedFor(nameof(HasPagePosition), nameof(Status), nameof(PaperChoiceLabel))]
     public partial bool ShowsPagePosition { get; set; } = true;
 
     /// <summary>
@@ -131,7 +132,7 @@ public sealed partial class PageSetupViewModel : ObservableObject
     /// pose une seule fois (rangée 41B).
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PagePosition), nameof(PagePositionShort), nameof(PagePositionHelp), nameof(Status))]
+    [NotifyPropertyChangedFor(nameof(PagePosition), nameof(PagePositionShort), nameof(PagePositionHelp), nameof(Status), nameof(PaperChoiceLabel))]
     public partial bool IsCounting { get; set; }
 
     /// <summary>Ce qui tient la place d'un compte qui change encore.</summary>
@@ -261,8 +262,39 @@ public sealed partial class PageSetupViewModel : ObservableObject
 
     /// <summary>La barre d'état est étroite : elle ne garde que le numéro de page (« 3/7 ») et le zoom.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowsStatus))]
+    [NotifyPropertyChangedFor(nameof(ShowsStatus), nameof(ShowsPaperChoice))]
     public partial bool IsCompactStatus { get; set; }
+
+    /// <summary>« A4 portrait », ou « Feuille sans fin » : le papier en cours, dans l'entrée « Papier » de « ⋯ » (rangée 43G).</summary>
+    public string PaperLabel => IsPaged
+        ? string.Create(French, $"{Layout.Format} {(Layout.Landscape ? ReviewText.PageLandscape : ReviewText.PagePortrait)}")
+        : ReviewText.PaperEndless;
+
+    /// <summary>Ce que dit le bouton du papier sous la fiche, en Lire : la ligne d'état, ou « Feuille sans fin ».</summary>
+    public string PaperChoiceLabel => IsPaged ? Status : ReviewText.PaperEndless;
+
+    /// <summary>Le bouton du papier a sa place sous la fiche : la barre d'état n'est pas étroite.</summary>
+    public bool ShowsPaperChoice => !IsCompactStatus;
+
+    /// <summary>Le papier choisi en lisant (rangée 43G) : « Endless », « A4 », « A5 » ou « A6 », pour cette fiche seule.</summary>
+    [RelayCommand]
+    private void SetSheetFormat(string? name)
+    {
+        if (Enum.TryParse<PageFormat>(name, ignoreCase: true, out var format) && Enum.IsDefined(format))
+        {
+            ApplyToSheet(Layout with { Format = format });
+        }
+    }
+
+    /// <summary>Le sens choisi en lisant : « landscape » pour le paysage, autre chose pour le portrait ; pour cette fiche seule.</summary>
+    [RelayCommand]
+    private void SetSheetOrientation(string? name)
+    {
+        if (IsPaged)
+        {
+            ApplyToSheet(Layout with { Landscape = string.Equals(name, "landscape", StringComparison.OrdinalIgnoreCase) });
+        }
+    }
 
     /// <summary>La ligne d'état et « Ajuster à la largeur » se montrent : une feuille, et la place pour eux.</summary>
     public bool ShowsStatus => HasStatus && !IsCompactStatus;
@@ -328,6 +360,26 @@ public sealed partial class PageSetupViewModel : ObservableObject
     }
 
     private bool Same(double margin) => Math.Abs(Layout.EffectiveMarginCm - margin) < 0.005;
+
+    /// <summary>
+    /// Un choix fait hors de l'écriture : il vaut pour cette fiche, qui le porte désormais, même si elle suivait jusque-là la
+    /// mise en page de toutes les fiches. « À toutes les fiches » reste dans le ruban et dans les Paramètres.
+    /// </summary>
+    private void ApplyToSheet(PageLayout wanted)
+    {
+        var layout = wanted with { MarginCm = wanted.EffectiveMarginCm };
+        if (layout == Layout)
+        {
+            return;
+        }
+        if (layout.IsPaged != Layout.IsPaged || layout.Format != Layout.Format || layout.Landscape != Layout.Landscape)
+        {
+            Pages = 0;
+        }
+        AppliesToAll = false;
+        Layout = layout;
+        _save?.Invoke(Layout, false);
+    }
 
     private void Apply(PageLayout wanted)
     {

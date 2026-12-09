@@ -33,6 +33,9 @@
   <data name="Copied" xml:space="preserve">
     <value>Fiche copiée : collez-la où vous voulez (Ctrl+V).</value>
   </data>
+  <data name="CopyTitle" xml:space="preserve">
+    <value>Copier la fiche</value>
+  </data>
   <data name="Created" xml:space="preserve">
     <value>Fichier créé : {0}</value>
   </data>
@@ -49,10 +52,7 @@
     <value>Markdown avec images (.zip)</value>
   </data>
   <data name="FormatArchiveHelp" xml:space="preserve">
-    <value>La fiche et ses images, réunies dans une archive.</value>
-  </data>
-  <data name="FormatCopy" xml:space="preserve">
-    <value>Copier dans le presse-papiers</value>
+    <value>La fiche et ses images, dans une archive.</value>
   </data>
   <data name="FormatCopyHelp" xml:space="preserve">
     <value>Pour coller dans un e-mail, Teams, Word… mise en forme comprise.</value>
@@ -61,28 +61,28 @@
     <value>Page web (.html)</value>
   </data>
   <data name="FormatHtmlHelp" xml:space="preserve">
-    <value>Un seul fichier, images, formules et diagrammes compris. S'ouvre dans un navigateur, et dans Word (qui peut l'enregistrer en .docx).</value>
+    <value>Un seul fichier, images et formules comprises. S'ouvre aussi dans Word.</value>
   </data>
-  <data name="FormatLegend" xml:space="preserve">
-    <value>Format</value>
+  <data name="FileLegend" xml:space="preserve">
+    <value>Ou en faire un fichier</value>
   </data>
   <data name="FormatMarkdown" xml:space="preserve">
     <value>Markdown (.md)</value>
   </data>
   <data name="FormatMarkdownHelp" xml:space="preserve">
-    <value>Le texte de la fiche, lisible par Obsidian, Typora, GitHub…</value>
+    <value>Le texte de la fiche : Obsidian, Typora, GitHub…</value>
   </data>
   <data name="FormatPdf" xml:space="preserve">
     <value>PDF (.pdf)</value>
   </data>
   <data name="FormatPdfHelp" xml:space="preserve">
-    <value>Un document à envoyer ou à imprimer, mis en page au format A4.</value>
+    <value>À envoyer ou à imprimer, au format A4.</value>
   </data>
   <data name="FormatText" xml:space="preserve">
     <value>Texte brut (.txt)</value>
   </data>
   <data name="FormatTextHelp" xml:space="preserve">
-    <value>Sans mise en forme ; les formules restent en notation TeX.</value>
+    <value>Sans mise en forme ; formules en TeX.</value>
   </data>
   <data name="Image" xml:space="preserve">
     <value>[Image]</value>

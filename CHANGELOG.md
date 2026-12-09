@@ -220,6 +220,17 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   qui est mis de côté va dans `.suivi/corbeille/conflits/`.
 
 ### Modifié
+- Exercices, partage, papier et statistiques (rangée 43, planches E à H). Dans un exercice, une seule ligne d'action sous
+  les champs : « Corriger » avant ; après, « Recommencer » prend sa place (les champs se vident, l'énoncé reste), avec
+  « Un autre énoncé » à côté et le score à droite. La correction se déplie sous cette ligne (220 ms), sur un fond doux, et
+  chaque champ reçoit une pastille : « juste » en vert pâle, « attendu : … » en ambre pâle. Dans « Partager », « Copier
+  la fiche » est en tête avec son propre bouton : un clic copie, la fenêtre se ferme et une pastille le dit ; les cinq
+  fichiers sont des cartes, sur deux colonnes (une à l'étroit). Le papier d'une fiche (sans fin, A4, A5, A6, portrait ou
+  paysage) se change sans passer par Écrire : sous « ⋯ » quand l'en-tête est étroit, dans la ligne d'état sous la fiche
+  en Lire, et depuis le volet du pourcentage en Réviser. Ce choix vaut pour cette fiche et s'écrit dans son fichier ; les
+  marges et « À toutes les fiches » restent dans Écrire. Avant la première révision, les Statistiques montrent une phrase,
+  un bouton (« Voir les révisions du jour », ou « Ouvrir le carnet » s'il n'y a rien à réviser) et trois repères de ce que
+  la page montrera, au lieu de cartes à zéro.
 - Réviser plus doux (rangée 43, planches A à D). Les trous sont des pilules aux coins arrondis, de la largeur du texte
   caché : vert pâle pour le gras, ambre pâle pour un passage surligné. Afficher un trou efface sa pilule en 120 ms, sans
   que le texte bouge ; « Tout afficher » les efface ensemble. Le prochain trou au clavier porte l'anneau de focus, et le

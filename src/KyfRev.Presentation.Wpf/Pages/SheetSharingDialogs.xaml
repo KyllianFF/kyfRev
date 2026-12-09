@@ -4,31 +4,125 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:kyf="clr-namespace:KyfRev.DesignSystem.Controls;assembly=KyfRev.DesignSystem"
              xmlns:pages="clr-namespace:KyfRev.Presentation.Wpf.Pages">
+  <UserControl.Resources>
+    <!-- Les fichiers, en cartes (rangée 43F) : un seul groupe au clavier, les flèches choisissent. -->
+    <Style x:Key="FileTiles" TargetType="ListBox">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Focusable" Value="False" />
+      <Setter Property="FontFamily" Value="{DynamicResource Kyf.Font.Ui}" />
+      <Setter Property="FontSize" Value="{DynamicResource Kyf.FontSize.Body}" />
+      <Setter Property="KeyboardNavigation.TabNavigation" Value="Once" />
+      <Setter Property="KeyboardNavigation.DirectionalNavigation" Value="Cycle" />
+      <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ListBox">
+            <ItemsPresenter />
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- Une carte : la choisie a le fond et le contour de la sélection, deux pixels de contour sans que son texte bouge. -->
+    <Style x:Key="FileTile" TargetType="ListBoxItem">
+      <Setter Property="Margin" Value="0,0,8,8" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Foreground" Value="{DynamicResource Kyf.Brush.Text}" />
+      <Setter Property="FocusVisualStyle" Value="{DynamicResource Kyf.FocusVisual}" />
+      <Setter Property="IsSelected" Value="{Binding IsChecked, Mode=TwoWay}" />
+      <Setter Property="AutomationProperties.Name" Value="{Binding Label}" />
+      <Setter Property="AutomationProperties.HelpText" Value="{Binding Help}" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ListBoxItem">
+            <Border x:Name="Tile" Background="{DynamicResource Kyf.Brush.Surface}" BorderBrush="{DynamicResource Kyf.Brush.ControlBorder}" BorderThickness="1"
+                    CornerRadius="{DynamicResource Kyf.Radius.Control}" Padding="12,10" kyf:Transitions.SmoothBrushes="True">
+              <ContentPresenter VerticalAlignment="Top" />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Tile" Property="Background" Value="{DynamicResource Kyf.Brush.SurfaceAlt}" />
+              </Trigger>
+              <Trigger Property="IsSelected" Value="True">
+                <Setter TargetName="Tile" Property="Background" Value="{DynamicResource Kyf.Brush.NavigationActiveBackground}" />
+                <Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource Kyf.Brush.Primary}" />
+                <Setter TargetName="Tile" Property="BorderThickness" Value="2" />
+                <Setter TargetName="Tile" Property="Padding" Value="11,9" />
+                <Setter Property="Foreground" Value="{DynamicResource Kyf.Brush.NavigationActiveText}" />
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.5" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </UserControl.Resources>
   <Grid>
-    <!-- « Partager » : le format, et, s'il y a un fichier, le dossier ; le résultat se lit ici, fenêtre ouverte, au-dessus des formats pour se voir en fenêtre étroite. -->
+    <!-- « Partager » (rangée 43F) : copier en un clic, en tête, ou choisir un fichier parmi les cartes ; le résultat se lit ici, fenêtre ouverte, au-dessus pour se voir en fenêtre étroite. -->
     <kyf:Dialog x:Name="ShareDialog" Title="{Binding ShareTitle}" IsOpen="{Binding IsSharing, Mode=OneWay}"
-                PrimaryButtonText="{Binding ActionLabel}" SecondaryButtonText="{Binding CloseLabel}" IsPrimaryEnabled="{Binding IsIdle}" IsWorking="{Binding IsBusy}" Closed="OnShareClosed">
+                PrimaryButtonText="{x:Static pages:SharingText.ActionSave}" SecondaryButtonText="{Binding CloseLabel}" IsPrimaryEnabled="{Binding IsIdle}" IsWorking="{Binding IsBusy}" Closed="OnShareClosed">
       <StackPanel>
         <kyf:Notification x:Name="ClearWarning" Severity="Warning" Message="{x:Static pages:SharingText.ClearWarning}" IsOpen="{Binding IsEncrypted, Mode=OneWay}" IsClosable="False" Margin="0,0,0,12" />
         <kyf:Notification x:Name="Preparing" Message="{x:Static pages:SharingText.Preparing}" IsOpen="{Binding IsBusy, Mode=OneWay}" IsClosable="False" ScrollsIntoView="True" Margin="0,0,0,12" />
         <kyf:Notification x:Name="ShareMessage" Severity="Success" StaysOpen="True" Message="{Binding Message}" IsOpen="{Binding HasMessage, Mode=OneWay}" IsClosable="False" ScrollsIntoView="True" Margin="0,0,0,12" />
         <kyf:Notification x:Name="ShareError" Severity="Critical" Message="{Binding Error}" IsOpen="{Binding HasError, Mode=OneWay}" IsClosable="False" ScrollsIntoView="True" Margin="0,0,0,12" />
-        <TextBlock Text="{x:Static pages:SharingText.FormatLegend}" Style="{DynamicResource Kyf.Text.Caption}" Margin="0,0,0,8" AutomationProperties.HeadingLevel="Level3" />
-        <ItemsControl x:Name="Formats" ItemsSource="{Binding Choices}" Focusable="False" IsEnabled="{Binding IsIdle}" AutomationProperties.Name="{x:Static pages:SharingText.FormatLegend}">
-          <ItemsControl.ItemTemplate>
+
+        <!-- Le geste le plus courant, avec son propre bouton. -->
+        <Border x:Name="CopyBand" Background="{DynamicResource Kyf.Brush.NavigationActiveBackground}" CornerRadius="{DynamicResource Kyf.Radius.Control}" Padding="14,12" Margin="0,0,0,16">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <kyf:Icon Text="{x:Static kyf:Icons.Copy}" FontSize="22" Foreground="{DynamicResource Kyf.Brush.NavigationActiveText}" VerticalAlignment="Center" Margin="0,0,12,0" />
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+              <TextBlock x:Name="CopyTitle" Text="{x:Static pages:SharingText.CopyTitle}" Style="{DynamicResource Kyf.Text.BodyStrong}" Foreground="{DynamicResource Kyf.Brush.NavigationActiveText}" TextWrapping="Wrap" />
+              <TextBlock x:Name="CopyHelp" Text="{x:Static pages:SharingText.FormatCopyHelp}" Style="{DynamicResource Kyf.Text.Caption}" Foreground="{DynamicResource Kyf.Brush.NavigationActiveText}" TextWrapping="Wrap" />
+            </StackPanel>
+            <Button x:Name="CopyButton" Grid.Column="2" Content="{x:Static pages:SharingText.ActionCopy}" Command="{Binding CopyCommand}" IsEnabled="{Binding IsIdle}"
+                    Style="{DynamicResource Kyf.Button.Primary}" MinHeight="32" Padding="14,0" Margin="12,0,0,0" VerticalAlignment="Center"
+                    AutomationProperties.Name="{x:Static pages:SharingText.CopyTitle}" AutomationProperties.HelpText="{x:Static pages:SharingText.FormatCopyHelp}" />
+          </Grid>
+        </Border>
+
+        <TextBlock x:Name="FileLegend" Text="{x:Static pages:SharingText.FileLegend}" Style="{DynamicResource Kyf.Text.Caption}" Margin="0,0,0,8" AutomationProperties.HeadingLevel="Level3" />
+        <ListBox x:Name="Formats" ItemsSource="{Binding Choices}" Style="{StaticResource FileTiles}" ItemContainerStyle="{StaticResource FileTile}" IsEnabled="{Binding IsIdle}"
+                 Margin="0,0,-8,-8" SizeChanged="OnFormatsSized" AutomationProperties.Name="{x:Static pages:SharingText.FileLegend}">
+          <ListBox.ItemsPanel>
+            <ItemsPanelTemplate>
+              <UniformGrid Columns="{Binding TileColumns, RelativeSource={RelativeSource AncestorType=pages:SheetSharingDialogs}}" />
+            </ItemsPanelTemplate>
+          </ListBox.ItemsPanel>
+          <ListBox.ItemTemplate>
             <DataTemplate DataType="{x:Type pages:ShareChoice}">
-              <RadioButton GroupName="FormatPartage" IsChecked="{Binding IsChecked}" Margin="0,0,0,8"
-                           AutomationProperties.Name="{Binding Label}" AutomationProperties.HelpText="{Binding Help}">
-                <StackPanel>
-                  <TextBlock Text="{Binding Label}" Style="{DynamicResource Kyf.Text.BodyStrong}" TextWrapping="Wrap" />
-                  <TextBlock Text="{Binding Help}" Style="{DynamicResource Kyf.Text.Caption}" TextWrapping="Wrap" />
-                </StackPanel>
-              </RadioButton>
+              <StackPanel>
+                <WrapPanel>
+                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0" />
+                  <Border Background="{DynamicResource Kyf.Brush.SurfaceAlt}" CornerRadius="6" Padding="6,1" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Extension}" FontFamily="{DynamicResource Kyf.Font.Code}" FontSize="{DynamicResource Kyf.FontSize.Caption}" Foreground="{DynamicResource Kyf.Brush.TextSecondary}" />
+                  </Border>
+                </WrapPanel>
+                <TextBlock x:Name="Help" Text="{Binding Help}" Style="{DynamicResource Kyf.Text.Caption}" TextWrapping="Wrap" Margin="0,4,0,0" />
+              </StackPanel>
+              <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsChecked}" Value="True">
+                  <Setter TargetName="Help" Property="Foreground" Value="{DynamicResource Kyf.Brush.NavigationActiveText}" />
+                </DataTrigger>
+              </DataTemplate.Triggers>
             </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
+          </ListBox.ItemTemplate>
+        </ListBox>
       </StackPanel>
     </kyf:Dialog>
+
+    <!-- « Fiche copiée » : la fenêtre s'est fermée, la pastille le dit en bas de la page. -->
+    <kyf:Notification x:Name="CopiedMessage" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="16,0,16,24" MaxWidth="520"
+                      Severity="Success" Message="{Binding Copied}" IsOpen="{Binding HasCopied, Mode=OneWay}" IsClosable="True" Closed="OnCopiedClosed" />
 
     <!-- « Enregistrer comme modèle » : le titre de la fiche est proposé. -->
     <kyf:Dialog x:Name="TemplateDialog" Title="{x:Static pages:SharingText.TemplateTitle}" IsOpen="{Binding IsNamingTemplate, Mode=OneWay}"

@@ -44,7 +44,16 @@ public sealed partial class ShareChoice : ObservableObject
         Label = label;
         Help = help;
         _chosen = chosen;
+        // « Page web (.html) » : le nom, et l'extension pour sa pastille.
+        var open = label.LastIndexOf(" (", StringComparison.Ordinal);
+        (Name, Extension) = open > 0 && label.EndsWith(')') ? (label[..open], label[(open + 2)..^1]) : (label, string.Empty);
     }
+
+    /// <summary>« Page web ».</summary>
+    public string Name { get; }
+
+    /// <summary>« .html ».</summary>
+    public string Extension { get; }
 
     /// <summary>Ce qu'il fait.</summary>
     public ShareKind Kind { get; }
@@ -124,17 +133,15 @@ public sealed partial class SheetSharingViewModel : ObservableObject, IForgetsVa
             new(ShareKind.Markdown, SharingText.FormatMarkdown, SharingText.FormatMarkdownHelp, Choose),
             new(ShareKind.Archive, SharingText.FormatArchive, SharingText.FormatArchiveHelp, Choose),
             new(ShareKind.Text, SharingText.FormatText, SharingText.FormatTextHelp, Choose),
-            new(ShareKind.Clipboard, SharingText.FormatCopy, SharingText.FormatCopyHelp, Choose),
         ];
         Choices[0].IsChecked = true;
     }
 
-    /// <summary>Les formats, dans l'ordre de la 0.x.</summary>
+    /// <summary>Les fichiers qu'on peut faire de la fiche, dans l'ordre de la 0.x. Copier a son propre bouton, en tête (rangée 43F).</summary>
     public IReadOnlyList<ShareChoice> Choices { get; }
 
     /// <summary>Le format choisi.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ActionLabel))]
     public partial ShareChoice? Selected { get; private set; }
 
     /// <summary>La fenêtre « Partager » est ouverte.</summary>
@@ -153,8 +160,13 @@ public sealed partial class SheetSharingViewModel : ObservableObject, IForgetsVa
     /// <summary>Rien n'est en cours : les formats et les boutons répondent.</summary>
     public bool IsIdle => !IsBusy;
 
-    /// <summary>Le libellé du bouton principal, selon le format.</summary>
-    public string ActionLabel => Selected?.Kind == ShareKind.Clipboard ? SharingText.ActionCopy : SharingText.ActionSave;
+    /// <summary>La fiche vient d'être copiée : la fenêtre s'est fermée, une pastille le dit en bas de la page.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasCopied))]
+    public partial string? Copied { get; private set; }
+
+    /// <summary>La pastille « Fiche copiée » se montre.</summary>
+    public bool HasCopied => Copied is not null;
 
     /// <summary>Le fichier créé, ou ce qui vient d'être copié.</summary>
     [ObservableProperty]
@@ -208,6 +220,7 @@ public sealed partial class SheetSharingViewModel : ObservableObject, IForgetsVa
         ShareTitle = SharingText.ShareTitleOf(title);
         Message = null;
         Error = null;
+        Copied = null;
         IsBusy = false;
         IsEncrypted = _vaults.State().Encrypted;
         IsSharing = true;
@@ -234,6 +247,7 @@ public sealed partial class SheetSharingViewModel : ObservableObject, IForgetsVa
         IsBusy = false;
         Message = null;
         Error = null;
+        Copied = null;
         IsNamingTemplate = false;
         TemplateError = null;
     }
@@ -254,6 +268,7 @@ public sealed partial class SheetSharingViewModel : ObservableObject, IForgetsVa
         IsBusy = false;
         Message = null;
         Error = null;
+        Copied = null;
         IsEncrypted = false;
         IsNamingTemplate = false;
         TemplateName = string.Empty;
@@ -287,8 +302,8 @@ public sealed partial class SheetSharingViewModel : ObservableObject, IForgetsVa
         var generation = _generation;
         Message = null;
         Error = null;
-        var folder = choice.Kind == ShareKind.Clipboard ? null : _picker.Pick(SharingText.PickFolder);
-        if ((choice.Kind != ShareKind.Clipboard && folder is null) || work.IsCancellationRequested)
+        var folder = _picker.Pick(SharingText.PickFolder);
+        if (folder is null || work.IsCancellationRequested)
         {
             // Renoncé ; ou bien le coffre s'est verrouillé pendant que la question était ouverte : plus rien ne part.
             return;
@@ -296,7 +311,7 @@ public sealed partial class SheetSharingViewModel : ObservableObject, IForgetsVa
         IsBusy = true;
         try
         {
-            await ShareAsync(choice.Kind, _sheetId, folder ?? string.Empty, generation, work.Token).ConfigureAwait(true);
+            await ShareAsync(choice.Kind, _sheetId, folder, generation, work.Token).ConfigureAwait(true);
         }
         finally
         {
@@ -306,6 +321,46 @@ public sealed partial class SheetSharingViewModel : ObservableObject, IForgetsVa
             }
         }
     }
+
+    /// <summary>
+    /// « Copier » (rangée 43F) : la fiche va au presse-papiers, page et texte, sans passer par un format. Copiée, la fenêtre se
+    /// ferme et une pastille le dit ; refusée (le presse-papiers est pris), la raison se lit dans la fenêtre, qui reste ouverte.
+    /// </summary>
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private async Task CopyAsync()
+    {
+        if (IsBusy || !IsSharing)
+        {
+            return;
+        }
+        var work = Renew();
+        var generation = _generation;
+        Message = null;
+        Error = null;
+        Copied = null;
+        IsBusy = true;
+        try
+        {
+            await ShareAsync(ShareKind.Clipboard, _sheetId, string.Empty, generation, work.Token).ConfigureAwait(true);
+        }
+        finally
+        {
+            if (!work.IsCancellationRequested)
+            {
+                IsBusy = false;
+            }
+        }
+        if (generation == _generation && !work.IsCancellationRequested && Message is { } copied)
+        {
+            Message = null;
+            IsSharing = false;
+            Copied = copied;
+        }
+    }
+
+    /// <summary>La pastille « Fiche copiée » a été lue, ou fermée.</summary>
+    [RelayCommand]
+    private void DismissCopied() => Copied = null;
 
     /// <summary>La réponse à la question du nom : un refus la laisse ouverte, avec sa raison.</summary>
     [RelayCommand]
@@ -371,7 +426,7 @@ public sealed partial class SheetSharingViewModel : ObservableObject, IForgetsVa
             ShareKind.Text => await SaveTextAsync(sheetId, folder, cancellation).ConfigureAwait(true),
             ShareKind.WebPage => await SavePageAsync(sheetId, folder, cancellation).ConfigureAwait(true),
             ShareKind.Pdf => await SavePdfAsync(sheetId, folder, cancellation).ConfigureAwait(true),
-            _ => await CopyAsync(sheetId, cancellation).ConfigureAwait(true),
+            _ => await CopyToClipboardAsync(sheetId, cancellation).ConfigureAwait(true),
         };
         if (generation != _generation || cancellation.IsCancellationRequested)
         {
@@ -427,7 +482,7 @@ public sealed partial class SheetSharingViewModel : ObservableObject, IForgetsVa
         return ShareResult.Of(outcome);
     }
 
-    private async Task<ShareResult> CopyAsync(string sheetId, CancellationToken cancellation)
+    private async Task<ShareResult> CopyToClipboardAsync(string sheetId, CancellationToken cancellation)
     {
         var prepared = await PrepareAsync(sheetId, drawing: true, cancellation).ConfigureAwait(true);
         if (prepared.Root is not { } root)

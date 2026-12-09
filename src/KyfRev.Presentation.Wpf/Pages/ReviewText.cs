@@ -290,6 +290,21 @@ public static class ReviewText
     /// <summary>« A4 portrait · marges de 2 cm » : le format, l'orientation, les marges.</summary>
     public const string PageSummary = "{0} {1} · marges de {2} cm";
 
+    /// <summary>« Papier » : l'entrée de « ⋯ » et du volet du zoom qui ouvre le choix de la feuille (rangée 43G).</summary>
+    public const string Paper = "Papier";
+
+    /// <summary>Ce que fait le choix du papier : il vaut pour cette fiche.</summary>
+    public const string PaperHelp = "Changer la feuille de cette fiche : son format et son sens.";
+
+    /// <summary>« Feuille sans fin ».</summary>
+    public const string PaperEndless = "Feuille sans fin";
+
+    /// <summary>« Portrait », dans le choix du papier.</summary>
+    public const string PaperPortrait = "Portrait";
+
+    /// <summary>« Paysage », dans le choix du papier.</summary>
+    public const string PaperLandscape = "Paysage";
+
     /// <summary>L'orientation en hauteur, dans la ligne d'état.</summary>
     public const string PagePortrait = "portrait";
 

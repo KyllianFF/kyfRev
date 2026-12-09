@@ -496,6 +496,58 @@ public sealed class NewSettingsTests
     }
 
     [STATestMethod]
+    public void A_paper_chosen_while_reading_is_our_own_writing_and_is_not_announced_as_another_computer()
+    {
+        using var ui = new UiThread();
+        using var vault = new OpeningVault();
+        var (_, navigation, shell) = vault.Navigation();
+        navigation.OpenSheet(vault.NotDue);
+        var page = (SheetPageViewModel)shell.Current.Page;
+        UiThread.Until(() => !page.IsLoading && page.Review is not null);
+        var text = new DiskChanges([vault.NotDue], []);
+
+        // En Lire : la fiche se relit en silence, et la surveillance du disque, qui passe ensuite, ne trouve rien de neuf.
+        var before = page.Reading!;
+        page.PageSetup!.SetSheetFormatCommand.Execute("A5");
+        UiThread.Until(() => !page.IsLoading && !ReferenceEquals(page.Reading, before));
+        Assert.AreEqual(new PageLayout(PageFormat.A5), page.Reading!.OwnPage);
+        Assert.IsFalse(page.IsRevising, "on y lisait : elle ne passe pas en révision");
+        var done = KyfRev.App.Composition.RereadShownSheetAsync(shell, text);
+        UiThread.Until(() => done.IsCompleted);
+        Assert.IsFalse(shell.HasNotice, "notre propre écriture n'est pas celle d'un autre poste");
+        Assert.IsTrue(page.PageSetup.IsA5 && page.PageSetup.AppliesToSheet);
+
+        // En Réviser : rien ne se relit sous les trous ; la fiche se relit en revenant à Lire.
+        page.IsReviseOn = true;
+        UiThread.Until(() => page.IsRevising);
+        var revised = page.Reading;
+        page.PageSetup.SetSheetOrientationCommand.Execute("landscape");
+        var seen = page.OnDiskChangedAsync(text);
+        UiThread.Until(() => seen.IsCompleted);
+        Assert.AreSame(revised, page.Reading);
+        page.IsReadOn = true;
+        UiThread.Until(() => !page.IsRevising && !page.IsLoading && !ReferenceEquals(page.Reading, revised));
+        Assert.AreEqual(new PageLayout(PageFormat.A5, Landscape: true), page.Reading!.OwnPage);
+        var after = KyfRev.App.Composition.RereadShownSheetAsync(shell, text);
+        UiThread.Until(() => after.IsCompleted);
+        Assert.IsFalse(shell.HasNotice);
+
+        // Un autre poste, lui, s'annonce toujours.
+        Assert.IsTrue(vault.App.Editing.WritePage(vault.NotDue, new PageLayout(PageFormat.A6)).Value);
+        var other = KyfRev.App.Composition.RereadShownSheetAsync(shell, text);
+        UiThread.Until(() => other.IsCompleted);
+        Assert.IsTrue(shell.HasNotice);
+
+        // Sans lecture, ou pendant l'écriture, il n'y a rien à relire.
+        navigation.WriteSheet(vault.Due);
+        var writing = (SheetPageViewModel)shell.Current.Page;
+        UiThread.Until(() => writing.Editor is not null);
+        var nothing = writing.OnWrittenHereAsync();
+        UiThread.Until(() => nothing.IsCompleted);
+        Assert.IsNotNull(writing.Editor);
+    }
+
+    [STATestMethod]
     public void The_layout_of_all_sheets_is_set_in_the_vault_from_the_sheets_section()
     {
         using var vault = new OpeningVault();
