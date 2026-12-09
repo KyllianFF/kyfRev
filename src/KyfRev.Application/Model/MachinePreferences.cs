@@ -280,6 +280,17 @@ public sealed record MachinePreferences
     /// </summary>
     public NamedValues BackupFolders { get; init; } = NamedValues.None;
 
+    /// <summary>L'assistant est activé sur ce poste : éteint au départ, kyfRev n'envoie alors jamais rien.</summary>
+    public bool AssistantEnabled { get; init; }
+
+    /// <summary>
+    /// Les coffres où l'assistant est autorisé, par dossier : un accord donné sur ce poste, qui ne suit pas le coffre.
+    /// </summary>
+    public NamedValues AssistantVaults { get; init; } = NamedValues.None;
+
+    /// <summary>Les textes de l'assistant que la personne a récrits (<see cref="AssistantContexts"/>).</summary>
+    public NamedValues AssistantTexts { get; init; } = NamedValues.None;
+
     /// <summary>
     /// Les réglages qui passent d'un poste à l'autre par « Exporter » : tout, sauf ce qui ne vaut que pour un coffre de ce
     /// poste (les fiches qui ont leur mise en page ou leur mode, les dossiers de sauvegardes, la dernière vue) et ce que
@@ -293,6 +304,8 @@ public sealed record MachinePreferences
         LastView = string.Empty,
         FirstUse = string.Empty,
         TrayTipShown = false,
+        AssistantEnabled = false,
+        AssistantVaults = NamedValues.None,
     };
 
     /// <summary>Ces réglages, importés d'un autre poste, avec ce que <paramref name="local"/> garde de propre à ce poste.</summary>
@@ -307,6 +320,8 @@ public sealed record MachinePreferences
             LastView = local.LastView,
             FirstUse = local.FirstUse,
             TrayTipShown = local.TrayTipShown,
+            AssistantEnabled = local.AssistantEnabled,
+            AssistantVaults = local.AssistantVaults,
         };
     }
 }

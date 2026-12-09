@@ -18,6 +18,9 @@
     <DataTemplate DataType="{x:Type pages:SettingsPageViewModel}">
       <pages:SettingsPage />
     </DataTemplate>
+    <DataTemplate DataType="{x:Type pages:AssistantSettingsViewModel}">
+      <pages:AssistantSettingsPage />
+    </DataTemplate>
     <DataTemplate DataType="{x:Type pages:ModulesSettingsViewModel}">
       <pages:ModulesSettingsPage />
     </DataTemplate>

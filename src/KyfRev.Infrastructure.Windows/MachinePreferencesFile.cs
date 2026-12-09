@@ -324,6 +324,9 @@ public sealed class MachinePreferencesFile : IMachinePreferencesStore
             SpellLanguages = Choice(root, "langues", Languages, defaults.SpellLanguages),
             Print = PrintOf(root),
             BackupFolders = Names(root, "dossiersSauvegardes"),
+            AssistantEnabled = Flag(root, "assistant", defaults.AssistantEnabled),
+            AssistantVaults = Names(root, "assistantCoffres"),
+            AssistantTexts = Names(root, "assistantTextes"),
         };
     }
 
@@ -422,6 +425,12 @@ public sealed class MachinePreferencesFile : IMachinePreferencesStore
             writer.WriteEndObject();
         }
         WriteNames(writer, "dossiersSauvegardes", preferences.BackupFolders);
+        if (preferences.AssistantEnabled)
+        {
+            writer.WriteBoolean("assistant", true);
+        }
+        WriteNames(writer, "assistantCoffres", preferences.AssistantVaults);
+        WriteNames(writer, "assistantTextes", preferences.AssistantTexts);
     }
 
     private static void WriteNames(Utf8JsonWriter writer, string name, NamedValues values)

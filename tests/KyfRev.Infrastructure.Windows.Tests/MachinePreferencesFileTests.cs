@@ -75,6 +75,28 @@ public sealed class MachinePreferencesFileTests
     }
 
     [TestMethod]
+    public void The_assistant_is_written_only_once_turned_on_or_rewritten()
+    {
+        using var folder = new Folder();
+        var store = new MachinePreferencesFile(folder.Path);
+        Assert.IsTrue(store.Save(new MachinePreferences()));
+        Assert.DoesNotContain("assistant", File.ReadAllText(Path.Combine(folder.Path, "preferences.json")), "un fichier qui ne s'en sert pas reste tel qu'il était");
+
+        var chosen = new MachinePreferences
+        {
+            AssistantEnabled = true,
+            AssistantVaults = NamedValues.None.With(@"C:\Coffre", AssistantAccess.Allowed),
+            AssistantTexts = AssistantContexts.With(NamedValues.None, AssistantContextKind.AboutMe, "Je prépare un examen de réseau."),
+        };
+        Assert.IsTrue(store.Save(chosen));
+
+        var kept = new MachinePreferencesFile(folder.Path).Load();
+        Assert.AreEqual(chosen, kept);
+        Assert.IsTrue(AssistantAccess.IsAllowed(kept, @"C:\Coffre"));
+        Assert.AreEqual("Je prépare un examen de réseau.", AssistantContexts.Of(kept.AssistantTexts, AssistantContextKind.AboutMe));
+    }
+
+    [TestMethod]
     public void Nothing_kept_gives_the_defaults()
     {
         using var folder = new Folder();

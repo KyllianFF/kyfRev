@@ -206,6 +206,8 @@ public sealed class SettingsAndLexiconTests
             LastView = "fiches",
             FirstUse = "pas-masques",
             TrayTipShown = true,
+            AssistantEnabled = true,
+            AssistantVaults = NamedValues.None.With(@"C:\Coffre", AssistantAccess.Allowed),
             SpellLanguages = SpellingLanguages.FrenchAndEnglish,
         };
         var portable = mine.Portable();
@@ -216,6 +218,7 @@ public sealed class SettingsAndLexiconTests
         Assert.AreEqual(PrintDuplex.LongEdge, imported.Print.Duplex);
         Assert.AreEqual(SpellingLanguages.French, imported.SpellLanguages, "ce que le fichier dit remplace ce poste");
         Assert.AreEqual((mine.SheetPages, mine.SheetModes, mine.BackupFolders, mine.LastView, mine.FirstUse, mine.TrayTipShown), (imported.SheetPages, imported.SheetModes, imported.BackupFolders, imported.LastView, imported.FirstUse, imported.TrayTipShown));
+        Assert.AreEqual((true, mine.AssistantVaults), (imported.AssistantEnabled, imported.AssistantVaults), "l'accord donné à l'assistant ne vaut que sur ce poste");
     }
 
     [TestMethod]

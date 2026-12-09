@@ -152,7 +152,7 @@ public sealed partial class SettingsHubViewModel : ObservableObject, INavigation
     private bool _restoring;
 
     /// <summary>La vue, avec ses sections, dans l'ordre ; la première s'ouvre.</summary>
-    public SettingsHubViewModel(GeneralSettingsViewModel general, SettingsPageViewModel revisions, ModulesSettingsViewModel modules, DataSettingsViewModel data, AboutSettingsViewModel about, SheetsSettingsViewModel? sheets = null, ShortcutsSettingsViewModel? shortcuts = null, MachineSettings? machine = null)
+    public SettingsHubViewModel(GeneralSettingsViewModel general, SettingsPageViewModel revisions, ModulesSettingsViewModel modules, DataSettingsViewModel data, AboutSettingsViewModel about, SheetsSettingsViewModel? sheets = null, ShortcutsSettingsViewModel? shortcuts = null, MachineSettings? machine = null, AssistantSettingsViewModel? assistant = null)
     {
         ArgumentNullException.ThrowIfNull(general);
         ArgumentNullException.ThrowIfNull(revisions);
@@ -318,6 +318,20 @@ public sealed partial class SettingsHubViewModel : ObservableObject, INavigation
                     SettingsHubText.ExportVault,
                 ],
             },
+            .. assistant is null
+                ? []
+                : new[]
+                {
+                    new SettingsTab(AssistantText.Tab, assistant, app, Icons.Assistant, string.Empty, AssistantText.About)
+                    {
+                        Settings =
+                        [
+                            new(AssistantText.Enable, AssistantText.Words, IsNew: true),
+                            AssistantText.EngineTitle,
+                            AssistantText.ContextsTitle,
+                        ],
+                    },
+                },
             new SettingsTab(SettingsHubText.About, about, app, Icons.Info, string.Empty, MoreSettingsText.AboutAbout)
             {
                 Settings =
