@@ -673,9 +673,12 @@
 
       <!-- Le zoom de la fiche, en bas à droite : il ne touche pas au reste de l'interface, dont la taille se règle dans les Paramètres. -->
       <!-- La couleur du menu, comme la bande de révision au-dessus : le bas de la page est un seul bloc, distinct de la fiche. -->
-      <Border x:Name="SheetFooter" Grid.Row="4" Background="{DynamicResource Kyf.Brush.Surface}" />
+      <!-- En Réviser et en séance (rangée 43C), cette ligne se replie vers le bas : il reste le pourcentage, au bout de la
+           bande de révision, qui ouvre le volet du zoom (ZoomFlyout). En Lire et en Écrire, rien ne change. -->
+      <Grid x:Name="FooterLine" Grid.Row="4" kyf:Transitions.ShownFrom="Bottom">
+      <Border x:Name="SheetFooter" Background="{DynamicResource Kyf.Brush.Surface}" />
       <!-- Pendant le rognage d'une image (rangée 36A) : ce que font la souris et les touches. -->
-      <StackPanel x:Name="CropStatus" Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Left" Margin="16,0,16,8" ClipToBounds="True"
+      <StackPanel x:Name="CropStatus" Orientation="Horizontal" HorizontalAlignment="Left" Margin="16,0,16,8" ClipToBounds="True"
                   Visibility="{Binding Editor.IsCropping, Converter={StaticResource Visible}, FallbackValue=Collapsed}" AutomationProperties.LiveSetting="Polite">
         <TextBlock x:Name="CropStatusTitle" Text="{x:Static editing:EditingText.CropGroup}" FontWeight="SemiBold" Foreground="{DynamicResource Kyf.Brush.Text}" VerticalAlignment="Center" />
         <TextBlock x:Name="CropStatusHint" Text="{x:Static editing:EditingText.CropStatusHint}" Style="{DynamicResource Kyf.Text.Secondary}" VerticalAlignment="Center" Margin="0,0,8,0" />
@@ -689,7 +692,7 @@
         <TextBlock Text="{x:Static editing:EditingText.CropStatusCancel}" Style="{DynamicResource Kyf.Text.Secondary}" VerticalAlignment="Center" />
       </StackPanel>
       <!-- Un exercice choisi (rangée 38A) : ce que font les touches. À l'étroit (38C), la barre « Exercice » suffit : rien ici. -->
-      <Border x:Name="ExerciseStatus" Grid.Row="4" HorizontalAlignment="Left" Margin="16,0,16,8" ClipToBounds="True"
+      <Border x:Name="ExerciseStatus" HorizontalAlignment="Left" Margin="16,0,16,8" ClipToBounds="True"
               Visibility="{Binding Editor.ShowsExerciseTools, Converter={StaticResource Visible}, FallbackValue=Collapsed}">
       <StackPanel x:Name="ExerciseStatusContent" Orientation="Horizontal" AutomationProperties.LiveSetting="Polite">
         <TextBlock x:Name="ExerciseStatusTitle" Text="{x:Static editing:ExerciseWritingText.StatusTitle}" FontWeight="SemiBold" Foreground="{DynamicResource Kyf.Brush.Text}" VerticalAlignment="Center" />
@@ -704,7 +707,7 @@
         <TextBlock Text="{x:Static editing:ExerciseWritingText.StatusBack}" Style="{DynamicResource Kyf.Text.Secondary}" VerticalAlignment="Center" />
       </StackPanel>
       </Border>
-      <StackPanel x:Name="SheetZoomBar" Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right" Margin="16,0,16,8">
+      <StackPanel x:Name="SheetZoomBar" Orientation="Horizontal" HorizontalAlignment="Right" Margin="16,0,16,8">
         <!-- La feuille, la page où l'on est (rangée 36B), puis le zoom qui la fait tenir dans la largeur. -->
         <TextBlock x:Name="PageStatus" Text="{Binding PageSetup.Status}" Style="{DynamicResource Kyf.Text.Secondary}" VerticalAlignment="Center" Margin="0,0,12,0" TextTrimming="CharacterEllipsis"
                    Visibility="{Binding PageSetup.ShowsStatus, Converter={StaticResource Visible}, FallbackValue=Collapsed}" />
@@ -751,6 +754,42 @@
                 FontFamily="{DynamicResource Kyf.Font.Code}" ToolTip="{x:Static pages:ReviewText.SheetZoomReset}" AutomationProperties.Name="{Binding SheetZoomLabel}"
                 AutomationProperties.HelpText="{x:Static pages:ReviewText.SheetZoomReset}" />
       </StackPanel>
+      </Grid>
+
+      <!-- Le volet du pourcentage (rangée 43C) : ce que la ligne repliée portait. Il s'ouvre au-dessus du bouton qui le demande. -->
+      <Popup x:Name="ZoomFlyout" Placement="Custom" StaysOpen="False" AllowsTransparency="True" kyf:Transitions.GrowsOnOpen="True" Closed="OnZoomFlyoutClosed">
+        <Border Width="280" Background="{DynamicResource Kyf.Brush.Surface}" BorderBrush="{DynamicResource Kyf.Brush.ControlBorder}" BorderThickness="1" CornerRadius="{DynamicResource Kyf.Radius.Card}" Padding="12,10" Margin="0,0,0,4"
+                KeyDown="OnZoomFlyoutKey" AutomationProperties.Name="{x:Static pages:ReviewText.ZoomFlyout}">
+          <StackPanel>
+            <DockPanel>
+              <Button x:Name="FlyoutZoomOut" DockPanel.Dock="Left" Style="{DynamicResource Kyf.Button.Tool}" Content="−" Command="{Binding ZoomSheetOutCommand}"
+                      ToolTip="{x:Static pages:ReviewText.SheetZoomOut}" AutomationProperties.Name="{x:Static pages:ReviewText.SheetZoomOut}" />
+              <Button x:Name="FlyoutZoomReset" DockPanel.Dock="Right" Style="{DynamicResource Kyf.Button.Tool}" MinWidth="64" Margin="4,0,0,0" Content="{Binding SheetZoomLabel}" Command="{Binding ResetSheetZoomCommand}"
+                      FontFamily="{DynamicResource Kyf.Font.Code}" ToolTip="{x:Static pages:ReviewText.SheetZoomReset}" AutomationProperties.Name="{Binding SheetZoomLabel}"
+                      AutomationProperties.HelpText="{x:Static pages:ReviewText.SheetZoomReset}" />
+              <Button x:Name="FlyoutZoomIn" DockPanel.Dock="Right" Style="{DynamicResource Kyf.Button.Tool}" Content="+" Command="{Binding ZoomSheetInCommand}"
+                      ToolTip="{x:Static pages:ReviewText.SheetZoomIn}" AutomationProperties.Name="{x:Static pages:ReviewText.SheetZoomIn}" />
+              <Slider x:Name="FlyoutZoomSlider" VerticalAlignment="Center" Margin="4,0" Minimum="50" Maximum="200" SmallChange="10" LargeChange="10"
+                      TickFrequency="10" IsSnapToTickEnabled="True" Value="{Binding SheetZoomPercent}" Style="{StaticResource ZoomSlider}"
+                      AutomationProperties.Name="{x:Static pages:ReviewText.SheetZoom}" />
+            </DockPanel>
+            <Button x:Name="FlyoutFit" Style="{DynamicResource Kyf.Button.Tool}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="8,0" Margin="0,6,0,0"
+                    Content="{x:Static pages:ReviewText.PageFitWidth}" Click="OnFitPageWidth"
+                    Visibility="{Binding PageSetup.HasStatus, Converter={StaticResource Visible}, FallbackValue=Collapsed}" />
+            <Button x:Name="FlyoutPaper" Style="{DynamicResource Kyf.Button.Tool}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="8,0" Margin="0,2,0,0"
+                    Tag="{Binding PageSetup.IsPaperOn}" Command="{Binding PageSetup.TogglePaperCommand}"
+                    ToolTip="{x:Static editing:EditingText.PaperToggle}" AutomationProperties.Name="{x:Static editing:EditingText.PaperToggle}"
+                    Visibility="{Binding PageSetup.HasStatus, Converter={StaticResource Visible}, FallbackValue=Collapsed}">
+              <StackPanel Orientation="Horizontal">
+                <editing:RibbonGlyph Icon="{x:Static editing:RibbonIcons.PaperToggle}" VerticalAlignment="Center" />
+                <TextBlock Text="{x:Static pages:ReviewText.ShowPaper}" VerticalAlignment="Center" Margin="8,0,0,0" />
+              </StackPanel>
+            </Button>
+            <TextBlock x:Name="FlyoutStatus" Text="{Binding PageSetup.Status}" Style="{DynamicResource Kyf.Text.Caption}" TextWrapping="Wrap" Margin="8,8,8,2"
+                       Visibility="{Binding PageSetup.HasStatus, Converter={StaticResource Visible}, FallbackValue=Collapsed}" />
+          </StackPanel>
+        </Border>
+      </Popup>
 
       <!-- Toujours visible, même la fiche défilée. -->
       <ContentControl x:Name="ReviewHost" Grid.Row="3" Content="{Binding Review}" Focusable="False" IsTabStop="False"

@@ -1615,6 +1615,7 @@ internal sealed partial class SheetDocumentViewer
                 EndlessPaperPadding.Left,
                 (_originKnown ? _origin : Document?.PagePadding.Top ?? 0) + _baseline,
                 _step);
+            UpdatePills();
             UpdateCurrentPage();
             PagesShown?.Invoke(this, EventArgs.Empty);
             return;
@@ -1629,6 +1630,7 @@ internal sealed partial class SheetDocumentViewer
         PageBands.NumbersPages = NumbersPages;
         PageBands.Show(_breaks, sheets, style, top, left, page.WidthPixels, page.MarginPixels, shift.X + scroller.ViewportWidth, page.MarginPixels + _baseline, _step);
         PagePaper.Show(DrawsPaper ? sheets : [], style, page.MarginPixels, page.MarginPixels + _baseline, _step);
+        UpdatePills();
         UpdateCurrentPage();
         PagesShown?.Invoke(this, EventArgs.Empty);
     }

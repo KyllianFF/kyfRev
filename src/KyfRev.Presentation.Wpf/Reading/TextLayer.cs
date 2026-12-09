@@ -16,6 +16,16 @@ namespace KyfRev.Presentation.Wpf.Reading;
 internal sealed class TextLayer(Func<string, Brush?> findBrush)
 {
     private const string PassageBackground = "Kyf.Brush.PillPassageBackground";
+    private const string BoldHoleBackground = "Kyf.Brush.PillSheetBackground";
+
+    /// <summary>L'encre d'un texte caché : il garde sa place sans se voir, sa pilule est dessinée par-dessus.</summary>
+    internal static Brush HiddenInk { get; } = Frozen(new SolidColorBrush(Colors.Transparent));
+
+    private static SolidColorBrush Frozen(SolidColorBrush brush)
+    {
+        brush.Freeze();
+        return brush;
+    }
     private const string ActiveBackground = "Kyf.Brush.HighlightActive";
     private const string ActiveText = "Kyf.Brush.OnHighlight";
     private const string PassageText = "Kyf.Brush.PillPassageText";
@@ -358,10 +368,11 @@ internal sealed class TextLayer(Func<string, Brush?> findBrush)
         }
         if (hidden)
         {
-            // Le trou garde la largeur du texte, comme une ligne à compléter : le texte a la couleur du fond.
-            run.SetResourceReference(TextElement.BackgroundProperty, PassageBackground);
-            run.SetResourceReference(TextElement.ForegroundProperty, PassageBackground);
-            run.TextDecorations = [HoleLine()];
+            // Le trou garde la largeur du texte : le texte reste à sa place, transparent, et la couche des pilules le
+            // couvre (rangée 43A). Rien d'autre ne le marque : ni fond, ni trait.
+            run.ClearValue(TextElement.BackgroundProperty);
+            run.Foreground = HiddenInk;
+            run.ClearValue(Inline.TextDecorationsProperty);
             return;
         }
         if (covering.Exists(highlight => highlight.Id == _active))
@@ -397,16 +408,6 @@ internal sealed class TextLayer(Func<string, Brush?> findBrush)
         {
             run.ClearValue(Inline.TextDecorationsProperty);
         }
-    }
-
-    private TextDecoration HoleLine()
-    {
-        var decoration = new TextDecoration { Location = TextDecorationLocation.Underline };
-        if (findBrush(PassageMarker) is { } brush)
-        {
-            decoration.Pen = new Pen(brush, 2) { DashStyle = DashStyles.Dash };
-        }
-        return decoration;
     }
 
     /// <summary>Le pointillé d'un mot défini ailleurs : plus fin, plus espacé et plus discret que celui d'une définition posée ici.</summary>
@@ -470,14 +471,17 @@ internal sealed class TextLayer(Func<string, Brush?> findBrush)
     private void Style(FormulaMark formula)
     {
         var covering = Covering(formula.Start, formula.End);
-        var hidden = HoleOver(formula.Start, formula.End) is not null;
+        var hole = HoleOver(formula.Start, formula.End);
+        var hidden = hole is not null;
+        // Masquée, la formule est une pilule comme les autres : mêmes coins, même teinte selon ce qu'elle cache.
+        formula.Slot.CornerRadius = new CornerRadius(hidden ? HolePillsLayer.Radius : 0);
         if (formula.Slot.Child is { } drawing)
         {
             drawing.Visibility = hidden ? Visibility.Hidden : Visibility.Visible;
         }
-        if (hidden)
+        if (hole is not null)
         {
-            formula.Slot.SetResourceReference(Border.BackgroundProperty, PassageBackground);
+            formula.Slot.SetResourceReference(Border.BackgroundProperty, hole.PassageId is null ? BoldHoleBackground : PassageBackground);
             return;
         }
         if (covering.Exists(highlight => highlight.Id == _active))

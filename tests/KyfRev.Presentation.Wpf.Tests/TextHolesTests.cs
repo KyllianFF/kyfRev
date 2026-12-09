@@ -100,15 +100,15 @@ public sealed class TextHolesTests
             var bold = LogicalRuns(viewer).Single(run => run.Text == "mot");
             var ordinary = LogicalRuns(viewer).Single(run => run.Text.StartsWith("Un ", StringComparison.Ordinal));
             Assert.HasCount(2, holes.All);
-            Assert.AreEqual(bold.Background, bold.Foreground, "Le texte a la couleur du fond : il ne se lit pas.");
-            Assert.AreNotEqual(ordinary.Background, ordinary.Foreground);
+            Assert.AreEqual(KyfRev.Presentation.Wpf.Reading.TextLayer.HiddenInk, bold.Foreground, "Le texte ne se voit pas : sa pilule le couvre.");
+            Assert.AreNotEqual(KyfRev.Presentation.Wpf.Reading.TextLayer.HiddenInk, ordinary.Foreground);
             Assert.AreEqual("mot", bold.Text, "Le texte garde sa place.");
 
             Assert.IsFalse(viewer.RevealHoleAt(ordinary));
             Assert.IsFalse(viewer.RevealHoleAt("autre chose"));
             Assert.IsTrue(viewer.RevealHoleAt(bold));
             Assert.AreEqual(1, holes.RevealedCount);
-            Assert.AreNotEqual(bold.Background, bold.Foreground);
+            Assert.AreNotEqual(KyfRev.Presentation.Wpf.Reading.TextLayer.HiddenInk, bold.Foreground);
             Assert.IsFalse(viewer.RevealHoleAt(bold), "Déjà affiché : plus un trou.");
 
             Assert.IsTrue(viewer.RevealNextHole());
@@ -116,7 +116,7 @@ public sealed class TextHolesTests
             Assert.AreEqual(2, holes.RevealedCount);
 
             holes.HideAllCommand.Execute(null);
-            Assert.AreEqual(bold.Background, bold.Foreground);
+            Assert.AreEqual(KyfRev.Presentation.Wpf.Reading.TextLayer.HiddenInk, bold.Foreground);
         }
         finally
         {
@@ -168,7 +168,7 @@ public sealed class TextHolesTests
         {
             holes.IsActive = false;
             var bold = LogicalRuns(viewer).Single(run => run.Text == "mot");
-            Assert.AreNotEqual(bold.Background, bold.Foreground);
+            Assert.AreNotEqual(KyfRev.Presentation.Wpf.Reading.TextLayer.HiddenInk, bold.Foreground);
             Assert.IsFalse(viewer.RevealNextHole());
             Assert.IsFalse(viewer.RevealHoleAt(bold));
         }
@@ -279,7 +279,7 @@ public sealed class TextHolesTests
         var (window, viewer, holes) = Host("Une entrée en matière.\n\n## Prophase\n\nLes chromosomes se condensent.\n\n- un point\n\n## Métaphase\n\nIls s'alignent.\n");
         try
         {
-            static bool IsHidden(Run run) => Equals(run.Background, run.Foreground);
+            static bool IsHidden(Run run) => Equals(run.Foreground, KyfRev.Presentation.Wpf.Reading.TextLayer.HiddenInk);
             Run Find(string start) => LogicalRuns(viewer).Single(run => run.Text.StartsWith(start, StringComparison.Ordinal));
 
             Assert.IsTrue(holes.IsBySection);
@@ -582,15 +582,15 @@ public sealed class TextHolesTests
         try
         {
             var bold = LogicalRuns(viewer).Single(run => run.Text == "mot");
-            Assert.AreEqual(bold.Background, bold.Foreground, "masqué, il ne se lit pas");
+            Assert.AreEqual(KyfRev.Presentation.Wpf.Reading.TextLayer.HiddenInk, bold.Foreground, "masqué, il ne se lit pas");
 
             // Découvert : il se lit aussitôt. Aucune couleur du texte n'est animée : chaque image d'une telle animation
             // referait la mise en page de toute la fiche.
             Assert.IsTrue(viewer.RevealHoleAt(bold));
-            Assert.AreNotEqual(bold.Background, bold.Foreground);
+            Assert.AreNotEqual(KyfRev.Presentation.Wpf.Reading.TextLayer.HiddenInk, bold.Foreground);
             Assert.IsFalse(bold.HasAnimatedProperties);
             holes.HideAllCommand.Execute(null);
-            Assert.AreEqual(bold.Background, bold.Foreground);
+            Assert.AreEqual(KyfRev.Presentation.Wpf.Reading.TextLayer.HiddenInk, bold.Foreground);
             Assert.IsFalse(LogicalRuns(viewer).Any(run => run.HasAnimatedProperties));
         }
         finally

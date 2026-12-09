@@ -6,6 +6,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using KyfRev.Application.Model;
 using KyfRev.Application.UseCases;
+using KyfRev.DesignSystem.Controls;
 using KyfRev.Presentation.Wpf.Pages;
 using KyfRev.Presentation.Wpf.Reading;
 using KyfRev.Presentation.Wpf.Shell;
@@ -270,6 +271,95 @@ public sealed class SessionTests
             Named<TextBlock>(window, "Status").RaiseEvent(onSheet);
             Assert.IsFalse(session.IsAdvancing, "un clic dans la fiche fait rester");
             Assert.AreSame(page, session.Current);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    /// <summary>
+    /// D'une fiche à la suivante (rangée 43D) : la fiche quittée part par son image, de 28 px vers la gauche ; la suivante
+    /// arrive de 28 px depuis la droite, une fois l'image partie. La bande de révision ne bouge pas. Animations coupées :
+    /// d'un coup, sans image.
+    /// </summary>
+    [STATestMethod]
+    [DataRow(false, 470)]
+    [DataRow(true, 470)]
+    [DataRow(false, 900)]
+    [DataRow(true, 1200)]
+    [DataRow(false, 2560)]
+    public void The_next_sheet_of_a_session_slides_in_from_the_right_and_the_band_stays(bool dark, int width)
+    {
+        using var ui = new UiThread();
+        using var vault = new SessionVault();
+        var test = new TestShell(dark);
+        var window = new ShellWindow(vault.Shell) { ShowActivated = false, Left = -10000, Top = -10000, Width = width, Height = 800, WindowStartupLocation = WindowStartupLocation.Manual };
+        window.Resources.MergedDictionaries.Add(test.Design.Dictionary);
+        window.Show();
+        try
+        {
+            vault.Shell.ShowWorkspace();
+            UiThread.Until(() => vault.Dashboard.Dashboard is not null);
+            vault.Dashboard.StartCommand.Execute(null);
+            var session = (StudySessionViewModel)vault.Shell.Current.Page;
+            var first = (IReviewPage)session.Current!;
+            UiThread.Until(() => first.Review is not null);
+            for (var pass = 0; pass < 6; pass++)
+            {
+                TestShell.Flush();
+                window.UpdateLayout();
+            }
+            var view = Descendants(window).OfType<StudySessionPage>().Single();
+            var item = Named<ContentControl>(view, "Item");
+            var band = Named<ContentControl>(view, "ReviewHost");
+
+            // Ce qui bouge : tout ce qui est au-dessus de la bande, pas elle.
+            var (parts, height) = view.MovingParts();
+            Assert.IsNotEmpty(parts);
+            CollectionAssert.DoesNotContain(parts.ToList(), band);
+            Assert.AreEqual(band.TranslatePoint(default, item).Y, height, 0.5, "l'image s'arrête au-dessus de la bande");
+
+            // Animations coupées (comme dans tous les essais) : la suivante est là d'un coup.
+            session.NextCommand.Execute(null);
+            UiThread.Until(() => !ReferenceEquals(session.Current, first));
+            TestShell.Flush();
+            Assert.IsFalse(view.IsLeavingShown, "pas d'image");
+            Assert.AreEqual(0, view.Slides);
+            var second = (IReviewPage)session.Current!;
+            UiThread.Until(() => second.Review is not null);
+            TestShell.Flush();
+
+            // Avec les animations : l'image de la fiche quittée est posée, puis part ; la suivante glisse, la bande reste.
+            Transitions.Skip = false;
+            try
+            {
+                session.NextCommand.Execute(null);
+                UiThread.Until(() => !ReferenceEquals(session.Current, second));
+                Assert.IsTrue(view.IsLeavingShown, "l'image de la fiche quittée couvre la suivante");
+                var picture = Named<Image>(view, "Leaving");
+                Assert.AreEqual(item.ActualWidth, picture.Width, 0.5);
+                Assert.AreEqual(height, picture.Height, 0.5);
+                UiThread.Until(() => view.Slides == 1);
+                Assert.IsInstanceOfType<TranslateTransform>(picture.RenderTransform, "elle glisse en partant");
+                var moving = view.MovingParts().Parts;
+                Assert.IsTrue(moving.Any(part => part.RenderTransform is TranslateTransform), "la suivante arrive de côté");
+                CollectionAssert.DoesNotContain(moving.ToList(), Named<ContentControl>(view, "ReviewHost"));
+                Assert.IsNotInstanceOfType<TranslateTransform>(Named<ContentControl>(view, "ReviewHost").RenderTransform, "la bande ne bouge pas");
+                UiThread.Until(() => !view.IsLeavingShown);
+                Assert.IsNull(picture.Source, "l'image est rendue");
+            }
+            finally
+            {
+                Transitions.Skip = true;
+            }
+
+            // Le bilan : rien ne glisse.
+            session.EndCommand.Execute(null);
+            UiThread.Until(() => session.IsFinished);
+            TestShell.Flush();
+            Assert.IsFalse(view.IsLeavingShown);
+            Assert.AreEqual(1, view.Slides);
         }
         finally
         {

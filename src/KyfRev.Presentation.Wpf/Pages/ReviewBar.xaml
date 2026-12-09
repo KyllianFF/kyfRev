@@ -176,7 +176,18 @@
       </StackPanel>
       </DockPanel>
 
-      <Grid Style="{StaticResource ActionsSlot}" kyf:AdaptiveRow.Part="Trailing">
+      <DockPanel kyf:AdaptiveRow.Part="Trailing" VerticalAlignment="Center">
+      <!-- En Réviser et en séance, la ligne du zoom est repliée (rangée 43C) : il en reste le pourcentage, ici, au bout de la
+           bande. Un clic ouvre le volet de la fiche (zoom, ajuster, papier). À l'étroit, il passe dans « ⋯ ». -->
+      <Border x:Name="ZoomChipHolder" DockPanel.Dock="Right" VerticalAlignment="Center"
+              Visibility="{Binding IsFooterCalm, RelativeSource={RelativeSource AncestorType=pages:SheetPage}, Converter={StaticResource Visible}, FallbackValue=Collapsed}">
+        <Button x:Name="ZoomChip" Style="{DynamicResource Kyf.Button.Tool}" MinWidth="64" Margin="8,0,0,0" BorderThickness="1" BorderBrush="{DynamicResource Kyf.Brush.Divider}"
+                FontFamily="{DynamicResource Kyf.Font.Code}" Click="OnZoomChip"
+                Content="{Binding DataContext.SheetZoomLabel, RelativeSource={RelativeSource AncestorType=pages:SheetPage}}"
+                ToolTip="{x:Static pages:ReviewText.ZoomFlyout}" AutomationProperties.Name="{x:Static pages:ReviewText.ZoomFlyout}"
+                AutomationProperties.HelpText="{Binding DataContext.SheetZoomLabel, RelativeSource={RelativeSource AncestorType=pages:SheetPage}}" />
+      </Border>
+      <Grid Style="{StaticResource ActionsSlot}">
         <!-- Suspendu : il n'a qu'à être repris. -->
         <WrapPanel Visibility="{Binding ShowsResume, Converter={StaticResource Visible}}">
           <Button x:Name="ResumeButton" Content="{x:Static pages:ReviewText.ResumeAction}" Command="{Binding ResumeCommand}" Style="{DynamicResource Kyf.Button.Primary}"
@@ -211,6 +222,8 @@
                   <MenuItem Header="{x:Static pages:ReviewText.PostponeThreeDays}" Command="{Binding PostponeThreeDaysCommand}" />
                   <MenuItem Header="{x:Static pages:ReviewText.ChoosePostponeDay}" Command="{Binding ChoosePostponeDayCommand}" />
                 </MenuItem>
+                <!-- À l'étroit, le pourcentage n'a plus sa place sur la ligne : le volet du zoom s'ouvre d'ici. -->
+                <MenuItem x:Name="ZoomInMore" Header="{x:Static pages:ReviewText.ZoomFlyoutInMenu}" Click="OnZoomChip" Visibility="Collapsed" />
                 <MenuItem x:Name="ValidateOnDay" Header="{x:Static pages:ReviewText.ChooseValidationDay}" Command="{Binding ChooseValidationDayCommand}"
                           Visibility="{Binding CanAntedate, Converter={StaticResource Visible}}" />
                 <MenuItem x:Name="Suspend" Header="{x:Static pages:ReviewText.SuspendAction}" Command="{Binding SuspendCommand}" ToolTip="{x:Static pages:ReviewText.SuspendHelp}" />
@@ -281,6 +294,7 @@
                   Style="{DynamicResource Kyf.Button.Primary}" />
         </WrapPanel>
       </Grid>
+      </DockPanel>
 
       </kyf:AdaptiveRow>
 

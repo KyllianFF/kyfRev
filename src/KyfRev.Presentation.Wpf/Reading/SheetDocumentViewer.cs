@@ -281,7 +281,7 @@ internal sealed partial class SheetDocumentViewer : FlowDocumentScrollViewer
         get
         {
             _scroller?.ApplyTemplate();
-            return _scroller?.Template?.FindName("PART_ScrollContentPresenter", _scroller) is FrameworkElement text ? [PagePaper, text, PageBands] : [PagePaper, PageBands];
+            return _scroller?.Template?.FindName("PART_ScrollContentPresenter", _scroller) is FrameworkElement text ? [PagePaper, text, HolePills, PageBands] : [PagePaper, HolePills, PageBands];
         }
     }
 
@@ -308,9 +308,13 @@ internal sealed partial class SheetDocumentViewer : FlowDocumentScrollViewer
         if (GetTemplateChild("PART_Layers") is Grid layers)
         {
             (PagePaper.Parent as Panel)?.Children.Remove(PagePaper);
+            (HolePills.Parent as Panel)?.Children.Remove(HolePills);
             (PageBands.Parent as Panel)?.Children.Remove(PageBands);
             layers.Children.Insert(0, PagePaper);
+            // Les pilules des trous couvrent le texte, et l'écart entre deux feuilles les couvre à son tour.
+            layers.Children.Add(HolePills);
             layers.Children.Add(PageBands);
+            _layers = layers;
         }
     }
 
@@ -448,6 +452,7 @@ internal sealed partial class SheetDocumentViewer : FlowDocumentScrollViewer
     /// <summary>La souris vise <paramref name="source"/> : ce qu'elle a sous elle dans le texte, ou rien hors de lui.</summary>
     internal void PointAt(object? source)
     {
+        PointAtHole(_built?.Layer.HoleAt(source));
         if (LinkPreview is null)
         {
             return;
@@ -793,11 +798,18 @@ internal sealed partial class SheetDocumentViewer : FlowDocumentScrollViewer
 
     private void OnHolesChanged(object? sender, EventArgs e)
     {
-        // D'un coup, sans fondu : animer la couleur d'un morceau de texte refait la mise en page de toute la fiche à chaque
-        // image, et une longue fiche en pages n'y résiste pas.
-        _built?.Layer.SetHoles(Holes?.Hidden ?? []);
+        // Le texte change d'un coup : animer la couleur d'un morceau de texte refait la mise en page de toute la fiche à
+        // chaque image, et une longue fiche en pages n'y résiste pas. Ce sont les pilules des trous affichés qui s'effacent
+        // en fondu, sur leur couche (rangée 43A).
+        var before = HolePills.Pills;
+        var hidden = Holes?.Hidden ?? [];
+        _built?.Layer.SetHoles(hidden);
         ShowMasks();
         ShowAnswers();
+        ForgetPills();
+        UpdatePills();
+        var kept = hidden.Select(hole => hole.Key).ToHashSet(StringComparer.Ordinal);
+        FadePills([.. before.Where(pill => !kept.Contains(pill.Key))]);
         // Un trou vient de se poser sur le lien dont l'aperçu est montré.
         if (_hover.Current is { } link && IsMasked(link))
         {
@@ -822,6 +834,8 @@ internal sealed partial class SheetDocumentViewer : FlowDocumentScrollViewer
         if (Holes is not { IsActive: true } holes)
         {
             built.Layer.SetHoles([]);
+            ForgetPills();
+            UpdatePills();
             _ = NetworkHoles(built, Holes).ToList();
             ShowMasks();
             ShowAnswers();

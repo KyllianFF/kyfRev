@@ -37,11 +37,20 @@ public static class ConfidenceText
     /// <summary>Ce que dit la barre d'une fiche à trous, quand on dit si l'on est sûr.</summary>
     public const string SheetCaption = "Avant de voir : 1 sûr, 2 hésitant. Entrée : afficher sans rien dire.";
 
-    /// <summary>Les touches de la bulle d'un trou, quand on dit si l'on est sûr.</summary>
-    public const string BubbleKeys = "1 : sûr · 2 : hésitant · O : l'écrire";
+    /// <summary>La touche de « L'écrire ».</summary>
+    public const string WriteKey = "O";
 
-    /// <summary>Au-dessus de l'indice, dans la bulle, après « Hésitant » (rangée 39).</summary>
-    public const string HintTitle = "Indice :";
+    /// <summary>« L'écrire » lu au lecteur d'écran, avec sa touche.</summary>
+    public const string WriteName = "L'écrire, touche O";
+
+    /// <summary>Le titre de la bulle quand l'indice y est ouvert, après « Hésitant » (rangées 39 et 43B).</summary>
+    public const string HintTitle = "Un indice, puis votre réponse";
+
+    /// <summary>La touche de « Plus d'indice ».</summary>
+    public const string MoreHintKey = "↓";
+
+    /// <summary>La touche de « Voir ».</summary>
+    public const string SeeKey = "Échap";
 
     /// <summary>Le bouton qui montre plus de lettres de l'indice.</summary>
     public const string MoreHint = "Plus d'indice";
@@ -58,18 +67,12 @@ public static class ConfidenceText
     /// <summary>Le nom du champ de la bulle.</summary>
     public const string HintField = "Votre réponse, avec l'indice";
 
-    /// <summary>Les touches de la bulle avec l'indice.</summary>
-    public const string HintKeys = "Entrée : vérifier · ↓ : plus d'indice · Échap : voir";
-
-    /// <summary>Les touches de la bulle au dernier palier.</summary>
-    public const string LastHintKeys = "Entrée : vérifier · Échap : voir";
 
     /// <summary>Sous la comparaison d'une réponse tapée avec l'indice.</summary>
     public const string NotedHesitant = "noté : hésitant";
 
-    /// <summary>« 1 / 3 », ou, au dernier palier, « 3 / 3 : dernier indice ».</summary>
-    public static string HintCountOf(int tier, int tiers) =>
-        tier >= tiers ? string.Create(French, $"{tier} / {tiers} : dernier indice") : string.Create(French, $"{tier} / {tiers}");
+    /// <summary>Sous l'indice : « Palier 1 sur 3 · noté « hésitant » · Entrée : vérifier ».</summary>
+    public static string HintStatusOf(int tier, int tiers) => string.Create(French, $"Palier {tier} sur {tiers} · noté « hésitant » · Entrée : vérifier");
 
     /// <summary>L'indice lu au lecteur d'écran : « Indice 1 sur 3 : l_ m_m_r__e, un trait par lettre cachée ».</summary>
     public static string HintSpokenOf(int tier, int tiers, string written) =>
