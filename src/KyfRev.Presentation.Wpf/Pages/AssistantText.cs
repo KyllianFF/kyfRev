@@ -180,6 +180,9 @@ public static class AssistantText
     /// <summary>Redemande des propositions.</summary>
     public const string AskAgain = "Redemander";
 
+    /// <summary>Ce que fait « Redemander », dans l'en-tête du volet.</summary>
+    public const string AskAgainHelp = "Fait relire la fiche et remplace ces propositions";
+
     /// <summary>Relance après une panne.</summary>
     public const string Retry = "Réessayer";
 

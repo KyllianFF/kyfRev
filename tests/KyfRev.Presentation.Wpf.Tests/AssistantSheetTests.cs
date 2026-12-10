@@ -181,13 +181,13 @@ public sealed class AssistantSheetTests
         Assert.AreEqual(AssistantProposalKind.Mask, model.Filters[2].Kind);
         model.ChooseCommand.Execute(null);
         model.AcceptCommand.Execute(model.Cards[0]);
-        Assert.AreEqual(Sheet.Replace("802.1Q", "==802.1Q==", StringComparison.Ordinal), scene.Text);
+        Assert.AreEqual(Sheet.Replace("802.1Q", "**802.1Q**", StringComparison.Ordinal), scene.Text);
         Assert.IsTrue(model.Filters[0].IsChosen, "une famille vidée rend « Tout »");
         Assert.AreEqual((4, AssistantText.Header(3), true), (model.Cards.Count, model.Header, model.CanUndoLast));
         var masked = model.Cards.Single(card => card.IsAccepted);
         Assert.AreEqual(AssistantText.AcceptedOf(AssistantProposalKind.Mask), masked.AcceptedLabel);
         model.AcceptCommand.Execute(masked);
-        Assert.AreEqual(Sheet.Replace("802.1Q", "==802.1Q==", StringComparison.Ordinal), scene.Text, "une carte acceptée ne s'écrit pas deux fois");
+        Assert.AreEqual(Sheet.Replace("802.1Q", "**802.1Q**", StringComparison.Ordinal), scene.Text, "une carte acceptée ne s'écrit pas deux fois");
 
         model.UndoLastCommand.Execute(null);
         Assert.AreEqual(Sheet, scene.Text);
@@ -267,6 +267,35 @@ public sealed class AssistantSheetTests
         Assert.IsFalse(model.CanUndoLast, "la carte acceptée, écartée, ne se défait plus d'ici");
         model.RefuseAllCommand.Execute(null);
         Assert.IsTrue(model.IsEmpty);
+    }
+
+    [TestMethod]
+    public void Leaving_writing_keeps_what_was_found_and_asking_again_replaces_it()
+    {
+        using var scene = new Scene();
+        var model = scene.Model;
+        Assert.IsFalse(model.CanAskAgain);
+        model.IsOpen = true;
+        Assert.IsFalse(model.CanAskAgain, "pendant la lecture, « Arrêter » suffit");
+        scene.Engine.Answers(AssistantAnswer.Of(Answer));
+        Assert.IsTrue(model.CanAskAgain);
+        model.AcceptCommand.Execute(scene.Card(AssistantProposalKind.Mask));
+
+        model.Leave();
+
+        Assert.AreEqual((false, AssistantPhase.Proposing, 3, false), (model.IsOpen, model.Phase, model.Cards.Count, model.CanUndoLast));
+        model.IsOpen = true;
+        Assert.HasCount(1, scene.Engine.Asked, "rouvert, le volet montre ce qu'il avait trouvé : rien ne repart");
+        Assert.AreEqual(AssistantText.Header(3), model.Header);
+
+        model.AskCommand.Execute(null);
+        Assert.IsTrue(model.IsAsking);
+        Assert.IsEmpty(model.Cards);
+        Assert.HasCount(2, scene.Engine.Asked);
+        model.Leave();
+        Assert.AreEqual(AssistantPhase.Idle, model.Phase, "une demande quittée en route est abandonnée");
+        scene.Engine.Answers(AssistantAnswer.Of(Answer));
+        Assert.IsEmpty(model.Cards);
     }
 
     [TestMethod]
@@ -359,11 +388,11 @@ public sealed class AssistantSheetTests
         Assert.HasCount(4, Enum.GetValues<AssistantProposalKind>().Select(AssistantText.AcceptedOf).Distinct().ToArray());
         Assert.HasCount(4, Enum.GetValues<AssistantProposalKind>().Select(AssistantText.FilterNameOf).Distinct().ToArray());
         (string, bool)[] marked = [("l'encapsulation ", false), ("802.1Q", true), (" et ", false), ("SVI", true)];
-        CollectionAssert.AreEqual(marked, AssistantPane.Pieces("l'encapsulation ==802.1Q== et **SVI**").ToArray());
-        (string, bool)[] plain = [("a == b", false)];
-        CollectionAssert.AreEqual(plain, AssistantPane.Pieces("a == b").ToArray());
-        (string, bool)[] odd = [("x", true), ("==== y", false)];
-        CollectionAssert.AreEqual(odd, AssistantPane.Pieces("**x**==== y").ToArray());
+        CollectionAssert.AreEqual(marked, AssistantPane.Pieces("l'encapsulation **802.1Q** et **SVI**").ToArray());
+        (string, bool)[] plain = [("a ==b== c", false)];
+        CollectionAssert.AreEqual(plain, AssistantPane.Pieces("a ==b== c").ToArray(), "seul le gras masque");
+        (string, bool)[] odd = [("x", true), ("**** y", false)];
+        CollectionAssert.AreEqual(odd, AssistantPane.Pieces("**x****** y").ToArray());
         Assert.IsEmpty(AssistantPane.Pieces(string.Empty));
         Assert.ThrowsExactly<ArgumentNullException>(() => new AssistantCard(null!));
         using var scene = new Scene();

@@ -81,6 +81,9 @@
       <DockPanel DockPanel.Dock="Top" Margin="4,0,0,8">
         <Button x:Name="CloseButton" DockPanel.Dock="Right" Content="{x:Static kyf:Icons.Close}" Style="{DynamicResource Kyf.Button.Icon}" Command="{Binding CloseCommand}"
                 ToolTip="{x:Static pages:AssistantText.Close}" AutomationProperties.Name="{x:Static pages:AssistantText.Close}" />
+        <Button x:Name="AskAgainIcon" DockPanel.Dock="Right" Content="{x:Static kyf:Icons.Sync}" Style="{DynamicResource Kyf.Button.Icon}" Command="{Binding AskCommand}"
+                ToolTip="{x:Static pages:AssistantText.AskAgainHelp}" AutomationProperties.Name="{x:Static pages:AssistantText.AskAgain}" AutomationProperties.HelpText="{x:Static pages:AssistantText.AskAgainHelp}"
+                Visibility="{Binding CanAskAgain, Converter={StaticResource Visible}}" />
         <StackPanel x:Name="StepButtons" DockPanel.Dock="Right" Orientation="Horizontal" Visibility="{Binding HasSteps, Converter={StaticResource Visible}}">
           <Button x:Name="StepPreviousButton" Content="{x:Static kyf:Icons.Previous}" Style="{DynamicResource Kyf.Button.Icon}" Command="{Binding StepCommand}" CommandParameter="-1"
                   ToolTip="{x:Static pages:AssistantText.Previous}" AutomationProperties.Name="{x:Static pages:AssistantText.Previous}" />

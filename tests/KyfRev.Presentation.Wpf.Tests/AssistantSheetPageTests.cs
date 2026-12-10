@@ -135,17 +135,18 @@ public sealed class AssistantSheetPageTests
         Assert.AreEqual(4, pane.CardsList.Items.Count);
         Assert.IsTrue(pane.CardsScroll.IsVisible && pane.Foot.IsVisible && pane.FiltersList.IsVisible);
         Assert.IsFalse(pane.StepButtons.IsVisible);
+        Assert.IsTrue(pane.AskAgainIcon.IsVisible, "« Redemander » est dans l'en-tête dès qu'une réponse est là");
         Assert.AreEqual(AssistantText.Header(4), pane.HeaderLine.Text);
         var proposed = new TextBlock();
-        AssistantPane.SetMarked(proposed, "l'encapsulation ==802.1Q==");
-        Assert.AreEqual("l'encapsulation ==802.1Q==", AssistantPane.GetMarked(proposed));
+        AssistantPane.SetMarked(proposed, "l'encapsulation **802.1Q**");
+        Assert.AreEqual("l'encapsulation **802.1Q**", AssistantPane.GetMarked(proposed));
         Assert.HasCount(2, proposed.Inlines, "ce qui sera masqué ressort, sans ses signes");
         Assert.IsTrue(pane.ActualWidth <= SheetPageViewModel.AssistantWidth && scene.SheetPage.EditorView.ActualWidth > 400, "le volet est à côté de la fiche, qui garde sa place");
         scene.Capture(name);
 
         scene.Assistant.AcceptCommand.Execute(scene.Assistant.Cards.Single(card => card.Kind == AssistantProposalKind.Mask));
         TestShell.Flush();
-        Assert.AreEqual(Sheet.Replace("802.1Q", "==802.1Q==", StringComparison.Ordinal), scene.Text);
+        Assert.AreEqual(Sheet.Replace("802.1Q", "**802.1Q**", StringComparison.Ordinal), scene.Text);
         scene.Assistant.AcceptCommand.Execute(scene.Assistant.Cards.Single(card => card.Kind == AssistantProposalKind.Define));
         TestShell.Flush();
         StringAssert.EndsWith(scene.Text, "## Lexique\n\n- **SVI** : interface virtuelle d'un switch de niveau 3\n", StringComparison.Ordinal);
@@ -153,16 +154,26 @@ public sealed class AssistantSheetPageTests
 
         scene.Assistant.UndoLastCommand.Execute(null);
         TestShell.Flush();
-        Assert.AreEqual(Sheet.Replace("802.1Q", "==802.1Q==", StringComparison.Ordinal), scene.Text, "Annuler défait le dernier geste de l'éditeur");
+        Assert.AreEqual(Sheet.Replace("802.1Q", "**802.1Q**", StringComparison.Ordinal), scene.Text, "Annuler défait le dernier geste de l'éditeur");
 
         pane.CloseButton.Command.Execute(null);
         TestShell.Flush();
         Assert.IsFalse(toggle.IsChecked == true || pane.IsVisible);
 
+        // Rouvert, le volet montre ce qu'il avait trouvé : rien ne repart.
+        toggle.IsChecked = true;
+        TestShell.Flush();
+        Assert.IsTrue(pane.IsVisible && scene.Assistant.IsProposing);
+        Assert.HasCount(1, scene.Engine.Asked);
+        toggle.IsChecked = false;
+        TestShell.Flush();
+        Assert.IsFalse(pane.IsVisible);
+
         scene.Page.ToggleWritingCommand.Execute(null);
         UiThread.Until(() => scene.Page.Editor is null);
-        Assert.AreEqual(AssistantPhase.Idle, scene.Assistant.Phase);
-        Assert.IsEmpty(scene.Assistant.Cards, "en quittant l'écriture, les cartes s'en vont");
+        Assert.IsFalse(scene.Assistant.IsOpen);
+        Assert.IsTrue(scene.Assistant.IsProposing, "en quittant l'écriture, ce qui a été trouvé reste pour le retour");
+        Assert.IsFalse(scene.Assistant.CanUndoLast);
     }
 
     [STATestMethod]

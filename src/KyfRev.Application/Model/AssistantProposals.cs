@@ -30,7 +30,7 @@ public sealed record AssistantProposal(AssistantProposalKind Kind, string Excerp
 /// Les propositions sur une fiche entière : la demande faite à l'assistant, la lecture de sa réponse, et ce que donne une
 /// proposition acceptée. La réponse est une donnée : tout ce qui ne vise pas un extrait exact de la fiche est écarté.
 /// </summary>
-public static class AssistantProposals
+public static partial class AssistantProposals
 {
     /// <summary>Au plus ce nombre de propositions est gardé.</summary>
     public const int Maximum = 8;
@@ -47,7 +47,7 @@ public static class AssistantProposals
         "Forme de la réponse, pour chaque proposition :\n"
         + "- « extrait » est copié de la fiche caractère pour caractère, mise en forme comprise, et assez long pour n'y figurer qu'une fois ;\n"
         + "- famille « reformulation » : « propose » remplace l'extrait ;\n"
-        + "- famille « masquer » : « propose » est l'extrait, inchangé, avec ==…== autour de ce qu'il faut retrouver de mémoire ;\n"
+        + "- famille « masquer » : « propose » est l'extrait, inchangé, avec **…** (le gras) autour de ce qu'il faut retrouver de mémoire ;\n"
         + "- famille « definir » : « extrait » est le mot ou l'expression tel qu'il est écrit dans la fiche, « propose » sa définition en une phrase ;\n"
         + "- famille « manque » : « extrait » est le passage après lequel ajouter, « propose » le texte à ajouter ;\n"
         + "- « raison » tient en une phrase.";
@@ -141,6 +141,11 @@ public static class AssistantProposals
         {
             excerpt = excerpt.Trim();
         }
+        if (!excerpt.Contains("==", StringComparison.Ordinal))
+        {
+            // kyfRev ne masque que le gras : un « ==…== » venu de l'assistant s'écrirait tel quel dans la fiche.
+            text = Highlighted().Replace(text, "**$1**");
+        }
         if (kind is not { } family || excerpt.Trim().Length == 0 || text.Trim().Length == 0 || !markdown.Contains(excerpt, StringComparison.Ordinal))
         {
             return null;
@@ -163,6 +168,9 @@ public static class AssistantProposals
         }
         return new AssistantProposal(family, excerpt, text, reason.Length > MaximumReason ? reason[..MaximumReason] : reason);
     }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"==(?=\S)(.+?)(?<=\S)==", System.Text.RegularExpressions.RegexOptions.CultureInvariant, 1000)]
+    private static partial System.Text.RegularExpressions.Regex Highlighted();
 
     private static string Unmarked(string text) => text.Replace("==", string.Empty, StringComparison.Ordinal).Replace("**", string.Empty, StringComparison.Ordinal);
 

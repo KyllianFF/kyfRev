@@ -8,11 +8,13 @@ namespace KyfRev.Presentation.Wpf.Pages;
 internal sealed partial class AssistantPane : UserControl
 {
     /// <summary>
-    /// Le texte proposé, montré comme il se lira : ce qui est entre « == » ou « ** » (masqué en révision) ressort en gras sur
-    /// le fond des passages, sans ses signes.
+    /// Le texte proposé, montré comme il se lira : ce qui est en gras, entre « ** » (masqué en révision), ressort sur le fond des
+    /// passages, sans ses signes.
     /// </summary>
     public static readonly DependencyProperty MarkedProperty =
         DependencyProperty.RegisterAttached("Marked", typeof(string), typeof(AssistantPane), new PropertyMetadata(null, (target, change) => Fill((TextBlock)target, change.NewValue as string ?? string.Empty)));
+
+    private const string Sign = "**";
 
     public AssistantPane()
     {
@@ -30,8 +32,8 @@ internal sealed partial class AssistantPane : UserControl
         var at = 0;
         while (at < text.Length)
         {
-            var (start, sign) = Next(text, at);
-            var end = start < 0 ? -1 : text.IndexOf(sign, start + 2, StringComparison.Ordinal);
+            var start = text.IndexOf(Sign, at, StringComparison.Ordinal);
+            var end = start < 0 ? -1 : text.IndexOf(Sign, start + 2, StringComparison.Ordinal);
             if (end < 0 || end == start + 2)
             {
                 pieces.Add((text[at..], false));
@@ -45,13 +47,6 @@ internal sealed partial class AssistantPane : UserControl
             at = end + 2;
         }
         return pieces;
-    }
-
-    private static (int Start, string Sign) Next(string text, int from)
-    {
-        var mark = text.IndexOf("==", from, StringComparison.Ordinal);
-        var bold = text.IndexOf("**", from, StringComparison.Ordinal);
-        return mark >= 0 && (bold < 0 || mark < bold) ? (mark, "==") : (bold, "**");
     }
 
     private static void Fill(TextBlock block, string text)

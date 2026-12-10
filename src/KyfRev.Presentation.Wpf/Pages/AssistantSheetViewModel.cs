@@ -183,6 +183,7 @@ public sealed partial class AssistantSheetViewModel : ObservableObject, IDisposa
     [NotifyPropertyChangedFor(nameof(IsAsking))]
     [NotifyPropertyChangedFor(nameof(IsProposing))]
     [NotifyPropertyChangedFor(nameof(HasFoot))]
+    [NotifyPropertyChangedFor(nameof(CanAskAgain))]
     [NotifyPropertyChangedFor(nameof(IsEmpty))]
     [NotifyPropertyChangedFor(nameof(IsFailed))]
     [NotifyCanExecuteChangedFor(nameof(StopCommand))]
@@ -279,14 +280,29 @@ public sealed partial class AssistantSheetViewModel : ObservableObject, IDisposa
         _asking = null;
     }
 
-    /// <summary>La fiche quitte l'écriture : le volet se referme, la demande en cours s'arrête, les cartes s'en vont.</summary>
+    /// <summary>
+    /// La fiche quitte l'écriture : le volet se referme et la demande en cours s'arrête. Ce qui a été trouvé reste, pour le
+    /// retour en écriture ; seul « Annuler » s'en va, l'éditeur n'étant plus là pour défaire.
+    /// </summary>
     public void Leave()
     {
         _asking?.Cancel();
         IsOpen = false;
-        Clear();
-        Phase = AssistantPhase.Idle;
+        if (Phase is AssistantPhase.Asking or AssistantPhase.Confirming)
+        {
+            Phase = AssistantPhase.Idle;
+        }
+        if (_undoable is { } accepted)
+        {
+            _undoable = null;
+            OnPropertyChanged(nameof(CanUndoLast));
+            Drop(accepted);
+            Show();
+        }
     }
+
+    /// <summary>« Redemander » a un sens : une réponse, ou une panne, est à l'écran.</summary>
+    public bool CanAskAgain => Phase is AssistantPhase.Proposing or AssistantPhase.Empty or AssistantPhase.Failed;
 
     /// <summary>Referme le volet ; les cartes restent pour sa réouverture.</summary>
     [RelayCommand]

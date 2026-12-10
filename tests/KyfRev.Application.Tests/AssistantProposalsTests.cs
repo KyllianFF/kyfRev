@@ -48,7 +48,7 @@ public sealed class AssistantProposalsTests
         Assert.AreEqual("SVI", read[2].Excerpt);
 
         Assert.AreEqual(Sheet.Replace("c'est quand on fait passer le trafic", "fait passer le trafic", StringComparison.Ordinal), AssistantProposals.Apply(Sheet, read[0]));
-        Assert.AreEqual(Sheet.Replace("802.1Q", "==802.1Q==", StringComparison.Ordinal), AssistantProposals.Apply(Sheet, read[1]));
+        Assert.AreEqual(Sheet.Replace("802.1Q", "**802.1Q**", StringComparison.Ordinal), AssistantProposals.Apply(Sheet, read[1]));
         StringAssert.EndsWith(AssistantProposals.Apply(Sheet, read[2])!, "## Lexique\n\n- **SVI** : interface virtuelle d'un switch de niveau 3\n", StringComparison.Ordinal);
         Assert.AreEqual(Sheet.Replace("des SVI.", "des SVI.\n\nLimite : un seul lien.", StringComparison.Ordinal), AssistantProposals.Apply(Sheet, read[3]));
         Assert.AreEqual("des SVI.\n\nLimite : un seul lien.", AssistantProposals.Replacement(read[3]));
@@ -74,9 +74,27 @@ public sealed class AssistantProposalsTests
             Sheet)!;
 
         Assert.HasCount(3, read);
-        Assert.AreEqual((AssistantProposalKind.Rewrite, "des SVI", "des ==interfaces=="), (read[0].Kind, read[0].Excerpt, read[0].Text));
+        Assert.AreEqual((AssistantProposalKind.Rewrite, "des SVI", "des **interfaces**"), (read[0].Kind, read[0].Excerpt, read[0].Text));
         Assert.AreEqual(AssistantProposalKind.Gap, read[1].Kind);
         Assert.AreEqual(300, read[2].Reason.Length);
+    }
+
+    [TestMethod]
+    public void Only_bold_hides_so_a_highlight_from_the_assistant_becomes_bold()
+    {
+        const string marked = "Texte avec a == b et ==déjà== ici.\n\nLe routage fait passer le trafic.\n";
+        var read = AssistantProposals.Read(
+            Answer(
+                ("masquer", "fait passer le trafic", "fait passer le ==trafic==", "r"),
+                ("reformulation", "Le routage", "Le ==routage== inter-VLAN, si a == b", "r"),
+                ("reformulation", "avec a == b et ==déjà== ici", "avec ==déjà== là", "l'extrait a déjà ces signes : rien n'est changé")),
+            marked)!;
+
+        Assert.AreEqual((AssistantProposalKind.Mask, "fait passer le **trafic**"), (read[0].Kind, read[0].Text));
+        Assert.AreEqual("Le **routage** inter-VLAN, si a == b", read[1].Text);
+        Assert.AreEqual("avec ==déjà== là", read[2].Text);
+        StringAssert.Contains(AssistantProposals.Format, "**…**", StringComparison.Ordinal);
+        Assert.DoesNotContain("==", AssistantProposals.Format + AssistantContexts.DefaultOf(AssistantContextKind.Common));
     }
 
     [TestMethod]
