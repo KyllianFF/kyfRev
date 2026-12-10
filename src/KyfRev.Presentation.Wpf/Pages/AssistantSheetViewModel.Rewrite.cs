@@ -116,6 +116,7 @@ public sealed partial class AssistantSheetViewModel
             return;
         }
         _wantsRewrite = false;
+        _wantsSplit = false;
         if (_all.Count > 0)
         {
             Phase = AssistantPhase.Proposing;
@@ -134,6 +135,7 @@ public sealed partial class AssistantSheetViewModel
             return;
         }
         _wantsRewrite = true;
+        _wantsSplit = false;
         await AskAsync().ConfigureAwait(true);
     }
 

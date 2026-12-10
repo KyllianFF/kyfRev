@@ -70,6 +70,24 @@
         </StackPanel>
       </Border>
     </DataTemplate>
+    <!-- Une fiche de « Découper et ranger » : celle qui reste, ou une fiche à créer. -->
+    <DataTemplate DataType="{x:Type pages:AssistantSplitCard}">
+      <Border Background="{DynamicResource Kyf.Brush.Surface}" BorderBrush="{DynamicResource Kyf.Brush.Divider}" BorderThickness="1" CornerRadius="{DynamicResource Kyf.Radius.Control}"
+              Padding="12,10" Margin="0,0,0,8">
+        <StackPanel>
+          <TextBlock Text="{Binding Title}" Style="{DynamicResource Kyf.Text.BodyStrong}" TextWrapping="Wrap" Visibility="{Binding IsOriginal, Converter={StaticResource Visible}}" />
+          <DockPanel Visibility="{Binding IsNewSheet, Converter={StaticResource Visible}}">
+            <CheckBox DockPanel.Dock="Left" IsChecked="{Binding IsChosen}" VerticalAlignment="Center" Margin="0,0,8,0" AutomationProperties.Name="{x:Static pages:AssistantText.SplitTake}" ToolTip="{x:Static pages:AssistantText.SplitTake}" />
+            <TextBox Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}" MaxLength="120" AutomationProperties.Name="{x:Static pages:AssistantText.SplitTitleBox}" />
+          </DockPanel>
+          <TextBlock Text="{Binding PartsNote}" Style="{DynamicResource Kyf.Text.Secondary}" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="{Binding HasPartsNote, Converter={StaticResource Visible}}" />
+          <ComboBox ItemsSource="{Binding Folders}" SelectedItem="{Binding Folder}" DisplayMemberPath="Label" Margin="0,8,0,0" AutomationProperties.Name="{x:Static pages:AssistantText.SplitFolderBox}" />
+          <TextBlock Text="{x:Static pages:AssistantText.SplitNewFolder}" Style="{DynamicResource Kyf.Text.Caption}" Foreground="{DynamicResource Kyf.Brush.Warning}" TextWrapping="Wrap" Margin="0,4,0,0"
+                     Visibility="{Binding IsNewFolder, Converter={StaticResource Visible}}" />
+          <TextBlock Text="{Binding Note}" Style="{DynamicResource Kyf.Text.Caption}" Margin="0,6,0,0" Visibility="{Binding HasPartsNote, Converter={StaticResource Visible}}" />
+        </StackPanel>
+      </Border>
+    </DataTemplate>
     <DataTemplate DataType="{x:Type pages:AssistantFilter}">
       <ToggleButton Content="{Binding Label}" Style="{DynamicResource Kyf.Button.Tool}" Padding="10,0" Margin="0,0,4,4" IsChecked="{Binding IsChosen, Mode=OneWay}"
                     Visibility="{Binding HasCards, Converter={StaticResource Visible}}"
@@ -128,8 +146,30 @@
                 <TextBlock Text="{x:Static pages:AssistantText.ChoiceRewriteHelp}" Style="{DynamicResource Kyf.Text.Secondary}" TextWrapping="Wrap" />
               </StackPanel>
             </Button>
+            <Button x:Name="ChoiceSplit" Command="{Binding SplitCommand}" HorizontalContentAlignment="Stretch" Height="NaN" Padding="12,8" Margin="0,8,0,0"
+                    Visibility="{Binding CanSplit, Converter={StaticResource Visible}}"
+                    AutomationProperties.Name="{x:Static pages:AssistantText.ChoiceSplit}" AutomationProperties.HelpText="{x:Static pages:AssistantText.ChoiceSplitHelp}">
+              <StackPanel>
+                <TextBlock Text="{x:Static pages:AssistantText.ChoiceSplit}" Style="{DynamicResource Kyf.Text.BodyStrong}" TextWrapping="Wrap" />
+                <TextBlock Text="{x:Static pages:AssistantText.ChoiceSplitHelp}" Style="{DynamicResource Kyf.Text.Secondary}" TextWrapping="Wrap" />
+              </StackPanel>
+            </Button>
           </StackPanel>
         </ScrollViewer>
+        <!-- Découper et ranger (rangée 48B) : la fiche qui reste, puis les fiches à créer ; rien ne bouge avant le bouton. -->
+        <DockPanel x:Name="SplitPanel" Visibility="{Binding IsSplitting, Converter={StaticResource Visible}}">
+          <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+            <Button x:Name="SplitCancelButton" DockPanel.Dock="Left" Content="{Binding SplitCancelLabel}" Command="{Binding CancelSplitCommand}" Margin="0,0,8,0" />
+            <Button x:Name="SplitApplyButton" Content="{Binding SplitLabel}" Style="{DynamicResource Kyf.Button.Primary}" Command="{Binding ApplySplitCommand}" IsEnabled="{Binding CanApplySplit}" />
+          </DockPanel>
+          <ScrollViewer x:Name="SplitScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+            <StackPanel>
+              <TextBlock x:Name="SplitIntroLine" Text="{Binding SplitIntro}" Style="{DynamicResource Kyf.Text.Secondary}" TextWrapping="Wrap" Margin="4,0,4,8" />
+              <ItemsControl x:Name="SplitCardsList" ItemsSource="{Binding SplitCards}" Focusable="False" />
+              <TextBlock x:Name="SplitFootLine" Text="{x:Static pages:AssistantText.SplitFoot}" Style="{DynamicResource Kyf.Text.Caption}" TextWrapping="Wrap" Margin="4,0,4,0" Visibility="{Binding HasSplitGroups, Converter={StaticResource Visible}}" />
+            </StackPanel>
+          </ScrollViewer>
+        </DockPanel>
         <!-- La bascule vient d'être écrite. -->
         <StackPanel x:Name="RewrittenPanel" Margin="4,4,4,0" Visibility="{Binding IsRewritten, Converter={StaticResource Visible}}">
           <StackPanel Orientation="Horizontal">

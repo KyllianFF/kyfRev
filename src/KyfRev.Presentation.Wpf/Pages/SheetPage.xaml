@@ -571,7 +571,7 @@
                à côté de la fiche, ils ne couvrent jamais le texte mis en forme. -->
           <pages:AssistantPane x:Name="AssistantSide" DockPanel.Dock="Right" DataContext="{Binding Assistant}" Width="{x:Static pages:SheetPageViewModel.AssistantWidth}" Margin="16,0,10,12"
                                kyf:Transitions.Shown="{Binding DataContext.ShowsAssistantSide, RelativeSource={RelativeSource AncestorType=UserControl}}" kyf:Transitions.ShownFrom="Right" />
-          <pages:AssistantPane x:Name="AssistantDrawer" DockPanel.Dock="Bottom" DataContext="{Binding Assistant}" Height="{x:Static pages:SheetPageViewModel.AssistantDrawerHeight}" Margin="0,8,10,8"
+          <pages:AssistantPane x:Name="AssistantDrawer" DockPanel.Dock="Bottom" DataContext="{Binding Assistant}" Height="{Binding DataContext.AssistantDrawerSize, RelativeSource={RelativeSource AncestorType=UserControl}}" Margin="0,8,10,8"
                                kyf:Transitions.Shown="{Binding DataContext.ShowsAssistantDrawer, RelativeSource={RelativeSource AncestorType=UserControl}}" kyf:Transitions.ShownFrom="Bottom" />
           <!-- Les passages et les rétroliens se partagent la colonne de droite ; seul, l'un des deux la prend toute. -->
           <UniformGrid x:Name="SidePanes" DockPanel.Dock="Right" Columns="1">
@@ -968,6 +968,10 @@
             <DockPanel Margin="0,6">
               <TextBlock DockPanel.Dock="Right" Text="{Binding ConfirmInstructionsWords}" Style="{DynamicResource Kyf.Text.Caption}" VerticalAlignment="Center" Margin="12,0,0,0" />
               <TextBlock Text="{x:Static pages:AssistantText.ConfirmInstructions}" Style="{DynamicResource Kyf.Text.BodyStrong}" TextWrapping="Wrap" />
+            </DockPanel>
+            <DockPanel x:Name="ConfirmFoldersRow" Margin="0,6" Visibility="{Binding ConfirmHasFolders, Converter={StaticResource Visible}}">
+              <TextBlock x:Name="ConfirmFoldersCount" DockPanel.Dock="Right" Text="{Binding ConfirmFolders}" Style="{DynamicResource Kyf.Text.Caption}" VerticalAlignment="Center" Margin="12,0,0,0" />
+              <TextBlock Text="{x:Static pages:AssistantText.ConfirmFolders}" Style="{DynamicResource Kyf.Text.BodyStrong}" TextWrapping="Wrap" />
             </DockPanel>
             <DockPanel x:Name="ConfirmAbout" Margin="0,6" Visibility="{Binding ConfirmHasAbout, Converter={StaticResource Visible}}">
               <TextBlock DockPanel.Dock="Right" Text="{Binding ConfirmAboutWords}" Style="{DynamicResource Kyf.Text.Caption}" VerticalAlignment="Center" Margin="12,0,0,0" />

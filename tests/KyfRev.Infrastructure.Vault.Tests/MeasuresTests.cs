@@ -217,6 +217,41 @@ public abstract class SplitTests(StorageKind storage)
     }
 
     [TestMethod]
+    public void Parts_grouped_into_one_sheet_take_its_title_and_its_folder()
+    {
+        using var folder = TemporaryVault.Empty(storage);
+        using var vault = new VaultStore(storage: folder.Storage).Initialize(folder.Root, On(October(1)));
+        var sheet = vault.CreateSheet("Espagnol", "Le subjonctif", Body, On(October(1)));
+        vault.ValidateReview(ItemKind.Sheet, sheet, On(October(2)));
+        var before = vault.ReviewStateOf(ItemKind.Sheet, sheet, October(5));
+
+        var created = vault.SplitSheetInto(sheet, [new KyfRev.Application.Model.SheetSplitGroup("Verbes et emplois", "Espagnol/Grammaire/", [3, 1])], On(October(6))).Single();
+
+        var made = vault.OpenSheet(created, October(6)).Body;
+        Assert.IsTrue(made.IndexOf("## Les verbes", StringComparison.Ordinal) is >= 0 and var verbs && made.IndexOf("## Les emplois", StringComparison.Ordinal) > verbs, "les parties gardent leurs titres, dans l'ordre de la fiche");
+        var item = vault.ReviewHistory(October(6)).Items.Single(found => found.Id == created);
+        Assert.AreEqual(("Verbes et emplois", "Espagnol/Grammaire"), (item.Title, item.Folder));
+        Assert.AreEqual(before.Step, vault.ReviewStateOf(ItemKind.Sheet, created, October(6)).Step, "la fiche créée garde l'étape");
+        CollectionAssert.Contains(vault.Folders().ToList(), "Espagnol/Grammaire", "le dossier qui manquait est créé");
+        var rest = vault.OpenSheet(sheet, October(6)).Body;
+        StringAssert.Contains(rest, "## Les exceptions", StringComparison.Ordinal);
+        Assert.DoesNotContain("Hablar", rest);
+
+        const string three = "## Un\n\nA.\n\n## Deux\n\nB.\n\n## Trois\n\nC.\n";
+        var other = vault.CreateSheet("Espagnol", "Autre", three, On(October(1)));
+        Assert.ThrowsExactly<VaultException>(() => vault.SplitSheetInto(other, [new("a", null, [1]), new("b", null, [1])], On(October(6))), "une partie ne part pas deux fois");
+        Assert.ThrowsExactly<VaultException>(() => vault.SplitSheetInto(other, [new("a", null, [1]), new("b", null, [])], On(October(6))));
+        Assert.ThrowsExactly<ArgumentNullException>(() => vault.SplitSheetInto(other, null!, On(October(6))));
+        Assert.HasCount(3, vault.SplitPlanOf(other), "refusé, le découpage n'a rien écrit");
+
+        var two = vault.SplitSheetInto(other, [new(string.Empty, string.Empty, [1]), new(" ", null, [2])], On(October(6)));
+        var items = vault.ReviewHistory(October(6)).Items;
+        var (atRoot, beside) = (items.Single(found => found.Id == two[0]), items.Single(found => found.Id == two[1]));
+        Assert.AreEqual(("Deux", string.Empty), (atRoot.Title, atRoot.Folder), "un dossier vide est la racine ; sans titre, celui de la partie");
+        Assert.AreEqual(("Trois", "Espagnol"), (beside.Title, beside.Folder), "sans dossier, celui de la fiche d'origine");
+    }
+
+    [TestMethod]
     public void A_passage_found_twice_keeps_every_part_and_a_note_starts_its_parts_at_j0()
     {
         using var folder = TemporaryVault.Empty(storage);

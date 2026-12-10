@@ -8,8 +8,8 @@ public sealed class AssistantTests
     [TestMethod]
     public void Each_text_has_its_original_and_only_about_me_starts_empty()
     {
-        Assert.HasCount(6, AssistantContexts.All);
-        Assert.HasCount(6, AssistantContexts.All.Select(AssistantContexts.KeyOf).Distinct().ToArray());
+        Assert.HasCount(7, AssistantContexts.All);
+        Assert.HasCount(7, AssistantContexts.All.Select(AssistantContexts.KeyOf).Distinct().ToArray());
         foreach (var kind in AssistantContexts.All)
         {
             Assert.AreEqual(kind == AssistantContextKind.AboutMe, AssistantContexts.DefaultOf(kind).Length == 0);

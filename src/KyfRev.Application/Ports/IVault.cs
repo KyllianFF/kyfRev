@@ -262,6 +262,9 @@ public interface IReviewStore
 
     /// <summary>Fait une fiche de chacune des parties données, qui garde l'étape de la fiche ; rend leurs identifiants.</summary>
     ImmutableArray<string> SplitSheet(string id, IReadOnlyCollection<int> moved, Moment now);
+
+    /// <summary>Fait une fiche de chaque groupe de parties, avec son titre et son dossier, qui garde l'étape (rangée 48B) ; rend leurs identifiants.</summary>
+    ImmutableArray<string> SplitSheetInto(string id, IReadOnlyList<SheetSplitGroup> groups, Moment now);
 }
 
 /// <summary>Passages annotés et définitions.</summary>

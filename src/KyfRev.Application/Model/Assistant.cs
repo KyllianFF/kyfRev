@@ -12,6 +12,9 @@ public enum AssistantContextKind
     /// <summary>Une fiche entière à récrire.</summary>
     Rewrite,
 
+    /// <summary>Une fiche trop large à découper et à ranger.</summary>
+    Split,
+
     /// <summary>Un passage choisi.</summary>
     Selection,
 
@@ -83,7 +86,7 @@ public static class AssistantContexts
 
     /// <summary>Tous les textes, dans l'ordre de l'écran.</summary>
     public static IReadOnlyList<AssistantContextKind> All { get; } =
-        [AssistantContextKind.Common, AssistantContextKind.Sheet, AssistantContextKind.Rewrite, AssistantContextKind.Selection, AssistantContextKind.Schema, AssistantContextKind.AboutMe];
+        [AssistantContextKind.Common, AssistantContextKind.Sheet, AssistantContextKind.Rewrite, AssistantContextKind.Split, AssistantContextKind.Selection, AssistantContextKind.Schema, AssistantContextKind.AboutMe];
 
     /// <summary>Le nom sous lequel ce texte est retenu.</summary>
     public static string KeyOf(AssistantContextKind kind) => kind switch
@@ -91,6 +94,7 @@ public static class AssistantContexts
         AssistantContextKind.Common => "commun",
         AssistantContextKind.Sheet => "fiche",
         AssistantContextKind.Rewrite => "reecriture",
+        AssistantContextKind.Split => "decoupage",
         AssistantContextKind.Selection => "selection",
         AssistantContextKind.Schema => "schema",
         _ => "moi",
@@ -115,6 +119,11 @@ public static class AssistantContexts
             + "phrases courtes et exactes, sans répétition, vocabulaire juste.\n"
             + "Garde le fond, l'ordre, les titres et la mise en forme. N'ajoute aucune information qui n'y est pas, n'en retire aucune.\n"
             + "Laisse tel quel ce qui est déjà clair.",
+        AssistantContextKind.Split =>
+            "Voici une fiche complète, la liste de ses parties et les noms des dossiers du coffre. "
+            + "Dis si elle traite plusieurs sujets qui gagneraient à devenir des fiches à part, et où ranger chacune.\n"
+            + "Ne découpe que si les sujets sont vraiment distincts : une fiche courte ou d'un seul tenant reste entière.\n"
+            + "Donne à chaque nouvelle fiche un titre court, dans le style du titre de la fiche.",
         AssistantContextKind.Selection =>
             "Voici un passage et le paragraphe qui l'entoure. Applique seulement l'action demandée au passage.\n"
             + "Garde le sens, le ton et la mise en forme. Rends uniquement le texte de remplacement, sans commentaire.",

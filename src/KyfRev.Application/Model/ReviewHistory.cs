@@ -112,6 +112,12 @@ public sealed record SheetSplitPart(int Index, string Title, int Words, bool IsA
     public bool CanMove => Index > 0 && !IsAnchored;
 }
 
+/// <summary>Une fiche à faire de parties entières d'une autre (rangée 48B).</summary>
+/// <param name="Title">Son titre ; vide : celui de sa première partie.</param>
+/// <param name="Folder">Son dossier, relatif à <c>fiches/</c> (vide : la racine) ; rien : celui de la fiche d'origine.</param>
+/// <param name="Parts">Les rangs des parties qu'elle prend.</param>
+public sealed record SheetSplitGroup(string Title, string? Folder, IReadOnlyList<int> Parts);
+
 /// <summary>Les mesures de la révision : l'historique, et ce qui résiste.</summary>
 /// <param name="History">L'historique.</param>
 /// <param name="Resisting">Les éléments qui résistent, du plus oublié au moins oublié.</param>

@@ -95,6 +95,17 @@ public sealed partial class SheetUseCases(VaultHost host, TimeProvider time, ILo
         return host.Use<IReadOnlyList<string>>(vault => vault.SplitSheet(id, parts, present.Now));
     }
 
+    /// <summary>
+    /// Découpe une fiche en groupes de parties (rangée 48B) : chaque groupe devient une fiche, avec son titre, dans son
+    /// dossier, qui garde l'étape. Rend les identifiants des nouvelles fiches.
+    /// </summary>
+    public Outcome<IReadOnlyList<string>> SplitInto(string id, IReadOnlyList<SheetSplitGroup> groups)
+    {
+        ArgumentNullException.ThrowIfNull(groups);
+        var present = Present.Of(time);
+        return host.Use<IReadOnlyList<string>>(vault => vault.SplitSheetInto(id, groups, present.Now));
+    }
+
     /// <summary>Contenu d'une image d'une fiche, pour l'afficher ; seul le dossier des fiches est lisible.</summary>
     public Outcome<byte[]> ReadResource(string path) => host.Use(vault => vault.ReadResource(path));
 

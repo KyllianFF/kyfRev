@@ -26,18 +26,36 @@ public sealed partial class VaultSession
     public ImmutableArray<string> SplitSheet(string id, IReadOnlyCollection<int> moved, Moment now)
     {
         ArgumentNullException.ThrowIfNull(moved);
+        return SplitSheetInto(id, [.. moved.Order().Select(index => new SheetSplitGroup(string.Empty, null, [index]))], now);
+    }
+
+    /// <summary>
+    /// Fait une fiche de chaque groupe de parties (rangée 48B) : son titre, son dossier (créé s'il manque), les parties dans
+    /// l'ordre de la fiche. Mêmes règles que <see cref="SplitSheet"/> : la première partie et les parties annotées restent.
+    /// </summary>
+    public ImmutableArray<string> SplitSheetInto(string id, IReadOnlyList<SheetSplitGroup> groups, Moment now)
+    {
+        ArgumentNullException.ThrowIfNull(groups);
         var (content, parts, anchored) = ReadParts(id);
-        if (moved.Count == 0 || moved.Any(index => index <= 0 || index >= parts.Length || anchored.Contains(index)))
+        var moved = groups.SelectMany(group => group.Parts).ToList();
+        if (moved.Count == 0
+            || groups.Any(group => group.Parts.Count == 0)
+            || moved.Distinct().Count() != moved.Count
+            || moved.Any(index => index <= 0 || index >= parts.Length || anchored.Contains(index)))
         {
             throw new VaultException("Découpage refusé : la première partie reste dans la fiche, et une partie annotée aussi.");
         }
         var original = Sheet(id).Sheet;
         var folder = DisplayFolder(original.Path);
-        var created = ImmutableArray.CreateBuilder<string>(moved.Count);
-        foreach (var index in moved.Order())
+        var created = ImmutableArray.CreateBuilder<string>(groups.Count);
+        foreach (var group in groups)
         {
-            var part = parts[index];
-            var newId = CreateSheet(folder.Length == 0 ? null : folder, part.Title, part.Body, now);
+            var taken = group.Parts.Order().Select(index => parts[index]).ToList();
+            var title = group.Title.Trim() is { Length: > 0 } given ? given : taken[0].Title;
+            // Une seule partie : son titre devient celui de la fiche ; plusieurs : elles gardent leurs titres sous le nouveau.
+            var body = taken.Count == 1 ? taken[0].Body : string.Concat(taken.Select(part => part.Text));
+            var target = (group.Folder ?? folder).Trim().Trim('/');
+            var newId = CreateSheet(target.Length == 0 ? null : target, title, body, now);
             if (!original.Tags.IsEmpty)
             {
                 SetTags(newId, original.Tags, now);

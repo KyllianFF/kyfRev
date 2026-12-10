@@ -33,6 +33,14 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   défait), « Annuler » ne touche à rien. Schémas, blocs de code, tableaux, images et lexique ne sont jamais récrits, même
   si l'assistant y a touché. Un bloc auquel tient un passage est gardé au départ, avec un avertissement. En fenêtre
   étroite, une carte par bloc avec « Avant / Après ». Ses consignes se règlent dans les Paramètres (« Réécrire la fiche »).
+- Assistant, découper et ranger (rangée 48B) : un troisième choix dans le volet. L'assistant lit la fiche, la liste de
+  ses parties et les noms des dossiers du coffre (jamais les titres ni le texte des autres fiches ; la fenêtre du premier
+  envoi le dit, avec leur nombre), et propose des fiches faites de parties entières, chacune avec un titre et un dossier.
+  Une carte par fiche : le titre se retouche, le dossier se choisit dans la liste (un dossier à créer y est marqué
+  « nouveau »), la case se décoche. Rien ne bouge sans « Découper » : les fiches créées gardent les étiquettes et
+  l'étape, comme avec « Découper la fiche… » ; une partie qui porte un passage ou une définition reste. Un seul sujet :
+  seulement un dossier conseillé et « Déplacer la fiche ». La fiche est enregistrée avant, et la page revient à la
+  lecture de ce qui reste. Ses consignes se règlent dans les Paramètres (« Découper et ranger »).
 - Schémas réseau, plan dense (rangée 44) : les câbles d'un même agrégat (Port-Channel) ne s'étiquettent plus qu'une fois.
   Un badge par bout, écrit en entier et posé hors des traits (« Po12 (G1/0/1–4) », « Po3 (G1/0/1–2,5) », jamais de « … »),
   et une seule pilule du mode contre le cercle (« Trunk · U 999 · T 100,101,102 »). Aucune étiquette ne couvre plus le nom

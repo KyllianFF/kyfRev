@@ -285,6 +285,9 @@ public sealed class VaultAdapter(VaultSession inner, IDisposable? owned = null) 
     /// <inheritdoc/>
     public ImmutableArray<string> SplitSheet(string id, IReadOnlyCollection<int> moved, Moment now) => inner.SplitSheet(id, moved, now);
 
+    /// <inheritdoc />
+    public ImmutableArray<string> SplitSheetInto(string id, IReadOnlyList<SheetSplitGroup> groups, Moment now) => inner.SplitSheetInto(id, groups, now);
+
     /// <inheritdoc/>
     public string CreateAnnotation(string sheetId, Anchor anchor, string? comment, Moment now) =>
         inner.CreateAnnotation(sheetId, ToStored(anchor), comment, now);
