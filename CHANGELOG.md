@@ -33,6 +33,16 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   défait), « Annuler » ne touche à rien. Schémas, blocs de code, tableaux, images et lexique ne sont jamais récrits, même
   si l'assistant y a touché. Un bloc auquel tient un passage est gardé au départ, avec un avertissement. En fenêtre
   étroite, une carte par bloc avec « Avant / Après ». Ses consignes se règlent dans les Paramètres (« Réécrire la fiche »).
+- La revue d'un schéma corrige, range et sécurise (rangée 49). « Corriger » propose la valeur de chaque côté, l'ancienne
+  barrée : débits différents aux deux bouts, VLAN différents ou absents d'un trunk, masque, passerelle, adresse en double,
+  interface désactivée, support du câble ; rien n'est écrit avant « Appliquer », et « Tout corriger… » les applique d'un
+  geste. Une adresse MAC en double ne se devine pas : « Corriger… » ouvre ses propriétés. Les câbles qui se croisent ne
+  font plus qu'un point, qui propose des places : le moins de déplacements possible, ou tout par niveaux, avec le nombre
+  de croisements avant et après, et les nouvelles places en tirets sur le plan. « Sécuriser ce schéma… » propose trois
+  niveaux (Essentiel, Standard, Renforcé) : pare-feu en tête, VLAN des invités et de gestion, DMZ, second lien, sonde ou
+  prévention d'intrusion, pare-feu et cœurs doublés. L'assistant, s'il est là, choisit dans cette liste et explique ;
+  sinon ce sont les règles de l'application, et rien ne part. « Créer une copie sécurisée » en fait un nouveau schéma,
+  les ajouts marqués « prévus », sans adresse ; l'original reste tel quel.
 - Revue d'un schéma réseau (rangée 47C) : dans l'éditeur de schémas en mode avancé, « Revue » ouvre un volet de points de
   vigilance numérotés comme sur le plan, en trois familles. La cohérence (adresses en double, masques, VLAN) et les câbles
   qui se croisent sont calculés par l'éditeur, sans assistant ; la sécurité se demande à l'assistant, à qui ne partent que

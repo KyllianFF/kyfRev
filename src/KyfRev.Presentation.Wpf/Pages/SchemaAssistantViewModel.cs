@@ -86,11 +86,26 @@ public sealed partial class SchemaAssistantViewModel : ObservableObject, IDispos
     /// <param name="title">Le titre du schéma.</param>
     /// <param name="description">Sa description : noms, types, adresses, VLAN et liens.</param>
     /// <param name="elements">Les identifiants de ses équipements et de ses liens : un constat ne se pose que sur l'un d'eux.</param>
-    public async Task<JsonObject> ReviewAsync(string title, string description, IReadOnlyCollection<string> elements)
+    public Task<JsonObject> ReviewAsync(string title, string description, IReadOnlyCollection<string> elements)
+    {
+        ArgumentNullException.ThrowIfNull(elements);
+        return AskAsync(title, description, AssistantSchemaReview.Request, answer => Findings(answer, elements));
+    }
+
+    /// <summary>
+    /// « Sécuriser ce schéma » (rangée 49C) : l'assistant propose, pour chacun des trois niveaux, des ajouts pris dans une
+    /// liste fermée. Rend « ok » avec ces ajouts, que l'éditeur vérifie et dessine lui-même ; « annule » ou « panne » comme
+    /// pour la revue.
+    /// </summary>
+    /// <param name="title">Le titre du schéma.</param>
+    /// <param name="description">Sa description : noms, types, adresses, VLAN et liens.</param>
+    public Task<JsonObject> HardenAsync(string title, string description) =>
+        AskAsync(title, description, AssistantSchemaHardening.Request, Additions);
+
+    private async Task<JsonObject> AskAsync(string title, string description, Func<NamedValues, string, string, AssistantRequest> ask, Func<string, JsonObject?> read)
     {
         ArgumentNullException.ThrowIfNull(title);
         ArgumentNullException.ThrowIfNull(description);
-        ArgumentNullException.ThrowIfNull(elements);
         if (!IsAvailable || IsConfirming || _stop is not null)
         {
             return new JsonObject { ["etat"] = Cancelled };
@@ -101,7 +116,7 @@ public sealed partial class SchemaAssistantViewModel : ObservableObject, IDispos
         }
         var preferences = _machine.Current;
         var root = _root() ?? string.Empty;
-        var request = AssistantSchemaReview.Request(preferences.AssistantTexts, title, description);
+        var request = ask(preferences.AssistantTexts, title, description);
         if (AssistantAccess.AsksBeforeSending(preferences, root))
         {
             var about = AssistantContexts.Of(preferences.AssistantTexts, AssistantContextKind.AboutMe);
@@ -145,9 +160,14 @@ public sealed partial class SchemaAssistantViewModel : ObservableObject, IDispos
         {
             return Failure(AssistantText.FailureTitle(answer.Failure), AssistantText.FailureHelp(answer.Failure));
         }
-        if (AssistantSchemaReview.Read(answer.Text, elements) is not { } findings)
+        return read(answer.Text) ?? Failure(AssistantText.FailureTitle(AssistantFailure.Unreadable), AssistantText.FailureHelp(AssistantFailure.Unreadable));
+    }
+
+    private static JsonObject? Findings(string answer, IReadOnlyCollection<string> elements)
+    {
+        if (AssistantSchemaReview.Read(answer, elements) is not { } findings)
         {
-            return Failure(AssistantText.FailureTitle(AssistantFailure.Unreadable), AssistantText.FailureHelp(AssistantFailure.Unreadable));
+            return null;
         }
         var list = new JsonArray();
         foreach (var finding in findings)
@@ -161,6 +181,25 @@ public sealed partial class SchemaAssistantViewModel : ObservableObject, IDispos
             });
         }
         return new JsonObject { ["etat"] = Done, ["constats"] = list };
+    }
+
+    private static JsonObject? Additions(string answer)
+    {
+        if (AssistantSchemaHardening.Read(answer) is not { } additions)
+        {
+            return null;
+        }
+        var levels = new JsonObject();
+        foreach (var level in AssistantSchemaHardening.Levels)
+        {
+            var list = new JsonArray();
+            foreach (var addition in additions.Where(addition => addition.Level == level))
+            {
+                list.Add(new JsonObject { ["genre"] = addition.Kind, ["raison"] = addition.Reason });
+            }
+            levels[level] = list;
+        }
+        return new JsonObject { ["etat"] = Done, ["niveaux"] = levels };
     }
 
     /// <summary>La réponse à la fenêtre d'avant l'envoi : envoyer, ou ne rien envoyer.</summary>

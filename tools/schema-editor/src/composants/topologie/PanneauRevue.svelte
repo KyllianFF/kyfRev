@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { onDestroy, onMount } from "svelte";
+  import { onDestroy, onMount, tick } from "svelte";
   import { api, messageErreur } from "../../lib/api";
   import { correctionDe } from "../../lib/topologie/corrections";
   import type { EditeurSchema } from "../../lib/topologie/etat.svelte";
-  import type { Point } from "../../lib/topologie/modele";
+  import type { Point, Schema } from "../../lib/topologie/modele";
+  import { type Ajout, type AjoutPropose, ajoutsParRegles, ajoutsVerifies, copieSecurisee, NIVEAUX, type NiveauDeSecurite } from "../../lib/topologie/securiser";
   import {
     appliquerDisposition,
     type ConstatAssistant,
@@ -30,6 +31,7 @@
     oncorriger,
     onnumeros,
     onapercu,
+    oncopie,
     onfermer,
   }: {
     editeur: EditeurSchema;
@@ -41,6 +43,8 @@
     onnumeros: (numeros: { objet: string; numero: number; titre: string }[]) => void;
     /** Les places proposées, à montrer en tirets sur le plan ; rien : plus d'aperçu. */
     onapercu: (places: ReadonlyMap<string, Point> | null) => void;
+    /** Crée dans le coffre la copie sécurisée, puis l'ouvre ; l'original reste tel quel. */
+    oncopie: (copie: Schema) => void;
     onfermer: () => void;
   } = $props();
 
@@ -56,7 +60,13 @@
   let facon = $state<FaconDeRanger>("peu");
   let toutCorriger = $state(false);
   let rang = $state(0);
+  /** « Sécuriser ce schéma » (49C) : le niveau choisi, et ce que l'assistant a proposé pour chacun, s'il a été demandé. */
+  let securiser = $state(false);
+  let niveau = $state<NiveauDeSecurite>("standard");
+  let proposes = $state<Record<NiveauDeSecurite, AjoutPropose[]> | null>(null);
+  let etatAjouts = $state<Etat>({ genre: "repos" });
   let etroit = $state(false);
+  let racine = $state<HTMLElement>();
   let demande = 0;
 
   const revue = $derived(revueDe(editeur.schema, constats));
@@ -89,6 +99,8 @@
     facon = "peu";
     ouvert = point.cle;
     if (point.objets[0]) onmontrer(point.objets[0]);
+    // La correction s'ouvre sous son point : elle vient à la vue, où que la liste en soit.
+    void tick().then(() => racine?.querySelector("[data-correction]")?.scrollIntoView({ block: "nearest" }));
   }
 
   function fermerCorrection() {
@@ -130,7 +142,7 @@
     media?.removeEventListener("change", mesurer);
     onnumeros([]);
     onapercu(null);
-    if (etat.genre === "encours") void api.arreterRevueSchema().catch(() => undefined);
+    if (etat.genre === "encours" || etatAjouts.genre === "encours") void api.arreterRevueSchema().catch(() => undefined);
   });
 
   async function demander() {
@@ -165,10 +177,100 @@
     fermerCorrection();
   }
 
+  /** Les ajouts du niveau : ceux de l'assistant, vérifiés par l'éditeur, sinon ceux de ses règles. */
+  const ajouts = $derived<Ajout[]>(
+    !securiser ? [] : proposes ? ajoutsVerifies(editeur.schema, proposes[niveau]) : ajoutsParRegles(editeur.schema, niveau),
+  );
+  const copie = $derived(securiser && ajouts.length > 0 ? copieSecurisee(editeur.schema, niveau, ajouts) : null);
+
+  async function demanderAjouts() {
+    if (etatAjouts.genre === "encours" || etat.genre === "encours") return;
+    const numero = ++demande;
+    const { texte } = decrireSchema(editeur.schema);
+    etatAjouts = { genre: "encours" };
+    try {
+      const reponse = await api.securiserSchema(editeur.schema.titre, texte);
+      if (numero !== demande) return;
+      if (reponse.etat === "ok") {
+        proposes = reponse.niveaux;
+        etatAjouts = { genre: "fait" };
+      } else if (reponse.etat === "panne") {
+        etatAjouts = { genre: "panne", titre: reponse.titre, aide: reponse.aide };
+      } else {
+        etatAjouts = proposes ? { genre: "fait" } : { genre: "repos" };
+      }
+    } catch (erreur) {
+      if (numero === demande) etatAjouts = { genre: "panne", titre: "La demande n'a pas abouti.", aide: messageErreur(erreur) };
+    }
+  }
+
+  function ouvrirSecuriser() {
+    fermerCorrection();
+    toutCorriger = false;
+    securiser = true;
+  }
+
   const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? "s" : ""}`;
 </script>
 
-<div class="panneau panneau-revue" data-revue>
+<div class="panneau panneau-revue" data-revue bind:this={racine}>
+  {#if securiser}
+    <header>
+      <h3 class="titre">Sécuriser ce schéma</h3>
+      <button type="button" class="bouton petit discret" data-geste="revue" onclick={() => (securiser = false)}>‹ Revue</button>
+    </header>
+    <div class="puces" role="radiogroup" aria-label="Niveau de sécurité">
+      {#each NIVEAUX as n (n.valeur)}
+        <button type="button" class="puce" role="radio" aria-checked={niveau === n.valeur} data-niveau={n.valeur} onclick={() => (niveau = n.valeur)}>{n.nom}</button>
+      {/each}
+    </div>
+    <p class="aide">{NIVEAUX.find((n) => n.valeur === niveau)?.resume}</p>
+
+    <div class="assistant" data-etat={assistant?.disponible ? etatAjouts.genre : "absent"}>
+      {#if !assistant?.disponible}
+        <p class="aide">Proposé par les règles de l'application : rien ne part de ce poste.</p>
+      {:else if etatAjouts.genre === "encours"}
+        <p class="aide" aria-busy="true">L'assistant lit le schéma…</p>
+        <button type="button" class="bouton petit" onclick={arreter}>Arrêter</button>
+      {:else if etatAjouts.genre === "panne"}
+        <p class="panne" role="alert"><strong>{etatAjouts.titre}</strong> {etatAjouts.aide} Les ajouts ci-dessous viennent des règles de l'application.</p>
+        <button type="button" class="bouton petit" onclick={() => void demanderAjouts()}>Réessayer</button>
+      {:else if etatAjouts.genre === "fait"}
+        <p class="aide">Choisi et expliqué par l'assistant ; vérifié, placé et relié par l'application.</p>
+        <button type="button" class="bouton petit discret" onclick={() => void demanderAjouts()}>Redemander</button>
+      {:else}
+        <p class="aide">Proposé par les règles de l'application. L'assistant peut choisir et expliquer pour ce schéma-ci.</p>
+        <button type="button" class="bouton petit" data-geste="demander-ajouts" onclick={() => void demanderAjouts()}>Demander à l'assistant</button>
+      {/if}
+    </div>
+
+    {#if ajouts.length === 0}
+      <p class="aide vide" data-ajouts="0">Ce schéma a déjà ce que ce niveau ajouterait, ou n'a pas d'équipement réseau où l'ajouter.</p>
+    {:else}
+      <ol class="points ajouts" data-ajouts={ajouts.length}>
+        {#each ajouts as ajout, k (ajout.genre)}
+          <li data-ajout={ajout.genre}>
+            <span class="numero plus" aria-hidden="true">{k + 1}</span>
+            <div class="textes">
+              <span class="texte">{ajout.titre}</span>
+              <span class="detail">{ajout.raison}</span>
+            </div>
+          </li>
+        {/each}
+      </ol>
+    {/if}
+
+    <div class="creer">
+      {#if copie}
+        <p class="aide" data-bilan-copie>
+          {pluriel(copie.equipements, "équipement")} et {pluriel(copie.liens, "câble")} en plus, tous « prévus », sans adresse : un schéma de principe, pas une configuration. Ce schéma-ci reste tel quel.
+        </p>
+      {/if}
+      <span class="gestes fin">
+        <button type="button" class="bouton petit principal" data-geste="copie" disabled={!copie} onclick={() => copie && oncopie(copie.schema)}>Créer une copie sécurisée</button>
+      </span>
+    </div>
+  {:else}
   <header>
     {#if etroit && montres.length > 0}
       <h3 class="titre">Revue · {courant + 1} sur {montres.length}</h3>
@@ -209,20 +311,20 @@
     </div>
   {/if}
 
-  {#if corrections.size > 1 && !editeur.fige}
-    <div class="tout" data-tout>
-      {#if toutCorriger}
-        <p class="aide">Appliquer les {corrections.size} corrections proposées, d'un seul geste ?</p>
-        <span class="gestes">
-          <button type="button" class="bouton petit" onclick={() => (toutCorriger = false)}>Annuler</button>
-          <button type="button" class="bouton petit principal" data-geste="tout-appliquer" onclick={appliquerTout}>Appliquer</button>
-        </span>
-      {:else}
-        <p class="aide">{corrections.size} points se corrigent d'eux-mêmes.</p>
-        <button type="button" class="bouton petit" data-geste="tout-corriger" onclick={() => { fermerCorrection(); toutCorriger = true; }}>Tout corriger…</button>
+  <div class="tout" data-tout>
+    {#if toutCorriger}
+      <p class="aide">Appliquer les {corrections.size} corrections proposées, d'un seul geste ?</p>
+      <span class="gestes">
+        <button type="button" class="bouton petit" onclick={() => (toutCorriger = false)}>Annuler</button>
+        <button type="button" class="bouton petit principal" data-geste="tout-appliquer" onclick={appliquerTout}>Appliquer</button>
+      </span>
+    {:else}
+      <button type="button" class="bouton petit" data-geste="securiser" title="Pare-feu, DMZ, liens doublés : trois niveaux, sur une copie" onclick={ouvrirSecuriser}>Sécuriser ce schéma…</button>
+      {#if corrections.size > 1 && !editeur.fige}
+        <button type="button" class="bouton petit" data-geste="tout-corriger" title="Les points dont la valeur se déduit, d'un seul geste" onclick={() => { fermerCorrection(); toutCorriger = true; }}>Tout corriger ({corrections.size})…</button>
       {/if}
-    </div>
-  {/if}
+    {/if}
+  </div>
 
   {#if montres.length === 0}
     <p class="aide vide">{revue.points.length === 0 ? "Rien à signaler sur ce schéma." : "Aucun point dans cette famille."}</p>
@@ -315,6 +417,7 @@
       </button>
     {/if}
   </footer>
+  {/if}
 </div>
 
 <style>
@@ -374,7 +477,8 @@
     cursor: pointer;
   }
 
-  .puce[aria-pressed="true"] {
+  .puce[aria-pressed="true"],
+  .puce[aria-checked="true"] {
     border-color: var(--principale);
     background: var(--navigation-active-fond);
     color: var(--navigation-active-texte);
@@ -451,6 +555,21 @@
     place-items: center;
   }
 
+  .numero.plus {
+    background: var(--principale);
+    color: var(--sur-principale);
+  }
+
+  .creer {
+    display: grid;
+    flex: none;
+    gap: 8px;
+  }
+
+  .creer .gestes {
+    margin: 0;
+  }
+
   .textes {
     display: grid;
     gap: 3px;
@@ -491,7 +610,6 @@
     flex: none;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
     gap: 8px;
   }
 
@@ -619,7 +737,8 @@
       order: 3;
     }
 
-    .tout {
+    .tout,
+    .creer {
       order: 4;
     }
 

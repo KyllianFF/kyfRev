@@ -3009,8 +3009,7 @@
         {#if e}
           {@const cote = coteDe(e)}
           <line x1={e.position.x} y1={e.position.y} x2={place.x} y2={place.y} />
-          <rect data-deplace={id} x={place.x - cote / 2} y={place.y - cote / 2} width={cote} height={cote} rx="8" />
-          <text x={place.x} y={place.y + cote / 2 + 14} text-anchor="middle">{e.nom}</text>
+          <rect data-deplace={id} x={place.x - cote / 2} y={place.y - cote / 2} width={cote} height={cote} rx="8"><title>{e.nom} irait ici</title></rect>
         {/if}
       {/each}
     </g>
@@ -4093,12 +4092,6 @@
 
   .deplaces rect {
     fill: color-mix(in srgb, var(--principale) 12%, transparent);
-  }
-
-  .deplaces text {
-    fill: var(--principale);
-    font-size: 11px;
-    font-weight: 600;
   }
 
   .repere circle {

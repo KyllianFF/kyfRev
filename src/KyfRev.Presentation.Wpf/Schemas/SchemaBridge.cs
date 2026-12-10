@@ -43,7 +43,8 @@ internal sealed partial class SchemaBridge(SchemaUseCases schemas, IFolderPicker
     /// <summary>
     /// L'assistant (rangée 47C) : « assistantSchema » dit s'il peut servir dans ce coffre et qui répond ; « revueSchema » lui
     /// confie la description d'un schéma (titre, texte, identifiants de ses éléments) et rend ses constats ; « arreterRevueSchema »
-    /// arrête la demande. Rien : l'îlot n'offre que ce qu'il calcule lui-même.
+    /// arrête la demande ; « securiserSchema » (rangée 49C) lui demande, sur la même description, les ajouts de chaque niveau de
+    /// sécurité. Rien : l'îlot n'offre que ce qu'il calcule lui-même.
     /// </summary>
     internal KyfRev.Presentation.Wpf.Pages.SchemaAssistantViewModel? Assistant { get; init; }
 
@@ -285,6 +286,12 @@ internal sealed partial class SchemaBridge(SchemaUseCases schemas, IFolderPicker
                     throw new ArgumentException(SchemaText.BadCall);
                 }
                 return (await Assistant.ReviewAsync(reviewed, described, named.Select(name => Text(name)!).ToHashSet(StringComparer.Ordinal)).ConfigureAwait(true), null);
+            case "securiserSchema":
+                if (Assistant is null)
+                {
+                    throw new ArgumentException(SchemaText.BadCall);
+                }
+                return (await Assistant.HardenAsync(Argument(args, 0), Argument(args, 1)).ConfigureAwait(true), null);
             case "arreterRevueSchema":
                 Assistant?.Stop();
                 return (null, null);
