@@ -741,7 +741,7 @@ internal sealed partial class SheetPage : UserControl
     /// <summary>La fenêtre d'avant le premier envoi à l'assistant se pose elle aussi sur le texte mis en forme.</summary>
     private void OnAssistantChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(AssistantSheetViewModel.IsConfirming) && DataContext is SheetPageViewModel page && ReferenceEquals(sender, page.Assistant))
+        if (e.PropertyName is nameof(AssistantSheetViewModel.IsConfirming) or nameof(AssistantSheetViewModel.IsComparing) && DataContext is SheetPageViewModel page && ReferenceEquals(sender, page.Assistant))
         {
             UpdateCovered(page);
         }
@@ -766,7 +766,7 @@ internal sealed partial class SheetPage : UserControl
     }
 
     private void UpdateCovered(SheetPageViewModel page) =>
-        EditorView.PageCovered = page.IsEditing || page.IsDeleting || page.ShowsOutlineOverlay || page.ShowsPassagesOverlay || page.Sharing is { IsShowing: true } || page.Masks is { IsOpen: true } || page.Print is { IsOpen: true } || page.Assistant is { IsConfirming: true };
+        EditorView.PageCovered = page.IsEditing || page.IsDeleting || page.ShowsOutlineOverlay || page.ShowsPassagesOverlay || page.Sharing is { IsShowing: true } || page.Masks is { IsOpen: true } || page.Print is { IsOpen: true } || page.Assistant is { IsConfirming: true } or { IsComparing: true };
 
     /// <summary>La réponse à la confirmation (révision en avance, J0, archivage) part vers la barre de révision.</summary>
     private void OnConfirmationClosed(object sender, DialogClosedEventArgs e)

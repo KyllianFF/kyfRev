@@ -159,7 +159,7 @@ public sealed class AssistantSettingsTests
         using var scene = new Scene();
         var model = scene.Model;
         var sheet = model.Contexts.Single(line => line.Kind == AssistantContextKind.Sheet);
-        Assert.AreEqual(5, model.Contexts.Count);
+        Assert.AreEqual(6, model.Contexts.Count);
         Assert.AreEqual((AssistantText.TitleOf(AssistantContextKind.Sheet), AssistantText.HelpOf(AssistantContextKind.Sheet), false), (sheet.Title, sheet.Help, sheet.IsModified));
 
         model.EditCommand.Execute(null);
@@ -209,8 +209,8 @@ public sealed class AssistantSettingsTests
             Assert.IsTrue(AssistantText.FailureTitle(failure).Length > 0 && AssistantText.FailureHelp(failure).Length > 0);
             StringAssert.StartsWith(AssistantText.FailureOf(failure), AssistantText.FailureTitle(failure), StringComparison.Ordinal);
         }
-        Assert.AreEqual(5, AssistantContexts.All.Select(AssistantText.TitleOf).Distinct().Count());
-        Assert.AreEqual(5, AssistantContexts.All.Select(AssistantText.HelpOf).Distinct().Count());
+        Assert.AreEqual(6, AssistantContexts.All.Select(AssistantText.TitleOf).Distinct().Count());
+        Assert.AreEqual(6, AssistantContexts.All.Select(AssistantText.HelpOf).Distinct().Count());
         Assert.AreEqual(3, AssistantContexts.All.Select(AssistantText.EditHelpOf).Distinct().Count());
         Assert.AreNotEqual(AssistantText.FailureHelp(AssistantFailure.NotFound), AssistantText.FailureHelp(AssistantFailure.NotSignedIn));
     }
@@ -253,7 +253,7 @@ public sealed class AssistantSettingsTests
         {
             Assert.AreEqual(Visibility.Visible, page.VaultCard.Visibility);
             Assert.AreEqual(AssistantText.AllowIn("Cours"), page.VaultLine.Text);
-            Assert.AreEqual(5, page.ContextsList.Items.Count);
+            Assert.AreEqual(6, page.ContextsList.Items.Count);
             Assert.IsTrue(page.MissingNote.IsOpen, "sans Claude Code, l'écran dit comment l'installer");
             Assert.IsFalse(page.TryButton.IsEnabled);
             Assert.AreEqual(Visibility.Collapsed, page.StopButton.Visibility);

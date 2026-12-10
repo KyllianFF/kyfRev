@@ -104,6 +104,7 @@ public static class AssistantText
     {
         AssistantContextKind.Common => "Consignes communes",
         AssistantContextKind.Sheet => "Toute la fiche",
+        AssistantContextKind.Rewrite => "Réécrire la fiche",
         AssistantContextKind.Selection => "Un passage choisi",
         AssistantContextKind.Schema => "Schéma réseau",
         _ => "À propos de moi",
@@ -114,6 +115,7 @@ public static class AssistantText
     {
         AssistantContextKind.Common => "Rôle, langue, syntaxe des fiches, ne rien inventer.",
         AssistantContextKind.Sheet => "Quelles propositions faire, combien, sous quelle forme.",
+        AssistantContextKind.Rewrite => "Comment récrire une fiche entière, et ce qu'il faut laisser.",
         AssistantContextKind.Selection => "Ne toucher qu'à ce qui est demandé.",
         AssistantContextKind.Schema => "Sécurité et lisibilité.",
         _ => "Votre formation et votre niveau, si vous voulez. Vide au départ.",
@@ -177,11 +179,101 @@ public static class AssistantText
     /// <summary>Toutes les cartes ont reçu leur réponse.</summary>
     public const string AllAnswered = "Toutes les propositions ont reçu leur réponse.";
 
+    /// <summary>Le premier choix du volet.</summary>
+    public const string ChoicePropose = "Des propositions";
+
+    /// <summary>Ce que fait le premier choix.</summary>
+    public const string ChoiceProposeHelp = "Au plus huit retouches, à accepter une à une.";
+
+    /// <summary>Le deuxième choix du volet.</summary>
+    public const string ChoiceRewrite = "Réécrire toute la fiche";
+
+    /// <summary>Ce que fait le deuxième choix.</summary>
+    public const string ChoiceRewriteHelp = "Une version entière, à comparer bloc par bloc.";
+
+    /// <summary>Ramène aux choix du volet.</summary>
+    public const string ChooseAgain = "Autre demande";
+
+    /// <summary>Le titre de la comparaison.</summary>
+    public const string RewriteTitle = "Réécriture proposée";
+
+    /// <summary>La colonne de gauche.</summary>
+    public const string RewriteBefore = "Aujourd'hui";
+
+    /// <summary>La colonne de droite.</summary>
+    public const string RewriteAfter = "Proposée";
+
+    /// <summary>En fenêtre étroite : montre le texte d'aujourd'hui.</summary>
+    public const string RewriteShowBefore = "Avant";
+
+    /// <summary>En fenêtre étroite : montre le texte proposé.</summary>
+    public const string RewriteShowAfter = "Après";
+
+    /// <summary>Garde tous les blocs d'aujourd'hui.</summary>
+    public const string RewriteKeepAll = "Tout garder";
+
+    /// <summary>Prend tous les blocs récrits.</summary>
+    public const string RewriteTakeAll = "Tout prendre";
+
+    /// <summary>L'interrupteur d'un bloc, pour le lecteur d'écran.</summary>
+    public const string RewriteTake = "Prendre le texte proposé";
+
+    /// <summary>Quitte la comparaison sans rien écrire.</summary>
+    public const string RewriteCancel = "Annuler";
+
+    /// <summary>Un ajout : rien n'est là aujourd'hui.</summary>
+    public const string RewriteNothingBefore = "(rien : un ajout)";
+
+    /// <summary>Un retrait : rien n'est proposé.</summary>
+    public const string RewriteNothingAfter = "(retiré)";
+
+    /// <summary>La version récrite ne change rien : son titre.</summary>
+    public const string RewriteNothing = "La fiche est déjà claire.";
+
+    /// <summary>La version récrite ne change rien : la suite.</summary>
+    public const string RewriteNothingHelp = "Aucun bloc à récrire. Essayez « Des propositions » pour des retouches.";
+
+    /// <summary>La fiche a bougé pendant la comparaison : son titre.</summary>
+    public const string RewriteChanged = "La fiche a changé depuis la demande";
+
+    /// <summary>La fiche a bougé pendant la comparaison : la suite.</summary>
+    public const string RewriteChangedHelp = "Rien n'a été écrit. Redemandez une réécriture sur le texte d'aujourd'hui.";
+
+    /// <summary>Défait la bascule.</summary>
+    public const string RewriteUndo = "Annuler la bascule";
+
+    /// <summary>Sous « Fiche récrite ».</summary>
+    public const string RewrittenHelp = "Ctrl+Z la défait aussi, d'un seul coup.";
+
+    /// <summary>« 4 blocs changés · 3 pris ».</summary>
+    public static string RewriteSummary(int changed, int total, int taken) =>
+        (changed == 1 ? "1 bloc changé" : string.Create(CultureInfo.CurrentCulture, $"{changed:N0} blocs changés"))
+        + string.Create(CultureInfo.CurrentCulture, $" sur {total:N0}")
+        + (taken == 1 ? " · 1 pris" : string.Create(CultureInfo.CurrentCulture, $" · {taken:N0} pris"));
+
+    /// <summary>« Valider la bascule · 3 ».</summary>
+    public static string RewriteValidate(int taken) => taken == 0 ? "Valider la bascule" : string.Create(CultureInfo.CurrentCulture, $"Valider la bascule · {taken:N0}");
+
+    /// <summary>« Fiche récrite : 3 blocs ».</summary>
+    public static string Rewritten(int taken) => taken == 1 ? "Fiche récrite : 1 bloc" : string.Create(CultureInfo.CurrentCulture, $"Fiche récrite : {taken:N0} blocs");
+
+    /// <summary>« 3 blocs inchangés ».</summary>
+    public static string RewriteSame(int blocks) => blocks == 1 ? "1 bloc inchangé" : string.Create(CultureInfo.CurrentCulture, $"{blocks:N0} blocs inchangés");
+
+    /// <summary>« 1 bloc jamais récrit (schéma, tableau, image, exercice ou lexique) ».</summary>
+    public static string RewriteKept(int blocks) =>
+        (blocks == 1 ? "1 bloc jamais récrit" : string.Create(CultureInfo.CurrentCulture, $"{blocks:N0} blocs jamais récrits")) + " (schéma, tableau, image, exercice ou lexique)";
+
+    /// <summary>« 1 passage tient à ce bloc : s'il est pris, le passage se détache. Gardé au départ. ».</summary>
+    public static string RewriteAttached(int count) => count == 1
+        ? "1 passage tient à ce bloc : s'il est pris, le passage se détache. Gardé au départ."
+        : string.Create(CultureInfo.CurrentCulture, $"{count:N0} passages tiennent à ce bloc : s'il est pris, ils se détachent. Gardé au départ.");
+
     /// <summary>Redemande des propositions.</summary>
     public const string AskAgain = "Redemander";
 
     /// <summary>Ce que fait « Redemander », dans l'en-tête du volet.</summary>
-    public const string AskAgainHelp = "Fait relire la fiche et remplace ces propositions";
+    public const string AskAgainHelp = "Fait relire la fiche et remplace cette réponse";
 
     /// <summary>Relance après une panne.</summary>
     public const string Retry = "Réessayer";

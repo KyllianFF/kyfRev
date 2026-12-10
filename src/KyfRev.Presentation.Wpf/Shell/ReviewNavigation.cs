@@ -314,7 +314,10 @@ public sealed class ReviewNavigation : IReviewOpener
                     () => page()?.Reading?.Title ?? string.Empty,
                     () => page()?.Editor is { } editor ? editor.CurrentTextAsync() : Task.FromResult<string?>(null),
                     (excerpt, text) => page()?.Editor is { } editor ? editor.ReplaceExcerptAsync(excerpt, text) : Task.FromResult(false),
-                    () => page()?.Editor?.UndoCommand.Execute(null)),
+                    () => page()?.Editor?.UndoCommand.Execute(null))
+                {
+                    Anchors = () => page()?.Passages.Where(entry => entry.IsPassage).Select(entry => entry.Annotation.Anchor.Exact).ToList() ?? [],
+                },
                 OpenAssistantSettings);
 
     private void OpenAssistantSettings()

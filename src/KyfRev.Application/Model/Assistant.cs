@@ -9,6 +9,9 @@ public enum AssistantContextKind
     /// <summary>Une fiche entière.</summary>
     Sheet,
 
+    /// <summary>Une fiche entière à récrire.</summary>
+    Rewrite,
+
     /// <summary>Un passage choisi.</summary>
     Selection,
 
@@ -80,13 +83,14 @@ public static class AssistantContexts
 
     /// <summary>Tous les textes, dans l'ordre de l'écran.</summary>
     public static IReadOnlyList<AssistantContextKind> All { get; } =
-        [AssistantContextKind.Common, AssistantContextKind.Sheet, AssistantContextKind.Selection, AssistantContextKind.Schema, AssistantContextKind.AboutMe];
+        [AssistantContextKind.Common, AssistantContextKind.Sheet, AssistantContextKind.Rewrite, AssistantContextKind.Selection, AssistantContextKind.Schema, AssistantContextKind.AboutMe];
 
     /// <summary>Le nom sous lequel ce texte est retenu.</summary>
     public static string KeyOf(AssistantContextKind kind) => kind switch
     {
         AssistantContextKind.Common => "commun",
         AssistantContextKind.Sheet => "fiche",
+        AssistantContextKind.Rewrite => "reecriture",
         AssistantContextKind.Selection => "selection",
         AssistantContextKind.Schema => "schema",
         _ => "moi",
@@ -106,6 +110,11 @@ public static class AssistantContexts
             + "mot à définir, manque ou erreur.\n"
             + "Pour chacune : l'extrait exact de la fiche, le texte proposé, une raison en une phrase.\n"
             + "Ne réécris pas ce qui est déjà clair. Si la fiche n'appelle aucune amélioration, ne propose rien.",
+        AssistantContextKind.Rewrite =>
+            "Voici une fiche complète. Récris-la en entier pour qu'elle soit plus claire et plus facile à réviser : "
+            + "phrases courtes et exactes, sans répétition, vocabulaire juste.\n"
+            + "Garde le fond, l'ordre, les titres et la mise en forme. N'ajoute aucune information qui n'y est pas, n'en retire aucune.\n"
+            + "Laisse tel quel ce qui est déjà clair.",
         AssistantContextKind.Selection =>
             "Voici un passage et le paragraphe qui l'entoure. Applique seulement l'action demandée au passage.\n"
             + "Garde le sens, le ton et la mise en forme. Rends uniquement le texte de remplacement, sans commentaire.",

@@ -13,6 +13,9 @@ public enum AssistantPhase
     /// <summary>Rien n'a été demandé.</summary>
     Idle,
 
+    /// <summary>Le volet montre ses choix : des propositions, ou toute la fiche récrite.</summary>
+    Choosing,
+
     /// <summary>La fenêtre d'avant le premier envoi est ouverte.</summary>
     Confirming,
 
@@ -27,6 +30,12 @@ public enum AssistantPhase
 
     /// <summary>Une panne : <see cref="AssistantSheetViewModel.FailureTitle"/> la dit.</summary>
     Failed,
+
+    /// <summary>La fiche récrite se compare à celle d'aujourd'hui, à la place de l'éditeur.</summary>
+    Comparing,
+
+    /// <summary>Les blocs pris viennent d'être écrits.</summary>
+    Rewritten,
 }
 
 /// <summary>La fiche en cours d'écriture, vue par l'assistant : son titre, son texte, et la façon d'y écrire.</summary>
@@ -35,7 +44,11 @@ public enum AssistantPhase
 /// <param name="Text">Le Markdown en cours, dernière frappe comprise ; rien s'il ne peut pas être lu.</param>
 /// <param name="Replace">Remplace un extrait par un texte, d'un geste qu'Annuler défait ; faux si l'extrait n'y est plus.</param>
 /// <param name="Undo">Défait le dernier geste de l'éditeur.</param>
-public sealed record AssistantSheetTarget(Func<string?> Root, Func<string> Title, Func<Task<string?>> Text, Func<string, string, Task<bool>> Replace, Action Undo);
+public sealed record AssistantSheetTarget(Func<string?> Root, Func<string> Title, Func<Task<string?>> Text, Func<string, string, Task<bool>> Replace, Action Undo)
+{
+    /// <summary>Les textes auxquels tiennent les passages et les définitions de la fiche : récrire leur bloc les détache.</summary>
+    public Func<IReadOnlyList<string>> Anchors { get; init; } = () => [];
+}
 
 /// <summary>Un filtre du volet : toutes les cartes, ou une famille.</summary>
 public sealed partial class AssistantFilter(AssistantProposalKind? kind) : ObservableObject
@@ -169,7 +182,7 @@ public sealed partial class AssistantSheetViewModel : ObservableObject, IDisposa
     [ObservableProperty]
     public partial bool IsAvailable { get; private set; }
 
-    /// <summary>Le volet est ouvert ; l'ouvrir sans proposition lance la demande.</summary>
+    /// <summary>Le volet est ouvert ; ouvert sans rien de demandé, il montre ses choix.</summary>
     [ObservableProperty]
     public partial bool IsOpen { get; set; }
 
@@ -184,6 +197,11 @@ public sealed partial class AssistantSheetViewModel : ObservableObject, IDisposa
     [NotifyPropertyChangedFor(nameof(IsProposing))]
     [NotifyPropertyChangedFor(nameof(HasFoot))]
     [NotifyPropertyChangedFor(nameof(CanAskAgain))]
+    [NotifyPropertyChangedFor(nameof(IsChoosing))]
+    [NotifyPropertyChangedFor(nameof(IsComparing))]
+    [NotifyPropertyChangedFor(nameof(IsRewritten))]
+    [NotifyPropertyChangedFor(nameof(CanChooseAgain))]
+    [NotifyPropertyChangedFor(nameof(CanValidateRewrite))]
     [NotifyPropertyChangedFor(nameof(IsEmpty))]
     [NotifyPropertyChangedFor(nameof(IsFailed))]
     [NotifyCanExecuteChangedFor(nameof(StopCommand))]
@@ -288,8 +306,11 @@ public sealed partial class AssistantSheetViewModel : ObservableObject, IDisposa
     {
         _asking?.Cancel();
         IsOpen = false;
-        if (Phase is AssistantPhase.Asking or AssistantPhase.Confirming)
+        if (Phase is AssistantPhase.Asking or AssistantPhase.Confirming or AssistantPhase.Choosing or AssistantPhase.Comparing or AssistantPhase.Rewritten)
         {
+            // Une comparaison quittée ne revient pas : elle visait le texte d'alors, et l'éditeur n'est plus là pour défaire.
+            ForgetRewrite();
+            _rewritten = 0;
             Phase = AssistantPhase.Idle;
         }
         if (_undoable is { } accepted)
@@ -304,6 +325,9 @@ public sealed partial class AssistantSheetViewModel : ObservableObject, IDisposa
     /// <summary>« Redemander » a un sens : une réponse, ou une panne, est à l'écran.</summary>
     public bool CanAskAgain => Phase is AssistantPhase.Proposing or AssistantPhase.Empty or AssistantPhase.Failed;
 
+    /// <summary>La carte « Des propositions » ou « Réécrire toute la fiche » qui a mené ici.</summary>
+    public bool WantsRewrite => _wantsRewrite;
+
     /// <summary>Referme le volet ; les cartes restent pour sa réouverture.</summary>
     [RelayCommand]
     private void Close() => IsOpen = false;
@@ -312,11 +336,14 @@ public sealed partial class AssistantSheetViewModel : ObservableObject, IDisposa
     [RelayCommand]
     private async Task AskAsync()
     {
-        if (!IsAvailable || Phase is AssistantPhase.Asking or AssistantPhase.Confirming)
+        if (!IsAvailable || Phase is AssistantPhase.Asking or AssistantPhase.Confirming or AssistantPhase.Comparing)
         {
             return;
         }
-        Clear();
+        if (!_wantsRewrite)
+        {
+            Clear();
+        }
         if (await _sheet.Text().ConfigureAwait(true) is not { } text)
         {
             Fail(AssistantText.NotRead, string.Empty);
@@ -329,7 +356,9 @@ public sealed partial class AssistantSheetViewModel : ObservableObject, IDisposa
         }
         var preferences = _machine.Current;
         _text = text;
-        _request = AssistantProposals.Request(preferences.AssistantTexts, _sheet.Title(), text);
+        _request = _wantsRewrite
+            ? AssistantRewrite.Request(preferences.AssistantTexts, _sheet.Title(), text)
+            : AssistantProposals.Request(preferences.AssistantTexts, _sheet.Title(), text);
         if (AssistantAccess.AsksBeforeSending(preferences, _sheet.Root() ?? string.Empty))
         {
             var about = AssistantContexts.Of(preferences.AssistantTexts, AssistantContextKind.AboutMe);
@@ -487,9 +516,10 @@ public sealed partial class AssistantSheetViewModel : ObservableObject, IDisposa
 
     partial void OnIsOpenChanged(bool value)
     {
-        if (value && Phase == AssistantPhase.Idle)
+        if (value && Phase == AssistantPhase.Idle && IsAvailable)
         {
-            AskCommand.Execute(null);
+            Header = AssistantText.Button;
+            Phase = AssistantPhase.Choosing;
         }
     }
 
@@ -534,6 +564,24 @@ public sealed partial class AssistantSheetViewModel : ObservableObject, IDisposa
                 return;
             }
             Fail(AssistantText.FailureTitle(answer.Failure), AssistantText.FailureHelp(answer.Failure), answer.Failure is AssistantFailure.NotFound or AssistantFailure.NotSignedIn);
+            return;
+        }
+        if (_wantsRewrite)
+        {
+            if (AssistantRewrite.Read(answer.Text, _text) is not { } rewritten)
+            {
+                Fail(AssistantText.FailureTitle(AssistantFailure.Unreadable), AssistantText.FailureHelp(AssistantFailure.Unreadable));
+            }
+            else if (Compare(rewritten))
+            {
+                Phase = AssistantPhase.Comparing;
+            }
+            else
+            {
+                EmptyTitle = AssistantText.RewriteNothing;
+                EmptyHelp = AssistantText.RewriteNothingHelp;
+                Phase = AssistantPhase.Empty;
+            }
             return;
         }
         if (AssistantProposals.Read(answer.Text, _text) is not { } proposals)

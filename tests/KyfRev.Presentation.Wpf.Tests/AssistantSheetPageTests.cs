@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -28,9 +29,9 @@ public sealed class AssistantSheetPageTests
     {
         private readonly UiThread _ui = new();
 
-        public Scene(double width, ThemeKind theme, bool silent = true)
+        public Scene(double width, ThemeKind theme, bool silent = true, string sheet = Sheet)
         {
-            Vault = new ReadingVault(Sheet, passage: false);
+            Vault = new ReadingVault(sheet, passage: false);
             Store.Stored = new MachinePreferences
             {
                 AssistantEnabled = true,
@@ -122,6 +123,14 @@ public sealed class AssistantSheetPageTests
         toggle.IsChecked = true;
         TestShell.Flush();
 
+        var choices = scene.SheetPage.AssistantSide;
+        Assert.IsTrue(scene.Assistant.IsChoosing && choices.ChoicesPanel.IsVisible && choices.ChoicePropose.IsVisible && choices.ChoiceRewrite.IsVisible);
+        Assert.IsFalse(choices.ChooseAgainButton.IsVisible || choices.AskAgainIcon.IsVisible);
+        Assert.IsEmpty(scene.Engine.Asked, "rien ne part avant le choix");
+        scene.Capture(name + "-choix");
+        choices.ChoicePropose.Command.Execute(null);
+        TestShell.Flush();
+
         Assert.IsTrue(scene.Assistant.IsAsking);
         Assert.IsTrue(scene.Page.ShowsAssistantSide && scene.SheetPage.AssistantSide.IsVisible);
         Assert.IsFalse(scene.SheetPage.AssistantDrawer.IsVisible);
@@ -189,6 +198,10 @@ public sealed class AssistantSheetPageTests
         Assert.AreEqual(Visibility.Visible, entry.Visibility);
 
         entry.IsChecked = true;
+        TestShell.Flush();
+        Assert.IsTrue(scene.SheetPage.AssistantDrawer.ChoicesPanel.IsVisible);
+        scene.Capture(name + "-choix");
+        scene.Assistant.ProposeCommand.Execute(null);
         scene.Engine.Answers(AssistantAnswer.Of(Answer));
         TestShell.Flush();
 
@@ -212,7 +225,7 @@ public sealed class AssistantSheetPageTests
     {
         using var scene = new Scene(1280, ThemeKind.Light, silent: false);
 
-        scene.Assistant.IsOpen = true;
+        scene.Assistant.Open();
         TestShell.Flush();
 
         var dialog = scene.SheetPage.AssistantConfirm;
@@ -249,6 +262,79 @@ public sealed class AssistantSheetPageTests
         TestShell.Flush();
         Assert.IsFalse(scene.Assistant.IsOpen);
         Assert.HasCount(1, scene.Engine.Asked);
+    }
+
+    private const string Long =
+        "# Routage inter-VLAN\n\nLe routage inter-VLAN c'est quand on fait passer le trafic d'un VLAN à un autre VLAN, vu que sinon les VLAN peuvent pas se parler entre eux.\n\n"
+        + "Avec la méthode router-on-a-stick, un seul port du routeur est relié au switch en trunk, et on crée une sous-interface par VLAN avec l'encapsulation 802.1Q.\n\n"
+        + "| Commande | Rôle |\n|---|---|\n| encapsulation dot1Q 10 | VLAN 10 |\n\nLimite : ça marche mais c'est pas terrible quand y a beaucoup de trafic.\n";
+
+    private const string First = "Le routage inter-VLAN fait passer le trafic d'un VLAN à un autre : **sans lui, deux VLAN ne communiquent pas**.";
+
+    private const string Second = "Router-on-a-stick : un seul port du routeur rejoint le switch en **trunk** ; chaque VLAN y reçoit une sous-interface, encapsulée en **802.1Q**.";
+
+    private const string Third = "Limite : tout le trafic entre VLAN passe par un seul lien, qui sature vite.";
+
+    private const string LongRewritten =
+        "# Routage inter-VLAN\n\n" + First + "\n\n" + Second + "\n\n| Commande | Rôle |\n|---|---|\n| encapsulation dot1Q 10 | VLAN 10 |\n\n" + Third;
+
+    [STATestMethod]
+    [DataRow(1280, ThemeKind.Light)]
+    [DataRow(1280, ThemeKind.Dark)]
+    [DataRow(470, ThemeKind.Light)]
+    [DataRow(470, ThemeKind.Dark)]
+    public void The_rewritten_sheet_compares_in_place_of_the_editor_and_validating_writes_once(int width, ThemeKind theme)
+    {
+        using var scene = new Scene(width, theme, sheet: Long);
+        var name = "assistant-reecrire-" + width + "-" + (theme == ThemeKind.Dark ? "sombre" : "clair");
+        var narrow = width < 880;
+        var compare = scene.SheetPage.AssistantCompareView;
+        Assert.IsFalse(compare.IsVisible);
+
+        scene.Assistant.IsOpen = true;
+        TestShell.Flush();
+        scene.Assistant.RewriteCommand.Execute(null);
+        scene.Engine.Answers(AssistantAnswer.Of(JsonSerializer.Serialize(new { fiche = LongRewritten })));
+        TestShell.Flush();
+
+        Assert.IsTrue(scene.Page.ShowsAssistantCompare && compare.IsVisible);
+        Assert.IsTrue(scene.SheetPage.EditorView.PageCovered, "la comparaison se pose sur le texte : l'éditeur le sait");
+        Assert.IsFalse(scene.SheetPage.AssistantSide.IsVisible || scene.SheetPage.AssistantDrawer.IsVisible, "le temps du choix, la comparaison a toute la place");
+        Assert.AreEqual(5, compare.RowsList.Items.Count);
+        Assert.AreEqual("3 blocs changés sur 5 · 3 pris", compare.SummaryLine.Text);
+        Assert.AreEqual((!narrow, !narrow, narrow, narrow), (compare.WideActions.IsVisible, compare.Columns.IsVisible, compare.NarrowActions.IsVisible, compare.NarrowTakeAll.IsVisible));
+        var validate = narrow ? compare.NarrowValidate : compare.ValidateRewriteButton;
+        Assert.AreEqual("Valider la bascule · 3", validate.Content);
+        Assert.IsTrue(compare.ActualWidth <= width && compare.ActualHeight > 300);
+        scene.Capture(name);
+
+        scene.Assistant.RewriteRows[1].IsTaken = false;
+        TestShell.Flush();
+        Assert.AreEqual("Valider la bascule · 2", validate.Content);
+        scene.Capture(name + "-un-garde");
+        validate.Command.Execute(null);
+        TestShell.Flush();
+
+        var expected = Long.Replace(Long.Split("\n\n")[2], Second, StringComparison.Ordinal).Replace(Long.Split("\n\n")[4].TrimEnd('\n'), Third, StringComparison.Ordinal);
+        Assert.AreEqual(expected, scene.Text, "les blocs pris sont écrits, le bloc gardé et le tableau ne bougent pas");
+        Assert.IsFalse(compare.IsVisible || scene.SheetPage.EditorView.PageCovered);
+        var pane = narrow ? scene.SheetPage.AssistantDrawer : scene.SheetPage.AssistantSide;
+        Assert.IsTrue(pane.IsVisible && pane.RewrittenPanel.IsVisible && pane.ChooseAgainButton.IsVisible);
+        Assert.AreEqual(AssistantText.Rewritten(2), pane.RewrittenLine.Text);
+        scene.Capture(name + "-recrite");
+
+        pane.UndoRewriteButton.Command.Execute(null);
+        TestShell.Flush();
+        Assert.AreEqual(Long, scene.Text, "un seul Annuler défait toute la bascule");
+        Assert.IsTrue(pane.ChoicesPanel.IsVisible);
+
+        scene.Assistant.RewriteCommand.Execute(null);
+        scene.Engine.Answers(AssistantAnswer.Of(JsonSerializer.Serialize(new { fiche = LongRewritten })));
+        TestShell.Flush();
+        (narrow ? compare.NarrowCancel : compare.CancelRewriteButton).Command.Execute(null);
+        TestShell.Flush();
+        Assert.IsFalse(compare.IsVisible);
+        Assert.AreEqual(Long, scene.Text);
     }
 
     [STATestMethod]
