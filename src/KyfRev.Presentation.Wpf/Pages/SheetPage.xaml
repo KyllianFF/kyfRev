@@ -588,6 +588,11 @@
             </ContentControl>
           </UniformGrid>
 
+          <!-- La réponse de l'assistant sur un passage choisi (rangée 47B) : sous le texte, qui reste visible au-dessus. Repliée
+               tant qu'elle n'a rien à dire : un essai qui vise le texte ne doit pas la toucher. -->
+          <pages:AssistantPassageCard x:Name="AssistantPassage" DockPanel.Dock="Bottom" DataContext="{Binding Assistant}" MaxWidth="760" Margin="0,8,10,8" Visibility="Collapsed"
+                                      kyf:Transitions.Shown="{Binding DataContext.ShowsAssistantPassage, RelativeSource={RelativeSource AncestorType=UserControl}, FallbackValue=False}" kyf:Transitions.ShownFrom="Bottom" />
+
           <!-- La fiche défile seule, avec son titre. Sa vue prend toute la largeur libre : la barre de défilement est au bord
                droit de la fenêtre, et le texte reste une colonne à largeur de lecture, centrée (TextMaxWidth). -->
           <Grid x:Name="SheetArea">

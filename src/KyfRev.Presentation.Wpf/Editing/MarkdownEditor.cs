@@ -466,6 +466,12 @@ internal sealed class MarkdownEditor : TextEditor, IEditorSurface
             e.Handled = true;
             InsertLineBreak();
         }
+        else if (key == Key.Space && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            // Ctrl+Espace : les actions de l'assistant sur la sélection, ou sur le paragraphe du curseur.
+            e.Handled = true;
+            OpenAssistantMenu();
+        }
         else if (key == Key.Tab && Keyboard.Modifiers is ModifierKeys.None or ModifierKeys.Shift)
         {
             e.Handled = true;
@@ -632,6 +638,47 @@ internal sealed class MarkdownEditor : TextEditor, IEditorSurface
         }
     }
 
+    /// <inheritdoc/>
+    public KyfRev.Presentation.Wpf.Pages.AssistantSheetViewModel? Assistant { get; set; }
+
+    /// <summary>
+    /// Les actions de l'assistant à cet endroit : sur la sélection si elle contient l'endroit, sinon sur son paragraphe
+    /// (les lignes qui se suivent sans ligne vide). Aucune dans un bloc de code.
+    /// </summary>
+    internal IReadOnlyList<Control> AssistantItemsAt(int offset)
+    {
+        var (selection, paragraph) = PassageAt(offset);
+        return KyfRev.Presentation.Wpf.Pages.AssistantMenus.Items(Assistant, selection, paragraph);
+    }
+
+    /// <summary>Ctrl+Espace : les actions de l'assistant, en menu, sur la sélection ou le paragraphe du curseur ; rien sans action.</summary>
+    internal ContextMenu? OpenAssistantMenu() =>
+        KyfRev.Presentation.Wpf.Pages.AssistantMenus.Open(this, AssistantItemsAt(TextArea.Caret.Offset), () => TextArea.Focus());
+
+    /// <summary>La sélection et les paragraphes qu'elle touche, à cet endroit ; rien dans un bloc de code.</summary>
+    internal (string? Selection, string? Paragraph) PassageAt(int offset)
+    {
+        var (from, to) = SelectionLength > 0 && offset >= SelectionStart && offset <= SelectionStart + SelectionLength
+            ? (SelectionStart, SelectionStart + SelectionLength)
+            : (offset, offset);
+        if (IsInFence(from) || IsInFence(to))
+        {
+            return (null, null);
+        }
+        var first = Document.GetLineByOffset(from);
+        while (first.PreviousLine is { } before && !string.IsNullOrWhiteSpace(Document.GetText(before)) && !IsInFence(before.Offset))
+        {
+            first = before;
+        }
+        var last = Document.GetLineByOffset(to);
+        while (last.NextLine is { } after && !string.IsNullOrWhiteSpace(Document.GetText(after)) && !IsInFence(after.Offset))
+        {
+            last = after;
+        }
+        var paragraph = Document.GetText(first.Offset, last.EndOffset - first.Offset);
+        return (to > from ? Document.GetText(from, to - from) : null, paragraph);
+    }
+
     /// <summary>Les éléments du menu à cet endroit du texte.</summary>
     internal IReadOnlyList<Control> MenuItemsAt(int offset)
     {
@@ -667,6 +714,11 @@ internal sealed class MarkdownEditor : TextEditor, IEditorSurface
                 };
                 items.Add(add);
             }
+        }
+        if (KyfRev.Presentation.Wpf.Pages.AssistantMenus.Entry(Assistant, PassageAt(offset).Selection, PassageAt(offset).Paragraph) is { } assistant)
+        {
+            items.Add(new Separator());
+            items.Add(assistant);
         }
         return items;
     }

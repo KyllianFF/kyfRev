@@ -880,6 +880,10 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
             case MenuEvent menu:
                 _ = OpenMenuAsync(menu);
                 break;
+            case AssistantEvent passage:
+                LastMenuItems = [.. KyfRev.Presentation.Wpf.Pages.AssistantMenus.Items(Assistant, passage.Selection, passage.Paragraph)];
+                KyfRev.Presentation.Wpf.Pages.AssistantMenus.Open(this, LastMenuItems, () => _view.Focus());
+                break;
             case PagesEvent pages:
                 CurrentPage = Math.Clamp(pages.Current, 0, Math.Max(0, pages.Count));
                 PagesChanged?.Invoke(this, Math.Max(0, pages.Count));
@@ -895,6 +899,9 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
 
     /// <summary>Écrit le titre Markdown de l'image à cet endroit ; sans titre, elle n'a plus de masques.</summary>
     public void SetImageTitle(int position, string? title) => Post(new SetImageTitleRequest(position, title));
+
+    /// <inheritdoc/>
+    public KyfRev.Presentation.Wpf.Pages.AssistantSheetViewModel? Assistant { get; set; }
 
     /// <summary>Les éléments du menu natif, selon ce que la page a dit de l'endroit visé.</summary>
     internal List<Control> MenuItems(MenuEvent menu, SpellingCorrection? correction)
@@ -1042,6 +1049,12 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
             items.Add(Item(EditingText.DeleteRow, new TableActionRequest("deleteRow")));
             items.Add(Item(EditingText.DeleteColumn, new TableActionRequest("deleteColumn")));
             items.Add(Item(EditingText.DeleteTable, new TableActionRequest("deleteTable")));
+        }
+        if (!menu.InCode && KyfRev.Presentation.Wpf.Pages.AssistantMenus.Entry(Assistant, menu.Selection, menu.Paragraph) is { } assistant)
+        {
+            // L'assistant vient en dernier, comme l'entrée « Fiche » du menu de lecture (rangée 47B).
+            items.Add(new Separator());
+            items.Add(assistant);
         }
         return items;
     }

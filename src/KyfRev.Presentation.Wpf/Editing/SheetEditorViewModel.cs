@@ -245,6 +245,16 @@ internal interface IEditorSurface
     /// <summary>Une touche pour la liste des fiches.</summary>
     event EventHandler<Key>? ListKeyPressed;
 
+    /// <summary>
+    /// L'assistant de la fiche : le clic droit du texte et Ctrl+Espace lui confient le passage choisi (rangée 47B). Un champ
+    /// qui n'a pas de menu n'en fait rien.
+    /// </summary>
+    KyfRev.Presentation.Wpf.Pages.AssistantSheetViewModel? Assistant
+    {
+        get => null;
+        set { }
+    }
+
     /// <summary>Le Markdown actuel de la fiche, avec des fins de ligne « \n ».</summary>
     string Text { get; }
 
@@ -806,6 +816,8 @@ public sealed partial class SheetEditorViewModel : ObservableObject
     [ObservableProperty]
     public partial KyfRev.Presentation.Wpf.Pages.AssistantSheetViewModel? Assistant { get; set; }
 
+    partial void OnAssistantChanged(KyfRev.Presentation.Wpf.Pages.AssistantSheetViewModel? value) => _surface?.Assistant = value;
+
     /// <summary>Le Markdown en cours, dernière frappe comprise, sans la ligne de mise en page ; rien si le champ ne répond pas.</summary>
     internal async Task<string?> CurrentTextAsync() =>
         _surface is { } surface && await surface.SyncAsync().ConfigureAwait(true) ? surface.Text : null;
@@ -1043,6 +1055,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
             surface.ExerciseSettingsAsked += OnExerciseSettingsAsked;
             surface.SaveAsked += OnSaveAsked;
             surface.ListKeyPressed += OnListKey;
+            surface.Assistant = Assistant;
         }
         else
         {
@@ -1055,6 +1068,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
             surface.ExerciseSettingsAsked -= OnExerciseSettingsAsked;
             surface.SaveAsked -= OnSaveAsked;
             surface.ListKeyPressed -= OnListKey;
+            surface.Assistant = null;
         }
     }
 

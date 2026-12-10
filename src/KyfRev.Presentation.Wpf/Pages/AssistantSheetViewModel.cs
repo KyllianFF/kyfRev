@@ -216,7 +216,7 @@ public sealed partial class AssistantSheetViewModel : ObservableObject, IDisposa
     public partial AssistantPhase Phase { get; private set; }
 
     /// <summary>La fenêtre d'avant le premier envoi est ouverte.</summary>
-    public bool IsConfirming => Phase == AssistantPhase.Confirming;
+    public bool IsConfirming => Phase == AssistantPhase.Confirming || PassagePhase == AssistantPassagePhase.Confirming;
 
     /// <summary>La demande est partie.</summary>
     public bool IsAsking => Phase == AssistantPhase.Asking;
@@ -304,6 +304,9 @@ public sealed partial class AssistantSheetViewModel : ObservableObject, IDisposa
         _asking?.Cancel();
         _asking?.Dispose();
         _asking = null;
+        _askingPassage?.Cancel();
+        _askingPassage?.Dispose();
+        _askingPassage = null;
     }
 
     /// <summary>
@@ -313,6 +316,9 @@ public sealed partial class AssistantSheetViewModel : ObservableObject, IDisposa
     public void Leave()
     {
         _asking?.Cancel();
+        // La carte d'un passage visait le texte de l'éditeur, qui n'est plus là.
+        _askingPassage?.Cancel();
+        ForgetPassage();
         IsOpen = false;
         if (Phase is AssistantPhase.Asking or AssistantPhase.Confirming or AssistantPhase.Choosing or AssistantPhase.Comparing or AssistantPhase.Rewritten or AssistantPhase.Splitting)
         {
@@ -345,7 +351,7 @@ public sealed partial class AssistantSheetViewModel : ObservableObject, IDisposa
     [RelayCommand]
     private async Task AskAsync()
     {
-        if (!IsAvailable || Phase is AssistantPhase.Asking or AssistantPhase.Confirming or AssistantPhase.Comparing or AssistantPhase.Splitting)
+        if (!IsAvailable || Phase is AssistantPhase.Asking or AssistantPhase.Confirming or AssistantPhase.Comparing or AssistantPhase.Splitting || PassagePhase == AssistantPassagePhase.Confirming)
         {
             return;
         }
@@ -398,6 +404,17 @@ public sealed partial class AssistantSheetViewModel : ObservableObject, IDisposa
     [RelayCommand]
     private async Task AnswerConfirmAsync(bool send)
     {
+        if (PassagePhase == AssistantPassagePhase.Confirming && _passageRequest is { } onPassage)
+        {
+            if (!send)
+            {
+                ForgetPassage();
+                return;
+            }
+            Silent();
+            await SendPassageAsync(onPassage).ConfigureAwait(true);
+            return;
+        }
         if (Phase != AssistantPhase.Confirming || _request is not { } request)
         {
             return;
@@ -408,11 +425,17 @@ public sealed partial class AssistantSheetViewModel : ObservableObject, IDisposa
             IsOpen = false;
             return;
         }
+        Silent();
+        await SendAsync(request).ConfigureAwait(true);
+    }
+
+    /// <summary>« Ne plus me le demander pour ce coffre » était cochée : c'est retenu sur ce poste.</summary>
+    private void Silent()
+    {
         if (Silence && _sheet.Root() is { Length: > 0 } root)
         {
             _machine.Update(p => p with { AssistantVaults = p.AssistantVaults.With(root, AssistantAccess.Silent) });
         }
-        await SendAsync(request).ConfigureAwait(true);
     }
 
     /// <summary>Arrête la demande en cours.</summary>
@@ -547,6 +570,7 @@ public sealed partial class AssistantSheetViewModel : ObservableObject, IDisposa
     partial void OnIsNarrowChanged(bool value)
     {
         OnPropertyChanged(nameof(HasFoot));
+        OnPropertyChanged(nameof(CanInsertBelow));
         Show();
     }
 
@@ -555,7 +579,7 @@ public sealed partial class AssistantSheetViewModel : ObservableObject, IDisposa
     private void Refresh()
     {
         IsAvailable = AssistantAccess.IsAllowed(_machine.Current, _sheet.Root() ?? string.Empty);
-        if (!IsAvailable && IsOpen)
+        if (!IsAvailable && (IsOpen || PassagePhase != AssistantPassagePhase.None))
         {
             Leave();
         }

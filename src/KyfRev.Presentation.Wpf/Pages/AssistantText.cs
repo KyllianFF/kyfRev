@@ -467,6 +467,51 @@ public static class AssistantText
     /// <summary>« Reformuler · 2 ».</summary>
     public static string FilterOf(string name, int count) => string.Create(CultureInfo.CurrentCulture, $"{name} · {count}");
 
+    /// <summary>L'entrée du clic droit du texte, en Écrire (rangée 47B).</summary>
+    public const string MenuEntry = "Assistant";
+
+    /// <summary>Le raccourci qui ouvre les mêmes actions sur la sélection.</summary>
+    public const string MenuKey = "Ctrl+Espace";
+
+    /// <summary>Écrit la réponse à la place du passage.</summary>
+    public const string Replace = "Remplacer";
+
+    /// <summary>Écrit la réponse sous le paragraphe.</summary>
+    public const string InsertBelow = "Insérer dessous";
+
+    /// <summary>Redemande.</summary>
+    public const string AnotherVersion = "Autre version";
+
+    /// <summary>Ferme la carte sans rien écrire.</summary>
+    public const string CancelPassage = "Annuler";
+
+    /// <summary>Pendant la demande sur un passage.</summary>
+    public const string PassageAsking = "L'assistant lit ce passage…";
+
+    /// <summary>La zone de la demande libre.</summary>
+    public const string FreeBox = "Que faire de ce passage ?";
+
+    /// <summary>La carte d'un passage, pour les lecteurs d'écran.</summary>
+    public const string PassageCard = "Réponse de l'assistant sur le passage";
+
+    /// <summary>Un paragraphe trop long pour partir comme un passage.</summary>
+    public const string PassageTooLong = "Ce passage est trop long pour être envoyé seul. Choisissez-en une partie, ou ouvrez le volet de l'assistant.";
+
+    /// <summary>« Reformuler », « Simplifier »… : l'entrée du menu et le titre de la carte.</summary>
+    public static string ActionOf(AssistantSelectionAction action) => action switch
+    {
+        AssistantSelectionAction.Rephrase => "Reformuler",
+        AssistantSelectionAction.Simplify => "Simplifier",
+        AssistantSelectionAction.Expand => "Développer",
+        AssistantSelectionAction.Correct => "Corriger l'orthographe",
+        AssistantSelectionAction.Mask => "Masquer l'essentiel",
+        AssistantSelectionAction.Define => "Définir ce mot",
+        _ => "Demander autre chose…",
+    };
+
+    /// <summary>« Un passage de la fiche « Mitose » ».</summary>
+    public static string ConfirmPassage(string title) => string.Create(CultureInfo.CurrentCulture, $"Un passage de la fiche « {title} », et son paragraphe");
+
     /// <summary>« La fiche « Mitose » ».</summary>
     public static string ConfirmSheet(string title) => string.Create(CultureInfo.CurrentCulture, $"La fiche « {title} »");
 
