@@ -33,6 +33,13 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   défait), « Annuler » ne touche à rien. Schémas, blocs de code, tableaux, images et lexique ne sont jamais récrits, même
   si l'assistant y a touché. Un bloc auquel tient un passage est gardé au départ, avec un avertissement. En fenêtre
   étroite, une carte par bloc avec « Avant / Après ». Ses consignes se règlent dans les Paramètres (« Réécrire la fiche »).
+- Revue d'un schéma réseau (rangée 47C) : dans l'éditeur de schémas en mode avancé, « Revue » ouvre un volet de points de
+  vigilance numérotés comme sur le plan, en trois familles. La cohérence (adresses en double, masques, VLAN) et les câbles
+  qui se croisent sont calculés par l'éditeur, sans assistant ; la sécurité se demande à l'assistant, à qui ne partent que
+  les noms, les types, les adresses, les VLAN et les liens, après la fenêtre du premier envoi. « Montrer » amène l'élément
+  au centre, « Corriger… » ouvre ses propriétés, « Ignorer » retire le point pour ce schéma. « Proposer une disposition »
+  montre le plan rangé par niveaux avant de l'appliquer : seules les places changent. En fenêtre étroite, un tiroir montre
+  un point à la fois.
 - Assistant, sur un passage choisi (rangée 47B) : en Écrire, le clic droit du texte gagne une entrée « Assistant », et
   Ctrl+Espace ouvre les mêmes actions : reformuler, simplifier, développer, corriger l'orthographe, masquer l'essentiel,
   définir ce mot (pour un à trois mots) et une demande libre. Sans sélection, l'action vise le paragraphe du curseur.

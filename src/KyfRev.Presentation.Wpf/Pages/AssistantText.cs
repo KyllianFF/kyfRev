@@ -467,6 +467,18 @@ public static class AssistantText
     /// <summary>« Reformuler · 2 ».</summary>
     public static string FilterOf(string name, int count) => string.Create(CultureInfo.CurrentCulture, $"{name} · {count}");
 
+    /// <summary>La description d'un schéma est trop longue pour partir.</summary>
+    public const string SchemaTooLong = "Ce schéma est trop grand pour être confié entier à l'assistant.";
+
+    /// <summary>La fenêtre d'avant le premier envoi d'un schéma : ce qui part.</summary>
+    public const string ConfirmSchemaIntro = "Voici ce qui part de ce schéma : les noms, les types, les adresses, les VLAN et les liens. Ni les notes, ni l'inventaire, ni les configurations jointes.";
+
+    /// <summary>La fenêtre d'avant le premier envoi d'un schéma : vers qui.</summary>
+    public const string ConfirmSchemaWhere = "Vers : Claude Code de ce poste, puis Anthropic, avec votre abonnement. Rien d'autre du coffre ne part : ni les fiches, ni les autres schémas, ni votre suivi.";
+
+    /// <summary>« Le schéma « Siège » ».</summary>
+    public static string ConfirmSchema(string title) => string.Create(CultureInfo.CurrentCulture, $"Le schéma « {title} »");
+
     /// <summary>L'entrée du clic droit du texte, en Écrire (rangée 47B).</summary>
     public const string MenuEntry = "Assistant";
 

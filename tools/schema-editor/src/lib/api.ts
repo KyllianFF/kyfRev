@@ -158,6 +158,19 @@ export const api = {
   ouvrirFicheA: (id: string, debut: number, fin: number) => appeler<null>("ouvrirFicheA", id, debut, fin),
   /** Les fiches où un équipement du coffre est marqué (34D), d'après le réglage de son schéma enregistré. */
   fichesEquipement: (schema: string, equipement: string) => appeler<FicheQuiEnParle[]>("fichesEquipement", schema, equipement),
+  /** L'assistant (47C) : peut-il servir dans ce coffre, et qui répond. */
+  assistantSchema: () => appeler<{ disponible: boolean; moteur: string }>("assistantSchema"),
+  /**
+   * La revue d'un schéma par l'assistant : sa description part (noms, types, adresses, VLAN, liens), après la fenêtre de
+   * l'application la première fois. « ok » avec des constats, « annule » si rien n'est parti, « panne » avec ce qu'il faut en dire.
+   */
+  revueSchema: (titre: string, description: string, elements: readonly string[]) =>
+    appeler<
+      | { etat: "ok"; constats: { famille: "securite" | "lisibilite"; element: string; titre: string; detail: string }[] }
+      | { etat: "annule" }
+      | { etat: "panne"; titre: string; aide: string }
+    >("revueSchema", titre, description, elements),
+  arreterRevueSchema: () => appeler<null>("arreterRevueSchema"),
   editeurFerme: () => appeler<null>("editeurFerme"),
   /** L'issue d'un schéma refait de mémoire (34C), pour la révision de la fiche d'où il a été ouvert ; écrite à la fermeture. */
   issueMemoire: (issue: "valide" | "oublie") => appeler<null>("issueMemoire", issue),

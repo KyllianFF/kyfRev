@@ -602,6 +602,11 @@ export type Schema = {
    * VLAN) : seul ce qui diffère s'écrit, et un schéma qui garde le défaut n'a pas la clé.
    */
   marquage?: Partial<Marquage>;
+  /**
+   * Les points de la revue ignorés pour ce schéma (47C), par leur clé : ils ne reviennent pas à la revue suivante. La clé
+   * n'est écrite que s'il y en a ; une version qui ne la connaît pas la perd en réécrivant le schéma.
+   */
+  revueIgnores?: string[];
 };
 
 /** Le tracé des câbles d'un schéma (37C) : droits, à angle ou courbes. */
