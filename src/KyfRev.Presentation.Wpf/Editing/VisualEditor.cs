@@ -123,6 +123,7 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
     private ISpelling? _spelling;
     private readonly Queue<EditorRequest> _pending = new();
     private readonly Dictionary<int, TaskCompletionSource> _syncs = [];
+    private readonly Dictionary<int, TaskCompletionSource<bool>> _excerpts = [];
     private bool _ready;
     private bool _stale;
     private bool _themeQueued;
@@ -618,6 +619,23 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
     }
 
     /// <inheritdoc/>
+    public async Task<bool> ReplaceExcerptAsync(string excerpt, string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        if (!_ready || _disposed || string.IsNullOrEmpty(excerpt))
+        {
+            return false;
+        }
+        var id = ++_lastSync;
+        var answered = new TaskCompletionSource<bool>();
+        _excerpts[id] = answered;
+        Post(new ReplaceExcerptRequest(id, excerpt, text));
+        await Task.WhenAny(answered.Task, Task.Delay(SyncPatience)).ConfigureAwait(true);
+        _excerpts.Remove(id);
+        return answered.Task.IsCompleted && await answered.Task.ConfigureAwait(true);
+    }
+
+    /// <inheritdoc/>
     public void ReplaceAll(string text)
     {
         Text = text;
@@ -823,6 +841,12 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
                 if (text.Id is { } id && _syncs.TryGetValue(id, out var answered))
                 {
                     answered.TrySetResult();
+                }
+                break;
+            case ExcerptEvent excerpt:
+                if (_excerpts.TryGetValue(excerpt.Id, out var replaced))
+                {
+                    replaced.TrySetResult(excerpt.Done);
                 }
                 break;
             case SaveEvent:

@@ -1265,7 +1265,7 @@ public sealed partial class ReadingTests
             // À l'écriture, le « ⋯ » du ruban reçoit les mêmes choix.
             var ribbon = Descendants(window).OfType<SheetPage>().Single().Ribbon;
             var ribbonItems = ribbon.ViewMenu.Items.OfType<MenuItem>().ToList();
-            Assert.HasCount(6, ribbonItems, "avec « Partager… », qui suit ce choix");
+            Assert.HasCount(7, ribbonItems, "avec « Partager… », qui suit ce choix, et « Assistant », caché sans assistant");
             Assert.IsTrue(ribbonItems[3].IsChecked, "le plan ouvert se voit aussi dans le menu du ruban");
             ribbonItems[3].IsChecked = false;
             Assert.IsFalse(page.IsOutlineOn);
@@ -1391,7 +1391,12 @@ internal sealed class ReadingVault : IDisposable
 
     public FakeSpelling Spelling { get; } = new();
 
-    public SheetPageViewModel Page(bool markdown = true, bool revising = false, Func<bool>? activeRecall = null, ISpeech? speech = null, INetworkSchemas? schemas = null, bool words = false, SheetSharingViewModel? sharing = null, Func<ReadingColumn>? column = null, SheetActionsViewModel? actions = null, string? sheet = null, PageSetupViewModel? pageSetup = null) => new(App.Sheets, App.Annotations, Bar, sheet ?? SheetId, () => Backs++, OpenedSheets.Add, Links, sheet => new SheetEditorViewModel(sheet, App.Editing, App.Sheets, new EditorEnvironment(Spelling, FakeEnvironment.WebData, markdown, () => schemas)), revising, activeRecall) { ReadAloud = speech is null ? null : new ReadAloudViewModel(speech), MarksDefinedWords = words, OpenPassage = (sheet, passage) => OpenedPassages.Add((sheet, passage)), Sharing = sharing, Column = column, SheetActions = actions, PageSetup = pageSetup };
+    public SheetPageViewModel Page(bool markdown = true, bool revising = false, Func<bool>? activeRecall = null, ISpeech? speech = null, INetworkSchemas? schemas = null, bool words = false, SheetSharingViewModel? sharing = null, Func<ReadingColumn>? column = null, SheetActionsViewModel? actions = null, string? sheet = null, PageSetupViewModel? pageSetup = null, Func<Func<SheetPageViewModel?>, AssistantSheetViewModel?>? assistant = null)
+    {
+        SheetPageViewModel? created = null;
+        created = new(App.Sheets, App.Annotations, Bar, sheet ?? SheetId, () => Backs++, OpenedSheets.Add, Links, sheet => new SheetEditorViewModel(sheet, App.Editing, App.Sheets, new EditorEnvironment(Spelling, FakeEnvironment.WebData, markdown, () => schemas)), revising, activeRecall) { ReadAloud = speech is null ? null : new ReadAloudViewModel(speech), MarksDefinedWords = words, OpenPassage = (sheet, passage) => OpenedPassages.Add((sheet, passage)), Sharing = sharing, Column = column, SheetActions = actions, PageSetup = pageSetup, Assistant = assistant?.Invoke(() => created) };
+        return created;
+    }
 
     /// <summary>Les fiches rouvertes sur un passage, avec ce passage.</summary>
     public List<(string Sheet, string Passage)> OpenedPassages { get; } = [];

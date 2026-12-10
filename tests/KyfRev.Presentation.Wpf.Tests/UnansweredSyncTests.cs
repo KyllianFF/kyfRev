@@ -88,6 +88,8 @@ public sealed class UnansweredSyncTests
             TextEdited?.Invoke(this, EventArgs.Empty);
         }
 
+        public Task<bool> ReplaceExcerptAsync(string excerpt, string text) => Task.FromResult(false);
+
         public Task<bool> SyncAsync()
         {
             if (Answers)

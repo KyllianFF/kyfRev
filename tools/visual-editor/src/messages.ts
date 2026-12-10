@@ -28,6 +28,7 @@ export type VersEditeur =
   | { kind: "image"; link: string; alternative: string; position: number | null }
   | { kind: "sheetLink"; label: string; address: string }
   | { kind: "replaceWord"; start: number; end: number; text: string }
+  | { kind: "replaceExcerpt"; id: number; excerpt: string; text: string }
   | { kind: "undo" }
   | { kind: "redo" }
   | { kind: "focus" }
@@ -58,6 +59,7 @@ export type DepuisEditeur =
   | { kind: "anchor"; id: number; key: string | null; occurrence: number; rank: number; offset: number }
   | { kind: "edited" }
   | { kind: "text"; id: number | null; markdown: string }
+  | { kind: "excerpt"; id: number; done: boolean }
   | { kind: "save" }
   | { kind: "tools"; bold: boolean; italic: boolean; underline: boolean; strike: boolean; superscript: boolean; subscript: boolean; link: boolean; heading: number; inCode: boolean; list: "bullets" | "numbers" | "tasks" | null; table: boolean; color: string | null; size: string | null; align: "left" | "center" | "right" | "justify"; canUndo: boolean; canRedo: boolean; tableLook: { header: string; total: boolean; bands: string; lines: string; theme: string; hidden: number | null; width: string; column: number; columnAlign: string | null; sortable: boolean } | null; code: boolean; quote: boolean; imageLook: { position: number; address: string; title: string | null; alt: string; editable: boolean; width: number | null; align: string; crop: string | null; masks: number; shownWidth: number; shownHeight: number; room: number; cropping: boolean; ratio: string } | null; network: { position: number; code: string } | null; inOrder: boolean | null; exercise: { position: number; kind: string; maskLow: number; maskHigh: number; network: number; needs: number; everywhere: boolean; bits: number; digits: number; questions: number; summary: string } | null }
   | { kind: "askLink"; label: string; address: string }

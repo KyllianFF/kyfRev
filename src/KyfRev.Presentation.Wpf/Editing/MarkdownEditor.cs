@@ -238,6 +238,37 @@ internal sealed class MarkdownEditor : TextEditor, IEditorSurface
     Task<bool> IEditorSurface.SyncAsync() => Task.FromResult(true);
 
     /// <inheritdoc/>
+    public Task<bool> ReplaceExcerptAsync(string excerpt, string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var start = string.IsNullOrEmpty(excerpt) ? -1 : Document.Text.IndexOf(excerpt, StringComparison.Ordinal);
+        if (start < 0 || excerpt == text)
+        {
+            return Task.FromResult(false);
+        }
+        // Les lignes entières qui ne changent pas, au début et à la fin, restent en place : seul le reste est échangé (et sélectionné).
+        var head = 0;
+        for (var at = 0; at < Math.Min(excerpt.Length, text.Length) && excerpt[at] == text[at]; at++)
+        {
+            if (excerpt[at] == '\n')
+            {
+                head = at + 1;
+            }
+        }
+        var tail = 0;
+        for (var back = 1; back <= Math.Min(excerpt.Length, text.Length) - head && excerpt[^back] == text[^back]; back++)
+        {
+            if (excerpt[^back] == '\n')
+            {
+                tail = back;
+            }
+        }
+        var added = text[head..^tail];
+        Apply(new TextChange(start + head, excerpt.Length - head - tail, added, start + head, added.Length));
+        return Task.FromResult(true);
+    }
+
+    /// <inheritdoc/>
     public void ReplaceAll(string text)
     {
         _silent = true;

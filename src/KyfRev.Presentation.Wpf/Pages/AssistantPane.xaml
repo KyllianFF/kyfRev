@@ -1,0 +1,133 @@
+<UserControl x:Class="KyfRev.Presentation.Wpf.Pages.AssistantPane"
+             x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:kyf="clr-namespace:KyfRev.DesignSystem.Controls;assembly=KyfRev.DesignSystem"
+             xmlns:pages="clr-namespace:KyfRev.Presentation.Wpf.Pages"
+             Focusable="False" AutomationProperties.Name="{x:Static pages:AssistantText.Button}">
+  <UserControl.Resources>
+    <BooleanToVisibilityConverter x:Key="Visible" />
+    <!-- Une proposition : sa famille, l'ancien texte et le nouveau, la raison, puis ce qu'on en fait. -->
+    <DataTemplate DataType="{x:Type pages:AssistantCard}">
+      <Border Background="{DynamicResource Kyf.Brush.Surface}" BorderBrush="{DynamicResource Kyf.Brush.Divider}" BorderThickness="1" CornerRadius="{DynamicResource Kyf.Radius.Control}"
+              Padding="12,10" Margin="0,0,0,8" AutomationProperties.Name="{Binding KindLabel}">
+        <StackPanel>
+          <TextBlock Text="{Binding KindLabel}" Style="{DynamicResource Kyf.Text.Caption}" Foreground="{DynamicResource Kyf.Brush.Primary}" FontWeight="SemiBold" Margin="0,0,0,6" />
+          <!-- Acceptée : une ligne, et « Annuler » tant que c'est le dernier geste. -->
+          <DockPanel Visibility="{Binding IsAccepted, Converter={StaticResource Visible}}">
+            <Button DockPanel.Dock="Right" Content="{x:Static pages:AssistantText.Undo}" Style="{DynamicResource Kyf.Button.Subtle}"
+                    Command="{Binding DataContext.UndoLastCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <TextBlock Text="{x:Static kyf:Icons.Check}" FontFamily="{DynamicResource Kyf.Font.Icons}" Foreground="{DynamicResource Kyf.Brush.Success}" VerticalAlignment="Center" Margin="0,0,6,0" />
+              <TextBlock Text="{Binding AcceptedLabel}" Style="{DynamicResource Kyf.Text.BodyStrong}" VerticalAlignment="Center" />
+            </StackPanel>
+          </DockPanel>
+          <StackPanel>
+            <StackPanel.Style>
+              <Style TargetType="StackPanel">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding IsAccepted}" Value="True">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </StackPanel.Style>
+            <TextBlock Text="{Binding Excerpt}" TextDecorations="Strikethrough" FontSize="{DynamicResource Kyf.FontSize.Body}" Foreground="{DynamicResource Kyf.Brush.TextSecondary}" TextWrapping="Wrap" MaxHeight="120" TextTrimming="CharacterEllipsis"
+                       Margin="0,0,0,6" Visibility="{Binding StrikesExcerpt, Converter={StaticResource Visible}}" />
+            <TextBlock Text="{Binding Excerpt}" Style="{DynamicResource Kyf.Text.BodyStrong}" TextWrapping="Wrap" Margin="0,0,0,2" Visibility="{Binding IsDefinition, Converter={StaticResource Visible}}" />
+            <StackPanel Margin="0,0,0,6" Visibility="{Binding IsGap, Converter={StaticResource Visible}}">
+              <TextBlock Text="{x:Static pages:AssistantText.After}" Style="{DynamicResource Kyf.Text.Caption}" />
+              <TextBlock Text="{Binding Excerpt}" FontSize="{DynamicResource Kyf.FontSize.Body}" Foreground="{DynamicResource Kyf.Brush.TextSecondary}" TextWrapping="Wrap" MaxHeight="60" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+            <TextBlock pages:AssistantPane.Marked="{Binding Text}" FontSize="{DynamicResource Kyf.FontSize.Body}" Foreground="{DynamicResource Kyf.Brush.Text}" TextWrapping="Wrap" MaxHeight="200" TextTrimming="CharacterEllipsis">
+              <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsEditing}" Value="True">
+                      <Setter Property="Visibility" Value="Collapsed" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </TextBlock.Style>
+            </TextBlock>
+            <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top" MinHeight="64" MaxHeight="200"
+                     VerticalScrollBarVisibility="Auto" AutomationProperties.Name="{x:Static pages:AssistantText.ProposedBox}" Visibility="{Binding IsEditing, Converter={StaticResource Visible}}" />
+            <TextBlock Text="{Binding Reason}" Style="{DynamicResource Kyf.Text.Secondary}" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="{Binding HasReason, Converter={StaticResource Visible}}" />
+            <TextBlock Text="{x:Static pages:AssistantText.Check}" Style="{DynamicResource Kyf.Text.Caption}" Foreground="{DynamicResource Kyf.Brush.Warning}" TextWrapping="Wrap" Margin="0,4,0,0"
+                       Visibility="{Binding IsGap, Converter={StaticResource Visible}}" />
+            <TextBlock Text="{x:Static pages:AssistantText.Gone}" Style="{DynamicResource Kyf.Text.Caption}" Foreground="{DynamicResource Kyf.Brush.Warning}" TextWrapping="Wrap" Margin="0,6,0,0"
+                       Visibility="{Binding IsGone, Converter={StaticResource Visible}}" />
+            <WrapPanel Margin="0,10,0,-6">
+              <Button Content="{Binding AcceptLabel}" Style="{DynamicResource Kyf.Button.Primary}" Margin="0,0,8,6" Visibility="{Binding IsPending, Converter={StaticResource Visible}}"
+                      Command="{Binding DataContext.AcceptCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+              <Button Content="{x:Static pages:AssistantText.Refuse}" Margin="0,0,8,6"
+                      Command="{Binding DataContext.RefuseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+              <ToggleButton Content="{x:Static pages:AssistantText.Edit}" Style="{DynamicResource Kyf.Button.Tool}" Padding="12,0" Margin="0,0,0,6" IsChecked="{Binding IsEditing, Mode=OneWay}"
+                            Visibility="{Binding IsPending, Converter={StaticResource Visible}}"
+                            Command="{Binding DataContext.EditCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+            </WrapPanel>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type pages:AssistantFilter}">
+      <ToggleButton Content="{Binding Label}" Style="{DynamicResource Kyf.Button.Tool}" Padding="10,0" Margin="0,0,4,4" IsChecked="{Binding IsChosen, Mode=OneWay}"
+                    Visibility="{Binding HasCards, Converter={StaticResource Visible}}"
+                    Command="{Binding DataContext.ChooseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+    </DataTemplate>
+  </UserControl.Resources>
+  <Border x:Name="Frame" Background="{DynamicResource Kyf.Brush.SurfaceAlt}" BorderBrush="{DynamicResource Kyf.Brush.Divider}" BorderThickness="1" CornerRadius="{DynamicResource Kyf.Radius.Card}" Padding="12">
+    <DockPanel>
+      <DockPanel DockPanel.Dock="Top" Margin="4,0,0,8">
+        <Button x:Name="CloseButton" DockPanel.Dock="Right" Content="{x:Static kyf:Icons.Close}" Style="{DynamicResource Kyf.Button.Icon}" Command="{Binding CloseCommand}"
+                ToolTip="{x:Static pages:AssistantText.Close}" AutomationProperties.Name="{x:Static pages:AssistantText.Close}" />
+        <StackPanel x:Name="StepButtons" DockPanel.Dock="Right" Orientation="Horizontal" Visibility="{Binding HasSteps, Converter={StaticResource Visible}}">
+          <Button x:Name="StepPreviousButton" Content="{x:Static kyf:Icons.Previous}" Style="{DynamicResource Kyf.Button.Icon}" Command="{Binding StepCommand}" CommandParameter="-1"
+                  ToolTip="{x:Static pages:AssistantText.Previous}" AutomationProperties.Name="{x:Static pages:AssistantText.Previous}" />
+          <Button x:Name="StepNextButton" Content="{x:Static kyf:Icons.Next}" Style="{DynamicResource Kyf.Button.Icon}" Command="{Binding StepCommand}" CommandParameter="1"
+                  ToolTip="{x:Static pages:AssistantText.Next}" AutomationProperties.Name="{x:Static pages:AssistantText.Next}" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <TextBlock Text="{x:Static kyf:Icons.Assistant}" FontFamily="{DynamicResource Kyf.Font.Icons}" Foreground="{DynamicResource Kyf.Brush.Primary}" VerticalAlignment="Center" Margin="0,0,8,0" />
+          <TextBlock x:Name="HeaderLine" Text="{Binding Header}" Style="{DynamicResource Kyf.Text.BodyStrong}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" AutomationProperties.HeadingLevel="Level2" />
+        </StackPanel>
+      </DockPanel>
+      <ItemsControl x:Name="FiltersList" DockPanel.Dock="Top" ItemsSource="{Binding Filters}" Focusable="False" Margin="0,0,0,4" Visibility="{Binding HasFilters, Converter={StaticResource Visible}}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <WrapPanel />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+      </ItemsControl>
+      <!-- En tiroir, la place va à la carte : ni filtres ni pied. -->
+      <DockPanel x:Name="Foot" DockPanel.Dock="Bottom" Margin="4,8,0,0" Visibility="{Binding HasFoot, Converter={StaticResource Visible}}">
+        <Button x:Name="RefuseAllButton" DockPanel.Dock="Right" Content="{x:Static pages:AssistantText.RefuseAll}" Style="{DynamicResource Kyf.Button.Subtle}" Command="{Binding RefuseAllCommand}" />
+        <TextBlock Text="{x:Static pages:AssistantText.ClaudeCode}" Style="{DynamicResource Kyf.Text.Caption}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+      </DockPanel>
+      <Grid>
+        <StackPanel x:Name="AskingPanel" Margin="4,4,4,0" Visibility="{Binding IsAsking, Converter={StaticResource Visible}}">
+          <TextBlock Text="{x:Static pages:AssistantText.Reading}" Style="{DynamicResource Kyf.Text.Body}" TextWrapping="Wrap" />
+          <ProgressBar IsIndeterminate="{Binding IsAsking}" Margin="0,10,0,10" AutomationProperties.Name="{x:Static pages:AssistantText.Reading}" />
+          <Button x:Name="StopButton" Content="{x:Static pages:AssistantText.Stop}" Command="{Binding StopCommand}" HorizontalAlignment="Left" />
+        </StackPanel>
+        <StackPanel x:Name="EmptyPanel" Margin="4,4,4,0" Visibility="{Binding IsEmpty, Converter={StaticResource Visible}}">
+          <TextBlock x:Name="EmptyLine" Text="{Binding EmptyTitle}" Style="{DynamicResource Kyf.Text.BodyStrong}" TextWrapping="Wrap" />
+          <TextBlock Text="{Binding EmptyHelp}" Style="{DynamicResource Kyf.Text.Secondary}" TextWrapping="Wrap" Margin="0,4,0,0" />
+          <Button x:Name="AskAgainButton" Content="{x:Static pages:AssistantText.AskAgain}" Command="{Binding AskCommand}" HorizontalAlignment="Left" Margin="0,10,0,0" />
+        </StackPanel>
+        <StackPanel x:Name="FailedPanel" Margin="4,4,4,0" Visibility="{Binding IsFailed, Converter={StaticResource Visible}}">
+          <TextBlock x:Name="FailureLine" Text="{Binding FailureTitle}" Style="{DynamicResource Kyf.Text.BodyStrong}" TextWrapping="Wrap" />
+          <TextBlock Text="{Binding FailureHelp}" Style="{DynamicResource Kyf.Text.Secondary}" TextWrapping="Wrap" Margin="0,4,0,0" />
+          <WrapPanel Margin="0,10,0,0">
+            <Button x:Name="RetryButton" Content="{x:Static pages:AssistantText.Retry}" Command="{Binding AskCommand}" Margin="0,0,8,6" />
+            <Button x:Name="SettingsButton" Content="{x:Static pages:AssistantText.OpenSettings}" Style="{DynamicResource Kyf.Button.Subtle}" Command="{Binding OpenSettingsCommand}" Margin="0,0,0,6"
+                    Visibility="{Binding OffersSettings, Converter={StaticResource Visible}}" />
+          </WrapPanel>
+        </StackPanel>
+        <ScrollViewer x:Name="CardsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" Visibility="{Binding IsProposing, Converter={StaticResource Visible}}">
+          <ItemsControl x:Name="CardsList" ItemsSource="{Binding Cards}" Focusable="False" />
+        </ScrollViewer>
+      </Grid>
+    </DockPanel>
+  </Border>
+</UserControl>

@@ -85,6 +85,7 @@ import {
   VueExercice,
 } from "./carte-exercice";
 import { motAutour } from "./correcteur";
+import { echangeDExtrait } from "./extrait";
 import { depuisMarkdown, type Origine, trancheBrute, trancheCollee, versMarkdown } from "./markdown";
 import { type ApparenceImage, changerTitre, lireTitre } from "./image";
 import { ecritCadre, type Proportions, PROPORTIONS, RognageEnCours } from "./rognage";
@@ -1850,6 +1851,19 @@ export class EditeurVisuel {
   remplacerMot(debut: number, fin: number, texte: string): void {
     this.vue.dispatch(this.vue.state.tr.insertText(texte, debut, fin));
     this.vue.focus();
+  }
+
+  /**
+   * Remplace un extrait de Markdown par un autre, d'un seul geste que Ctrl+Z annule, et l'amène en vue ; faux si
+   * l'extrait n'est plus dans la fiche.
+   */
+  remplacerExtrait(extrait: string, propose: string): boolean {
+    const echange = echangeDExtrait(this.vue.state.doc, this.origine, extrait, propose);
+    if (!echange) return false;
+    const tr = closeHistory(this.vue.state.tr).replaceWith(echange.de, echange.a, echange.contenu);
+    const ou = Math.min(echange.de + 1, tr.doc.content.size);
+    this.vue.dispatch(tr.setSelection(Selection.near(tr.doc.resolve(ou))).scrollIntoView());
+    return true;
   }
 
   /** Le mot sous le curseur, pour le correcteur, et où se trouve le curseur. */

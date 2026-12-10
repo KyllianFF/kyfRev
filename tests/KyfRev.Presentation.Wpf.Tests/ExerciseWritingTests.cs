@@ -80,6 +80,8 @@ public sealed class ExerciseWritingTests
 
         Point IEditorSurface.InputPoint => default;
 
+        public Task<bool> ReplaceExcerptAsync(string excerpt, string text) => Task.FromResult(false);
+
         public Task<bool> SyncAsync() => Task.FromResult(true);
 
         public void ReplaceAll(string text) => Text = text;

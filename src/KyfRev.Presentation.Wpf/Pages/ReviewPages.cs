@@ -500,6 +500,39 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
     /// <summary>Partager la fiche, ou l'enregistrer comme modèle ; rien sans cas d'usage.</summary>
     public SheetSharingViewModel? Sharing { get; init; }
 
+    /// <summary>En dessous de cette largeur de page, le volet de l'assistant devient un tiroir par le bas.</summary>
+    public const double AssistantMinimum = 880;
+
+    /// <summary>Largeur du volet de l'assistant.</summary>
+    public const double AssistantWidth = 340;
+
+    /// <summary>Hauteur du tiroir de l'assistant.</summary>
+    public const double AssistantDrawerHeight = 250;
+
+    /// <summary>L'assistant de la fiche en écriture (rangée 47A) ; rien : aucun bouton, aucun volet.</summary>
+    public AssistantSheetViewModel? Assistant
+    {
+        get;
+        init
+        {
+            field = value;
+            value?.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName is nameof(AssistantSheetViewModel.IsOpen) or nameof(AssistantSheetViewModel.IsNarrow))
+                {
+                    OnPropertyChanged(nameof(ShowsAssistantSide));
+                    OnPropertyChanged(nameof(ShowsAssistantDrawer));
+                }
+            };
+        }
+    }
+
+    /// <summary>Le volet de l'assistant est à droite de la fiche.</summary>
+    public bool ShowsAssistantSide => IsWriting && Assistant is { IsOpen: true, IsNarrow: false };
+
+    /// <summary>Le volet de l'assistant est un tiroir sous la fiche.</summary>
+    public bool ShowsAssistantDrawer => IsWriting && Assistant is { IsOpen: true, IsNarrow: true };
+
     /// <summary>La fiche est lue, et peut partir.</summary>
     public bool CanShare => Sharing is not null && Reading is not null;
 
@@ -1280,7 +1313,22 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
         value?.PropertyChanged += OnEditorPropertyChanged;
     }
 
-    partial void OnEditorChanged(SheetEditorViewModel? value) => NotifyLayout();
+    partial void OnEditorChanged(SheetEditorViewModel? value)
+    {
+        if (value is null)
+        {
+            Assistant?.Leave();
+        }
+        else
+        {
+            value.Assistant = Assistant;
+        }
+        NotifyLayout();
+        OnPropertyChanged(nameof(ShowsAssistantSide));
+        OnPropertyChanged(nameof(ShowsAssistantDrawer));
+    }
+
+    partial void OnPageWidthChanged(double value) => Assistant?.IsNarrow = value < AssistantMinimum;
 
     private void OnEditorPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {

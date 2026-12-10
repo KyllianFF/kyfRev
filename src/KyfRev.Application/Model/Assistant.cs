@@ -160,6 +160,16 @@ public static class AssistantAccess
     /// <summary>La valeur retenue pour un coffre autorisé.</summary>
     public const string Allowed = "oui";
 
+    /// <summary>La valeur retenue pour un coffre autorisé où la fenêtre d'avant l'envoi n'est plus montrée.</summary>
+    public const string Silent = "sans-demander";
+
+    /// <summary>Avant d'envoyer depuis ce coffre, kyfRev montre ce qui part : vrai tant que la personne n'a pas coché « Ne plus me le demander ».</summary>
+    public static bool AsksBeforeSending(MachinePreferences preferences, string root)
+    {
+        ArgumentNullException.ThrowIfNull(preferences);
+        return string.IsNullOrEmpty(root) || preferences.AssistantVaults.Of(root) != Silent;
+    }
+
     /// <summary>L'assistant peut servir dans ce coffre : il est activé sur ce poste et autorisé pour ce dossier.</summary>
     public static bool IsAllowed(MachinePreferences preferences, string root)
     {

@@ -34,6 +34,7 @@ namespace KyfRev.Presentation.Wpf.Editing;
 [JsonDerivedType(typeof(ImageRequest), "image")]
 [JsonDerivedType(typeof(SheetLinkRequest), "sheetLink")]
 [JsonDerivedType(typeof(ReplaceWordRequest), "replaceWord")]
+[JsonDerivedType(typeof(ReplaceExcerptRequest), "replaceExcerpt")]
 [JsonDerivedType(typeof(UndoRequest), "undo")]
 [JsonDerivedType(typeof(RedoRequest), "redo")]
 [JsonDerivedType(typeof(FocusRequest), "focus")]
@@ -147,6 +148,11 @@ internal sealed record SheetLinkRequest(string Label, string Address) : EditorRe
 /// <summary>Remplace une étendue par un mot, comme une frappe.</summary>
 internal sealed record ReplaceWordRequest(int Start, int End, string Text) : EditorRequest;
 
+/// <summary>
+/// Remplace un extrait de Markdown par un autre, d'un seul geste que Ctrl+Z annule. La page répond <see cref="ExcerptEvent"/>.
+/// </summary>
+internal sealed record ReplaceExcerptRequest(int Id, string Excerpt, string Text) : EditorRequest;
+
 /// <summary>Annule le dernier geste.</summary>
 internal sealed record UndoRequest : EditorRequest;
 
@@ -250,6 +256,7 @@ internal sealed record ShowBlockCodeRequest(int Position) : EditorRequest;
 [JsonDerivedType(typeof(AnchorEvent), "anchor")]
 [JsonDerivedType(typeof(EditedEvent), "edited")]
 [JsonDerivedType(typeof(TextEvent), "text")]
+[JsonDerivedType(typeof(ExcerptEvent), "excerpt")]
 [JsonDerivedType(typeof(SaveEvent), "save")]
 [JsonDerivedType(typeof(ToolsEvent), "tools")]
 [JsonDerivedType(typeof(AskLinkEvent), "askLink")]
@@ -284,6 +291,9 @@ internal sealed record EditedEvent : EditorEvent;
 
 /// <summary>Le Markdown du moment ; avec un numéro, la réponse à une demande.</summary>
 internal sealed record TextEvent(int? Id, string Markdown) : EditorEvent;
+
+/// <summary>La réponse à <see cref="ReplaceExcerptRequest"/> : l'extrait a été remplacé, ou n'était plus dans la fiche.</summary>
+internal sealed record ExcerptEvent(int Id, bool Done) : EditorEvent;
 
 /// <summary>Ctrl+S, ou le texte a perdu le focus.</summary>
 internal sealed record SaveEvent : EditorEvent;
