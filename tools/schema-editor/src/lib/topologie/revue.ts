@@ -4,7 +4,7 @@
 // noms, types, adresses, VLAN et liens. Rien n'est modifié tout seul : un point se montre, se corrige à la main ou s'ignore.
 
 import { definition } from "./catalogue";
-import { type Constat, diagnostiquer } from "./diagnostic";
+import { type Constat, diagnostiquer, type GenreConstat } from "./diagnostic";
 import { CLE_REVUE_MAX as CLE_MAX, lireIgnores } from "./format";
 import type { Equipement, Lien, Point, Schema } from "./modele";
 import { equipementDe, interfaceDe, TAILLES_EQUIPEMENT } from "./modele";
@@ -27,8 +27,12 @@ export type PointDeRevue = {
   detail: string;
   /** Les objets concernés (équipements, liens) ; le premier se montre sur le plan. Aucun : le schéma entier. */
   objets: string[];
-  /** L'équipement ou le lien dont une propriété est à changer, quand la correction est sûre et simple. */
+  /** L'équipement ou le lien dont une propriété est à changer : « Corriger » propose la valeur, ou ouvre ses propriétés. */
   corriger?: string;
+  /** Le genre du constat du diagnostic, pour en calculer la correction (49A). */
+  genre?: GenreConstat;
+  /** Des câbles se croisent : « Corriger » propose une disposition (49B). */
+  ranger?: true;
   /** Calculé par l'éditeur, ou jugé par l'assistant. */
   source: "calcul" | "assistant";
 };
@@ -67,6 +71,7 @@ function coherence(schema: Schema): PointDeRevue[] {
         detail: DETAILS[c.genre] ?? "",
         objets,
         ...(objets[0] ? { corriger: objets[0] } : {}),
+        genre: c.genre,
         source: "calcul",
       };
     });
@@ -82,13 +87,46 @@ const virage = (a: Point, b: Point, c: Point) => Math.sign((b.x - a.x) * (c.y - 
 export const seCroisent = (a: Point, b: Point, c: Point, d: Point): boolean =>
   virage(a, b, c) * virage(a, b, d) < 0 && virage(c, d, a) * virage(c, d, b) < 0;
 
-/** Au-delà, les croisements ne se comptent plus un à un : un plan aussi emmêlé se range d'un coup. */
-const CROISEMENTS_MAX = 6;
+/** Un câble entre deux équipements, vu comme la droite qui les joint ; plusieurs câbles entre les mêmes n'en font qu'un. */
+type Trait = { lien: Lien; a: Equipement; b: Equipement };
+
+function traitsDe(schema: Schema, pages: ReadonlyMap<string, string>): Trait[] {
+  const traits = new Map<string, Trait>();
+  for (const lien of schema.liens) {
+    const [x, y] = [equipementDe(schema, lien.a.equipement), equipementDe(schema, lien.b.equipement)];
+    if (!x || !y || x.id === y.id || pages.get(x.id) !== pages.get(y.id)) continue;
+    const cle = [x.id, y.id].sort().join("|");
+    if (!traits.has(cle)) traits.set(cle, { lien, a: x, b: y });
+  }
+  return [...traits.values()];
+}
+
+const pagesDe = (schema: Schema) => new Map(schema.equipements.map((e) => [e.id, pageDeLObjet(schema, e.id) ?? ""]));
+
+/** Les paires de câbles qui se croisent, les équipements pris à leur place ou à celle qu'on leur propose. */
+function pairesCroisees(traits: readonly Trait[], pages: ReadonlyMap<string, string>, places?: ReadonlyMap<string, Point>): [Trait, Trait][] {
+  const ou = (e: Equipement) => places?.get(e.id) ?? e.position;
+  const paires: [Trait, Trait][] = [];
+  for (const [rang, x] of traits.entries()) {
+    for (const y of traits.slice(rang + 1)) {
+      if (pages.get(x.a.id) !== pages.get(y.a.id)) continue;
+      if (x.a.id === y.a.id || x.a.id === y.b.id || x.b.id === y.a.id || x.b.id === y.b.id) continue;
+      if (seCroisent(ou(x.a), ou(x.b), ou(y.a), ou(y.b))) paires.push([x, y]);
+    }
+  }
+  return paires;
+}
+
+/** Le nombre de croisements de câbles d'une page (de toutes, sans page), les équipements à la place proposée s'il y en a. */
+export function croisementsDe(schema: Schema, page?: string, places?: ReadonlyMap<string, Point>): number {
+  const pages = pagesDe(schema);
+  return pairesCroisees(traitsDe(schema, pages), pages, places).filter(([x]) => page === undefined || pages.get(x.a.id) === page).length;
+}
 
 /** La lisibilité qui se calcule : des équipements l'un sur l'autre, des câbles qui se croisent sur la même page. */
 function lisibilite(schema: Schema): PointDeRevue[] {
   const points: PointDeRevue[] = [];
-  const pages = new Map(schema.equipements.map((e) => [e.id, pageDeLObjet(schema, e.id) ?? ""]));
+  const pages = pagesDe(schema);
   for (const [rang, a] of schema.equipements.entries()) {
     for (const b of schema.equipements.slice(rang + 1)) {
       if (pages.get(a.id) !== pages.get(b.id)) continue;
@@ -104,42 +142,19 @@ function lisibilite(schema: Schema): PointDeRevue[] {
       });
     }
   }
-  // Un câble entre deux équipements, vu comme la droite qui les joint ; plusieurs câbles entre les mêmes n'en font qu'un.
-  const traits = new Map<string, { lien: Lien; a: Equipement; b: Equipement }>();
-  for (const lien of schema.liens) {
-    const [a, b] = [equipementDe(schema, lien.a.equipement), equipementDe(schema, lien.b.equipement)];
-    if (!a || !b || a.id === b.id || pages.get(a.id) !== pages.get(b.id)) continue;
-    const cle = [a.id, b.id].sort().join("|");
-    if (!traits.has(cle)) traits.set(cle, { lien, a, b });
-  }
-  const liste = [...traits.values()];
-  const croisements: PointDeRevue[] = [];
-  for (const [rang, x] of liste.entries()) {
-    for (const y of liste.slice(rang + 1)) {
-      if (pages.get(x.a.id) !== pages.get(y.a.id)) continue;
-      if (new Set([x.a.id, x.b.id, y.a.id, y.b.id]).size < 4) continue;
-      if (!seCroisent(x.a.position, x.b.position, y.a.position, y.b.position)) continue;
-      croisements.push({
-        cle: cleDe("calcul", "croisement", ...[x.lien.id, y.lien.id].sort()),
-        famille: "lisibilite",
-        titre: `Le câble ${x.a.nom} ↔ ${x.b.nom} croise ${y.a.nom} ↔ ${y.b.nom}`,
-        detail: "Deux câbles qui se croisent se suivent mal du regard : déplacez un équipement, ou rangez le plan.",
-        objets: [x.lien.id, y.lien.id],
-        source: "calcul",
-      });
-    }
-  }
-  if (croisements.length > CROISEMENTS_MAX) {
+  const croisees = pairesCroisees(traitsDe(schema, pages), pages);
+  const premiere = croisees[0];
+  if (premiere) {
+    const n = croisees.length;
     points.push({
       cle: cleDe("calcul", "croisements"),
       famille: "lisibilite",
-      titre: `${croisements.length} croisements de câbles`,
-      detail: "Le plan est emmêlé : « Proposer une disposition » le range par niveaux, sans toucher aux liens.",
-      objets: [],
+      titre: `${n} croisement${n > 1 ? "s" : ""} de câbles`,
+      detail: `${premiere[0].a.nom} ↔ ${premiere[0].b.nom} croise ${premiere[1].a.nom} ↔ ${premiere[1].b.nom}${n > 1 ? ", entre autres" : ""}. Des câbles qui se croisent se suivent mal du regard.`,
+      objets: [premiere[0].lien.id, premiere[1].lien.id],
+      ranger: true,
       source: "calcul",
     });
-  } else {
-    points.push(...croisements);
   }
   return points;
 }
@@ -241,29 +256,71 @@ export function decrireSchema(schema: Schema): { texte: string; elements: string
   return { texte: lignes.join("\n"), elements: [...schema.equipements.map((e) => e.id), ...schema.liens.map((l) => l.id)] };
 }
 
-// --- « Proposer une disposition » -----------------------------------------------------------------------------------------
+// --- La disposition qui défait les croisements (49B) ---------------------------------------------------------------------
 
 /** L'écart entre deux équipements d'un même niveau, et entre deux niveaux. */
 const PAS_X = 180;
 const PAS_Y = 150;
 
+/** Déplacer le moins d'équipements possible, ou tout ranger par niveaux. */
+export type FaconDeRanger = "peu" | "niveaux";
+
 export type Disposition = {
   /** Les nouvelles places, par équipement ; seuls ceux qui bougent y sont. */
   places: Map<string, Point>;
-  /** Le plan rangé, pour l'aperçu : tous les équipements de la page, et les câbles entre eux. */
-  apercu: { points: { id: string; x: number; y: number; bouge: boolean }[]; traits: [Point, Point][] };
+  /** Les croisements de la page, avant et après. */
+  avant: number;
+  apres: number;
+  /** Les équipements de la page qui peuvent bouger. */
+  libres: number;
 };
 
-/**
- * Une disposition rangée d'une page : par niveaux depuis l'équipement le plus relié, chaque niveau centré sous le
- * précédent, dans l'ordre de ses voisins du dessus. Seules les places changent : ni les liens, ni les noms. Un équipement
- * verrouillé ou rangé dans une zone garde sa place. Rien à ranger (moins de trois équipements libres) : rien.
- */
-export function proposerDisposition(schema: Schema, page: string | undefined): Disposition | null {
-  const surLaPage = schema.equipements.filter((e) => page === undefined || (pageDeLObjet(schema, e.id) ?? "") === page);
+/** Les équipements d'une page qui peuvent bouger : ni verrouillés, ni rangés dans une zone. */
+function libresDe(schema: Schema, page: string | undefined): Equipement[] {
   const enZone = new Set(schema.groupes.flatMap((g) => g.membres));
-  const libres = surLaPage.filter((e) => !e.verrou && !enZone.has(e.id));
-  if (libres.length < 3) return null;
+  return schema.equipements.filter((e) => (page === undefined || (pageDeLObjet(schema, e.id) ?? "") === page) && !e.verrou && !enZone.has(e.id));
+}
+
+/** Au-delà, échanger les places deux à deux coûterait trop : le plan se range par niveaux. */
+const ECHANGES_MAX = 40;
+
+/**
+ * Échange des places deux à deux, le meilleur échange d'abord, tant que des croisements disparaissent. À gain égal, ce
+ * sont les équipements les moins reliés qui bougent : deux postes plutôt que deux switches.
+ */
+function parEchanges(schema: Schema, page: string | undefined, libres: Equipement[]): Map<string, Point> {
+  const places = new Map(libres.map((e) => [e.id, e.position]));
+  // Les câbles et les pages ne changent pas pendant les échanges : calculés une fois.
+  const pages = pagesDe(schema);
+  const traits = traitsDe(schema, pages).filter((t) => page === undefined || pages.get(t.a.id) === page);
+  const compter = () => pairesCroisees(traits, pages, places).length;
+  const liens = new Map<string, number>();
+  for (const t of traits) for (const id of [t.a.id, t.b.id]) liens.set(id, (liens.get(id) ?? 0) + 1);
+  let compte = compter();
+  for (let tour = 0; tour < 40 && compte > 0; tour++) {
+    let meilleur: { a: string; b: string; compte: number; poids: number } | null = null;
+    for (const [rang, x] of libres.entries()) {
+      for (const y of libres.slice(rang + 1)) {
+        const [px, py] = [places.get(x.id) as Point, places.get(y.id) as Point];
+        places.set(x.id, py).set(y.id, px);
+        const essai = compter();
+        const poids = (liens.get(x.id) ?? 0) + (liens.get(y.id) ?? 0);
+        if (essai < compte && (!meilleur || essai < meilleur.compte || (essai === meilleur.compte && poids < meilleur.poids))) {
+          meilleur = { a: x.id, b: y.id, compte: essai, poids };
+        }
+        places.set(x.id, px).set(y.id, py);
+      }
+    }
+    if (!meilleur) break;
+    const [pa, pb] = [places.get(meilleur.a) as Point, places.get(meilleur.b) as Point];
+    places.set(meilleur.a, pb).set(meilleur.b, pa);
+    compte = meilleur.compte;
+  }
+  return places;
+}
+
+/** Range par niveaux depuis l'équipement le plus relié ; chaque niveau dans l'ordre de ses voisins du dessus. */
+function parNiveaux(schema: Schema, libres: Equipement[]): Map<string, Point> {
   const ids = new Set(libres.map((e) => e.id));
   const voisins = new Map<string, Set<string>>(libres.map((e) => [e.id, new Set<string>()]));
   for (const l of schema.liens) {
@@ -274,7 +331,6 @@ export function proposerDisposition(schema: Schema, page: string | undefined): D
   }
   const degre = (id: string) => voisins.get(id)?.size ?? 0;
   const parPlace = (a: Equipement, b: Equipement) => a.position.x - b.position.x || a.position.y - b.position.y;
-  // Les racines : la plus reliée d'abord, la plus haute sur le plan à égalité.
   const racines = [...libres].sort((a, b) => degre(b.id) - degre(a.id) || a.position.y - b.position.y || parPlace(a, b));
   const gauche = Math.min(...libres.map((e) => e.position.x));
   const haut = Math.min(...libres.map((e) => e.position.y));
@@ -282,7 +338,6 @@ export function proposerDisposition(schema: Schema, page: string | undefined): D
   let depart = gauche;
   for (const racine of racines) {
     if (places.has(racine.id)) continue;
-    // Les niveaux de ce morceau du réseau, en largeur d'abord.
     const niveaux: string[][] = [[racine.id]];
     const vus = new Set([racine.id]);
     for (let n = 0; n < niveaux.length; n++) {
@@ -297,6 +352,16 @@ export function proposerDisposition(schema: Schema, page: string | undefined): D
       }
       if (suivant.length > 0) niveaux.push(suivant);
     }
+    // Chaque niveau se range sous ses voisins du dessus : la moyenne de leurs rangs.
+    for (let n = 1; n < niveaux.length; n++) {
+      const dessus = niveaux[n - 1] as string[];
+      const rang = (id: string) => {
+        const rangs = dessus.map((d, k) => (voisins.get(id)?.has(d) ? k : -1)).filter((k) => k >= 0);
+        return rangs.length > 0 ? rangs.reduce((x, y) => x + y, 0) / rangs.length : dessus.length;
+      };
+      const ordre = new Map((niveaux[n] as string[]).map((id, k) => [id, rang(id) + k / 1000]));
+      (niveaux[n] as string[]).sort((x, y) => (ordre.get(x) as number) - (ordre.get(y) as number));
+    }
     const largeur = Math.max(...niveaux.map((n) => n.length));
     niveaux.forEach((niveau, n) => {
       const debut = depart + ((largeur - niveau.length) * PAS_X) / 2;
@@ -304,23 +369,33 @@ export function proposerDisposition(schema: Schema, page: string | undefined): D
     });
     depart += largeur * PAS_X;
   }
+  return places;
+}
+
+/**
+ * Une disposition d'une page qui défait des croisements. « peu » échange des places, le moins possible ; « niveaux » range
+ * tout par niveaux, puis échange encore si des croisements restent. Seules les places changent : ni les liens, ni les
+ * noms. Un équipement verrouillé ou rangé dans une zone garde sa place. Rien : rien ne bouge, ou rien n'y gagne.
+ */
+export function proposerDisposition(schema: Schema, page: string | undefined, facon: FaconDeRanger = "peu"): Disposition | null {
+  const libres = libresDe(schema, page);
+  if (libres.length < 3) return null;
+  const avant = croisementsDe(schema, page);
+  let places = facon === "peu" && libres.length <= ECHANGES_MAX ? parEchanges(schema, page, libres) : parNiveaux(schema, libres);
+  if (facon === "niveaux" && libres.length <= ECHANGES_MAX && croisementsDe(schema, page, places) > 0) {
+    // Les niveaux gardés, on échange encore deux à deux ce qui se croise.
+    const ranges = libres.map((e) => ({ ...e, position: places.get(e.id) as Point }));
+    const copie: Schema = { ...schema, equipements: schema.equipements.map((e) => ranges.find((r) => r.id === e.id) ?? e) };
+    places = parEchanges(copie, page, ranges);
+  }
   const bouges = new Map<string, Point>();
   for (const e of libres) {
     const place = places.get(e.id) as Point;
-    if (Math.abs(place.x - e.position.x) > 1 || Math.abs(place.y - e.position.y) > 1) bouges.set(e.id, place);
+    if (Math.abs(place.x - e.position.x) > 1 || Math.abs(place.y - e.position.y) > 1) bouges.set(e.id, { x: place.x, y: place.y });
   }
-  if (bouges.size === 0) return null;
-  const placeDe = (e: Equipement) => bouges.get(e.id) ?? e.position;
-  const traits: [Point, Point][] = [];
-  const surPage = new Set(surLaPage.map((e) => e.id));
-  for (const l of schema.liens) {
-    const [a, b] = [equipementDe(schema, l.a.equipement), equipementDe(schema, l.b.equipement)];
-    if (a && b && a.id !== b.id && surPage.has(a.id) && surPage.has(b.id)) traits.push([placeDe(a), placeDe(b)]);
-  }
-  return {
-    places: bouges,
-    apercu: { points: surLaPage.map((e) => ({ id: e.id, ...placeDe(e), bouge: bouges.has(e.id) })), traits },
-  };
+  const apres = croisementsDe(schema, page, bouges);
+  if (bouges.size === 0 || (facon === "peu" && apres >= avant)) return null;
+  return { places: bouges, avant, apres, libres: libres.length };
 }
 
 /** Applique une disposition : les équipements vont à leur place, rien d'autre ne change. Rend le nombre d'équipements déplacés. */

@@ -605,6 +605,7 @@
   /** La revue du schéma (47C) : son volet prend la place des propriétés, et ses numéros se posent sur le plan. */
   let revueOuverte = $state(false);
   let reperesRevue = $state<Repere[]>([]);
+  let placesProposees = $state<ReadonlyMap<string, { x: number; y: number }> | null>(null);
   function ouvrirRevue(ouverte = !revueOuverte) {
     menu = null;
     revueOuverte = ouverte;
@@ -1625,6 +1626,7 @@
           {editeur}
           reperes={memoire ? reperesMemoire : revueOuverte && !exercice ? reperesRevue : reperes}
           ecarts={ecartsDuPlan}
+          deplaces={revueOuverte && !exercice && !memoire ? placesProposees : null}
           {recouvrement}
           onretirer={retirerSelection}
           oncopier={copierSelection}
@@ -1757,6 +1759,7 @@
                 voletOuvert = true;
               }}
               onnumeros={(numeros) => (reperesRevue = numeros.map((n): Repere => ({ ...n, ton: "ecart" })))}
+              onapercu={(places) => (placesProposees = places)}
               onfermer={() => ouvrirRevue(false)}
             />
           {:else}

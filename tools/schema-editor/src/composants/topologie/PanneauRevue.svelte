@@ -1,30 +1,35 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
   import { api, messageErreur } from "../../lib/api";
+  import { correctionDe } from "../../lib/topologie/corrections";
   import type { EditeurSchema } from "../../lib/topologie/etat.svelte";
+  import type { Point } from "../../lib/topologie/modele";
   import {
     appliquerDisposition,
     type ConstatAssistant,
-    type Disposition,
     decrireSchema,
     FAMILLES,
+    type FaconDeRanger,
     type Famille,
     ignorer,
     numerosDuPlan,
     parFamille,
+    type PointDeRevue,
     proposerDisposition,
     retablir,
     revueDe,
     texteDeLaDisposition,
   } from "../../lib/topologie/revue";
 
-  // Le volet « Revue du schéma » (rangée 47C) : des points de vigilance numérotés comme sur le plan. La cohérence et les
-  // croisements sont calculés par l'éditeur ; la sécurité vient de l'assistant, à la demande. Rien n'est modifié tout seul.
+  // Le volet « Revue du schéma » (rangées 47C et 49) : des points de vigilance numérotés comme sur le plan. La cohérence
+  // et les croisements sont calculés par l'éditeur ; la sécurité vient de l'assistant, à la demande. « Corriger » propose
+  // la valeur de chaque côté, ou les places qui défont les croisements : rien n'est écrit avant « Appliquer ».
   let {
     editeur,
     onmontrer,
     oncorriger,
     onnumeros,
+    onapercu,
     onfermer,
   }: {
     editeur: EditeurSchema;
@@ -34,6 +39,8 @@
     oncorriger: (objet: string) => void;
     /** Les numéros à poser sur le plan. */
     onnumeros: (numeros: { objet: string; numero: number; titre: string }[]) => void;
+    /** Les places proposées, à montrer en tirets sur le plan ; rien : plus d'aperçu. */
+    onapercu: (places: ReadonlyMap<string, Point> | null) => void;
     onfermer: () => void;
   } = $props();
 
@@ -43,8 +50,11 @@
   let etat = $state<Etat>({ genre: "repos" });
   let constats = $state<ConstatAssistant[]>([]);
   let filtre = $state<Famille | "tout">("tout");
-  let disposition = $state<Disposition | null>(null);
-  let dejaRange = $state(false);
+  /** Le point dont la correction est ouverte (sa clé), les valeurs choisies, la façon de ranger. */
+  let ouvert = $state<string | null>(null);
+  let valeurs = $state<Record<string, string>>({});
+  let facon = $state<FaconDeRanger>("peu");
+  let toutCorriger = $state(false);
   let rang = $state(0);
   let etroit = $state(false);
   let demande = 0;
@@ -59,15 +69,51 @@
   const visibles = $derived(etroit ? montres.slice(courant, courant + 1) : montres);
   const nomFamille = (f: Famille) => FAMILLES.find((x) => x.valeur === f)?.nom ?? "";
 
-  $effect(() => onnumeros(numerosDuPlan(revue.points)));
+  /** Ce qui se corrige tout seul, par point : la valeur proposée de chaque côté. */
+  const corrections = $derived(
+    new Map(revue.points.flatMap((p) => {
+      const c = p.genre ? correctionDe(editeur.schema, p.genre, p.objets) : null;
+      return c ? [[p.cle, c] as const] : [];
+    })),
+  );
+  const pointOuvert = $derived(revue.points.find((p) => p.cle === ouvert) ?? null);
+  /** La disposition proposée, tant que le point des croisements est ouvert. */
+  const disposition = $derived(pointOuvert?.ranger && !editeur.fige ? proposerDisposition(editeur.schema, editeur.pageMontree, facon) : null);
 
-  // Le schéma change sous la proposition : elle ne vaut plus.
-  $effect(() => {
-    void editeur.schema.equipements.length;
-    void editeur.pageMontree;
-    disposition = null;
-    dejaRange = false;
-  });
+  $effect(() => onnumeros(numerosDuPlan(revue.points)));
+  $effect(() => onapercu(disposition?.places ?? null));
+
+  function ouvrir(point: PointDeRevue) {
+    toutCorriger = false;
+    valeurs = {};
+    facon = "peu";
+    ouvert = point.cle;
+    if (point.objets[0]) onmontrer(point.objets[0]);
+  }
+
+  function fermerCorrection() {
+    ouvert = null;
+    valeurs = {};
+  }
+
+  function appliquerCorrection(point: PointDeRevue) {
+    const choisies = { ...valeurs };
+    editeur.agir((s) => correctionDe(s, point.genre, point.objets)?.appliquer(s, choisies), "Corrigé. Ctrl+Z pour revenir.");
+    fermerCorrection();
+  }
+
+  function appliquerTout() {
+    const points = revue.points.filter((p) => corrections.has(p.cle));
+    // Chaque correction se recalcule sur le schéma déjà corrigé : deux points peuvent toucher la même interface.
+    editeur.agir(
+      (s) => {
+        for (const p of points) correctionDe(s, p.genre, p.objets)?.appliquer(s);
+      },
+      `${points.length} point${points.length > 1 ? "s" : ""} corrigé${points.length > 1 ? "s" : ""}. Ctrl+Z pour revenir.`,
+    );
+    toutCorriger = false;
+    fermerCorrection();
+  }
 
   let media: MediaQueryList | undefined;
   const mesurer = () => (etroit = media?.matches ?? false);
@@ -83,6 +129,7 @@
   onDestroy(() => {
     media?.removeEventListener("change", mesurer);
     onnumeros([]);
+    onapercu(null);
     if (etat.genre === "encours") void api.arreterRevueSchema().catch(() => undefined);
   });
 
@@ -111,27 +158,14 @@
     void api.arreterRevueSchema().catch(() => undefined);
   }
 
-  function proposer() {
-    disposition = proposerDisposition(editeur.schema, editeur.pageMontree);
-    dejaRange = disposition === null;
-  }
-
-  function appliquer() {
+  function ranger() {
     if (!disposition) return;
     const places = disposition.places;
     editeur.agir((s) => void appliquerDisposition(s, places), `${texteDeLaDisposition(places.size)} Ctrl+Z pour revenir.`);
-    disposition = null;
+    fermerCorrection();
   }
 
-  /** Le cadre de l'aperçu : toutes les places, avec une marge. */
-  const cadre = $derived.by(() => {
-    const points = disposition?.apercu.points ?? [];
-    if (points.length === 0) return "0 0 100 100";
-    const [x0, x1] = [Math.min(...points.map((p) => p.x)), Math.max(...points.map((p) => p.x))];
-    const [y0, y1] = [Math.min(...points.map((p) => p.y)), Math.max(...points.map((p) => p.y))];
-    const marge = 40;
-    return `${x0 - marge} ${y0 - marge} ${x1 - x0 + 2 * marge} ${y1 - y0 + 2 * marge}`;
-  });
+  const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? "s" : ""}`;
 </script>
 
 <div class="panneau panneau-revue" data-revue>
@@ -175,6 +209,21 @@
     </div>
   {/if}
 
+  {#if corrections.size > 1 && !editeur.fige}
+    <div class="tout" data-tout>
+      {#if toutCorriger}
+        <p class="aide">Appliquer les {corrections.size} corrections proposées, d'un seul geste ?</p>
+        <span class="gestes">
+          <button type="button" class="bouton petit" onclick={() => (toutCorriger = false)}>Annuler</button>
+          <button type="button" class="bouton petit principal" data-geste="tout-appliquer" onclick={appliquerTout}>Appliquer</button>
+        </span>
+      {:else}
+        <p class="aide">{corrections.size} points se corrigent d'eux-mêmes.</p>
+        <button type="button" class="bouton petit" data-geste="tout-corriger" onclick={() => { fermerCorrection(); toutCorriger = true; }}>Tout corriger…</button>
+      {/if}
+    </div>
+  {/if}
+
   {#if montres.length === 0}
     <p class="aide vide">{revue.points.length === 0 ? "Rien à signaler sur ce schéma." : "Aucun point dans cette famille."}</p>
   {:else}
@@ -186,44 +235,76 @@
             <span class="famille">{nomFamille(point.famille)}{point.source === "assistant" ? " · assistant" : ""}</span>
             <span class="texte">{point.titre}</span>
             {#if point.detail}<span class="detail">{point.detail}</span>{/if}
-            <span class="gestes">
-              {#if point.objets[0]}
-                <button type="button" class="bouton petit" onclick={() => onmontrer(point.objets[0] ?? "")}>Montrer</button>
-              {/if}
-              {#if point.corriger && !editeur.fige}
-                <button type="button" class="bouton petit" title="Ouvre ses propriétés : rien n'est modifié tout seul" onclick={() => oncorriger(point.corriger ?? "")}>Corriger…</button>
-              {/if}
-              {#if !editeur.fige}
-                <button type="button" class="bouton petit discret" title="Ce point ne reviendra pas pour ce schéma" onclick={() => editeur.agir((s) => ignorer(s, point.cle), "Point ignoré : Ctrl+Z pour l'annuler.")}>Ignorer</button>
-              {/if}
-            </span>
+            {#if ouvert === point.cle && corrections.has(point.cle)}
+              {@const correction = corrections.get(point.cle)}
+              <div class="correction" data-correction>
+                {#each correction?.lignes ?? [] as ligne (ligne.cle)}
+                  <div class="ligne">
+                    <span class="ou">{ligne.ou}</span>
+                    <span class="valeurs">
+                      <s>{ligne.avant || "aucune"}</s>
+                      <span aria-hidden="true">→</span>
+                      {#if ligne.choix}
+                        <select aria-label="Nouvelle valeur, {ligne.ou}" value={valeurs[ligne.cle] ?? ligne.apres} onchange={(e) => (valeurs[ligne.cle] = e.currentTarget.value)}>
+                          {#each ligne.choix as c (c)}<option value={c}>{c}</option>{/each}
+                        </select>
+                      {:else if ligne.libre}
+                        <input type="text" spellcheck="false" aria-label="Nouvelle valeur, {ligne.ou}" value={valeurs[ligne.cle] ?? ligne.apres} oninput={(e) => (valeurs[ligne.cle] = e.currentTarget.value)} />
+                      {:else}
+                        <strong>{ligne.apres}</strong>
+                      {/if}
+                    </span>
+                  </div>
+                {/each}
+                <p class="aide">{correction?.raison}</p>
+                <span class="gestes fin">
+                  <button type="button" class="bouton petit" onclick={fermerCorrection}>Annuler</button>
+                  <button type="button" class="bouton petit principal" data-geste="appliquer" onclick={() => appliquerCorrection(point)}>Appliquer</button>
+                </span>
+              </div>
+            {:else if ouvert === point.cle && point.ranger}
+              <div class="correction" data-correction="ranger">
+                <div class="facons" role="radiogroup" aria-label="Façon de ranger">
+                  <label><input type="radio" name="facon" value="peu" bind:group={facon} /> Déplacer le moins possible</label>
+                  <label><input type="radio" name="facon" value="niveaux" bind:group={facon} /> Tout ranger par niveaux</label>
+                </div>
+                {#if disposition}
+                  <p class="bilan" data-bilan>
+                    <s>{pluriel(disposition.avant, "croisement")}</s> <span aria-hidden="true">→</span> <strong>{disposition.apres}</strong>
+                  </p>
+                  <p class="aide">
+                    {texteDeLaDisposition(disposition.places.size)} Les nouvelles places se voient en tirets sur le plan.
+                    {#if disposition.apres > 0}Il en reste {disposition.apres} que ces places ne défont pas : des câbles se croisent forcément, ou un équipement verrouillé ou rangé dans une zone ne bouge pas.{/if}
+                  </p>
+                {:else}
+                  <p class="aide" role="status">
+                    {facon === "peu" ? "Échanger des places ne défait aucun croisement sur cette page. Essayez « Tout ranger par niveaux »." : "Rien à ranger sur cette page."}
+                  </p>
+                {/if}
+                <span class="gestes fin">
+                  <button type="button" class="bouton petit" onclick={fermerCorrection}>Annuler</button>
+                  <button type="button" class="bouton petit principal" data-geste="appliquer" disabled={!disposition} onclick={ranger}>Appliquer</button>
+                </span>
+              </div>
+            {:else}
+              <span class="gestes">
+                {#if point.objets[0]}
+                  <button type="button" class="bouton petit" onclick={() => onmontrer(point.objets[0] ?? "")}>Montrer</button>
+                {/if}
+                {#if !editeur.fige && (corrections.has(point.cle) || point.ranger)}
+                  <button type="button" class="bouton petit" data-geste="corriger" title="Propose la correction : rien n'est écrit avant « Appliquer »" onclick={() => ouvrir(point)}>Corriger</button>
+                {:else if point.corriger && !editeur.fige}
+                  <button type="button" class="bouton petit" data-geste="proprietes" title="La valeur ne se devine pas : ouvre ses propriétés" onclick={() => oncorriger(point.corriger ?? "")}>Corriger…</button>
+                {/if}
+                {#if !editeur.fige}
+                  <button type="button" class="bouton petit discret" title="Ce point ne reviendra pas pour ce schéma" onclick={() => editeur.agir((s) => ignorer(s, point.cle), "Point ignoré : Ctrl+Z pour l'annuler.")}>Ignorer</button>
+                {/if}
+              </span>
+            {/if}
           </div>
         </li>
       {/each}
     </ol>
-  {/if}
-
-  {#if !editeur.fige}
-    <div class="disposition">
-      {#if disposition}
-        <svg class="apercu" viewBox={cadre} role="img" aria-label="Aperçu du plan rangé">
-          {#each disposition.apercu.traits as [a, b], k (k)}
-            <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} />
-          {/each}
-          {#each disposition.apercu.points as p (p.id)}
-            <circle cx={p.x} cy={p.y} r="12" class:bouge={p.bouge} />
-          {/each}
-        </svg>
-        <p class="aide">{texteDeLaDisposition(disposition.places.size)}</p>
-        <span class="gestes fin">
-          <button type="button" class="bouton petit" onclick={() => (disposition = null)}>Revenir</button>
-          <button type="button" class="bouton petit principal" onclick={appliquer}>Appliquer</button>
-        </span>
-      {:else}
-        <button type="button" class="bouton petit" onclick={proposer}>Proposer une disposition</button>
-        {#if dejaRange}<span class="aide" role="status">Rien à ranger sur cette page.</span>{/if}
-      {/if}
-    </div>
   {/if}
 
   <footer>
@@ -340,7 +421,7 @@
     flex: 1 1 auto;
   }
 
-  /* La liste défile ; la disposition et le pied restent en bas, toujours visibles. */
+  /* La liste défile ; le pied reste en bas, toujours visible. */
   .points {
     flex: 1 1 auto;
     min-height: 0;
@@ -405,40 +486,91 @@
     justify-content: flex-end;
   }
 
-  .disposition {
+  .tout {
     display: flex;
     flex: none;
     flex-wrap: wrap;
     align-items: center;
+    justify-content: space-between;
     gap: 8px;
   }
 
-  .disposition .gestes {
-    flex: 1 1 100%;
+  .tout .gestes {
     margin: 0;
   }
 
-  .apercu {
-    flex: 1 1 100%;
-    width: 100%;
-    height: 92px;
+  .correction {
+    display: grid;
+    gap: 8px;
+    margin-top: 6px;
+    padding: 10px;
     border: 1px solid var(--bordure);
     border-radius: var(--rayon);
-    background: var(--fond);
+    background: var(--surface-2);
   }
 
-  .apercu line {
-    stroke: var(--texte-secondaire);
-    stroke-width: 2;
-    vector-effect: non-scaling-stroke;
+  .ligne {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
   }
 
-  .apercu circle {
-    fill: var(--texte-secondaire);
+  .ou {
+    color: var(--texte-secondaire);
+    font-size: 11px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
   }
 
-  .apercu circle.bouge {
-    fill: var(--principale);
+  .valeurs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    font-size: 13px;
+  }
+
+  .valeurs s,
+  .bilan s {
+    color: var(--texte-secondaire);
+  }
+
+  .valeurs select,
+  .valeurs input {
+    flex: 1 1 110px;
+    min-width: 0;
+    min-height: 28px;
+    padding: 2px 6px;
+    border: 1px solid var(--bordure);
+    border-radius: var(--rayon);
+    background: var(--surface);
+    color: var(--texte);
+    font: inherit;
+    font-size: 13px;
+  }
+
+  .valeurs select:focus-visible,
+  .valeurs input:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+  }
+
+  .facons {
+    display: grid;
+    gap: 4px;
+    font-size: 12px;
+  }
+
+  .facons label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .bilan {
+    margin: 0;
+    font-size: 14px;
   }
 
   footer {
@@ -487,16 +619,12 @@
       order: 3;
     }
 
-    .disposition {
+    .tout {
       order: 4;
     }
 
     footer {
       order: 5;
-    }
-
-    .apercu {
-      height: 80px;
     }
   }
 </style>
