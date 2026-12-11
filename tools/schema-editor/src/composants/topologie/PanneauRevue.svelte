@@ -31,6 +31,7 @@
     oncorriger,
     onnumeros,
     onapercu,
+    onrange,
     oncopie,
     onfermer,
   }: {
@@ -43,6 +44,8 @@
     onnumeros: (numeros: { objet: string; numero: number; titre: string }[]) => void;
     /** Les places proposées, à montrer en tirets sur le plan ; rien : plus d'aperçu. */
     onapercu: (places: ReadonlyMap<string, Point> | null) => void;
+    /** Le plan vient d'être rangé : il se montre en entier. */
+    onrange: () => void;
     /** Crée dans le coffre la copie sécurisée, puis l'ouvre ; l'original reste tel quel. */
     oncopie: (copie: Schema) => void;
     onfermer: () => void;
@@ -175,6 +178,7 @@
     const places = disposition.places;
     editeur.agir((s) => void appliquerDisposition(s, places), `${texteDeLaDisposition(places.size)} Ctrl+Z pour revenir.`);
     fermerCorrection();
+    onrange();
   }
 
   /** Les ajouts du niveau : ceux de l'assistant, vérifiés par l'éditeur, sinon ceux de ses règles. */
@@ -368,19 +372,20 @@
               <div class="correction" data-correction="ranger">
                 <div class="facons" role="radiogroup" aria-label="Façon de ranger">
                   <label><input type="radio" name="facon" value="peu" bind:group={facon} /> Déplacer le moins possible</label>
-                  <label><input type="radio" name="facon" value="niveaux" bind:group={facon} /> Tout ranger par niveaux</label>
+                  <label><input type="radio" name="facon" value="niveaux" bind:group={facon} /> Tout ranger par niveaux, l'extérieur en haut</label>
                 </div>
                 {#if disposition}
                   <p class="bilan" data-bilan>
-                    <s>{pluriel(disposition.avant, "croisement")}</s> <span aria-hidden="true">→</span> <strong>{disposition.apres}</strong>
+                    <s>{disposition.avant} passage{disposition.avant > 1 ? "s" : ""} gênant{disposition.avant > 1 ? "s" : ""}</s> <span aria-hidden="true">→</span> <strong>{disposition.apres}</strong>
                   </p>
                   <p class="aide">
                     {texteDeLaDisposition(disposition.places.size)} Les nouvelles places se voient en tirets sur le plan.
-                    {#if disposition.apres > 0}Il en reste {disposition.apres} que ces places ne défont pas : des câbles se croisent forcément, ou un équipement verrouillé ou rangé dans une zone ne bouge pas.{/if}
+                    {#if disposition.laisses > 0}{pluriel(disposition.laisses, "croisement")} entre liens redondants {disposition.laisses > 1 ? "restent : ils se lisent bien, ils sont laissés" : "reste : il se lit bien, il est laissé"}.{/if}
+                    {#if disposition.apres > 0}Il reste {disposition.apres} passage{disposition.apres > 1 ? "s" : ""} que ces places ne défont pas : un équipement verrouillé ou rangé dans une zone ne bouge pas.{/if}
                   </p>
                 {:else}
                   <p class="aide" role="status">
-                    {facon === "peu" ? "Échanger des places ne défait aucun croisement sur cette page. Essayez « Tout ranger par niveaux »." : "Rien à ranger sur cette page."}
+                    {facon === "peu" ? "Échanger deux équipements de même rang n'y gagne rien sur cette page. Essayez « Tout ranger par niveaux »." : "Ranger par niveaux n'y gagnerait rien : le plan reste comme il est."}
                   </p>
                 {/if}
                 <span class="gestes fin">

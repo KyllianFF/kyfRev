@@ -74,6 +74,10 @@ public sealed partial class SchemasPageTests
         }.ToJsonString();
     }
 
+    private static readonly string[] AccessSwitches = ["sw1", "sw2", "sw3", "sw4"];
+
+    private static readonly string[] ServerRow = ["sp1", "sp2", "esxi"];
+
     private const string ReviewChips = "[...document.querySelectorAll('[data-revue] .puce')].map((p) => p.textContent.trim()).join('|')";
 
     private static void ClickIn(IslandScene scene, string within, string label) =>
@@ -170,7 +174,7 @@ public sealed partial class SchemasPageTests
         var x = XOf("d_pc1");
         scene.Script("document.querySelector('[data-revue] li[data-point=lisibilite] [data-geste=corriger]').click()");
         scene.WaitFor("document.querySelector('[data-revue] [data-bilan]') !== null");
-        Assert.AreEqual("1 croisement → 0", TextOf(scene, "document.querySelector('[data-revue] [data-bilan]').textContent.replace(/\\s+/g, ' ').trim()"));
+        Assert.AreEqual("1 passage gênant → 0", TextOf(scene, "document.querySelector('[data-revue] [data-bilan]').textContent.replace(/\\s+/g, ' ').trim()"));
         scene.WaitFor("document.querySelectorAll('svg.canevas g.deplaces rect').length === 2");
         Assert.AreEqual("d_pc1|d_pc2", TextOf(scene, "[...document.querySelectorAll('svg.canevas g.deplaces rect')].map((r) => r.dataset.deplace).sort().join('|')"));
         StringAssert.Contains(TextOf(scene, "document.querySelector('[data-correction=ranger]').textContent"), "2 équipements déplacés, aucun lien changé.", StringComparison.Ordinal);
@@ -266,6 +270,102 @@ public sealed partial class SchemasPageTests
         scene.WaitFor("document.querySelector('[data-revue]') === null && document.querySelector('.proprietes .tete .nom')?.textContent === 'PC1'");
         Assert.AreEqual(0, Count(scene, "svg.canevas g.repere"), "les numéros partent avec la revue");
         Assert.AreEqual(before, scene.Schemas.Read(id).Value.Text);
+    }
+
+    /// <summary>
+    /// Un réseau redondant, emmêlé : Internet, un routeur, deux cœurs aux deux bouts du plan, quatre switches et deux serveurs
+    /// reliés aux deux cœurs, un hyperviseur derrière un switch.
+    /// </summary>
+    private static string SalleServeursEmmelee()
+    {
+        var devices = new JsonArray();
+        var links = new JsonArray();
+        var ports = new Dictionary<string, int>(StringComparer.Ordinal);
+        void Device(string id, string type, string nom, double x, double y)
+        {
+            var interfaces = new JsonArray();
+            for (var k = 1; k <= 12; k++)
+            {
+                interfaces.Add(new JsonObject { ["id"] = $"{id}_{k}", ["nom"] = $"1/{k}", ["numero"] = k, ["genre"] = "cuivre", ["nature"] = "physique" });
+            }
+            devices.Add(new JsonObject { ["id"] = id, ["type"] = type, ["nom"] = nom, ["position"] = new JsonObject { ["x"] = x, ["y"] = y }, ["interfaces"] = interfaces });
+            ports[id] = 0;
+        }
+        JsonObject End(string id) => new() { ["equipement"] = id, ["interface"] = $"{id}_{++ports[id]}" };
+        void Link(string a, string b) => links.Add(new JsonObject { ["id"] = $"l_{links.Count + 1}", ["a"] = End(a), ["b"] = End(b), ["support"] = "cuivre", ["points"] = new JsonArray() });
+
+        Device("net", "internet", "Internet", 800, 0);
+        Device("rout", "routeur", "RTR-01", 800, 120);
+        Device("c2", "switch-coeur", "SwitchTST02", 60, 200);
+        Device("c1", "switch-coeur", "SwitchTST01", 960, 480);
+        Device("sw1", "switch", "SW 1", 690, 290);
+        Device("sw2", "switch", "SW 2", 750, 500);
+        Device("sw3", "switch", "SW 3", 500, 580);
+        Device("sw4", "switch", "SW 4", 930, 290);
+        Device("sp1", "serveur", "Serveur Maquette 1", 580, 370);
+        Device("sp2", "serveur", "Serveur Maquette 2", 640, 490);
+        Device("esxi", "esxi", "ESXi 1", 860, 490);
+        Link("net", "rout");
+        Link("rout", "c1");
+        Link("rout", "c2");
+        Link("c1", "c2");
+        foreach (var id in new[] { "sw1", "sw2", "sw3", "sw4", "sp1", "sp2" })
+        {
+            Link(id, "c1");
+            Link(id, "c2");
+        }
+        Link("esxi", "sw2");
+        Link("esxi", "c1");
+        return new JsonObject { ["format"] = 2, ["titre"] = "Salle serveurs", ["vue"] = "physique", ["equipements"] = devices, ["liens"] = links }.ToJsonString();
+    }
+
+    [EngineTest]
+    [DataRow(ThemeKind.Light)]
+    [DataRow(ThemeKind.Dark)]
+    public void A_redundant_network_is_tidied_by_rank_and_its_fan_of_crossings_is_left_alone(ThemeKind theme)
+    {
+        using var scene = new IslandScene(SalleServeursEmmelee(), theme: theme);
+        var suffix = theme == ThemeKind.Dark ? "sombre" : "clair";
+        var id = OpenInAdvancedMode(scene);
+        (double X, double Y) PlaceOf(string device)
+        {
+            var place = JsonNode.Parse(scene.Schemas.Read(id).Value.Text)!["equipements"]!.AsArray().Single(e => e!["id"]!.GetValue<string>() == device)!["position"]!;
+            return (place["x"]!.GetValue<double>(), place["y"]!.GetValue<double>());
+        }
+
+        scene.WaitFor("document.getAnimations().length === 0");
+        scene.Picture($"schemas-ranger-avant-{suffix}");
+        scene.Script("document.querySelector('[data-outil=revue]').click()");
+        scene.WaitFor("document.querySelector('[data-revue] li[data-point=lisibilite] [data-geste=corriger]') !== null");
+        StringAssert.Contains(TextOf(scene, "document.querySelector('[data-revue] li[data-point=lisibilite] .texte').textContent"), "sur un équipement", StringComparison.Ordinal);
+
+        // « Tout ranger par niveaux » : l'aperçu en tirets, puis le plan rangé, montré en entier.
+        scene.Script("document.querySelector('[data-revue] li[data-point=lisibilite] [data-geste=corriger]').click()");
+        scene.WaitFor("document.querySelector('[data-correction=ranger]') !== null");
+        scene.Script("document.querySelector('[data-correction=ranger] input[value=niveaux]').click()");
+        scene.WaitFor("document.querySelectorAll('svg.canevas g.deplaces rect').length >= 9");
+        StringAssert.Contains(TextOf(scene, "document.querySelector('[data-correction=ranger]').textContent.replace(/\\s+/g, ' ')"), "15 croisements entre liens redondants restent : ils se lisent bien, ils sont laissés.", StringComparison.Ordinal);
+        scene.WaitFor("document.getAnimations().length === 0");
+        scene.Picture($"schemas-ranger-apercu-{suffix}");
+        var before = PlaceOf("c2");
+        scene.Script("document.querySelector('[data-correction=ranger] [data-geste=appliquer]').click()");
+        UiThread.Until(() => PlaceOf("c2") != before, TimeSpan.FromSeconds(20));
+
+        // Un niveau par rang : Internet, le routeur, les deux cœurs côte à côte, les switches, les serveurs.
+        var (c1, c2) = (PlaceOf("c1"), PlaceOf("c2"));
+        Assert.AreEqual((c1.Y, 180d), (c2.Y, Math.Abs(c1.X - c2.X)));
+        Assert.IsTrue(PlaceOf("net").Y < PlaceOf("rout").Y && PlaceOf("rout").Y < c1.Y);
+        CollectionAssert.AreEqual(Enumerable.Repeat(c1.Y + 150, 4).ToArray(), AccessSwitches.Select(device => PlaceOf(device).Y).ToArray());
+        CollectionAssert.AreEqual(Enumerable.Repeat(c1.Y + 300, 3).ToArray(), ServerRow.Select(device => PlaceOf(device).Y).ToArray());
+
+        // Les croisements de la redondance restent, et ne sont plus un point de la revue.
+        scene.WaitFor(ReviewChips + ".endsWith('Lisibilité · 0')");
+        ClickIn(scene, "[data-revue] header", "Fermer");
+        scene.WaitFor("document.querySelector('[data-revue]') === null");
+        Key(scene, "Escape", "Escape", 0x1B);
+        scene.Script("document.querySelector('[title=\"Tout voir\"], [aria-label=\"Tout voir\"]')?.click()");
+        scene.WaitFor("document.getAnimations().length === 0");
+        scene.Picture($"schemas-ranger-apres-{suffix}");
     }
 
     [EngineTest]

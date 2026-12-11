@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { ecrireSchema, IGNORES_REVUE_MAX, lireIgnores, lireSchema } from "./format";
 import { type Equipement, type Schema, schemaVide } from "./modele";
-import { ajouterInterface, connecter, creerEquipement } from "./operations";
+import { ajouterInterface, connecter, creerEquipement, relier } from "./operations";
 import {
   appliquerDisposition,
   cleAssistant,
   croisementsDe,
   type ConstatAssistant,
   decrireSchema,
+  genesDe,
   ignorer,
   numerosDuPlan,
   parFamille,
@@ -164,6 +165,126 @@ describe("ce qui part à l'assistant", () => {
   });
 });
 
+/**
+ * Un réseau redondant, emmêlé : Internet, un routeur, deux cœurs, quatre switches et deux serveurs reliés aux deux cœurs,
+ * un hyperviseur derrière un switch. Les cœurs sont aux deux bouts du plan, les switches en désordre.
+ */
+function redondant() {
+  const schema = schemaVide("Salle serveurs");
+  const internet = equipement(schema, "internet", "Internet", 800, 0);
+  const rout = equipement(schema, "routeur", "RTR-01", 800, 120);
+  const c2 = equipement(schema, "switch-coeur", "SRV02", 60, 200);
+  const c1 = equipement(schema, "switch-coeur", "SRV01", 960, 480);
+  const sws = [equipement(schema, "switch", "SW1", 690, 290), equipement(schema, "switch", "SW2", 750, 500), equipement(schema, "switch", "SW3", 500, 580), equipement(schema, "switch", "SW4", 930, 290)];
+  const srvs = [equipement(schema, "serveur", "SP1", 580, 370), equipement(schema, "serveur", "SP2", 640, 490)];
+  const esxi = equipement(schema, "esxi", "ESXi", 860, 490);
+  const libre = (e: Equipement) => ({ equipement: e.id, interface: ajouterInterface(schema, e.id).id });
+  const cable = (p: Equipement, q: Equipement) => connecter(schema, libre(p), libre(q));
+  cable(internet, rout);
+  cable(rout, c1);
+  cable(rout, c2);
+  cable(c1, c2);
+  for (const e of [...sws, ...srvs]) {
+    cable(e, c1);
+    cable(e, c2);
+  }
+  cable(esxi, sws[1] as Equipement);
+  cable(esxi, c1);
+  return { schema, internet, rout, c1, c2, sws, srvs, esxi };
+}
+
+describe("ce qui gêne, et ce qui se croise sans gêner", () => {
+  it("laisse les croisements entre liens redondants, et relève un câble sur un équipement", () => {
+    const schema = schemaVide();
+    const [c1, c2] = [equipement(schema, "switch-coeur", "C1", 300, 0), equipement(schema, "switch-coeur", "C2", 500, 0)];
+    const [s1, s2] = [equipement(schema, "switch", "S1", 300, 200), equipement(schema, "switch", "S2", 500, 200)];
+    for (const [k, s] of [s1, s2].entries()) {
+      connecter(schema, port(s, 0), port(c1, k));
+      connecter(schema, port(s, 1), port(c2, k));
+    }
+    // Deux cœurs, deux switches reliés aux deux : le croisement du milieu est celui de la redondance.
+    expect(croisementsDe(schema)).toBe(1);
+    expect(genesDe(schema)).toEqual({ croisements: 0, survols: 0, redondants: 1 });
+    expect(pointsCalcules(schema).filter((p) => p.ranger)).toEqual([]);
+
+    // Une haute disponibilité déclarée suffit à faire deux jumeaux.
+    const [f1, f2] = [equipement(schema, "pare-feu", "F1", 300, -400), equipement(schema, "pare-feu", "F2", 500, -400)];
+    const [r1, r2] = [equipement(schema, "routeur", "R1", 300, -600), equipement(schema, "routeur", "R2", 500, -600)];
+    connecter(schema, port(f1, 0), port(r2, 0));
+    connecter(schema, port(f2, 0), port(r1, 0));
+    expect(genesDe(schema).croisements).toBe(1);
+    relier(schema, { genre: "haute-disponibilite", de: f1.id, vers: f2.id });
+    expect(genesDe(schema)).toEqual({ croisements: 0, survols: 0, redondants: 2 });
+
+    // Un câble qui passe sur un switch pour aller plus loin : son nom se lit sous le trait.
+    const loin = equipement(schema, "pc", "LOIN", 300, 400);
+    connecter(schema, port(loin), port(c1, 5));
+    expect(genesDe(schema).survols).toBe(1);
+    const point = pointsCalcules(schema).find((p) => p.ranger);
+    expect(point).toMatchObject({ titre: "1 câble sur un équipement", objets: [schema.liens.at(-1)?.id, s1.id] });
+    expect(point?.detail).toContain("LOIN ↔ C1 passe sur S1.");
+    expect(point?.detail).toContain("2 autres croisements entre liens redondants se lisent bien : ils sont laissés.");
+  });
+
+  it("range un réseau redondant comme on le dessine, sans courir après zéro croisement", () => {
+    const { schema, internet, rout, c1, c2, sws, srvs, esxi } = redondant();
+    const avant = genesDe(schema);
+    expect(avant.croisements + avant.survols).toBeGreaterThan(0);
+    const proposee = proposerDisposition(schema, undefined, "niveaux");
+    expect(proposee).not.toBeNull();
+    appliquerDisposition(schema, proposee?.places ?? new Map());
+    const y = (e: Equipement) => e.position.y;
+    // Un niveau par rang, du haut vers le bas ; les deux cœurs côte à côte.
+    expect(y(internet)).toBeLessThan(y(rout));
+    expect(y(rout)).toBeLessThan(y(c1));
+    expect(y(c1)).toBe(y(c2));
+    expect(Math.abs(c1.position.x - c2.position.x)).toBe(180);
+    expect(new Set(sws.map(y))).toEqual(new Set([y(c1) + 150]));
+    expect(new Set([...srvs, esxi].map(y))).toEqual(new Set([y(c1) + 300]));
+    // Chaque niveau centré sur le même axe.
+    const axe = (liste: Equipement[]) => liste.reduce((s, e) => s + e.position.x, 0) / liste.length;
+    expect(axe([c1, c2])).toBeCloseTo(internet.position.x, 0);
+    expect(axe(sws)).toBeCloseTo(internet.position.x, 0);
+    // Les croisements de la redondance restent, et ne sont plus un point de la revue.
+    const apres = genesDe(schema);
+    expect(apres.survols).toBe(0);
+    expect(apres.croisements + apres.survols).toBeLessThan(avant.croisements + avant.survols);
+    expect(apres).toEqual({ croisements: 0, survols: 0, redondants: 15 });
+    expect(schema.equipements.map((e) => `${e.nom} ${e.position.x},${e.position.y}`)).toEqual([
+      "Internet 510,0", "RTR-01 510,150", "SRV02 420,300", "SRV01 600,300",
+      "SW1 420,450", "SW2 600,450", "SW3 240,450", "SW4 780,450", "SP1 330,600", "SP2 510,600", "ESXi 690,600",
+    ]);
+    expect(proposee).toMatchObject({ avant: avant.croisements + avant.survols, apres: apres.croisements + apres.survols, laisses: apres.redondants });
+  });
+
+  it("pose le plan rangé à côté d'une zone ou d'un équipement verrouillé, par le plus court chemin", () => {
+    const { schema, sws, srvs } = redondant();
+    // Une zone sous le plan, là où iraient les serveurs : le plan rangé se pose au-dessus d'elle.
+    schema.groupes.push({ id: "g_1", nom: "VM", genre: "zone", membres: [], position: { x: 100, y: 560 }, taille: { largeur: 900, hauteur: 200 } });
+    const sansVerrou = proposerDisposition(schema, undefined, "niveaux");
+    const ys = [...(sansVerrou?.places.values() ?? [])].map((p) => p.y);
+    expect(Math.max(...ys)).toBeLessThan(560 - 70);
+    expect(Math.max(...ys) - Math.min(...ys)).toBe(600);
+    // Un équipement verrouillé garde sa place, et rien ne se pose dessus.
+    const verrou = srvs[0] as Equipement;
+    verrou.verrou = true;
+    const avecVerrou = proposerDisposition(schema, undefined, "niveaux");
+    expect(avecVerrou?.places.has(verrou.id)).toBe(false);
+    for (const p of avecVerrou?.places.values() ?? []) expect(Math.abs(p.x - verrou.position.x) >= 70 || Math.abs(p.y - verrou.position.y) >= 70).toBe(true);
+    expect(sws.every((e) => avecVerrou?.places.has(e.id))).toBe(true);
+  });
+
+  it("n'échange que des équipements de même rang", () => {
+    const { schema, c1, c2, rout, internet } = redondant();
+    const proposee = proposerDisposition(schema, undefined);
+    for (const fixe of [c1, c2, rout, internet]) {
+      const place = proposee?.places.get(fixe.id);
+      if (place) expect([c1, c2].some((c) => c.position.x === place.x && c.position.y === place.y)).toBe(true);
+    }
+    if (proposee) expect(proposee.apres).toBeLessThan(proposee.avant);
+  });
+});
+
 describe("la disposition qui défait les croisements", () => {
   it("échange le moins de places possible, sans toucher aux liens", () => {
     const { schema, pc1, pc2 } = reseau();
@@ -236,10 +357,14 @@ describe("la disposition qui défait les croisements", () => {
       const coeur = coeurs[k % 2] as Equipement;
       connecter(schema, { equipement: coeur.id, interface: ajouterInterface(schema, coeur.id).id }, port(p));
     }
-    const avant = croisementsDe(schema);
-    expect(avant).toBeGreaterThan(100);
+    expect(croisementsDe(schema)).toBeGreaterThan(100);
+    const avant = genesDe(schema);
     const proposee = proposerDisposition(schema, undefined);
-    expect(proposee).toMatchObject({ avant, apres: 0, libres: 46 });
-    expect(new Set(postes.map((p) => proposee?.places.get(p.id)?.y ?? p.position.y)).size).toBe(2);
+    expect(proposee).toMatchObject({ avant: avant.croisements + avant.survols, libres: 46 });
+    expect(proposee?.apres).toBeLessThan((proposee?.avant ?? 0) / 2);
+    expect(new Set(postes.map((p) => proposee?.places.get(p.id)?.y ?? p.position.y)).size).toBe(4);
+    // Douze par rangée, les rangées de suite en quinconce.
+    const xs = postes.map((p) => proposee?.places.get(p.id) ?? p.position);
+    expect(Math.max(...[...new Set(xs.map((p) => p.y))].map((y) => xs.filter((p) => p.y === y).length))).toBe(12);
   });
 });

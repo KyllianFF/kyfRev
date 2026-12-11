@@ -36,9 +36,13 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 - La revue d'un schéma corrige, range et sécurise (rangée 49). « Corriger » propose la valeur de chaque côté, l'ancienne
   barrée : débits différents aux deux bouts, VLAN différents ou absents d'un trunk, masque, passerelle, adresse en double,
   interface désactivée, support du câble ; rien n'est écrit avant « Appliquer », et « Tout corriger… » les applique d'un
-  geste. Une adresse MAC en double ne se devine pas : « Corriger… » ouvre ses propriétés. Les câbles qui se croisent ne
-  font plus qu'un point, qui propose des places : le moins de déplacements possible, ou tout par niveaux, avec le nombre
-  de croisements avant et après, et les nouvelles places en tirets sur le plan. « Sécuriser ce schéma… » propose trois
+  geste. Une adresse MAC en double ne se devine pas : « Corriger… » ouvre ses propriétés. Seuls les croisements qui
+  gênent sont relevés, en un point : deux câbles sans rapport qui se coupent, un câble qui passe sur un équipement. Les
+  croisements entre liens redondants (deux cœurs, des switches reliés aux deux) sont comptés à part et laissés : ils se
+  lisent bien. Le point propose des places, en tirets sur le plan : échanger deux équipements de même rang, ou tout
+  ranger par niveaux comme on dessine un réseau (l'extérieur en haut, puis la sortie, le pare-feu, les cœurs côte à
+  côte, les switches, les serveurs, les postes), chaque niveau centré, à côté des zones et des équipements verrouillés,
+  qui ne bougent pas. Si rien n'y gagne, il le dit et ne propose rien. « Sécuriser ce schéma… » propose trois
   niveaux (Essentiel, Standard, Renforcé) : pare-feu en tête, VLAN des invités et de gestion, DMZ, second lien, sonde ou
   prévention d'intrusion, pare-feu et cœurs doublés. L'assistant, s'il est là, choisit dans cette liste et explique ;
   sinon ce sont les règles de l'application, et rien ne part. « Créer une copie sécurisée » en fait un nouveau schéma,
