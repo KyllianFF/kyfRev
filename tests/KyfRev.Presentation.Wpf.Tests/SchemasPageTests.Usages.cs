@@ -10,6 +10,7 @@ namespace KyfRev.Presentation.Wpf.Tests;
 public sealed partial class SchemasPageTests
 {
     private static readonly string[] FluxEnds = ["esxi", "sp2"];
+    private static readonly (string Device, string Address)[] RoutedAddresses = [("rout", "10.0.20.1"), ("c1", "10.0.20.2"), ("c2", "10.0.20.3")];
 
     private static string SalleServeursAvecVlans()
     {
@@ -98,5 +99,78 @@ public sealed partial class SchemasPageTests
         UiThread.Until(() => Saved()["affichage"]?["flux"]?.GetValue<bool>() == false, TimeSpan.FromSeconds(20));
         scene.Script("document.querySelector('[data-outil=flux]').click()");
         scene.WaitFor(onThePlan);
+    }
+
+    /// <summary>La salle serveurs, avec ce qui fait parler les règles : un seul annuaire, un flux entre deux réseaux que rien ne route.</summary>
+    private static string SalleServeursAvecServices()
+    {
+        var schema = JsonNode.Parse(SalleServeursAvecVlans())!.AsObject();
+        void Address(string device, string address)
+        {
+            var port = schema["equipements"]!.AsArray().Single(e => e!["id"]!.GetValue<string>() == device)!["interfaces"]!.AsArray()[11]!;
+            port["adresses"] = new JsonArray(new JsonObject { ["adresse"] = address, ["prefixe"] = 24 });
+        }
+
+        JsonObject Relation(string id, string kind, string from, string to, string? name = null)
+        {
+            var relation = new JsonObject { ["id"] = id, ["genre"] = kind, ["de"] = from, ["vers"] = to, ["statut"] = "actif", ["points"] = new JsonArray(), ["proprietes"] = new JsonObject() };
+            if (name is not null)
+            {
+                relation["nom"] = name;
+            }
+
+            return relation;
+        }
+
+        // Tout ce qui route ne connaît que le réseau des serveurs : la réplication vers 10.0.30.0/24 ne peut pas passer.
+        foreach (var (device, address) in RoutedAddresses)
+        {
+            Address(device, address);
+        }
+
+        Address("esxi", "10.0.20.5");
+        Address("sp2", "10.0.30.9");
+        schema["relations"] = new JsonArray(
+            Relation("r_auth1", "authentification", "sw1", "sp1"),
+            Relation("r_auth2", "authentification", "sw2", "sp1"),
+            Relation("r_flux", "flux", "esxi", "sp2", "Réplication"));
+        return schema.ToJsonString();
+    }
+
+    [EngineTest]
+    [DataRow(ThemeKind.Light)]
+    [DataRow(ThemeKind.Dark)]
+    public void The_review_reads_the_service_relations_frames_both_ends_of_a_flow_and_offers_a_second_directory(ThemeKind theme)
+    {
+        using var scene = new IslandScene(SalleServeursAvecServices(), theme: theme);
+        var suffix = theme == ThemeKind.Dark ? "sombre" : "clair";
+        OpenInAdvancedMode(scene);
+        const string point = "[...document.querySelectorAll('[data-revue] li[data-point]')].find((li) => li.textContent.includes('{0}'))";
+        var routing = string.Format(System.Globalization.CultureInfo.InvariantCulture, point, "sans routage entre ses deux réseaux");
+        var directory = string.Format(System.Globalization.CultureInfo.InvariantCulture, point, "Un seul serveur d");
+        const string inView = "(() => { const plan = document.querySelector('svg.canevas').getBoundingClientRect(); return ['esxi', 'sp2'].every((id) => { const r = document.querySelector('svg.canevas g.equipement[data-id=' + id + ']').getBoundingClientRect(); return r.left >= plan.left && r.right <= plan.right && r.top >= plan.top && r.bottom <= plan.bottom; }); })()";
+
+        scene.Script("document.querySelector('[data-outil=revue]').click()");
+        scene.WaitFor(routing + " !== undefined && " + directory + " !== undefined");
+        StringAssert.Contains(TextOf(scene, routing + ".textContent.replace(/\\s+/g, ' ')"), "ESXi 1 (10.0.20.0/24) et Serveur Maquette 2 (10.0.30.0/24) ne sont pas dans le même réseau", StringComparison.Ordinal);
+        StringAssert.Contains(TextOf(scene, directory + ".textContent.replace(/\\s+/g, ' ')"), "SW 1 et SW 2 dépendent de Serveur Maquette 1", StringComparison.Ordinal);
+
+        // « Montrer » sur le flux sans routage : ses deux bouts cadrés et choisis, pas seulement le premier.
+        var before = TextOf(scene, "document.querySelector('svg.canevas g.equipement[data-id=esxi]').getBoundingClientRect().width.toFixed(1)");
+        scene.Script(routing + ".querySelector('[data-geste=montrer]').click()");
+        scene.WaitFor("document.querySelector('svg.canevas g.equipement[data-id=esxi]').getBoundingClientRect().width.toFixed(1) !== '" + before + "'");
+        scene.WaitFor(inView);
+        scene.WaitFor("document.getAnimations().length === 0");
+        scene.Picture($"schemas-regles-montrer-{suffix}");
+
+        // « Sécuriser… » sur l'annuaire unique : le niveau Standard propose le second serveur.
+        scene.Script(directory + ".querySelector('[data-geste=securiser-point]').click()");
+        scene.WaitFor("document.querySelector('[data-revue] [data-niveau=standard]') !== null");
+        scene.Script("document.querySelector('[data-revue] [data-niveau=standard]').click()");
+        scene.WaitFor("document.querySelector('[data-revue] li[data-ajout=annuaire-double]') !== null");
+        StringAssert.Contains(TextOf(scene, "document.querySelector('[data-revue] li[data-ajout=annuaire-double]').textContent"), "Un second serveur d'authentification", StringComparison.Ordinal);
+        scene.Script("document.querySelector('[data-revue] li[data-ajout=annuaire-double]').scrollIntoView({ block: 'center' })");
+        scene.WaitFor("document.getAnimations().length === 0");
+        scene.Picture($"schemas-regles-securiser-{suffix}");
     }
 }

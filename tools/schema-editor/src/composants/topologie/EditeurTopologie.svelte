@@ -1793,6 +1793,10 @@
             <PanneauRevue
               {editeur}
               onmontrer={montrer}
+              oncadrer={(objets) => {
+                editeur.selection = objets;
+                canevas?.cadrer(objets);
+              }}
               oncorriger={(objet) => {
                 ouvrirRevue(false);
                 montrer(objet);

@@ -28,6 +28,7 @@
   let {
     editeur,
     onmontrer,
+    oncadrer,
     oncorriger,
     onnumeros,
     onapercu,
@@ -38,6 +39,8 @@
     editeur: EditeurSchema;
     /** Montre un objet sur le plan. */
     onmontrer: (objet: string) => void;
+    /** « Montrer » d'un point qui en désigne plusieurs : tous dans le champ. */
+    oncadrer: (objets: string[]) => void;
     /** Ouvre les propriétés d'un objet, pour le corriger à la main. */
     oncorriger: (objet: string) => void;
     /** Les numéros à poser sur le plan. */
@@ -396,7 +399,16 @@
             {:else}
               <span class="gestes">
                 {#if point.objets[0]}
-                  <button type="button" class="bouton petit" onclick={() => onmontrer(point.objets[0] ?? "")}>Montrer</button>
+                  <button
+                    type="button"
+                    class="bouton petit"
+                    data-geste="montrer"
+                    title={point.cadrer ? "Cadre les équipements concernés" : undefined}
+                    onclick={() => (point.cadrer ? oncadrer(point.objets) : onmontrer(point.objets[0] ?? ""))}>Montrer</button
+                  >
+                {/if}
+                {#if point.securiser && !editeur.fige}
+                  <button type="button" class="bouton petit" data-geste="securiser-point" title="Propose les ajouts sur une copie : ce schéma n'est pas modifié" onclick={ouvrirSecuriser}>Sécuriser…</button>
                 {/if}
                 {#if !editeur.fige && (corrections.has(point.cle) || point.ranger)}
                   <button type="button" class="bouton petit" data-geste="corriger" title="Propose la correction : rien n'est écrit avant « Appliquer »" onclick={() => ouvrir(point)}>Corriger</button>

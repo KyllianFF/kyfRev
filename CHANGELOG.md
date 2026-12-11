@@ -41,6 +41,15 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   authentification / annuaire. Un bouton de la barre d'outils masque ou montre les flèches de services et flux dès
   qu'il y en a une ; le réglage est aussi dans le menu de l'œil. L'assistant, si la sécurité lui est demandée, reçoit
   en plus l'usage, la criticité et ces relations, toujours montrés dans « ce qui part ».
+- La revue d'un schéma lit les usages, la criticité et les relations de services (rangée 50), par huit règles fixes,
+  sans assistant : un seul serveur d'authentification, sans second ni paire ; le conseil d'authentifier l'accès (802.1X)
+  sur un VLAN d'utilisateurs ou de voix ; une administration reçue hors du VLAN de gestion, ou partie d'un VLAN
+  d'utilisateurs ou d'invités ; des accès d'administration sans aucun VLAN de gestion ; un flux plus rapide que le
+  câble le plus lent de son chemin ; un flux entre deux réseaux que rien ne route, où « Montrer » cadre ses deux
+  bouts ; une sauvegarde hébergée par la machine qu'elle sauvegarde ; un équipement critique tenu par un seul câble ou
+  un seul voisin. Un usage seulement déduit du nom ne donne qu'un conseil. « Sécuriser… » s'ouvre depuis le point, et
+  le niveau Standard propose un second serveur d'authentification. Le rangement par niveaux met côte à côte ce qu'un
+  flux relie, quand les câbles n'y perdent rien.
 - La revue d'un schéma corrige, range et sécurise (rangée 49). « Corriger » propose la valeur de chaque côté, l'ancienne
   barrée : débits différents aux deux bouts, VLAN différents ou absents d'un trunk, masque, passerelle, adresse en double,
   interface désactivée, support du câble ; rien n'est écrit avant « Appliquer », et « Tout corriger… » les applique d'un
