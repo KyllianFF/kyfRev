@@ -100,6 +100,24 @@ public sealed class SchemaAssistantTests
     }
 
     [TestMethod]
+    public void Arranging_returns_one_topology_out_of_the_ten_and_its_reason()
+    {
+        using var scene = new Scene();
+        var model = scene.Model;
+
+        var asking = model.ArrangeAsync("Siège", Description);
+        Assert.AreEqual(AssistantSchemaTopology.Request(NamedValues.None, "Siège", Description), scene.Engine.Asked.Single());
+        scene.Engine.Answers(AssistantAnswer.Of("""{"topologie":"etoile-etendue","raison":"SW1 porte tout."}"""));
+        Assert.AreEqual(
+            """{"etat":"ok","topologie":"etoile-etendue","raison":"SW1 porte tout."}""",
+            asking.Result.ToJsonString(new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+
+        asking = model.ArrangeAsync("Siège", Description);
+        scene.Engine.Answers(AssistantAnswer.Of("""{"topologie":"spirale","raison":"x"}"""));
+        Assert.AreEqual(("panne", AssistantText.FailureTitle(AssistantFailure.Unreadable)), ((string)asking.Result["etat"]!, (string)asking.Result["titre"]!));
+    }
+
+    [TestMethod]
     public void Hardening_returns_the_additions_of_each_level_as_data()
     {
         using var scene = new Scene();
@@ -197,6 +215,11 @@ public sealed class SchemaAssistantTests
         Assert.AreEqual((true, "ok", "pare-feu"), ((bool)hardened["ok"]!, (string)hardened["value"]!["etat"]!, (string)hardened["value"]!["niveaux"]!["essentiel"]![0]!["genre"]!));
         Assert.IsFalse((bool)JsonNode.Parse((await bridge.ReceiveAsync("""{"kind":"call","id":8,"method":"securiserSchema","args":["Siège"]}"""))!)!["ok"]!);
 
+        var arranging = bridge.ReceiveAsync("""{"kind":"call","id":10,"method":"topologieSchema","args":["Siège","texte"]}""");
+        scene.Engine.Answers(AssistantAnswer.Of("""{"topologie":"arbre","raison":"x"}"""));
+        var arranged = JsonNode.Parse((await arranging)!)!;
+        Assert.AreEqual((true, "ok", "arbre"), ((bool)arranged["ok"]!, (string)arranged["value"]!["etat"]!, (string)arranged["value"]!["topologie"]!));
+
         foreach (var args in new[] { """["Siège","texte"]""", """["Siège","texte","e1"]""", """["Siège","texte",["e1",3]]""", """["Siège",3,[]]""" })
         {
             var refused = JsonNode.Parse((await bridge.ReceiveAsync($$"""{"kind":"call","id":4,"method":"revueSchema","args":{{args}}}"""))!)!;
@@ -208,6 +231,7 @@ public sealed class SchemaAssistantTests
         Assert.IsFalse((bool)JsonNode.Parse((await bare.ReceiveAsync("""{"kind":"call","id":5,"method":"assistantSchema"}"""))!)!["value"]!["disponible"]!);
         Assert.IsFalse((bool)JsonNode.Parse((await bare.ReceiveAsync(call.ToJsonString()))!)!["ok"]!);
         Assert.IsFalse((bool)JsonNode.Parse((await bare.ReceiveAsync("""{"kind":"call","id":9,"method":"securiserSchema","args":["Siège","texte"]}"""))!)!["ok"]!);
+        Assert.IsFalse((bool)JsonNode.Parse((await bare.ReceiveAsync("""{"kind":"call","id":11,"method":"topologieSchema","args":["Siège","texte"]}"""))!)!["ok"]!);
         Assert.IsTrue((bool)JsonNode.Parse((await bare.ReceiveAsync("""{"kind":"call","id":6,"method":"arreterRevueSchema"}"""))!)!["ok"]!);
         Assert.AreEqual("Le schéma « Siège »", AssistantText.ConfirmSchema("Siège"));
     }

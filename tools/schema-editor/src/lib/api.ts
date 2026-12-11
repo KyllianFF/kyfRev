@@ -180,6 +180,12 @@ export const api = {
       | { etat: "annule" }
       | { etat: "panne"; titre: string; aide: string }
     >("securiserSchema", titre, description),
+  /**
+   * « Réorganiser » avec l'assistant (rangée 51) : sur la même description, il recommande une des dix topologies et dit
+   * pourquoi. L'éditeur place lui-même les équipements.
+   */
+  topologieSchema: (titre: string, description: string) =>
+    appeler<{ etat: "ok"; topologie: string; raison: string } | { etat: "annule" } | { etat: "panne"; titre: string; aide: string }>("topologieSchema", titre, description),
   arreterRevueSchema: () => appeler<null>("arreterRevueSchema"),
   editeurFerme: () => appeler<null>("editeurFerme"),
   /** L'issue d'un schéma refait de mémoire (34C), pour la révision de la fiche d'où il a été ouvert ; écrite à la fermeture. */

@@ -891,7 +891,7 @@ export function choisirRoutes(
     let moindre = Number.POSITIVE_INFINITY;
     // En peigne, la route est dite d'avance : elle vaut si elle ne passe sur aucun équipement.
     const peigne = peignes?.get(cle);
-    if (peigne && tient(bp, true, peigne.depart ?? 0) && tient(bq, true, peigne.arrivee ?? 0)) {
+    if (peigne && tient(bp, departVertical(peigne.forme), peigne.depart ?? 0) && tient(bq, arriveeVerticale(peigne.forme), peigne.arrivee ?? 0)) {
       let libre = true;
       for (const s of segmentsDe(nettoyer(polyligne(p, q, peigne))))
         boites.parcourir(boiteSegment(s, tolerance), ({ id, boite }) => {
@@ -937,6 +937,8 @@ const SOUS_LE_NOM = 72;
 const PAS_PALIERS = 14;
 /** Entre deux rangées plus proches que cela, pas de peigne : le palier n'aurait pas sa place. */
 const RANGEES_PROCHES = 110;
+/** De côté : à au moins cette distance, à l'horizontale, de l'équipement réseau où le câble arrive. */
+const COTE_LOIN = 150;
 
 /**
  * Les routes en peigne (51B) : pour chaque paire d'équipements de deux rangées, un Z dont le palier est juste sous
@@ -947,15 +949,30 @@ function peignesDe(paires: string[], parId: ReadonlyMap<string, Equipement>): Ma
   const liaisons = paires.flatMap((cle) => {
     const [idP = "", idQ = ""] = cle.split("|");
     const [p, q] = [parId.get(idP), parId.get(idQ)];
-    if (!p || !q || Math.abs(p.position.y - q.position.y) < RANGEES_PROCHES) return [];
+    if (!p || !q) return [];
     const [haut, bas] = p.position.y < q.position.y ? [p, q] : [q, p];
-    return [{ cle, haut, bas, hautEnPremier: haut === p }];
+    // Un serveur ou un stockage posé à côté du cœur, un peu au-dessus : son câble part à l'horizontale et descend sur lui.
+    const deCote = definition(bas.type).categorie === "reseau" && !["reseau", "contexte"].includes(definition(haut.type).categorie) && Math.abs(haut.position.x - bas.position.x) >= COTE_LOIN;
+    if (!deCote && Math.abs(p.position.y - q.position.y) < RANGEES_PROCHES) return [];
+    return [{ cle, haut, bas, hautEnPremier: haut === p, deCote }];
   });
+  const routes = new Map<string, Route>();
+  for (const { cle, haut, bas, hautEnPremier } of liaisons.filter((l) => l.deCote)) {
+    const sens = Math.sign(bas.position.x - haut.position.x);
+    // Au départ : le câble du cœur le plus lointain passe au-dessus de l'autre. À l'arrivée : celui de l'équipement le
+    // plus haut se pose le plus près du milieu du cœur, pour ne couper aucun autre.
+    const coeurs = liaisons.filter((l) => l.deCote && l.haut === haut).map((l) => l.bas).sort((a, b) => Math.abs(b.position.x - haut.position.x) - Math.abs(a.position.x - haut.position.x));
+    const depart = Math.round((coeurs.indexOf(bas) - (coeurs.length - 1) / 2) * 10);
+    const voisins = liaisons.filter((l) => l.deCote && l.bas === bas && Math.sign(bas.position.x - l.haut.position.x) === sens).map((l) => l.haut).sort((a, b) => a.position.y - b.position.y || a.id.localeCompare(b.id));
+    const arrivee = -sens * (8 + 7 * voisins.indexOf(haut));
+    routes.set(cle, hautEnPremier ? { forme: "l-horizontal", depart, arrivee } : { forme: "l-vertical", depart: arrivee, arrivee: depart });
+  }
+  const rangees0 = liaisons.filter((l) => !l.deCote);
   const parX = (a: Equipement, b: Equipement) => a.position.x - b.position.x || a.id.localeCompare(b.id);
   // Les paliers : un par équipement du haut, étagés dans sa rangée.
   const paliers = new Map<string, number>();
   const rangees = new Map<number, Equipement[]>();
-  for (const { haut } of liaisons) {
+  for (const { haut } of rangees0) {
     const rangee = rangees.get(Math.round(haut.position.y)) ?? [];
     if (!rangee.includes(haut)) rangees.set(Math.round(haut.position.y), [...rangee, haut]);
   }
@@ -963,9 +980,8 @@ function peignesDe(paires: string[], parId: ReadonlyMap<string, Equipement>): Ma
     const pas = rangee.length > 1 ? Math.min(PAS_PALIERS, 28 / (rangee.length - 1)) : 0;
     rangee.sort(parX).forEach((e, k) => paliers.set(e.id, Math.round(e.position.y + SOUS_LE_NOM + k * pas)));
   }
-  const routes = new Map<string, Route>();
-  for (const { cle, haut, bas, hautEnPremier } of liaisons) {
-    const venus = liaisons.filter((l) => l.bas === bas).map((l) => l.haut).sort(parX);
+  for (const { cle, haut, bas, hautEnPremier } of rangees0) {
+    const venus = rangees0.filter((l) => l.bas === bas).map((l) => l.haut).sort(parX);
     const largeur = boiteDe(bas, 0).x1 - boiteDe(bas, 0).x0;
     const pas = venus.length > 1 ? Math.min(10, (largeur - 8) / (venus.length - 1)) : 0;
     const arrivee = Math.round((venus.indexOf(haut) - (venus.length - 1) / 2) * pas);

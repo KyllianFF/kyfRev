@@ -41,12 +41,19 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   authentification / annuaire. Un bouton de la barre d'outils masque ou montre les flèches de services et flux dès
   qu'il y en a une ; le réglage est aussi dans le menu de l'œil. L'assistant, si la sécurité lui est demandée, reçoit
   en plus l'usage, la criticité et ces relations, toujours montrés dans « ce qui part ».
-- Schémas : un bouton « Réorganiser » range la page par strates, de l'opérateur aux terminaux, en un geste que Ctrl+Z
-  annule (rangée 51). Jamais plus de six équipements de front : une strate plus large passe sur deux lignes, les
-  semblables ensemble. Sur un schéma dense, les câbles passent à angle et en peignes (un palier par équipement du haut),
-  les étiquettes en « Épuré » et les tailles suivent le rôle, sauf là où un réglage a déjà été fait à la main. Un
-  équipement verrouillé, rangé dans une zone ou posé dans un cadre garde sa place. Les machines virtuelles se posent sous
-  leur hyperviseur s'il est seul ; sinon la revue conseille de les rattacher.
+- Schémas : le bouton « Réorganiser » reconnaît la topologie de la page à ses câbles (bus, anneau, étoile, étoile
+  étendue, ligne, point à point, maillage partiel ou complet, arbre, hybride), le dit, et range la page dans la
+  disposition qui lui va, en un geste que Ctrl+Z annule (rangée 51). Une autre disposition se demande dans le même menu :
+  hiérarchie, étoile, anneau, ligne ou bus, maillage. Si l'assistant est activé, il peut recommander la topologie et dire
+  pourquoi ; c'est toujours l'application qui place. En hiérarchie, le plan se lit comme un cœur de réseau : l'opérateur
+  et le routeur en haut, le cœur au milieu, les switches d'accès dessous, les serveurs à gauche et le stockage à droite,
+  jamais plus de six équipements de front. Sur un schéma dense, les câbles passent à angle et en peignes, les étiquettes
+  en « Épuré » et les tailles suivent le rôle, sauf là où un réglage a déjà été fait à la main ; le tracé en peignes
+  revient quand on repasse « à angle » après un autre tracé. Un équipement verrouillé, rangé dans une zone ou posé dans
+  un cadre garde sa place, et le plan rangé s'écarte du cadre. Les machines virtuelles se posent près de leur hyperviseur
+  s'il est seul ; sinon la revue conseille de les rattacher.
+- Schémas : le répartiteur de charge est parmi les premiers équipements de la palette, et se trouve en cherchant
+  « load balancer », « LB » ou « équilibreur ». « firewall », « router », « access point » trouvent aussi leur équipement.
 - Schémas, fenêtre étroite : les trois boutons de criticité s'écrivent en entier, et le menu « Plus » a des titres de
   section (Vues, Câbles, Étiquettes, Édition, Fichier) ; la densité des étiquettes s'y règle aussi.
 - La revue d'un schéma lit les usages, la criticité et les relations de services (rangée 50), par huit règles fixes,

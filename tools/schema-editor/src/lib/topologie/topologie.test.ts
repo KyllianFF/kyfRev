@@ -512,6 +512,11 @@ describe("cœur et distribution", () => {
       expect(chercherTypes(mot).map((t) => t.type)).toContain("switch-coeur");
     }
     expect(chercherTypes("distribution").map((t) => t.type)).toEqual(["switch-distribution"]);
+    // Le répartiteur de charge se trouve aussi sous son nom anglais, son sigle et « équilibreur ».
+    for (const mot of ["load balancer", "LB", "répartiteur", "equilibreur de charge", "haproxy"]) {
+      expect(chercherTypes(mot).map((t) => t.type), mot).toContain("repartiteur");
+    }
+    expect(chercherTypes("firewall").map((t) => t.type)).toContain("pare-feu");
   });
 
   it("ils se posent en stack, avec des liens rapides : le cœur en 10 et 100 G, la distribution en 10 et 40 G", () => {

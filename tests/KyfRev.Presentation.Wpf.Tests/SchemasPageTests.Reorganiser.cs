@@ -3,8 +3,8 @@ using KyfRev.DesignSystem.Tokens;
 
 namespace KyfRev.Presentation.Wpf.Tests;
 
-// « Réorganiser » (rangée 51) : un bouton range la page par strates, avec les préréglages d'un schéma dense, en un
-// geste que Ctrl+Z défait ; ce qui a été réglé à la main reste.
+// « Réorganiser » (rangée 51) : le bouton dit la topologie reconnue et propose la disposition qui lui va ; un geste range
+// la page, avec les préréglages d'un schéma dense, et Ctrl+Z le défait ; ce qui a été réglé à la main reste.
 public sealed partial class SchemasPageTests
 {
     [EngineTest]
@@ -21,8 +21,19 @@ public sealed partial class SchemasPageTests
         scene.Picture($"schemas-reorganiser-avant-{suffix}");
 
         scene.Script("document.querySelector('[data-outil=reorganiser]').click()");
+        scene.WaitFor("document.querySelector('.menu-reorganiser [data-disposition=conseillee]') !== null");
+        // Le menu dit ce qui a été reconnu, conseille une disposition, propose les autres, et dit où en est l'assistant.
+        Assert.AreEqual("hybride", TextOf(scene, "document.querySelector('.menu-reorganiser .reconnue').dataset.topologie"));
+        Assert.AreEqual("Hybride (maillage partiel et arbre)", TextOf(scene, "document.querySelector('.menu-reorganiser .reconnue strong').textContent.trim()"));
+        StringAssert.StartsWith(TextOf(scene, "document.querySelector('.menu-reorganiser [data-disposition=conseillee]').textContent.trim()"), "Ranger en hiérarchie", StringComparison.Ordinal);
+        Assert.AreEqual("etoile,anneau,ligne,maillage", TextOf(scene, "[...document.querySelectorAll('.menu-reorganiser [data-disposition]')].slice(1).map((b) => b.dataset.disposition).join(',')"));
+        Assert.AreEqual("1", TextOf(scene, "String(document.querySelectorAll('.menu-reorganiser [data-assistant=absent], .menu-reorganiser [data-geste=demander-topologie]').length)"));
+        scene.WaitFor("document.getAnimations().length === 0");
+        scene.Picture($"schemas-reorganiser-menu-{suffix}");
+        scene.Script("document.querySelector('.menu-reorganiser [data-disposition=conseillee]').click()");
         scene.WaitFor("document.querySelector('.annonce')?.textContent.includes('Rangé en')");
         var said = TextOf(scene, "document.querySelector('.annonce').textContent");
+        StringAssert.StartsWith(said, "Topologie : hybride (maillage partiel et arbre). Rangé en ", StringComparison.Ordinal);
         StringAssert.Contains(said, "câbles à angle · étiquettes épurées · tailles par rôle", StringComparison.Ordinal);
         StringAssert.Contains(said, "Ctrl+Z pour annuler.", StringComparison.Ordinal);
         UiThread.Until(() => Saved()["cablesCoudes"]?.GetValue<bool>() == true);
@@ -37,6 +48,19 @@ public sealed partial class SchemasPageTests
         scene.WaitFor("document.getAnimations().length === 0");
         scene.Picture($"schemas-reorganiser-apres-{suffix}");
 
+        // Passer en câbles droits puis revenir « à angle » : le tracé en peignes revient avec.
+        Assert.IsTrue(after["cablesEnPeigne"]!.GetValue<bool>());
+        scene.Script("[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Droits').click()");
+        UiThread.Until(() => Saved()["cablesCoudes"] is null);
+        scene.WaitFor("document.getAnimations().length === 0");
+        scene.Picture($"schemas-reorganiser-droits-{suffix}");
+        scene.Script("[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'À angle').click()");
+        UiThread.Until(() => Saved()["cablesCoudes"]?.GetValue<bool>() == true);
+        Assert.IsTrue(Saved()["cablesEnPeigne"]!.GetValue<bool>());
+        scene.Script("document.querySelector('button[aria-label=Annuler]').click()");
+        scene.Script("document.querySelector('button[aria-label=Annuler]').click()");
+        UiThread.Until(() => Saved()["cablesCoudes"]?.GetValue<bool>() == true && Saved()["affichage"]?["densite"]?.GetValue<string>() == "epure");
+
         // Un seul « Annuler » rend tout : les places, les câbles droits, la densité, les tailles.
         scene.Script("document.querySelector('button[aria-label=Annuler]').click()");
         UiThread.Until(() => Saved()["cablesCoudes"] is null);
@@ -44,6 +68,33 @@ public sealed partial class SchemasPageTests
         CollectionAssert.AreEqual(before, undone["equipements"]!.AsArray().Select(e => e!["position"]!.ToJsonString()).ToList());
         Assert.IsNull(undone["affichage"]?["densite"]);
         Assert.IsTrue(undone["equipements"]!.AsArray().All(e => e!["taille"] is null));
+    }
+
+    [EngineTest]
+    public void Another_layout_can_be_asked_for_and_the_load_balancer_is_found_in_the_palette()
+    {
+        using var scene = new IslandScene(SalleServeursEmmelee());
+        var id = OpenInAdvancedMode(scene);
+        JsonNode Saved() => JsonNode.Parse(scene.Schemas.Read(id).Value.Text)!;
+        var first = Saved()["equipements"]![0]!["position"]!.ToJsonString();
+
+        scene.Script("document.querySelector('[data-outil=reorganiser]').click()");
+        scene.WaitFor("document.querySelector('.menu-reorganiser [data-disposition=anneau]') !== null");
+        scene.Script("document.querySelector('.menu-reorganiser [data-disposition=anneau]').click()");
+        scene.WaitFor("document.querySelector('.annonce')?.textContent.includes('Rangé en anneau')");
+        UiThread.Until(() => Saved()["equipements"]![0]!["position"]!.ToJsonString() != first);
+        Assert.IsNull(Saved()["cablesEnPeigne"]);
+        Assert.IsNull(Saved()["cablesCoudes"]);
+        scene.WaitFor("document.getAnimations().length === 0");
+        scene.Picture("schemas-reorganiser-anneau");
+
+        // Le répartiteur de charge : parmi les premiers de la palette, et trouvé sous son nom anglais.
+        Assert.IsLessThan(6, int.Parse(TextOf(scene, "String([...document.querySelectorAll('[data-genre^=\"type:\"]')].findIndex((t) => t.dataset.genre === 'type:repartiteur'))"), System.Globalization.CultureInfo.InvariantCulture));
+        scene.Script("const c = document.querySelector('input[placeholder=\"Chercher un équipement\"]'); c.value = 'load balancer'; c.dispatchEvent(new Event('input', { bubbles: true }));");
+        scene.WaitFor("document.querySelectorAll('[data-genre^=\"type:\"]').length === 1");
+        Assert.AreEqual("type:repartiteur", TextOf(scene, "document.querySelector('[data-genre^=\"type:\"]').dataset.genre"));
+        scene.WaitFor("document.getAnimations().length === 0");
+        scene.Picture("schemas-palette-load-balancer");
     }
 
     [EngineTest]
