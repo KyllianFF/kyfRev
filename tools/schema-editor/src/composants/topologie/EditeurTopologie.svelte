@@ -1606,7 +1606,7 @@
                   {/each}
                 {/each}
                 <hr />
-                <span class="titre-menu" aria-hidden="true">Vue</span>
+                <span class="titre-menu" aria-hidden="true">Vues</span>
                 {#each VUES as v (v.id)}
                   <button type="button" role="menuitemradio" aria-checked={schema.vue === v.id} onclick={() => { menu = null; editeur.changerVue(v.id); }}>Vue {v.nom.toLowerCase()}</button>
                 {/each}
@@ -1616,20 +1616,31 @@
               <button type="button" role="menuitemcheckbox" aria-checked={revueOuverte} data-menu="revue" onclick={() => ouvrirRevue()}>Revue du schéma</button>
               <hr />
             {/if}
+            <!-- Des titres de section (retour du 11/12) : la liste ne se lit plus d'une traite. -->
+            <span class="titre-menu" aria-hidden="true">Câbles</span>
             {#each TRACES_CABLES as t (t.valeur)}
               <button type="button" role="menuitemradio" aria-checked={traceCablesDe(schema) === t.valeur} onclick={() => { menu = null; reglerCables(t.valeur); }}>Câbles {t.nom.toLowerCase()}</button>
             {/each}
             <hr />
+            {#if !simplifie}
+              <span class="etroit-seulement" data-section="etiquettes">
+                <span class="titre-menu" id="etiquette-densite-plus">Étiquettes</span>
+                <div class="densite-menu">{@render segmentsDeDensite("etiquette-densite-plus")}</div>
+                <hr />
+              </span>
+            {/if}
             {#if simplifie}
               <button type="button" role="menuitem" onclick={() => canevas?.zoomer(0.8)}>Réduire</button>
               <button type="button" role="menuitem" onclick={() => canevas?.zoomer(1.25)}>Agrandir</button>
               <button type="button" role="menuitem" onclick={() => { menu = null; canevas?.toutVoir(); }}>Ajuster</button>
               <hr />
             {/if}
+            <span class="titre-menu" aria-hidden="true">Édition</span>
             <button type="button" role="menuitem" disabled={!editeur.peutAnnuler} onclick={() => editeur.annuler()}>Annuler</button>
             <button type="button" role="menuitem" disabled={!editeur.peutRetablir} onclick={() => editeur.retablir()}>Rétablir</button>
             {#if !memoire}
             <hr />
+            <span class="titre-menu" aria-hidden="true">Fichier</span>
             {#if !simplifie}
               <button type="button" role="menuitem" onclick={() => { menu = null; planIpOuvert = true; }}>Plan IP</button>
               <button type="button" role="menuitem" onclick={importer}>Importer…</button>

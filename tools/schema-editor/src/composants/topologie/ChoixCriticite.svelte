@@ -29,6 +29,8 @@
 
 <style>
   .criticite {
+    /* Toute la largeur du volet, quelle que soit la grille qui la reçoit. */
+    grid-column: 1 / -1;
     display: grid;
     gap: 6px;
     margin: 4px 0 12px;
@@ -51,6 +53,12 @@
 
   .segments button {
     min-height: 30px;
+    /* Trois mots entiers, même dans un demi-volet de fenêtre étroite : pas de marge intérieure, et le mot passe à la ligne
+       plutôt que d'être coupé. */
+    min-width: 0;
+    padding: 2px 1px;
+    overflow-wrap: anywhere;
+    line-height: 1.15;
     border: 1px solid transparent;
     border-radius: 6px;
     background: transparent;

@@ -41,6 +41,8 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   authentification / annuaire. Un bouton de la barre d'outils masque ou montre les flèches de services et flux dès
   qu'il y en a une ; le réglage est aussi dans le menu de l'œil. L'assistant, si la sécurité lui est demandée, reçoit
   en plus l'usage, la criticité et ces relations, toujours montrés dans « ce qui part ».
+- Schémas, fenêtre étroite : les trois boutons de criticité s'écrivent en entier, et le menu « Plus » a des titres de
+  section (Vues, Câbles, Étiquettes, Édition, Fichier) ; la densité des étiquettes s'y règle aussi.
 - La revue d'un schéma lit les usages, la criticité et les relations de services (rangée 50), par huit règles fixes,
   sans assistant : un seul serveur d'authentification, sans second ni paire ; le conseil d'authentifier l'accès (802.1X)
   sur un VLAN d'utilisateurs ou de voix ; une administration reçue hors du VLAN de gestion, ou partie d'un VLAN

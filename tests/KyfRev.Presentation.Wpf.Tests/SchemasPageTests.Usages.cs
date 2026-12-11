@@ -9,6 +9,7 @@ namespace KyfRev.Presentation.Wpf.Tests;
 /// </summary>
 public sealed partial class SchemasPageTests
 {
+    private static readonly string[] MoreMenuSections = ["Vues", "Câbles", "Étiquettes", "Édition", "Fichier"];
     private static readonly string[] FluxEnds = ["esxi", "sp2"];
     private static readonly (string Device, string Address)[] RoutedAddresses = [("rout", "10.0.20.1"), ("c1", "10.0.20.2"), ("c2", "10.0.20.3")];
 
@@ -172,5 +173,47 @@ public sealed partial class SchemasPageTests
         scene.Script("document.querySelector('[data-revue] li[data-ajout=annuaire-double]').scrollIntoView({ block: 'center' })");
         scene.WaitFor("document.getAnimations().length === 0");
         scene.Picture($"schemas-regles-securiser-{suffix}");
+    }
+
+    [EngineTest]
+    [DataRow(ThemeKind.Light)]
+    [DataRow(ThemeKind.Dark)]
+    public void In_a_narrow_window_criticality_reads_whole_and_the_more_menu_has_section_titles(ThemeKind theme)
+    {
+        using var scene = new IslandScene(SalleServeursAvecVlans(), theme: theme);
+        var suffix = theme == ThemeKind.Dark ? "sombre" : "clair";
+        OpenInAdvancedMode(scene);
+        Narrow(scene);
+
+        // La criticité : trois mots entiers, et l'aide « déduite » sans coupure.
+        SelectDevice(scene, "sp1", "Serveur Maquette 1");
+        // À l'étroit, le volet des propriétés s'ouvre par le menu « Plus ».
+        scene.Script("document.querySelector('.ancre.plus > button').click()");
+        scene.WaitFor("document.querySelector('.ancre.plus .menu') !== null");
+        scene.Script("[...document.querySelectorAll('.ancre.plus .menu button')].find((b) => b.textContent.trim() === 'Propriétés').click()");
+        scene.WaitFor("document.querySelector('[data-criticite]') !== null");
+        scene.Script("document.querySelector('[data-criticite]').scrollIntoView({ block: 'center' })");
+        scene.WaitFor("[...document.querySelectorAll('[data-criticite] button')].every((b) => b.scrollWidth <= b.clientWidth && b.getBoundingClientRect().width >= 60)");
+        Assert.AreEqual("true", scene.Script("(() => { const a = document.querySelector('[data-criticite] [data-deduit]'); return a.scrollWidth <= a.clientWidth; })()"));
+        scene.WaitFor("document.getAnimations().length === 0");
+        scene.Picture($"schemas-criticite-470-{suffix}");
+
+        // Le menu « Plus » : des titres de section, plus une longue liste d'une traite.
+        scene.Script("document.querySelector('.ancre.plus > button').click()");
+        scene.WaitFor("document.querySelector('.ancre.plus .menu') !== null");
+        var titles = TextOf(scene, "[...document.querySelectorAll('.ancre.plus .menu .titre-menu')].filter((t) => t.getClientRects().length > 0).map((t) => t.textContent.trim()).join('|')");
+        foreach (var title in MoreMenuSections)
+        {
+            StringAssert.Contains(titles, title, StringComparison.Ordinal);
+        }
+
+        Assert.IsLessThan(titles.IndexOf("Câbles", StringComparison.Ordinal), titles.IndexOf("Vues", StringComparison.Ordinal));
+        Assert.IsLessThan(titles.IndexOf("Édition", StringComparison.Ordinal), titles.IndexOf("Étiquettes", StringComparison.Ordinal));
+        Assert.AreEqual("3", scene.Script("document.querySelectorAll('.ancre.plus .menu [data-section=etiquettes] [data-densite]').length"));
+        scene.Script("document.querySelector('.ancre.plus .menu [data-section=etiquettes]').scrollIntoView({ block: 'center' })");
+        scene.WaitFor("document.getAnimations().length === 0");
+        scene.Picture($"schemas-menu-plus-470-{suffix}");
+        scene.Script("document.querySelector('.ancre.plus .menu [data-densite=epure]').click()");
+        scene.WaitFor("document.querySelector('.ancre.plus .menu [data-densite=epure]')?.getAttribute('aria-pressed') === 'true'");
     }
 }
