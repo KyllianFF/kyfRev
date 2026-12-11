@@ -472,6 +472,7 @@ export function reunir(schemas: Schema[], options: OptionsReunion): Reunion {
     ...schemaVide(options.titre.trim() || premier?.titre || "Schéma réseau"),
     ...(premier ? { vue: premier.vue } : {}),
     ...(premier?.cablesCoudes ? { cablesCoudes: true } : {}),
+    ...(premier?.cablesEnPeigne ? { cablesEnPeigne: true as const } : {}),
     ...(premier?.affichage ? { affichage: cloner(premier.affichage) } : {}),
   };
   const pagesParSchema: Page[][] = [];

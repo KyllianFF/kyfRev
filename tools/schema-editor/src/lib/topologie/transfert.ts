@@ -74,6 +74,7 @@ export function schemaDeLaPage(source: Schema, page: string): { schema: Schema; 
     ...schemaVide(nom),
     vue: source.vue,
     ...(source.cablesCoudes ? { cablesCoudes: true } : {}),
+    ...(source.cablesEnPeigne ? { cablesEnPeigne: true as const } : {}),
     ...(source.affichage ? { affichage: JSON.parse(JSON.stringify(source.affichage)) as Schema["affichage"] } : {}),
   };
   const transfert = copierPages(source, [page], schema);

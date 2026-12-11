@@ -8,6 +8,7 @@
 </script>
 
 <script lang="ts">
+  import { appliquerReorganisation, reorganiser, texteDeLaReorganisation } from "../../lib/topologie/reorganiser";
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import Workflow from "@lucide/svelte/icons/workflow";
@@ -461,6 +462,17 @@
   ];
 
   /** Tracé des câbles du schéma : droits, à angle droit ou courbes (37C). Le réglage est celui du schéma, pas du mode. */
+  /** « Réorganiser » (51A, 51B) : range la page montrée par strates, avec les préréglages d'un schéma dense. */
+  function reorganiserLaPage() {
+    const reorganisation = reorganiser(editeur.schema, editeur.pageMontree);
+    if (!reorganisation) {
+      editeur.annonce = "Rien à réorganiser : il faut au moins deux équipements libres sur cette page.";
+      return;
+    }
+    editeur.agir((s) => appliquerReorganisation(s, reorganisation), texteDeLaReorganisation(reorganisation));
+    requestAnimationFrame(() => canevas?.toutVoir());
+  }
+
   function reglerCables(trace: TraceCables) {
     if (traceCablesDe(editeur.schema) === trace) return;
     editeur.agir(
@@ -1409,6 +1421,16 @@
       <button type="button" class="outil cadre large tres-large" aria-pressed={revueOuverte} title="Revue du schéma : les points de vigilance, numérotés sur le plan" data-outil="revue" onclick={() => ouvrirRevue()}>
         Revue
       </button>
+      <button
+        type="button"
+        class="outil cadre large tres-large"
+        title="Réorganiser cette page par strates, de l'opérateur aux terminaux : un seul geste, que Ctrl+Z annule. Tout est calculé sur ce poste."
+        data-outil="reorganiser"
+        disabled={editeur.fige}
+        onclick={reorganiserLaPage}
+      >
+        Réorganiser
+      </button>
       <button type="button" class="outil cadre large tres-large" title="Importer : un modèle de kyfRev, un fichier draw.io ou Visio (.vsdx)" onclick={importer}>
         Importer…
       </button>
@@ -1614,6 +1636,7 @@
               </span>
               <!-- Sous 1000 px, « Revue » quitte l'en-tête pour ce menu. -->
               <button type="button" role="menuitemcheckbox" aria-checked={revueOuverte} data-menu="revue" onclick={() => ouvrirRevue()}>Revue du schéma</button>
+              <button type="button" role="menuitem" data-menu="reorganiser" disabled={editeur.fige} onclick={() => { menu = null; reorganiserLaPage(); }}>Réorganiser</button>
               <hr />
             {/if}
             <!-- Des titres de section (retour du 11/12) : la liste ne se lit plus d'une traite. -->

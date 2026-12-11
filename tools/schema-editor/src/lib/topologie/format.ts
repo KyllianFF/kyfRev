@@ -653,6 +653,7 @@ export function lireSchema(source: string | unknown): Lecture {
     vue: VUES.find((v) => v === brut.vue) ?? "physique",
     cablesCoudes: booleen(brut.cablesCoudes),
     cablesCourbes: booleen(brut.cablesCourbes),
+    cablesEnPeigne: booleen(brut.cablesEnPeigne),
     affichage: lireAffichage(brut.affichage),
     etiquettes: lireEtiquettes(brut.etiquettes),
     epingle: booleen(brut.epingle),

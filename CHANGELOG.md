@@ -41,6 +41,12 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   authentification / annuaire. Un bouton de la barre d'outils masque ou montre les flèches de services et flux dès
   qu'il y en a une ; le réglage est aussi dans le menu de l'œil. L'assistant, si la sécurité lui est demandée, reçoit
   en plus l'usage, la criticité et ces relations, toujours montrés dans « ce qui part ».
+- Schémas : un bouton « Réorganiser » range la page par strates, de l'opérateur aux terminaux, en un geste que Ctrl+Z
+  annule (rangée 51). Jamais plus de six équipements de front : une strate plus large passe sur deux lignes, les
+  semblables ensemble. Sur un schéma dense, les câbles passent à angle et en peignes (un palier par équipement du haut),
+  les étiquettes en « Épuré » et les tailles suivent le rôle, sauf là où un réglage a déjà été fait à la main. Un
+  équipement verrouillé, rangé dans une zone ou posé dans un cadre garde sa place. Les machines virtuelles se posent sous
+  leur hyperviseur s'il est seul ; sinon la revue conseille de les rattacher.
 - Schémas, fenêtre étroite : les trois boutons de criticité s'écrivent en entier, et le menu « Plus » a des titres de
   section (Vues, Câbles, Étiquettes, Édition, Fichier) ; la densité des étiquettes s'y règle aussi.
 - La revue d'un schéma lit les usages, la criticité et les relations de services (rangée 50), par huit règles fixes,

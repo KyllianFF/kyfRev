@@ -632,6 +632,11 @@ export type Schema = {
    * version qui ne la connaît pas trace des câbles droits.
    */
   cablesCourbes?: true;
+  /**
+   * Câbles à angle rangés en peignes (51B) : entre deux rangées, chaque équipement du haut a son palier, juste sous lui,
+   * et ses câbles en descendent. « Réorganiser » l'écrit avec ses rangées ; choisir un autre tracé l'efface.
+   */
+  cablesEnPeigne?: true;
   /** Ce qui est affiché (D50) ; sinon, ce que prévoit la vue. */
   affichage?: Partial<Affichage> & { densite?: Densite };
   /**
@@ -666,6 +671,7 @@ export const traceCablesDe = (schema: Pick<Schema, "cablesCoudes" | "cablesCourb
 export function reglerTraceCables(schema: Schema, trace: TraceCables): void {
   delete schema.cablesCoudes;
   delete schema.cablesCourbes;
+  delete schema.cablesEnPeigne;
   if (trace === "coudes") schema.cablesCoudes = true;
   if (trace === "courbes") schema.cablesCourbes = true;
 }
