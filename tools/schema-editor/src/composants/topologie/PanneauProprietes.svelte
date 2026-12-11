@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { nomDeLUsage, usageDe } from "../../lib/topologie/usages";
   import { definition } from "../../lib/topologie/catalogue";
   import type { EditeurSchema } from "../../lib/topologie/etat.svelte";
   import {
@@ -8,6 +9,10 @@
     FORMES_LIBRES,
     GENRES_GROUPE,
     GENRES_RELATION,
+    GROUPES_RELATION,
+    NOMS_DE_FLUX,
+    nomDuGenreDeRelation,
+    USAGES_VLAN,
     type Groupe,
     nouvelId,
     type Relation,
@@ -223,7 +228,11 @@
       <label>
         <span>Genre</span>
         <select class="champ" value={relation.genre} onchange={(e) => modifierRelation((r) => (r.genre = e.currentTarget.value as Relation["genre"]))}>
-          {#each GENRES_RELATION as g (g.valeur)}<option value={g.valeur}>{g.nom}</option>{/each}
+          {#each GROUPES_RELATION as groupe (groupe.nom)}
+            <optgroup label={groupe.nom}>
+              {#each groupe.genres as g (g)}<option value={g}>{nomDuGenreDeRelation(g)}</option>{/each}
+            </optgroup>
+          {/each}
         </select>
       </label>
       <label>
@@ -234,8 +243,29 @@
       </label>
       <label class="large">
         <span>Nom</span>
-        <input class="champ" value={relation.nom ?? ""} onchange={(e) => modifierRelation((r) => { if (e.currentTarget.value.trim()) r.nom = e.currentTarget.value.trim(); else delete r.nom; })} />
+        <input class="champ" list={relation.genre === "flux" ? "noms-de-flux" : undefined} value={relation.nom ?? ""} onchange={(e) => modifierRelation((r) => { if (e.currentTarget.value.trim()) r.nom = e.currentTarget.value.trim(); else delete r.nom; })} />
+        {#if relation.genre === "flux"}
+          <datalist id="noms-de-flux">{#each NOMS_DE_FLUX as n (n)}<option value={n}></option>{/each}</datalist>
+        {/if}
       </label>
+      {#if relation.genre === "flux"}
+        <label class="large">
+          <span>Débit annoncé (Mbit/s)</span>
+          <input
+            class="champ"
+            inputmode="numeric"
+            data-champ="debit-flux"
+            value={relation.debit ?? ""}
+            onchange={(e) => {
+              const n = Math.round(Number(e.currentTarget.value.replace(",", ".")));
+              modifierRelation((r) => {
+                if (Number.isFinite(n) && n >= 1 && n <= 1_000_000) r.debit = n;
+                else delete r.debit;
+              });
+            }}
+          />
+        </label>
+      {/if}
       {#if relation.genre === "association-wifi"}
         <label class="large">
           <span>SSID</span>
@@ -393,10 +423,11 @@
     </div>
     <details open={schema.vlans.length > 0}>
       <summary>VLAN du schéma ({schema.vlans.length})</summary>
-      <p class="aide">Leur nom et leur couleur se retrouvent sur les câbles qui les portent (non tagués).</p>
+      <p class="aide">Leur nom et leur couleur se retrouvent sur les câbles qui les portent (non tagués). L'usage dit à la revue ce que le VLAN transporte ; « (déduit) » vient du nom et reste à confirmer.</p>
       {#if schema.vlans.length > 0}
         <ul class="vlans">
           {#each [...schema.vlans].sort((a, b) => a.numero - b.numero) as v (v.id)}
+            {@const usage = usageDe(v)}
             <li>
               <input
                 class="champ numero"
@@ -415,6 +446,25 @@
                 }}
               />
               <input class="champ" aria-label={`Nom du VLAN ${v.numero}`} placeholder="Utilisateurs, téléphonie…" value={v.nom} onchange={(e) => { const nom = e.currentTarget.value.trim(); modifierVlan(v.id, (x) => (x.nom = nom)); }} />
+              <select
+                class="champ usage"
+                class:deduit={usage?.deduit}
+                aria-label={`Usage du VLAN ${v.numero}`}
+                title={usage?.deduit ? `Déduit du nom « ${v.nom} », à confirmer` : "Ce que ce VLAN transporte"}
+                data-usage={usage?.usage ?? ""}
+                data-deduit={usage?.deduit ? "oui" : "non"}
+                value={v.usage ?? ""}
+                onchange={(e) => {
+                  const choix = USAGES_VLAN.find((u) => u.valeur === e.currentTarget.value)?.valeur;
+                  modifierVlan(v.id, (x) => {
+                    if (choix) x.usage = choix;
+                    else delete x.usage;
+                  });
+                }}
+              >
+                <option value="">{usage?.deduit ? `${nomDeLUsage(usage.usage)} (déduit)` : "Usage…"}</option>
+                {#each USAGES_VLAN as u (u.valeur)}<option value={u.valeur}>{u.nom}</option>{/each}
+              </select>
               <input class="champ couleur" type="color" aria-label={`Couleur du VLAN ${v.numero}`} value={v.couleur ?? "#4b5563"} onchange={(e) => { const c = e.currentTarget.value; modifierVlan(v.id, (x) => (x.couleur = c)); }} />
               <button type="button" class="bouton discret petit" aria-label={`Retirer le VLAN ${v.numero}`} title="Retirer" onclick={() => editeur.agir((s) => (s.vlans = s.vlans.filter((x) => x.id !== v.id)))}>✕</button>
             </li>
@@ -648,6 +698,18 @@
     min-width: 0;
     height: 28px;
     padding: 0 6px;
+  }
+
+  /* L'usage (50A) sous le nom : le volet est étroit, une cinquième colonne couperait les mots. */
+  .vlans .usage {
+    grid-row: 2;
+    grid-column: 2 / -1;
+    margin-bottom: 4px;
+  }
+
+  .vlans .usage.deduit {
+    color: var(--texte-secondaire);
+    font-style: italic;
   }
 
   .vlans .couleur {

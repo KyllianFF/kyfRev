@@ -14,6 +14,7 @@
   import { auNombreDeMembres, changerProfil } from "../../lib/topologie/operations";
   import { MEMBRES_MAX } from "../../lib/topologie/ports";
   import { configurationCopiee, retenirType } from "../../lib/topologie/volet.svelte";
+  import ChoixCriticite from "./ChoixCriticite.svelte";
   import ChoixTaille from "./ChoixTaille.svelte";
   import ChoixType from "./ChoixType.svelte";
   import ConfigsJointes from "./ConfigsJointes.svelte";
@@ -271,6 +272,15 @@
           <input class="champ" value={equipement.role ?? ""} placeholder="Cœur de réseau, accès étage 2…" onchange={(e) => ecrireTexte("role", e.currentTarget.value)} />
         </label>
       </div>
+      <!-- Ce qui compte le plus (50A). -->
+      <ChoixCriticite
+        {equipement}
+        onchoisir={(criticite) =>
+          modifier((e) => {
+            if (criticite) e.criticite = criticite;
+            else delete e.criticite;
+          })}
+      />
       <!-- Sa taille sur le plan (37C). -->
       <ChoixTaille
         {equipement}

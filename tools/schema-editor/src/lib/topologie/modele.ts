@@ -190,6 +190,14 @@ export const TAILLES_EQUIPEMENT: { valeur: TailleEquipement | "normal"; nom: str
   { valeur: "grand", nom: "Grand", pixels: 52 },
 ];
 
+/** Ce qui compte le plus (50A) : absente, la criticité se déduit du type. */
+export type Criticite = "normale" | "importante" | "critique";
+export const CRITICITES: { valeur: Criticite; nom: string }[] = [
+  { valeur: "normale", nom: "Normale" },
+  { valeur: "importante", nom: "Importante" },
+  { valeur: "critique", nom: "Critique" },
+];
+
 export type Equipement = {
   id: string;
   /** La page où il est dessiné, dans un schéma à plusieurs pages. */
@@ -209,6 +217,7 @@ export type Equipement = {
   baie?: string;
   positionRack?: string;
   statut: Statut;
+  criticite?: Criticite;
   systeme?: string;
   contact?: string;
   tags: string[];
@@ -372,7 +381,10 @@ export type GenreRelation =
   | "volume"
   | "dependance"
   | "operateur"
-  | "haute-disponibilite";
+  | "haute-disponibilite"
+  | "flux"
+  | "administration"
+  | "authentification";
 export const GENRES_RELATION: { valeur: GenreRelation; nom: string }[] = [
   { valeur: "hebergement", nom: "Hébergement" },
   { valeur: "cluster", nom: "Appartenance à un cluster" },
@@ -384,7 +396,22 @@ export const GENRES_RELATION: { valeur: GenreRelation; nom: string }[] = [
   { valeur: "dependance", nom: "Dépendance applicative" },
   { valeur: "operateur", nom: "Service opérateur" },
   { valeur: "haute-disponibilite", nom: "Haute disponibilité (paire actif/passif)" },
+  { valeur: "flux", nom: "Flux de données" },
+  { valeur: "administration", nom: "Administration / Supervision" },
+  { valeur: "authentification", nom: "Authentification / Annuaire" },
 ];
+/** Le menu « Relation » (50B) : les genres rangés en quatre groupes, séparés par un filet. */
+export const GROUPES_RELATION: { nom: string; genres: GenreRelation[] }[] = [
+  { nom: "Hébergement et grappes", genres: ["hebergement", "cluster", "haute-disponibilite"] },
+  { nom: "Réseau", genres: ["association-wifi", "tunnel", "operateur"] },
+  { nom: "Stockage et conteneurs", genres: ["stockage", "volume", "reseau-docker"] },
+  { nom: "Services et flux", genres: ["dependance", "flux", "administration", "authentification"] },
+];
+/** Les flèches de « Services et flux » : elles se masquent d'un geste (réglage d'affichage « flux »). */
+export const RELATIONS_DE_SERVICE = new Set<GenreRelation>(["dependance", "flux", "administration", "authentification"]);
+/** Les noms proposés pour un flux de données ; tout autre mot se saisit. */
+export const NOMS_DE_FLUX = ["Sauvegarde", "Réplication", "Supervision", "Synchronisation"];
+export const nomDuGenreDeRelation = (genre: GenreRelation): string => GENRES_RELATION.find((g) => g.valeur === genre)?.nom ?? "Relation";
 /** Relations sans sens : dessinées sans flèche. */
 export const RELATIONS_SYMETRIQUES = new Set<GenreRelation>(["haute-disponibilite"]);
 
@@ -397,6 +424,8 @@ export type Relation = {
   versInterface?: string;
   nom?: string;
   description?: string;
+  /** Un flux de données : son débit annoncé, en Mbit/s. */
+  debit?: number;
   statut: StatutLien;
   proprietes: Record<string, Valeur>;
   /**
@@ -413,10 +442,25 @@ export type Relation = {
 
 // --- VLAN, agrégats, groupes, annotations, vues ----------------------------------
 
+/** Ce que transporte un VLAN (50A) : la revue s'en sert, les équipements en héritent par les VLAN de leurs ports. */
+export type UsageVlan = "utilisateurs" | "voix" | "serveurs" | "stockage" | "gestion" | "invites" | "dmz" | "production";
+export const USAGES_VLAN: { valeur: UsageVlan; nom: string }[] = [
+  { valeur: "utilisateurs", nom: "Utilisateurs" },
+  { valeur: "voix", nom: "Voix" },
+  { valeur: "serveurs", nom: "Serveurs" },
+  { valeur: "stockage", nom: "Stockage et sauvegarde" },
+  { valeur: "gestion", nom: "Gestion" },
+  { valeur: "invites", nom: "Invités" },
+  { valeur: "dmz", nom: "DMZ" },
+  { valeur: "production", nom: "Production" },
+];
+
 export type Vlan = {
   id: string;
   numero: number;
   nom: string;
+  /** Ce qu'il transporte ; absent, l'usage se déduit du nom, à confirmer. */
+  usage?: UsageVlan;
   description?: string;
   couleur?: string;
   sousReseaux: string[];
@@ -643,6 +687,8 @@ export type Affichage = {
   nomsCables: boolean;
   annotations: boolean;
   zones: boolean;
+  /** Les flèches de services et flux (dépendance, flux, administration, authentification). */
+  flux: boolean;
 };
 export const AFFICHAGES: { valeur: keyof Affichage; nom: string }[] = [
   { valeur: "ports", nom: "Noms des ports" },
@@ -651,6 +697,7 @@ export const AFFICHAGES: { valeur: keyof Affichage; nom: string }[] = [
   { valeur: "nomsCables", nom: "Noms des câbles et relations" },
   { valeur: "annotations", nom: "Notes, textes et flèches" },
   { valeur: "zones", nom: "Zones" },
+  { valeur: "flux", nom: "Flèches de services et flux" },
 ];
 
 /**

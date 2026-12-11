@@ -7,7 +7,8 @@ import { definition } from "./catalogue";
 import { type Constat, diagnostiquer, type GenreConstat } from "./diagnostic";
 import { CLE_REVUE_MAX as CLE_MAX, lireIgnores } from "./format";
 import type { Equipement, Lien, Point, Schema } from "./modele";
-import { equipementDe, interfaceDe, TAILLES_EQUIPEMENT } from "./modele";
+import { equipementDe, interfaceDe, nomDuGenreDeRelation, RELATIONS_DE_SERVICE, TAILLES_EQUIPEMENT, vitesseEnClair } from "./modele";
+import { criticiteDe, nomDeLUsage, usageDe } from "./usages";
 import { pageDeLObjet } from "./pages";
 import { champsDe, configDuBout } from "./vlans";
 
@@ -365,11 +366,15 @@ export function decrireSchema(schema: Schema): { texte: string; elements: string
     if (une(e.role)) morceaux.push(`rôle : ${une(e.role)}`);
     if (adresses.size > 0) morceaux.push(`adresses : ${[...adresses].join(", ")}`);
     if (une(e.passerelle)) morceaux.push(`passerelle : ${une(e.passerelle)}`);
+    const { criticite, deduit } = criticiteDe(e);
+    if (criticite !== "normale") morceaux.push(`criticité : ${criticite}${deduit ? " (déduit)" : ""}`);
     lignes.push(morceaux.join(" ; "));
   }
   if (schema.vlans.length > 0) lignes.push("", "VLAN :");
   for (const v of schema.vlans) {
-    lignes.push(`- VLAN ${v.numero} ${une(v.nom)}${v.sousReseaux.length > 0 ? ` : ${v.sousReseaux.map(une).join(", ")}` : ""}`);
+    const usage = usageDe(v);
+    const dit = usage ? ` ; usage : ${nomDeLUsage(usage.usage).toLowerCase()}${usage.deduit ? " (déduit)" : ""}` : "";
+    lignes.push(`- VLAN ${v.numero} ${une(v.nom)}${v.sousReseaux.length > 0 ? ` : ${v.sousReseaux.map(une).join(", ")}` : ""}${dit}`);
   }
   if (schema.liens.length > 0) lignes.push("", "Liens :");
   for (const l of schema.liens) {
@@ -379,6 +384,14 @@ export function decrireSchema(schema: Schema): { texte: string; elements: string
       return `${une(equipementDe(schema, x.equipement)?.nom) || "?"} ${une(interfaceDe(schema, x)?.nom)}${vlan ? ` (${vlan})` : ""}`.trim();
     };
     lignes.push(`- [${l.id}] ${bout(l.a)} ↔ ${bout(l.b)} ; ${l.support.replaceAll("-", " ")}`);
+  }
+  // Services et flux (50B) : qui parle à qui, une relation par ligne.
+  const services = schema.relations.filter((r) => RELATIONS_DE_SERVICE.has(r.genre) && equipementDe(schema, r.de) && equipementDe(schema, r.vers));
+  if (services.length > 0) lignes.push("", "Relations :");
+  for (const r of services) {
+    const quoi = [nomDuGenreDeRelation(r.genre).toLowerCase(), une(r.nom)].filter(Boolean).join(" ");
+    const debit = r.genre === "flux" && r.debit ? `, ${vitesseEnClair(r.debit)}` : "";
+    lignes.push(`- ${quoi} : ${une(equipementDe(schema, r.de)?.nom)} → ${une(equipementDe(schema, r.vers)?.nom)}${debit}`);
   }
   if (schema.groupes.length > 0) lignes.push("", "Zones :");
   for (const g of schema.groupes) {

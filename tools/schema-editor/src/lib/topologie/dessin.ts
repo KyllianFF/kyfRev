@@ -27,7 +27,7 @@ import type {
   Support,
   Vue,
 } from "./modele";
-import { COURBURE_MAX, densiteDe, interfaceDe, RELATIONS_SYMETRIQUES } from "./modele";
+import { COURBURE_MAX, densiteDe, interfaceDe, RELATIONS_DE_SERVICE, RELATIONS_SYMETRIQUES, vitesseEnClair } from "./modele";
 import { badgeCourt } from "./lisibilite";
 import {
   agregatDe,
@@ -181,6 +181,13 @@ export function traitDuLien(lien: Lien): Trait {
   return { ...base, ...(lien.couleur ? { couleur: lien.couleur } : {}), ...(tirets ? { tirets } : {}) };
 }
 
+/** Ce qu'une relation écrit sur le plan : son nom, le SSID d'une association Wi-Fi, le débit d'un flux à la suite. */
+export function nomAffiche(relation: Relation): string {
+  const nom = relation.nom || (typeof relation.proprietes.ssid === "string" ? relation.proprietes.ssid : "");
+  const debit = relation.genre === "flux" ? vitesseEnClair(relation.debit) : "";
+  return [nom, debit].filter(Boolean).join(" · ");
+}
+
 /** Relations : traits fins et fléchés, jamais confondus avec un câble. */
 export function traitDeRelation(relation: Relation): Trait {
   switch (relation.genre) {
@@ -204,6 +211,14 @@ export function traitDeRelation(relation: Relation): Trait {
         tirets: "1 4",
         nom: "Haute disponibilité",
       };
+    // Services et flux (50B) : tirets pour un flux, pointillés pour l'administration, tiret-point pour l'authentification :
+    // les trois se distinguent aussi sans la couleur.
+    case "flux":
+      return { couleur: "var(--graphique-1, #2f6f4f)", epaisseur: 2, tirets: "8 4", nom: "Flux de données" };
+    case "administration":
+      return { couleur: SECONDAIRE, epaisseur: 2, tirets: "2 4", nom: "Administration / Supervision" };
+    case "authentification":
+      return { couleur: "var(--graphique-3, #c27c0e)", epaisseur: 2, tirets: "9 3 2 3", nom: "Authentification / Annuaire" };
     default:
       return {
         couleur: "var(--graphique-6, #8b5d8f)",
@@ -2105,6 +2120,7 @@ export function affichageDe(schema: Pick<Schema, "affichage">, v: Vue): Affichag
     nomsCables: choix.nomsCables ?? true,
     annotations: choix.annotations ?? true,
     zones: choix.zones ?? true,
+    flux: choix.flux ?? true,
   };
 }
 
@@ -2499,6 +2515,7 @@ export function mettreEnPage(
   const relations: MiseEnPage["relations"] = [];
   for (const relation of schema.relations) {
     if (!relationVisible(relation, v) || caches.has(relation.de) || caches.has(relation.vers)) continue;
+    if (!affichage.flux && RELATIONS_DE_SERVICE.has(relation.genre)) continue;
     const de = parId.get(relation.de);
     const vers = parId.get(relation.vers);
     if (!de || !vers) continue;
@@ -2515,8 +2532,7 @@ export function mettreEnPage(
         : forme === "coudee"
           ? traceCoudee(de.position, vers.position, relation.points, ecart, bornes)
           : traceEntre(de.position, vers.position, relation.points, ecart, bornes);
-    const nom =
-      relation.nom || (typeof relation.proprietes.ssid === "string" ? relation.proprietes.ssid : "");
+    const nom = nomAffiche(relation);
     const fleche = !RELATIONS_SYMETRIQUES.has(relation.genre);
     relations.push({ relation, trace, trait: traitDeRelation(relation), nom, fleche, courbe: forme === "courbe" });
     if (nom && affichage.nomsCables)

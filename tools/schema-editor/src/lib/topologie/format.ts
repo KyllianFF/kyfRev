@@ -9,6 +9,8 @@ import { migrerFormat1 } from "./migration";
 import {
   type Adresse,
   AFFICHAGES,
+  CRITICITES,
+  USAGES_VLAN,
   DENSITES,
   type AffichageLibelles,
   type Agregat,
@@ -220,6 +222,7 @@ function lireEquipement(e: Brut): Equipement {
     baie: facultatif(e.baie),
     positionRack: facultatif(e.positionRack, 40),
     statut: parmi(e.statut, STATUTS) ?? "actif",
+    criticite: parmi(e.criticite, CRITICITES),
     systeme: facultatif(e.systeme),
     contact: facultatif(e.contact),
     tags: textes(e.tags, 32).map((t) => t.slice(0, 40)),
@@ -384,6 +387,8 @@ const lireRelation = (r: Brut): Relation =>
     versInterface: identifiant(r.versInterface) || undefined,
     nom: facultatif(r.nom),
     description: facultatif(r.description, LONG_MAX),
+    // Un débit hors bornes est écarté, pas ramené à la borne : mieux vaut rien qu'un chiffre inventé.
+    debit: r.genre === "flux" && typeof r.debit === "number" && r.debit >= 1 && r.debit <= 1_000_000 ? Math.round(r.debit) : undefined,
     statut: parmi(r.statut, STATUTS_LIEN) ?? "actif",
     proprietes: proprietes(r.proprietes),
     forme: lireFormeLien(r.forme),
@@ -397,6 +402,7 @@ const lireVlan = (v: Brut): Vlan =>
     id: identifiant(v.id),
     numero: entier(v.numero, 1, 4094) ?? 1,
     nom: texte(v.nom, 80),
+    usage: parmi(v.usage, USAGES_VLAN),
     description: facultatif(v.description, LONG_MAX),
     couleur: /^#[0-9a-f]{6}$/i.test(texte(v.couleur, 7)) ? texte(v.couleur, 7) : undefined,
     sousReseaux: textes(v.sousReseaux, 32).map((s) => s.slice(0, 64)),
