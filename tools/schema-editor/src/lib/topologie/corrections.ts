@@ -1,5 +1,6 @@
 // « Corriger » corrige (rangée 49A) : pour un constat du diagnostic, la valeur proposée de chaque côté, la raison de ce
-// choix, et ce qui l'applique. Tout se calcule ici, sans assistant ; rien n'est écrit avant « Appliquer ».
+// choix, et ce qui l'applique. Tout se calcule ici, sans assistant. Depuis la rangée 52A, le bouton du point dit ce
+// qu'il fait et le fait (« Passer les 14 en cuivre ») : un Ctrl+Z défait.
 
 import { ipv4, reseauDe } from "./adressage";
 import {
@@ -13,7 +14,7 @@ import {
   vlansManquantsDuTrunk,
 } from "./diagnostic";
 import type { ConfigVlan, Equipement, Extremite, Interface, Lien, Schema, Support } from "./modele";
-import { equipementDe, interfaceDe, vitesseEnClair } from "./modele";
+import { equipementDe, interfaceDe, nouvelId, vitesseEnClair } from "./modele";
 import { champsDe, configDepuis, configDuBout, ecrireConfigDuBout } from "./vlans";
 
 /** Une valeur à changer : où, ce qu'elle vaut, ce qu'elle vaudrait. */
@@ -33,6 +34,10 @@ export type Correction = {
   lignes: LigneDeCorrection[];
   /** Pourquoi ces valeurs. */
   raison: string;
+  /** Ce que dit le bouton : « Passer en cuivre ». */
+  geste: string;
+  /** Ce qui s'annonce une fois fait : « Support passé en cuivre ». */
+  fait: string;
   /** Écrit les valeurs (celles proposées, ou celles choisies par leur clé) ; une valeur illisible laisse la proposée. */
   appliquer: (schema: Schema, valeurs?: Record<string, string>) => void;
 };
@@ -62,6 +67,8 @@ function vitesse(schema: Schema, lien: Lien): Correction | null {
   return {
     lignes: [ligne("a", lien.a, a), ligne("b", lien.b, b)],
     raison: "La plus haute des deux vitesses, aux deux bouts. Sur du vrai matériel, on laisse plutôt l'auto-négociation choisir.",
+    geste: `Aligner sur ${choix[0]}`,
+    fait: "Vitesse alignée aux deux bouts",
     appliquer: (s, valeurs = {}) => {
       const lue = (cle: string) => (valeurs[cle] === choix[1] ? basse : haute);
       const [x, y] = [interfaceDe(s, lien.a), interfaceDe(s, lien.b)];
@@ -92,6 +99,8 @@ function vlans(schema: Schema, lien: Lien, manquants: number[]): Correction | nu
         : copie
           ? "Le bout sans réglage prend ceux de l'autre."
           : "Les deux bouts portent la réunion de leurs VLAN ; le non tagué du premier bout l'emporte. À vérifier.",
+    geste: manquants.length > 0 ? `Ajouter ${manquants.length > 1 ? "les VLAN" : "le VLAN"} ${manquants.join(", ")} au trunk` : copie ? "Copier les VLAN de l'autre bout" : "Réunir les VLAN des deux bouts",
+    fait: "VLAN accordés aux deux bouts",
     appliquer: (s) => {
       ecrireConfigDuBout(s, lien.a, voulu(configDuBout(s, lien.a)));
       ecrireConfigDuBout(s, lien.b, voulu(configDuBout(s, lien.b)));
@@ -108,6 +117,8 @@ function masque(schema: Schema, e: Equipement): Correction | null {
     return {
       lignes: [{ cle: "masque", ou: `${e.nom}${iface ? ` · ${iface.nom}` : ""}`, avant: `${a.adresse}/${a.prefixe}`, apres: `${a.adresse}/${prefixe}` }],
       raison: `Le masque de son réseau, ${attendu} : celui de sa passerelle, sinon celui de ses voisins.`,
+      geste: `Passer le masque en /${prefixe}`,
+      fait: `Masque de ${e.nom} passé en /${prefixe}`,
       appliquer: (s) => {
         const cible = equipementDe(s, e.id);
         const entree = cible?.interfaces.find((i) => i.id === a.interface)?.adresses.find((x) => x.adresse.trim() === a.adresse);
@@ -135,6 +146,8 @@ function passerelle(schema: Schema, e: Equipement): Correction | null {
   return {
     lignes: [{ cle: "passerelle", ou: e.nom, avant: e.passerelle ?? "", apres: adresse, libre: true }],
     raison: `L'adresse de ${nom}, le seul équipement qui route dans ${reseau}.`,
+    geste: `Mettre la passerelle ${adresse}`,
+    fait: `Passerelle de ${e.nom} : ${adresse}`,
     appliquer: (s, valeurs = {}) => {
       const cible = equipementDe(s, e.id);
       const voulue = (valeurs.passerelle ?? "").trim();
@@ -169,6 +182,8 @@ function adresseDouble(schema: Schema, ids: string[]): Correction | null {
   return {
     lignes: [{ cle: "adresse", ou: second.nom, avant: double, apres: proposee, libre: true }],
     raison: `La première adresse libre${reseau ? ` de ${reseau}` : ""} après celle-ci. ${premier.nom} garde la sienne.`,
+    geste: `Passer ${second.nom} en ${libre}`,
+    fait: `${second.nom} passe en ${libre}`,
     appliquer: (s, valeurs = {}) => {
       const cible = equipementDe(s, second.id);
       if (!cible) return;
@@ -190,6 +205,8 @@ function desactivee(schema: Schema, lien: Lien): Correction | null {
   return {
     lignes: bouts.map((b, k) => ({ cle: `i${k}`, ou: nomDuBout(schema, b), avant: "désactivée", apres: "active" })),
     raison: "Un câble y est branché : l'interface sert, elle est réactivée.",
+    geste: bouts.length > 1 ? "Réactiver les deux interfaces" : "Réactiver l'interface",
+    fait: bouts.length > 1 ? "Interfaces réactivées" : "Interface réactivée",
     appliquer: (s) => {
       for (const b of bouts) {
         const i = interfaceDe(s, b);
@@ -209,6 +226,8 @@ function support(schema: Schema, lien: Lien): Correction | null {
   return {
     lignes: [{ cle: "support", ou: lien.nom || `${a.nom} ↔ ${b.nom}`, avant: lien.support.replaceAll("-", " "), apres: NOMS_SUPPORT[voulu] ?? voulu }],
     raison: "Le support qui va sur les deux ports.",
+    geste: `Passer en ${NOMS_SUPPORT[voulu] ?? voulu}`,
+    fait: `Support passé en ${NOMS_SUPPORT[voulu] ?? voulu}`,
     appliquer: (s) => {
       const cible = s.liens.find((l) => l.id === lien.id);
       if (cible) cible.support = voulu;
@@ -245,3 +264,57 @@ export function correctionDe(schema: Schema, genre: GenreConstat | undefined, ob
   }
 }
 
+
+/** Ce qu'un point de la revue dit de sa correction : un constat, plusieurs du même genre réunis, ou un hôte à déclarer. */
+export type PointACorriger = { genre?: GenreConstat; objets: readonly string[]; membres?: readonly (readonly string[])[]; rattacher?: string };
+
+/** Rattache des machines hébergées au seul hyperviseur du schéma : une relation « Hébergement » chacune. */
+function rattachement(schema: Schema, hote: string, machines: readonly string[]): Correction | null {
+  const h = equipementDe(schema, hote);
+  const libres = (s: Schema) => {
+    const dejaLa = new Set(s.relations.filter((r) => r.genre === "hebergement").map((r) => r.vers));
+    return machines.filter((id) => equipementDe(s, id) && !dejaLa.has(id));
+  };
+  const seules = libres(schema);
+  if (!h || seules.length === 0) return null;
+  return {
+    lignes: seules.map((id) => ({ cle: id, ou: equipementDe(schema, id)?.nom ?? "?", avant: "aucun hôte", apres: h.nom })),
+    raison: `${h.nom} est le seul hyperviseur du schéma : une relation « Hébergement » le dit, et sa panne montrera ce qu'elle emporte.`,
+    geste: `${seules.length > 1 ? "Les" : "La"} rattacher à ${h.nom}`,
+    fait: `${seules.length > 1 ? `${seules.length} machines rattachées` : "Machine rattachée"} à ${h.nom}`,
+    appliquer: (s) => {
+      for (const id of libres(s)) s.relations.push({ id: nouvelId("r"), genre: "hebergement", de: hote, vers: id, statut: "actif", proprietes: {}, points: [] });
+    },
+  };
+}
+
+/** Plusieurs constats du même genre, corrigés d'un geste : chacun se recalcule sur le schéma déjà corrigé. */
+function ensemble(schema: Schema, genre: GenreConstat | undefined, membres: readonly (readonly string[])[]): Correction | null {
+  const unes = membres.flatMap((objets, k) => {
+    const c = correctionDe(schema, genre, objets);
+    return c ? [{ c, k }] : [];
+  });
+  const premiere = unes[0]?.c;
+  if (!premiere) return null;
+  const n = unes.length;
+  const vers = premiere.lignes[0]?.apres ?? "";
+  return {
+    lignes: unes.flatMap(({ c, k }) => c.lignes.map((l) => ({ cle: `${k}:${l.cle}`, ou: l.ou, avant: l.avant, apres: l.apres }))),
+    raison: premiere.raison,
+    geste: n > 1 ? `Passer les ${n} en ${vers}` : premiere.geste,
+    fait: n > 1 ? `${n} liens passés en ${vers}` : premiere.fait,
+    appliquer: (s) => {
+      for (const objets of membres) correctionDe(s, genre, objets)?.appliquer(s);
+    },
+  };
+}
+
+/** La correction d'un point de la revue, quand elle est sûre : rien, et le point ouvre seulement les propriétés. */
+export function correctionDuPoint(schema: Schema, point: PointACorriger): Correction | null {
+  if (point.rattacher) return rattachement(schema, point.rattacher, point.objets);
+  if (point.membres) return ensemble(schema, point.genre, point.membres);
+  return point.genre ? correctionDe(schema, point.genre, point.objets) : null;
+}
+
+/** La correction demande-t-elle un choix (deux vitesses possibles, une adresse à relire) ? Alors « Modifier… » l'ouvre. */
+export const aChoisir = (c: Correction): boolean => c.lignes.some((l) => l.choix !== undefined || l.libre === true);

@@ -254,3 +254,33 @@ describe("le rangement", () => {
     expect(Math.abs(x(0) - x(4))).toBe(180);
   });
 });
+
+describe("les machines sans hôte déclaré (52A)", () => {
+  it("un seul hyperviseur : le point porte de quoi les y rattacher, et s'en va une fois fait", () => {
+    const schema = schemaVide("Essai");
+    const hote = poser(schema, "esxi", "ESXi 1");
+    const [vm1, vm2] = [poser(schema, "machine-virtuelle", "VM 1"), poser(schema, "machine-virtuelle", "VM 2")];
+    expect(pointDe(schema, "sans-hote-seul")).toMatchObject({
+      famille: "coherence",
+      titre: "2 machines sans hyperviseur déclaré",
+      detail: "VM 1 et VM 2 ; un seul hyperviseur sur le schéma, ESXi 1.",
+      objets: [vm1.id, vm2.id],
+      rattacher: hote.id,
+      cadrer: true,
+    });
+    relier(schema, { genre: "hebergement", de: hote.id, vers: vm1.id });
+    expect(pointDe(schema, "sans-hote-seul")).toMatchObject({ titre: "« VM 2 » sans hyperviseur déclaré", objets: [vm2.id] });
+    relier(schema, { genre: "hebergement", de: hote.id, vers: vm2.id });
+    expect(cles(schema)).not.toContain("sans-hote-seul");
+  });
+
+  it("plusieurs hyperviseurs : le conseil reste, sans correction ; aucun : rien à dire", () => {
+    const schema = schemaVide("Essai");
+    poser(schema, "machine-virtuelle", "VM 1");
+    expect(cles(schema)).toEqual([]);
+    poser(schema, "esxi", "ESXi 1");
+    poser(schema, "proxmox", "PVE 1");
+    expect(cles(schema)).toEqual(["sans-hote"]);
+    expect(pointDe(schema, "sans-hote")?.rattacher).toBeUndefined();
+  });
+});

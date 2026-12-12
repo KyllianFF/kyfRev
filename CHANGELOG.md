@@ -52,6 +52,17 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   revient quand on repasse « à angle » après un autre tracé. Un équipement verrouillé, rangé dans une zone ou posé dans
   un cadre garde sa place, et le plan rangé s'écarte du cadre. Les machines virtuelles se posent près de leur hyperviseur
   s'il est seul ; sinon la revue conseille de les rattacher.
+- Schémas : dans la revue, chaque point porte sa correction (rangée 52A). Le bouton dit ce qu'il fait et le fait :
+  « Passer en cuivre », « Aligner sur 1 Gbit/s », « Réactiver l'interface », « Les rattacher à ESXi 1 ». Un Ctrl+Z défait,
+  et l'annonce du bas propose « Annuler ». Quand la valeur se choisit (deux vitesses, une adresse), « Modifier… » ouvre
+  la proposition comme avant. La carte corrigée se replie en « Corrigé ». Ce qui ne se devine pas dit ce qu'il reste à
+  écrire : « Saisir l'adresse MAC… ».
+- Schémas : les câbles dont le support ne va pas sur leurs ports tiennent en une carte quand le remède est le même
+  (« 14 liens : support fibre multimode à passer en cuivre »), corrigés d'un geste. Des machines virtuelles sans hôte
+  déclaré, quand le schéma n'a qu'un hyperviseur, deviennent un point de la revue, avec de quoi les y rattacher.
+- Schémas : la carte de la revue survolée, ou qui a le focus, entoure sur le plan les équipements et accentue les câbles
+  dont elle parle ; un clic sur un numéro du plan ramène à sa carte. En fenêtre étroite, le plan suit la carte du
+  tiroir. « Montrer » cadre dans ce que le volet ou le tiroir laisse voir du plan.
 - Schémas : « Sécuriser ce schéma » se montre sur le plan lui-même, en prévisualisation (rangée 51C). Les ajouts
   paraissent en pointillés verts, numérotés comme leurs cartes ; les câbles rebranchés, en pointillés gris. Rien n'est
   écrit tant qu'on n'applique pas : « Appliquer sur le schéma » carte par carte (avec ce dont l'ajout a besoin), « Ignorer »,

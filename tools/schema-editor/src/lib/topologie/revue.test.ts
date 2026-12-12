@@ -368,3 +368,57 @@ describe("la disposition qui défait les croisements", () => {
     expect(Math.max(...[...new Set(xs.map((p) => p.y))].map((y) => xs.filter((p) => p.y === y).length))).toBe(12);
   });
 });
+
+// Rangée 52A : quatorze câbles du même défaut ne font pas quatorze cartes.
+describe("les supports réunis en un point (52A)", () => {
+  function etoile(supports: ("cuivre" | "fibre-multimode" | "fibre-monomode")[]) {
+    const schema = schemaVide("Essai");
+    const coeur = equipement(schema, "switch", "Cœur", 0, 0);
+    const liens = supports.map((support, k) => {
+      const feuille = equipement(schema, "switch", `SW${k + 1}`, 200 * k, 300);
+      const lien = connecter(schema, { equipement: coeur.id, interface: ajouterInterface(schema, coeur.id).id }, { equipement: feuille.id, interface: ajouterInterface(schema, feuille.id).id });
+      lien.support = support;
+      return lien;
+    });
+    return { schema, liens };
+  }
+  // Par la revue : un câble fautif à ses deux bouts donne deux constats, qu'elle ne compte qu'une fois.
+  const supports = (schema: Schema) => revueDe(schema).points.filter((p) => p.genre === "support");
+
+  it("réunit les câbles qui ont le même remède, numérote le premier et les cadre tous", () => {
+    const { schema, liens } = etoile(["fibre-multimode", "fibre-multimode", "fibre-multimode", "cuivre"]);
+    const ids = liens.slice(0, 3).map((l) => l.id);
+    const [point, ...autres] = supports(schema);
+    expect(autres).toEqual([]);
+    expect(point).toMatchObject({
+      famille: "coherence",
+      titre: "3 liens : support fibre multimode à passer en cuivre",
+      detail: "Le support du câble ne va pas avec ses deux ports.",
+      objets: ids,
+      membres: ids.map((id) => [id]),
+      cadrer: true,
+      source: "calcul",
+    });
+    expect(point?.cle.startsWith("calcul:supports|fibre multimode→cuivre|")).toBe(true);
+    expect(numerosDuPlan(supports(schema)).map((n) => n.objet)).toEqual([ids[0]]);
+  });
+
+  it("un câble seul garde son point, et deux remèdes font deux points", () => {
+    const seul = etoile(["fibre-multimode", "cuivre"]);
+    expect(supports(seul.schema).map((p) => [p.membres, p.objets[0]])).toEqual([[undefined, seul.liens[0]?.id]]);
+    const deux = etoile(["fibre-multimode", "fibre-multimode", "fibre-monomode", "fibre-monomode"]);
+    expect(supports(deux.schema).map((p) => p.titre)).toEqual([
+      "2 liens : support fibre multimode à passer en cuivre",
+      "2 liens : support fibre monomode à passer en cuivre",
+    ]);
+  });
+
+  it("le point réuni s'ignore et revient comme un autre", () => {
+    const { schema } = etoile(["fibre-multimode", "fibre-multimode"]);
+    const cle = supports(schema)[0]?.cle ?? "";
+    ignorer(schema, cle);
+    expect(revueDe(schema)).toMatchObject({ points: [], ignores: 1 });
+    retablir(schema);
+    expect(revueDe(schema).points.map((p) => p.cle)).toEqual([cle]);
+  });
+});

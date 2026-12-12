@@ -659,6 +659,9 @@
   /** La revue du schéma (47C) : son volet prend la place des propriétés, et ses numéros se posent sur le plan. */
   let revueOuverte = $state(false);
   let reperesRevue = $state<Repere[]>([]);
+  /** Ce que la carte survolée de la revue concerne (52A) : entouré sur le plan. */
+  let haloRevue = $state<readonly string[] | null>(null);
+  let panneauRevue = $state<{ ouvrirLePoint: (objet: string) => void }>();
   let placesProposees = $state<ReadonlyMap<string, { x: number; y: number }> | null>(null);
   function ouvrirRevue(ouverte = !revueOuverte) {
     menu = null;
@@ -1777,6 +1780,8 @@
           {trouves}
           {editeur}
           reperes={memoire ? reperesMemoire : revueOuverte && !exercice ? reperesRevue : reperes}
+          halo={revueOuverte && !exercice && !memoire ? haloRevue : null}
+          onrepere={revueOuverte && !exercice && !memoire ? (objet) => panneauRevue?.ouvrirLePoint(objet) : undefined}
           ecarts={ecartsDuPlan}
           deplaces={revueOuverte && !exercice && !memoire ? placesProposees : null}
           {recouvrement}
@@ -1903,7 +1908,10 @@
             <PanneauPanne {editeur} {designations} corrige={correction !== null} ondesigner={designer} />
           {:else if revueOuverte}
             <PanneauRevue
+              bind:this={panneauRevue}
               {editeur}
+              onhalo={(objets) => (haloRevue = objets)}
+              onvoir={(objets) => canevas?.cadrer(objets)}
               onmontrer={montrer}
               oncadrer={(objets) => {
                 editeur.selection = objets;
@@ -1973,7 +1981,17 @@
   />
 
   {#if editeur.annonce}
-    <p class="annonce" role="status">{editeur.annonce}</p>
+    <!-- Sans blanc autour du texte : il se lit tel quel. -->
+    <p class="annonce" role="status">{editeur.annonce}{#if editeur.annulable === editeur.annonce && editeur.peutAnnuler}
+        <button
+          type="button"
+          class="annuler-annonce"
+          data-geste="annuler-annonce"
+          onclick={() => {
+            editeur.annuler();
+            editeur.annonce = null;
+          }}>Annuler</button
+        >{/if}</p>
   {/if}
 
 </dialog>
@@ -2860,6 +2878,25 @@
     color: var(--surface);
     font-size: 13px;
     box-shadow: 0 8px 24px rgb(0 0 0 / 0.2);
+  }
+
+  /* « Annuler » dans l'annonce d'une correction (52A). */
+  .annuler-annonce {
+    margin-left: 8px;
+    padding: 2px 6px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 700;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+
+  .annuler-annonce:focus-visible {
+    outline: 2px solid var(--surface);
+    outline-offset: 1px;
   }
 
   /* Fenêtre étroite : le menu de l'affichage s'ouvre vers la gauche de son bouton, pour tenir dans le plan. */

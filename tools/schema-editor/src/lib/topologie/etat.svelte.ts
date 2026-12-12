@@ -56,6 +56,8 @@ export class EditeurSchema {
   selection = $state<string[]>([]);
   /** Message bref après une action (« Supprimé : Ctrl+Z pour annuler »). */
   annonce = $state<string | null>(null);
+  /** L'annonce qui propose « Annuler » (une correction de la revue, 52A) : le bouton ne vaut que pour ce texte-là. */
+  annulable = $state<string | null>(null);
   /**
    * Câble « en main » (D42), comme dans les simulateurs : on le prend (bouton
    * « Ajouter un lien » ou bout d'un câble existant), on clique un équipement
