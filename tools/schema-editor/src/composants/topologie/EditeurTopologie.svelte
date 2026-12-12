@@ -11,6 +11,7 @@
   import { appliquerReorganisation, reorganiser, texteDeLaReorganisation } from "../../lib/topologie/reorganiser";
   import { pointsCritiques } from "../../lib/topologie/regles";
   import { decrireSchema } from "../../lib/topologie/revue";
+  import { resumeDeLaPanne, simuler } from "../../lib/topologie/simulation";
   import { type Disposition, DISPOSITIONS, dispositionDe, nomDeLaDisposition, nomDeLaTopologie, nomReconnu, type Topologie, TOPOLOGIES } from "../../lib/topologie/topologies";
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
@@ -100,6 +101,7 @@
   import Plateau from "./Plateau.svelte";
   import RechercheSchema from "./RechercheSchema.svelte";
   import PanneauRevue from "./PanneauRevue.svelte";
+  import PanneauSimulation from "./PanneauSimulation.svelte";
   import PanneauProprietes from "./PanneauProprietes.svelte";
   import ActionsEquipement from "./ActionsEquipement.svelte";
   import MenuEquipement from "./MenuEquipement.svelte";
@@ -379,6 +381,10 @@
   const recouvrement = () => (volet && volet.offsetWidth > 0 && volet.offsetHeight > 0 ? volet.getBoundingClientRect() : null);
 
   function agirSurEquipements(action: ActionEquipement, ids: string[], origine: HTMLElement | SVGElement | null) {
+    if (action === "simuler-panne") {
+      ouvrirSimulation(ids.slice(0, 1));
+      return;
+    }
     actions?.agir(action, ids, origine);
   }
 
@@ -451,6 +457,8 @@
   }
 
   function prendreOutil(nouveau: Outil) {
+    // Reprendre un outil, c'est revenir au dessin : la simulation de panne se quitte.
+    quitterSimulation();
     reposer();
     outil = nouveau;
     if (nouveau !== "choisir") editeur.selection = [];
@@ -665,10 +673,48 @@
   let panneauRevue = $state<{ ouvrirLePoint: (objet: string) => void }>();
   /** Niveau 3 (52C) : les adresses en cause, écrites sous les équipements pendant la revue, et les câbles fautifs. */
   let alertesRevue = $state.raw<{ adresses: Map<string, string>; liens: Set<string>; chemins: Set<string>; cibles: Set<string> } | null>(null);
+  /** Ce qu'on a mis en panne (52D) ; `null` hors simulation. */
+  let pannes = $state<string[] | null>(null);
   /** Un point critique garde sa pastille « ! » sur le plan, revue fermée (52B, choix B1) : un clic ouvre sa carte. */
   const reperesCritiques = $derived<Repere[]>(
-    revueOuverte || exercice || memoire ? [] : pointsCritiques(editeur.schema).flatMap((p) => (p.objets[0] ? [{ objet: p.objets[0], numero: "!" as const, ton: "critique" as const, titre: p.titre }] : [])),
+    revueOuverte || exercice || memoire || pannes !== null ? [] : pointsCritiques(editeur.schema).flatMap((p) => (p.objets[0] ? [{ objet: p.objets[0], numero: "!" as const, ton: "critique" as const, titre: p.titre }] : [])),
   );
+  // --- Simuler une panne (52D) : un mode de la revue, en calque sur le plan ; rien n'est écrit dans le schéma ---
+
+  let retourALaRevue = $state(false);
+  let figeAvantLaSimulation = false;
+  const simulation = $derived(pannes ? simuler(editeur.schema, pannes) : null);
+  const calquePanne = $derived(
+    simulation
+      ? { pannes: new Set(simulation.pannes), coupes: new Set(simulation.coupes), cables: new Set(simulation.cables), resume: resumeDeLaPanne(editeur.schema, simulation) }
+      : null,
+  );
+  function ouvrirSimulation(ids: string[]) {
+    if (pannes === null) {
+      retourALaRevue = revueOuverte;
+      figeAvantLaSimulation = editeur.fige;
+    }
+    reposer();
+    revueOuverte = false;
+    editeur.selection = [];
+    // Ce qui attendait d'être enregistré part d'abord : un schéma figé ne s'enregistre plus.
+    void editeur.enregistrer();
+    editeur.fige = true;
+    voletOuvert = true;
+    pannes = ids;
+  }
+  function quitterSimulation() {
+    if (pannes === null) return;
+    pannes = null;
+    editeur.fige = figeAvantLaSimulation;
+    if (retourALaRevue) ouvrirRevue(true);
+  }
+  /** Un clic sur le plan : cet élément seul en panne ; Maj+clic l'ajoute aux autres, ou l'en retire. */
+  function mettreEnPanne(id: string, ajouter: boolean) {
+    if (pannes === null || !(editeur.schema.equipements.some((e) => e.id === id) || editeur.schema.liens.some((l) => l.id === id))) return;
+    pannes = !ajouter ? [id] : pannes.includes(id) ? pannes.filter((p) => p !== id) : [...pannes, id];
+  }
+
   function ouvrirLaCarte(objet: string) {
     if (revueOuverte) {
       panneauRevue?.ouvrirLePoint(objet);
@@ -1012,6 +1058,14 @@
     const cible = evenement.target as HTMLElement;
     const saisie = cible.closest("input, textarea, select, [contenteditable]");
     const ctrl = evenement.ctrlKey || evenement.metaKey;
+    // La simulation de panne se regarde : Échap la quitte, rien d'autre ne sert.
+    if (pannes !== null) {
+      if (!saisie && evenement.key === "Escape" && !menu && !menuEquipement) {
+        evenement.preventDefault();
+        quitterSimulation();
+      }
+      return;
+    }
     // L'exercice, et un schéma refait une fois comparé, se regardent : seuls Échap (rien de choisi) et la recherche servent.
     if (exercice || comparaison) {
       if (ctrl && evenement.key.toLowerCase() === "f") {
@@ -1798,6 +1852,8 @@
           halo={revueOuverte && !exercice && !memoire ? haloRevue : null}
           alertes={revueOuverte && !exercice && !memoire ? alertesRevue : null}
           onrepere={!exercice && !memoire ? ouvrirLaCarte : undefined}
+          panne={calquePanne}
+          onpanne={pannes !== null ? mettreEnPanne : undefined}
           ecarts={ecartsDuPlan}
           deplaces={revueOuverte && !exercice && !memoire ? placesProposees : null}
           {recouvrement}
@@ -1922,6 +1978,15 @@
             />
           {:else if exercice}
             <PanneauPanne {editeur} {designations} corrige={correction !== null} ondesigner={designer} />
+          {:else if simulation}
+            <PanneauSimulation
+              schema={editeur.schema}
+              {simulation}
+              retour={retourALaRevue}
+              onpannes={(ids) => (pannes = ids)}
+              oncadrer={(objets) => canevas?.cadrer(objets)}
+              onquitter={quitterSimulation}
+            />
           {:else if revueOuverte}
             <PanneauRevue
               bind:this={panneauRevue}
@@ -1943,6 +2008,7 @@
               onapercu={(places) => (placesProposees = places)}
               onrange={() => requestAnimationFrame(() => canevas?.toutVoir())}
               oncopie={(copie) => void ouvrirCopieSecurisee(copie)}
+              onsimuler={ouvrirSimulation}
               onfermer={() => ouvrirRevue(false)}
             />
           {:else}
@@ -1970,7 +2036,7 @@
   {#if menuEquipement}
     {@const m = menuEquipement}
     <MenuEquipement
-      entrees={entreesEquipement(schema, m.ids, { simplifie, copiee: configurationCopiee.valeur })}
+      entrees={entreesEquipement(schema, m.ids, { simplifie, copiee: configurationCopiee.valeur, simuler: !exercice && !comparaison && !memoire })}
       libelle={m.ids.length === 1
         ? `Actions sur ${schema.equipements.find((e) => e.id === m.ids[0])?.nom ?? ""}`
         : `Actions sur ${m.ids.length} équipements`}

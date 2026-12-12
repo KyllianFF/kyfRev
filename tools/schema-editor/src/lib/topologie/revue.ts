@@ -38,6 +38,8 @@ export type PointDeRevue = {
   membres?: string[][];
   /** Des machines hébergées à rattacher à cet hyperviseur, le seul du schéma (52A). */
   rattacher?: string;
+  /** L'équipement dont la panne prouve le point (52D) : « Simuler la panne » le met en panne sur le plan. */
+  panne?: string;
   /** Critique (52B) : en tête de la revue, dans la couleur d'alerte, et sa pastille reste sur le plan volet fermé. */
   critique?: true;
   /** Le chemin de câbles d'un flux exposé, tracé en pointillés d'alerte pendant la revue. */

@@ -341,6 +341,7 @@ function critiqueSansSecours({ schema, graphe }: Contexte): PointDeRevue[] {
         titre: `« ${e.nom} » est critique et tient par ${cables.length > 1 ? "un seul voisin" : "un seul câble"}`,
         detail: `${cables.length > 1 ? `Ses ${cables.length} câbles vont tous` : "Son seul câble va"} à ${voisin?.nom ?? "un équipement"} : ${cables.length > 1 ? "sa panne" : "ce câble débranché, ou la panne de ce voisin,"} le coupe du réseau. Un second lien vers un autre équipement l'évite.`,
         objets: [e.id, ...(voisin ? [voisin.id] : [])],
+        ...(voisin ? { panne: voisin.id } : {}),
       }),
     );
   }

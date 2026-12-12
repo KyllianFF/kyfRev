@@ -289,7 +289,7 @@ public sealed partial class SchemasPageTests
         scene.WaitFor($"document.querySelector('{onPlan}') !== null");
         Assert.AreEqual("SW-Étage2", TextOf(scene, "document.querySelector('.proprietes .tete .nom').textContent"), "le clic droit choisit l'équipement");
         Assert.AreEqual(dots, Entries(scene, onPlan));
-        Assert.AreEqual("Connecter…|Dupliquer|Copier|Verrouiller la place|Copier la configuration|Coller sur…|Retirer…", Entries(scene, onPlan));
+        Assert.AreEqual("Connecter…|Dupliquer|Copier|Verrouiller la place|Simuler sa panne|Copier la configuration|Coller sur…|Retirer…", Entries(scene, onPlan));
         Assert.AreEqual("true", scene.Script($"document.activeElement?.closest('{onPlan}') !== null"), "le menu prend le clavier");
         Assert.AreEqual("true", scene.Script($"getComputedStyle(document.querySelector('{onPlan} [data-action=retirer]')).color !== getComputedStyle(document.querySelector('{onPlan} [data-action=dupliquer]')).color"), "Retirer, en couleur d'alerte");
         Assert.AreEqual("true", scene.Script($"(() => {{ const m = document.querySelector('{onPlan}').getBoundingClientRect(); return m.left >= 0 && m.top >= 0 && m.right <= innerWidth && m.bottom <= innerHeight; }})()"), "le menu tient dans la fenêtre");
@@ -307,7 +307,7 @@ public sealed partial class SchemasPageTests
         Key(scene, "ContextMenu", "ContextMenu", 0x5D);
         scene.WaitFor($"document.querySelector('{onPlan}') !== null");
         Assert.AreEqual("SW-Étage1", TextOf(scene, "document.querySelector('.proprietes .tete .nom').textContent"));
-        for (var i = 0; i < 7; i++)
+        for (var i = 0; i < 8; i++)
         {
             Key(scene, "ArrowDown", "ArrowDown", 0x28);
         }

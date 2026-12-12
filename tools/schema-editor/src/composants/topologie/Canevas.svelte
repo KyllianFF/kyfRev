@@ -134,6 +134,8 @@
     reperes = [],
     halo = null,
     alertes = null,
+    panne = null,
+    onpanne,
     onrepere,
     ecarts = null,
     deplaces = null,
@@ -185,6 +187,10 @@
     halo?: readonly string[] | null;
     /** Niveau 3 de la revue (52C) : l'adresse en cause sous chaque équipement, les câbles fautifs épaissis. */
     alertes?: { adresses: ReadonlyMap<string, string>; liens: ReadonlySet<string>; chemins?: ReadonlySet<string>; cibles?: ReadonlySet<string> } | null;
+    /** La simulation de panne (52D), en calque : ce qui est en panne se barre, ce qui est coupé se grise, les câbles morts passent en pointillés d'alerte. */
+    panne?: { pannes: ReadonlySet<string>; coupes: ReadonlySet<string>; cables: ReadonlySet<string>; resume: string } | null;
+    /** En simulation, un clic sur un équipement ou un câble le met en panne ; Maj+clic l'ajoute aux autres. */
+    onpanne?: ((id: string, ajouter: boolean) => void) | undefined;
     /** Un repère du plan vient d'être désigné : la revue ouvre sa carte. */
     onrepere?: ((objet: string) => void) | undefined;
     /** Les places proposées par la revue (49B) : chaque équipement déplacé se voit en tirets là où il irait. */
@@ -1153,6 +1159,13 @@
   function appuiSurObjet(evenement: PointerEvent, id: string) {
     if (evenement.button !== 0 || plan || versLePlan()) return;
     bulleAuClavier = false;
+    if (onpanne) {
+      // En simulation de panne (52D), le plan ne se modifie pas : un clic désigne ce qui tombe.
+      if (!parId.has(id)) return;
+      evenement.stopPropagation();
+      onpanne(id, evenement.shiftKey);
+      return;
+    }
     if (outil === "effacer") {
       evenement.stopPropagation();
       gommer(id);
@@ -1206,6 +1219,10 @@
     if (evenement.button !== 0 || plan || editeur.cable || versLePlan() || vise()) return;
     evenement.stopPropagation();
     bulleAuClavier = false;
+    if (onpanne) {
+      onpanne(id, evenement.shiftKey);
+      return;
+    }
     if (outil === "effacer") {
       gommer(id);
       return;
@@ -1862,6 +1879,10 @@
     evenement.preventDefault();
     evenement.stopPropagation();
     if (pose || outil === "texte" || outil === "zone") return;
+    if (onpanne) {
+      onpanne(id, evenement.shiftKey);
+      return;
+    }
     if (outil === "effacer") {
       gommer(id);
       svg?.focus();
@@ -2622,6 +2643,7 @@
       class:halo={aura?.has(t.lien.id)}
       class:alerte={alertes?.liens.has(t.lien.id)}
       class:chemin-critique={alertes?.chemins?.has(t.lien.id)}
+      class:cable-mort={panne?.cables.has(t.lien.id)}
       class:ecart-manquant={ecarts?.get(t.lien.id) === "manquant"}
       class:ecart-faux={ecarts?.get(t.lien.id) === "faux"}
       class:relie={survole !== null && (t.lien.a.equipement === survole || t.lien.b.equipement === survole)}
@@ -2821,6 +2843,14 @@
     </g>
   {/each}
 
+  {#if panne}
+    {#each visibles as e (e.id)}
+      {#if panne.pannes.has(e.id)}
+        {@const b = boiteDe(e, 0)}
+        <path class="croix-panne" data-croix={e.id} d="M{b.x0 - 4} {b.y0 - 4}L{b.x1 + 4} {b.y1 + 4}M{b.x1 + 4} {b.y0 - 4}L{b.x0 - 4} {b.y1 + 4}" />
+      {/if}
+    {/each}
+  {/if}
   {#if alertes?.cibles && alertes.cibles.size > 0}
     {#each visibles as e (e.id)}
       {#if alertes.cibles.has(e.id)}
@@ -2850,6 +2880,8 @@
       class:estompe={trouves !== null && !trouves.has(e.id)}
       class:vif={evidence?.nets.has(e.id)}
       class:depart={tirage?.depart === e.id}
+      class:en-panne={panne?.pannes.has(e.id)}
+      class:coupe={panne?.coupes.has(e.id)}
       class:ecart-manquant={ecarts?.get(e.id) === "manquant"}
       class:ecart-faux={ecarts?.get(e.id) === "faux"}
       data-id={e.id}
@@ -3126,7 +3158,9 @@
   {/each}
 </svg>
 
-{#if consigneCable}
+{#if panne}
+  <p class="consigne-cable consigne-outil" role="status" data-bandeau-panne><b>Simulation.</b> {panne.resume}</p>
+{:else if consigneCable}
   <div class="consigne-cable" role="status">
     <Cable size={16} aria-hidden="true" />
     <span>{consigneCable}</span>
@@ -4262,6 +4296,34 @@
   .lien.alerte > .trait {
     stroke: var(--retard);
     stroke-width: calc(var(--epaisseur) + 1.6px);
+    opacity: 1;
+  }
+
+  /* La simulation de panne (52D) : l'élément en panne se barre, ses câbles passent en pointillés d'alerte, ce qui est
+     coupé se grise. Le grisé se propage en 200 ms ; d'un coup en animations réduites. */
+  .equipement {
+    transition: opacity 200ms ease-out;
+  }
+
+  .equipement.coupe {
+    opacity: 0.3;
+  }
+
+  .equipement.en-panne {
+    opacity: 0.55;
+  }
+
+  .croix-panne {
+    fill: none;
+    stroke: var(--retard);
+    stroke-width: 4;
+    stroke-linecap: round;
+    pointer-events: none;
+  }
+
+  .lien.cable-mort > .trait {
+    stroke: var(--retard);
+    stroke-dasharray: 5 6;
     opacity: 1;
   }
 

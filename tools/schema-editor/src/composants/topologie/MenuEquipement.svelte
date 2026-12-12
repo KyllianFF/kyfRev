@@ -43,6 +43,20 @@
       );
       element.style.left = `${place.x}px`;
       element.style.top = `${place.y}px`;
+    } else {
+      // Sous « ⋯ », dans le tiroir d'une fenêtre étroite : le bas du menu passerait sous la barre des pages. Il remonte
+      // de ce qui dépasse ; plus haut que le tiroir, il défile.
+      const cadre = element.getBoundingClientRect();
+      const volet = element.closest(".volet")?.getBoundingClientRect();
+      const bas = Math.min(volet?.bottom ?? window.innerHeight, window.innerHeight) - 8;
+      const haut = Math.max(volet?.top ?? 0, 0) + 8;
+      if (cadre.bottom > bas) {
+        element.style.top = `calc(100% - 6px - ${Math.max(0, Math.min(cadre.bottom - bas, cadre.top - haut))}px)`;
+        if (cadre.height > bas - haut) {
+          element.style.maxHeight = `${bas - haut}px`;
+          element.style.overflowY = "auto";
+        }
+      }
     }
     entreesActives(element)[0]?.focus();
     const dehors = (evenement: Event) => {
