@@ -73,6 +73,7 @@ internal static class Composition
         services.AddSingleton<MachineSettings>();
         services.AddSingleton<IFolderPicker, FolderPicker>();
         services.AddSingleton<IOnlineReader>(_ => new OnlineReader(Version));
+        services.AddSingleton<IAssistantEngine>(_ => new ClaudeCode());
         services.AddSingleton(_ => new ModuleCatalog([new CitationsModule(), new SchemasModule()]));
         services.AddSingleton(provider => new ActiveModules(provider.GetRequiredService<ModuleCatalog>(), modules =>
         {
@@ -322,6 +323,10 @@ internal static class Composition
         {
             services.AddSingleton<IFileAssociation>(_ => MarkdownAssociation.ForCurrentUser(executable));
         }
+        services.AddSingleton(provider => new AssistantSettingsViewModel(
+            provider.GetRequiredService<MachineSettings>(),
+            provider.GetRequiredService<IAssistantEngine>(),
+            provider.GetRequiredService<VaultUseCases>()));
         services.AddSingleton<SettingsHubViewModel>();
         services.AddSingleton(provider => new HealthPageViewModel(
             provider.GetRequiredService<MaintenanceUseCases>(),
@@ -703,6 +708,7 @@ internal static class Composition
         provider.GetRequiredService<ExtensionSettingsViewModel>(),
         provider.GetRequiredService<ExtensionPages>(),
         provider.GetRequiredService<ModulesSettingsViewModel>(),
+        provider.GetRequiredService<AssistantSettingsViewModel>(),
     ];
 
     /// <summary>Les entrées du menu apportées par les modules actifs, avec leurs vues.</summary>

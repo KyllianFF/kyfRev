@@ -276,6 +276,9 @@ public static class Icons
     /// <summary>Un réseau.</summary>
     public static string Network { get; } = Glyph(0xE968);
 
+    /// <summary>L'assistant : une ampoule.</summary>
+    public static string Assistant { get; } = Glyph(0xEA80);
+
     /// <summary>Un poste de travail : un autre ordinateur qui a le coffre ouvert.</summary>
     public static string Computer { get; } = Glyph(0xE7F4);
 

@@ -8,6 +8,13 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 ## [Non publié]
 
 ### Ajouté
+- Assistant, socle (rangée 47D) : un onglet « Assistant » dans les Paramètres. Éteint au départ ; tant qu'il l'est, kyfRev
+  n'envoie jamais rien. Il répond par le programme Claude Code installé sur ce poste, avec le compte auquel vous vous y
+  êtes connecté vous-même : kyfRev ne voit ni compte ni mot de passe, et le lance sans aucun outil (il ne lit aucun
+  fichier, n'écrit rien, ne va pas sur le web). « Essayer » envoie une phrase d'essai, rien du coffre. Chaque coffre
+  s'autorise à part, sur ce poste. Les cinq textes donnés à l'assistant (consignes communes, toute la fiche, un passage
+  choisi, schéma réseau, à propos de moi) se lisent, se récrivent et se rétablissent. Aucun bouton « Assistant » n'existe
+  encore dans les fiches ni dans les schémas : ils viennent avec les lots suivants.
 - Schémas réseau, plan dense (rangée 44) : les câbles d'un même agrégat (Port-Channel) ne s'étiquettent plus qu'une fois.
   Un badge par bout, écrit en entier et posé hors des traits (« Po12 (G1/0/1–4) », « Po3 (G1/0/1–2,5) », jamais de « … »),
   et une seule pilule du mode contre le cercle (« Trunk · U 999 · T 100,101,102 »). Aucune étiquette ne couvre plus le nom
