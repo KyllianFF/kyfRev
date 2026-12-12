@@ -104,6 +104,7 @@
   import { VUES, vue as vueDe } from "../../lib/topologie/vues";
   import Bulle from "./Bulle.svelte";
   import BulleCable from "./BulleCable.svelte";
+  import BulleFlux from "./BulleFlux.svelte";
   import BulleEquipement from "./BulleEquipement.svelte";
   import MenuPorts from "./MenuPorts.svelte";
 
@@ -1679,9 +1680,13 @@
       if (!fait) return;
       editeur.selection = [creee];
       outil = "choisir";
+      // Un flux de données demande aussitôt son nom et son débit (50B).
+      fluxNouveau = genre === "flux" ? creee : null;
       const nom = GENRES_RELATION.find((g) => g.valeur === genre)?.nom ?? "Relation";
       const ailleurs = v.relations.includes(genre) ? "" : ` Elle se voit en vue « ${vueQuiMontre(genre)} ».`;
-      editeur.annonce = `${nom} : relation tracée de ${a} vers ${b}.${ailleurs}`;
+      // Le champ du flux dit déjà d'où il part et où il va : un message par-dessus le cacherait.
+      if (genre === "flux") editeur.annonce = "";
+      else editeur.annonce = `${nom} : relation tracée de ${a} vers ${b}.${ailleurs}`;
       return;
     }
     let nombre = 0;
@@ -1696,6 +1701,21 @@
           : `Câble tiré entre ${a} et ${b}.`;
     }
   }
+
+  /** Le flux de données tout juste tracé : son petit champ est ouvert tant qu'il reste choisi. */
+  let fluxNouveau = $state<string | null>(null);
+  const bulleFlux = $derived.by(() => {
+    if (!fluxNouveau || editeur.fige || editeur.selection.length !== 1 || editeur.selection[0] !== fluxNouveau) return null;
+    const trace = tracesRelations.find((t) => t.relation.id === fluxNouveau);
+    if (!trace) return null;
+    const centre = milieu(trace.trace);
+    return {
+      relation: trace.relation,
+      de: nomDeLEquipement(trace.relation.de),
+      vers: nomDeLEquipement(trace.relation.vers),
+      objet: zoneEcran({ x0: centre.x - 16, y0: centre.y - 14, x1: centre.x + 16, y1: centre.y + 14 }),
+    };
+  });
 
   /** Nom de la première vue qui montre ce genre de relation. */
   const vueQuiMontre = (genre: GenreRelation) =>
@@ -3096,6 +3116,20 @@
         <BulleCable {editeur} groupe={bulle.groupe} {onretirer} onavance={() => onavance?.()} />
       </Bulle>
     {/if}
+  {/key}
+{/if}
+
+{#if bulleFlux}
+  {#key bulleFlux.relation.id}
+    <Bulle
+      objet={bulleFlux.objet}
+      cotes={["dessous", "droite", "gauche", "dessus"]}
+      libelle="Nom et débit du flux de {bulleFlux.de} vers {bulleFlux.vers}"
+      auClavier
+      onfermer={() => (fluxNouveau = null)}
+    >
+      <BulleFlux {editeur} relation={bulleFlux.relation} de={bulleFlux.de} vers={bulleFlux.vers} onfini={() => (fluxNouveau = null)} />
+    </Bulle>
   {/key}
 {/if}
 

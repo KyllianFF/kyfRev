@@ -10,6 +10,7 @@
 <script lang="ts">
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
+  import Workflow from "@lucide/svelte/icons/workflow";
   import Grid3x3 from "@lucide/svelte/icons/grid-3x3";
   import Eye from "@lucide/svelte/icons/eye";
   import Hand from "@lucide/svelte/icons/hand";
@@ -39,8 +40,10 @@
     type TraceCables,
     traceCablesDe,
     TRACES_CABLES,
-    GENRES_RELATION,
+    GROUPES_RELATION,
     type GenreRelation,
+    nomDuGenreDeRelation,
+    RELATIONS_DE_SERVICE,
     type IdVue,
     nouvelId,
     type Point,
@@ -745,6 +748,10 @@
   let compteRendu = $state<{ schema: Schema; resultat: CompteRendu; remplace: boolean; images: ImageImportee[] } | null>(null);
 
   const schema = $derived(editeur.schema);
+  /** Des flèches de services et flux existent : leur bouton se montre dans la barre d'outils. */
+  const aDesFlux = $derived(schema.relations.some((r) => RELATIONS_DE_SERVICE.has(r.genre)));
+  const fluxMontres = $derived(affichageDe(schema, vueDe(schema.vue)).flux);
+
   const nombreAvertissements = $derived(editeur.constats.filter((c) => c.niveau !== "manque").length);
 
   onMount(() => {
@@ -1492,13 +1499,30 @@
             Relation <ChevronDown size={14} aria-hidden="true" />
           </button>
           {#if menu === "relations"}
-            <div class="menu" role="menu" aria-label="Genre de relation">
-              {#each GENRES_RELATION as g (g.valeur)}
-                <button type="button" role="menuitem" onclick={() => prendreRelation(g.valeur)}>{g.nom}</button>
+            <div class="menu menu-relations" role="menu" aria-label="Genre de relation">
+              {#each GROUPES_RELATION as groupe, rang (groupe.nom)}
+                {#if rang > 0}<hr />{/if}
+                <span class="titre-menu" aria-hidden="true">{groupe.nom}</span>
+                {#each groupe.genres as g (g)}
+                  <button type="button" role="menuitem" data-relation={g} onclick={() => prendreRelation(g)}>{nomDuGenreDeRelation(g)}</button>
+                {/each}
               {/each}
             </div>
           {/if}
         </span>
+        {#if aDesFlux}
+          <button
+            type="button"
+            class="outil carre large"
+            aria-pressed={fluxMontres}
+            aria-label="Flèches de services et flux"
+            data-outil="flux"
+            title={fluxMontres ? "Masquer les flèches de services et flux (dépendances, flux, administration, authentification)" : "Montrer les flèches de services et flux"}
+            onclick={() => basculerAffichage("flux", !fluxMontres)}
+          >
+            <Workflow size={16} aria-hidden="true" />
+          </button>
+        {/if}
         <button type="button" class="outil large" aria-pressed={outil === "texte"} data-outil="texte" title="Écrire un texte libre sur le plan" onclick={() => prendreOutil("texte")}>
           Texte
         </button>
@@ -1574,9 +1598,12 @@
                 <button type="button" role="menuitem" onclick={() => { menu = null; editeur.selection = []; voletOuvert = true; }}>Diagnostic · {nombreAvertissements}</button>
                 <hr />
                 <button type="button" role="menuitemradio" aria-checked={outil === "texte"} onclick={() => prendreOutil("texte")}>Texte</button>
-                <span class="titre-menu" aria-hidden="true">Relation</span>
-                {#each GENRES_RELATION as g (g.valeur)}
-                  <button type="button" role="menuitemradio" aria-checked={outil === "relation" && genreRelation === g.valeur} onclick={() => prendreRelation(g.valeur)}>Relation : {g.nom.toLowerCase()}</button>
+                {#each GROUPES_RELATION as groupe, rang (groupe.nom)}
+                  {#if rang > 0}<hr />{/if}
+                  <span class="titre-menu" aria-hidden="true">Relation · {groupe.nom.toLowerCase()}</span>
+                  {#each groupe.genres as g (g)}
+                    <button type="button" role="menuitemradio" aria-checked={outil === "relation" && genreRelation === g} onclick={() => prendreRelation(g)}>{nomDuGenreDeRelation(g)}</button>
+                  {/each}
                 {/each}
                 <hr />
                 <span class="titre-menu" aria-hidden="true">Vue</span>
@@ -2349,6 +2376,13 @@
 
   .menu-cables {
     min-width: 270px;
+  }
+
+  /* « Relation ▾ » (50B) : treize genres en quatre groupes ; le menu défile si la fenêtre est basse. */
+  .menu-relations {
+    min-width: 280px;
+    max-height: min(660px, calc(100vh - 150px));
+    overflow-y: auto;
   }
 
   /* « Forme ▾ » (37C) : des tuiles, quatre par rang, les formes puis les zones et annotations d'avant. */

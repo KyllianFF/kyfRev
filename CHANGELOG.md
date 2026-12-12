@@ -33,6 +33,14 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   défait), « Annuler » ne touche à rien. Schémas, blocs de code, tableaux, images et lexique ne sont jamais récrits, même
   si l'assistant y a touché. Un bloc auquel tient un passage est gardé au départ, avec un avertissement. En fenêtre
   étroite, une carte par bloc avec « Avant / Après ». Ses consignes se règlent dans les Paramètres (« Réécrire la fiche »).
+- Schémas : ce que le dessin ne dit pas (rangée 50). Chaque VLAN du schéma a un usage (utilisateurs, voix, serveurs,
+  stockage et sauvegarde, gestion, invités, DMZ, production) ; sans choix, il se déduit du nom et s'écrit « (déduit) »,
+  à confirmer. Chaque équipement a une criticité (normale, importante, critique), déduite du type tant qu'elle n'est pas
+  choisie. Le menu « Relation » range ses treize genres en quatre groupes, dont trois nouveaux : flux de données (son
+  nom, avec quatre propositions, et son débit se saisissent sitôt la flèche tracée), administration / supervision,
+  authentification / annuaire. Un bouton de la barre d'outils masque ou montre les flèches de services et flux dès
+  qu'il y en a une ; le réglage est aussi dans le menu de l'œil. L'assistant, si la sécurité lui est demandée, reçoit
+  en plus l'usage, la criticité et ces relations, toujours montrés dans « ce qui part ».
 - La revue d'un schéma corrige, range et sécurise (rangée 49). « Corriger » propose la valeur de chaque côté, l'ancienne
   barrée : débits différents aux deux bouts, VLAN différents ou absents d'un trunk, masque, passerelle, adresse en double,
   interface désactivée, support du câble ; rien n'est écrit avant « Appliquer », et « Tout corriger… » les applique d'un
