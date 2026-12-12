@@ -132,6 +132,7 @@
     recouvrement,
     reperes = [],
     ecarts = null,
+    deplaces = null,
   }: {
     editeur: EditeurSchema;
     /** Mode simplifié (11A) : vue simplifiée, câbles sans choix de port, bulles près de l'objet choisi. */
@@ -176,6 +177,8 @@
     recouvrement?: () => DOMRect | null;
     /** Des repères numérotés sur des objets du plan (les fautes désignées d'un exercice de dépannage, 34B). */
     reperes?: Repere[];
+    /** Les places proposées par la revue (49B) : chaque équipement déplacé se voit en tirets là où il irait. */
+    deplaces?: ReadonlyMap<string, Point> | null;
     /** Les écarts d'un schéma refait de mémoire (34C), sur le plan du modèle : ce qui manque en tirets, ce qui est faux. */
     ecarts?: Map<string, TonEcart> | null;
     /** Le branchement du câble (ou du faisceau) survolé ou seul choisi, dit en clair (44B) ; lu par le parent. */
@@ -2999,6 +3002,18 @@
       <rect x={cableEnMain.bout.x - 5} y={cableEnMain.bout.y - 7} width="10" height="14" rx="2" class="prise-cable" stroke={cableEnMain.trait.couleur} />
     </g>
   {/if}
+  {#if deplaces}
+    <g class="deplaces" pointer-events="none" aria-hidden="true">
+      {#each deplaces as [id, place] (id)}
+        {@const e = parId.get(id)}
+        {#if e}
+          {@const cote = coteDe(e)}
+          <line x1={e.position.x} y1={e.position.y} x2={place.x} y2={place.y} />
+          <rect data-deplace={id} x={place.x - cote / 2} y={place.y - cote / 2} width={cote} height={cote} rx="8"><title>{e.nom} irait ici</title></rect>
+        {/if}
+      {/each}
+    </g>
+  {/if}
   {#each reperes as r (r.objet)}
     {@const ou = placeDuRepere(r.objet)}
     {#if ou}
@@ -4067,6 +4082,18 @@
   }
 
   /* Les repères d'un exercice de dépannage (34B) : désigné, trouvé, manqué. */
+  .deplaces line,
+  .deplaces rect {
+    fill: none;
+    stroke: var(--principale);
+    stroke-width: 2;
+    stroke-dasharray: 6 5;
+  }
+
+  .deplaces rect {
+    fill: color-mix(in srgb, var(--principale) 12%, transparent);
+  }
+
   .repere circle {
     fill: var(--principale);
     stroke: var(--surface);

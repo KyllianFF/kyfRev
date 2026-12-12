@@ -100,6 +100,43 @@ public sealed class SchemaAssistantTests
     }
 
     [TestMethod]
+    public void Hardening_returns_the_additions_of_each_level_as_data()
+    {
+        using var scene = new Scene();
+        var model = scene.Model;
+
+        var asking = model.HardenAsync("Siège", Description);
+        Assert.AreEqual(AssistantSchemaHardening.Request(NamedValues.None, "Siège", Description), scene.Engine.Asked.Single());
+        Assert.AreEqual("annule", (string)model.ReviewAsync("Siège", Description, Elements).Result["etat"]!, "une demande à la fois, revue comprise");
+        scene.Engine.Answers(AssistantAnswer.Of("""{"niveaux":[{"niveau":"standard","ajouts":[{"genre":"ids","raison":"Le cœur porte tout."},{"genre":"bastion","raison":"Hors liste."}]},{"niveau":"essentiel","ajouts":[{"genre":"pare-feu","raison":"R1 est exposé."}]}]}"""));
+        var done = asking.Result;
+        Assert.AreEqual(
+            """{"etat":"ok","niveaux":{"essentiel":[{"genre":"pare-feu","raison":"R1 est exposé."}],"standard":[{"genre":"ids","raison":"Le cœur porte tout."}],"renforce":[]}}""",
+            done.ToJsonString(new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+
+        asking = model.HardenAsync("Siège", Description);
+        scene.Engine.Answers(AssistantAnswer.Of("du texte"));
+        Assert.AreEqual(("panne", AssistantText.FailureTitle(AssistantFailure.Unreadable)), ((string)asking.Result["etat"]!, (string)asking.Result["titre"]!));
+
+        asking = model.HardenAsync("Siège", Description);
+        scene.Engine.Answers(AssistantAnswer.Failed(AssistantFailure.Offline));
+        Assert.AreEqual("panne", (string)asking.Result["etat"]!);
+
+        var asked = scene.Engine.Asked.Count;
+        Assert.AreEqual(("panne", asked), ((string)model.HardenAsync("Siège", new string('x', AssistantSchemaReview.MaximumLength + 1)).Result["etat"]!, scene.Engine.Asked.Count));
+        Assert.ThrowsExactlyAsync<ArgumentNullException>(() => model.HardenAsync(null!, Description)).GetAwaiter().GetResult();
+        Assert.ThrowsExactlyAsync<ArgumentNullException>(() => model.HardenAsync("x", null!)).GetAwaiter().GetResult();
+
+        // La première fois dans un coffre, la même fenêtre montre ce qui part.
+        using var first = new Scene(silent: false);
+        asking = first.Model.HardenAsync("Siège", Description);
+        Assert.IsTrue(first.Model.IsConfirming);
+        StringAssert.Contains(first.Model.ConfirmExact, "« coeur-double »", StringComparison.Ordinal);
+        first.Model.AnswerConfirm(false);
+        Assert.AreEqual(("annule", 0), ((string)asking.Result["etat"]!, first.Engine.Asked.Count));
+    }
+
+    [TestMethod]
     public void The_first_sending_of_a_schema_shows_what_leaves_and_nothing_leaves_without_send()
     {
         using var scene = new Scene(silent: false);
@@ -153,6 +190,13 @@ public sealed class SchemaAssistantTests
         var answer = JsonNode.Parse((await asking)!)!;
         Assert.AreEqual((true, "ok", 2), ((bool)answer["ok"]!, (string)answer["value"]!["etat"]!, ((JsonArray)answer["value"]!["constats"]!).Count));
 
+        var hardening = bridge.ReceiveAsync("""{"kind":"call","id":7,"method":"securiserSchema","args":["Siège","texte"]}""");
+        Assert.HasCount(2, scene.Engine.Asked);
+        scene.Engine.Answers(AssistantAnswer.Of("""{"niveaux":[{"niveau":"essentiel","ajouts":[{"genre":"pare-feu","raison":"x"}]}]}"""));
+        var hardened = JsonNode.Parse((await hardening)!)!;
+        Assert.AreEqual((true, "ok", "pare-feu"), ((bool)hardened["ok"]!, (string)hardened["value"]!["etat"]!, (string)hardened["value"]!["niveaux"]!["essentiel"]![0]!["genre"]!));
+        Assert.IsFalse((bool)JsonNode.Parse((await bridge.ReceiveAsync("""{"kind":"call","id":8,"method":"securiserSchema","args":["Siège"]}"""))!)!["ok"]!);
+
         foreach (var args in new[] { """["Siège","texte"]""", """["Siège","texte","e1"]""", """["Siège","texte",["e1",3]]""", """["Siège",3,[]]""" })
         {
             var refused = JsonNode.Parse((await bridge.ReceiveAsync($$"""{"kind":"call","id":4,"method":"revueSchema","args":{{args}}}"""))!)!;
@@ -163,6 +207,7 @@ public sealed class SchemaAssistantTests
         var bare = new SchemaBridge(new SchemaUseCases(vaults.App.Host), vaults.Picker, () => null, _ => { });
         Assert.IsFalse((bool)JsonNode.Parse((await bare.ReceiveAsync("""{"kind":"call","id":5,"method":"assistantSchema"}"""))!)!["value"]!["disponible"]!);
         Assert.IsFalse((bool)JsonNode.Parse((await bare.ReceiveAsync(call.ToJsonString()))!)!["ok"]!);
+        Assert.IsFalse((bool)JsonNode.Parse((await bare.ReceiveAsync("""{"kind":"call","id":9,"method":"securiserSchema","args":["Siège","texte"]}"""))!)!["ok"]!);
         Assert.IsTrue((bool)JsonNode.Parse((await bare.ReceiveAsync("""{"kind":"call","id":6,"method":"arreterRevueSchema"}"""))!)!["ok"]!);
         Assert.AreEqual("Le schéma « Siège »", AssistantText.ConfirmSchema("Siège"));
     }

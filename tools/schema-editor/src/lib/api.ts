@@ -170,6 +170,16 @@ export const api = {
       | { etat: "annule" }
       | { etat: "panne"; titre: string; aide: string }
     >("revueSchema", titre, description, elements),
+  /**
+   * « Sécuriser ce schéma » (rangée 49C) : sur la même description, l'assistant propose pour chaque niveau des ajouts pris
+   * dans une liste fermée. L'éditeur les vérifie et les dessine lui-même.
+   */
+  securiserSchema: (titre: string, description: string) =>
+    appeler<
+      | { etat: "ok"; niveaux: Record<"essentiel" | "standard" | "renforce", { genre: string; raison: string }[]> }
+      | { etat: "annule" }
+      | { etat: "panne"; titre: string; aide: string }
+    >("securiserSchema", titre, description),
   arreterRevueSchema: () => appeler<null>("arreterRevueSchema"),
   editeurFerme: () => appeler<null>("editeurFerme"),
   /** L'issue d'un schéma refait de mémoire (34C), pour la révision de la fiche d'où il a été ouvert ; écrite à la fermeture. */

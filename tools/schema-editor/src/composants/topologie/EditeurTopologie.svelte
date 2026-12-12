@@ -605,6 +605,7 @@
   /** La revue du schéma (47C) : son volet prend la place des propriétés, et ses numéros se posent sur le plan. */
   let revueOuverte = $state(false);
   let reperesRevue = $state<Repere[]>([]);
+  let placesProposees = $state<ReadonlyMap<string, { x: number; y: number }> | null>(null);
   function ouvrirRevue(ouverte = !revueOuverte) {
     menu = null;
     revueOuverte = ouverte;
@@ -1126,6 +1127,19 @@
     else editeur.annonce = "Schéma importé : le contenu a été remplacé (Ctrl+Z pour annuler).";
   }
 
+  /** Crée dans le coffre la copie sécurisée (49C), puis l'ouvre à la place de ce schéma, enregistré d'abord et laissé tel quel. */
+  async function ouvrirCopieSecurisee(copie: Schema) {
+    try {
+      const cree = await api.creerSchema(ecrireSchema({ ...copie, id: "" }));
+      await editeur.enregistrer();
+      ouvrirRevue(false);
+      if (onouvrir) onouvrir(cree.id, []);
+      else editeur.annonce = `« ${copie.titre} » créé : il est dans la liste des schémas.`;
+    } catch (e) {
+      editeur.annonce = `Copie impossible : ${messageErreur(e)}`;
+    }
+  }
+
   /** Crée le schéma importé dans le coffre, puis l'ouvre à la place de celui-ci (enregistré d'abord). */
   async function ouvrirImporte(importe: Schema, aChoisir: string[]) {
     try {
@@ -1625,6 +1639,7 @@
           {editeur}
           reperes={memoire ? reperesMemoire : revueOuverte && !exercice ? reperesRevue : reperes}
           ecarts={ecartsDuPlan}
+          deplaces={revueOuverte && !exercice && !memoire ? placesProposees : null}
           {recouvrement}
           onretirer={retirerSelection}
           oncopier={copierSelection}
@@ -1757,6 +1772,9 @@
                 voletOuvert = true;
               }}
               onnumeros={(numeros) => (reperesRevue = numeros.map((n): Repere => ({ ...n, ton: "ecart" })))}
+              onapercu={(places) => (placesProposees = places)}
+              onrange={() => requestAnimationFrame(() => canevas?.toutVoir())}
+              oncopie={(copie) => void ouvrirCopieSecurisee(copie)}
               onfermer={() => ouvrirRevue(false)}
             />
           {:else}
