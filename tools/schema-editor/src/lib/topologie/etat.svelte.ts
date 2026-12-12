@@ -98,6 +98,8 @@ export class EditeurSchema {
   #enCours: Promise<void> | null = null;
   /** Schéma ancien format (dans la fiche) : créé dans le coffre au premier enregistrement. */
   #aCreer = false;
+  /** Le dernier numéro de révision écrit (52E) : il ne redescend pas, même après un Ctrl+Z. */
+  #revision = 0;
   #onconverti: ((id: string) => void) | null = null;
 
   readonly constats = $derived(diagnostiquer(this.schema));
@@ -391,7 +393,9 @@ export class EditeurSchema {
         this.#onconverti?.(lu.id);
         // Le texte écrit par le cœur porte l'identifiant : on enregistre la version complète.
       }
-      const texte = ecrireSchema($state.snapshot(this.schema));
+      // Chaque enregistrement compte une révision (52E), que le cartouche d'une feuille exportée ou imprimée montre.
+      const revision = Math.min(999_999, Math.max(this.#revision, this.schema.revision ?? 0) + 1);
+      const texte = ecrireSchema({ ...$state.snapshot(this.schema), revision });
       const resultat = await api.enregistrerSchema(this.id, texte, this.empreinte);
       if (resultat.statut === "conflit") {
         this.sauvegarde = "conflit";
@@ -400,6 +404,8 @@ export class EditeurSchema {
         return;
       }
       this.empreinte = resultat.empreinte;
+      this.#revision = revision;
+      this.schema.revision = revision;
       this.sauvegarde = this.#minuterie ? "modifie" : "enregistre";
       this.messageSauvegarde = null;
     } catch (erreur) {

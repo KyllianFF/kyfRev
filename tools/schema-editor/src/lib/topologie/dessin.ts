@@ -2756,7 +2756,63 @@ export function dessinerRenvoi(r: Renvoi): string {
  * Le SVG complet d'un schéma, cadré sur son contenu. Un schéma à plusieurs pages se dessine page par page :
  * `page` (sinon la première), avec ses renvois vers les autres.
  */
-export function dessinerSchema(complet: Schema, options: { vue?: Vue; legende?: boolean; page?: string } = {}): string {
+/**
+ * Le cartouche d'une feuille sortie (52E) : ce que le schéma sait déjà. Il n'est pas un objet du plan : il se pose sous
+ * le dessin, à droite, au moment de l'export ou de l'impression. « Établi par » reste un tiret tant qu'on ne l'a pas saisi.
+ */
+export type Cartouche = { titre: string; sousTitre: string; page: string; date: string; revision?: number; etabliPar?: string };
+
+const HAUTEUR_CARTOUCHE = 42;
+const couper = (texte: string, max: number) => (texte.length > max ? `${texte.slice(0, max - 1).trimEnd()}…` : texte);
+const largeurDuTexte = (texte: string, taille: number) => Math.ceil(texte.length * taille * 0.6) + 22;
+
+/** Les cases du cartouche, de gauche à droite : le titre d'abord, puis la page, la date, la révision et l'auteur. */
+function casesDuCartouche(c: Cartouche): { nom: string; valeur: string; largeur: number }[] {
+  return [
+    ["PAGE", couper(c.page, 40)],
+    ["DATE", c.date],
+    ["RÉVISION", c.revision ? String(c.revision) : "—"],
+    ["ÉTABLI PAR", couper(c.etabliPar?.trim() || "—", 40)],
+  ].map(([nom = "", valeur = ""]) => ({ nom, valeur, largeur: Math.max(largeurDuTexte(nom, 8.5), largeurDuTexte(valeur, 11.5), 64) }));
+}
+
+/** Le cartouche dessiné, son coin haut gauche en (x, y) ; `largeur` est celle de `largeurDuCartouche`. */
+function dessinerCartouche(c: Cartouche, x: number, y: number): string {
+  const titre = couper(c.titre, 48);
+  const sousTitre = couper(c.sousTitre, 60);
+  const largeurTitre = Math.max(largeurDuTexte(titre, 15), largeurDuTexte(sousTitre, 10.5), 130);
+  const cases = casesDuCartouche(c);
+  const largeur = largeurTitre + cases.reduce((somme, k) => somme + k.largeur, 0);
+  const parties = [
+    `<g data-cartouche="">`,
+    `<rect x="${x}" y="${y}" width="${largeur}" height="${HAUTEUR_CARTOUCHE}" fill="${SURFACE}" stroke="${TEXTE}" stroke-width="1.2"/>`,
+    texteSvg(x + 11, y + 18, titre, `fill="${TEXTE}" font-size="15" font-weight="700"`),
+    texteSvg(x + 11, y + 33, sousTitre, `fill="${SECONDAIRE}" font-size="10.5"`),
+  ];
+  let gauche = x + largeurTitre;
+  for (const k of cases) {
+    parties.push(
+      `<path d="M${gauche} ${y}V${y + HAUTEUR_CARTOUCHE}" stroke="${TEXTE}" stroke-width="1.2"/>`,
+      texteSvg(gauche + 11, y + 15, k.nom, `fill="${SECONDAIRE}" font-size="8.5" font-weight="700" letter-spacing="0.5"`),
+      texteSvg(gauche + 11, y + 32, k.valeur, `fill="${TEXTE}" font-size="11.5" font-weight="600"`),
+    );
+    gauche += k.largeur;
+  }
+  parties.push("</g>");
+  return parties.join("");
+}
+
+export function largeurDuCartouche(c: Cartouche): number {
+  return (
+    Math.max(largeurDuTexte(couper(c.titre, 48), 15), largeurDuTexte(couper(c.sousTitre, 60), 10.5), 130) +
+    casesDuCartouche(c).reduce((somme, k) => somme + k.largeur, 0)
+  );
+}
+
+/** La place que la légende prend en largeur, à gauche de la bande du bas. */
+const LARGEUR_LEGENDE = 240;
+
+export function dessinerSchema(complet: Schema, options: { vue?: Vue; legende?: boolean; page?: string; cartouche?: Cartouche } = {}): string {
   return dessinerAvecChamps(complet, options).svg;
 }
 
@@ -2766,7 +2822,7 @@ export function dessinerSchema(complet: Schema, options: { vue?: Vue; legende?: 
  */
 export function dessinerAvecChamps(
   complet: Schema,
-  options: { vue?: Vue; legende?: boolean; page?: string; masque?: Masquage } = {},
+  options: { vue?: Vue; legende?: boolean; page?: string; masque?: Masquage; cartouche?: Cartouche } = {},
 ): { svg: string; champs: ChampCache[] } {
   const schema = surLaPage(complet, options.page);
   const v = options.vue ?? vueDe(schema.vue);
@@ -2860,9 +2916,20 @@ export function dessinerAvecChamps(
     );
     hauteur += legende.size > 0 ? 18 : 34;
   }
+  let largeur = cadre.largeur;
+  if (options.cartouche) {
+    // Dans la bande du bas, à droite de la légende s'il y a la place, sinon dessous : rien ne recouvre le plan.
+    const large = largeurDuCartouche(options.cartouche);
+    const bande = hauteur - cadre.hauteur;
+    const aCote = bande === 0 || cadre.largeur >= large + 24 + LARGEUR_LEGENDE;
+    largeur = Math.max(cadre.largeur, large + 24);
+    const y = cadre.y + (aCote ? cadre.hauteur : hauteur) + 8;
+    parties.push(dessinerCartouche(options.cartouche, cadre.x + largeur - large - 12, y));
+    hauteur = Math.max(hauteur, y - cadre.y + HAUTEUR_CARTOUCHE + 12);
+  }
 
   const svg = [
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${cadre.x} ${cadre.y} ${cadre.largeur} ${hauteur}" width="${cadre.largeur}" height="${hauteur}" font-family="${POLICE}">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${cadre.x} ${cadre.y} ${largeur} ${hauteur}" width="${largeur}" height="${hauteur}" font-family="${POLICE}">`,
     `<defs>${DEFINITIONS}</defs>`,
     ...parties,
     "</svg>",

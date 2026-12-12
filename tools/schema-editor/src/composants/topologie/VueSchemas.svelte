@@ -56,6 +56,7 @@
     estVide,
     exporterSchema,
     exporterSchemas,
+    type Feuille,
     type FormatExport,
     imprimerSchema,
     partagerSchema,
@@ -76,6 +77,7 @@
   import DialogueEnregistrerModele from "./DialogueEnregistrerModele.svelte";
   import DialogueEtiqueter from "./DialogueEtiqueter.svelte";
   import DialogueExport from "./DialogueExport.svelte";
+  import DialogueImpression from "./DialogueImpression.svelte";
   import DialogueImport from "./DialogueImport.svelte";
   import DialogueModeles from "./DialogueModeles.svelte";
   import DialogueReunir from "./DialogueReunir.svelte";
@@ -569,11 +571,11 @@
         : `${pluriel(ids.length, "schéma mis", "schémas mis")} à la corbeille : ils s'y restaurent.`;
     });
 
-  const exporterPlusieurs = (ids: readonly string[], format: FormatExport, icones: IconesDrawio) =>
+  const exporterPlusieurs = (ids: readonly string[], format: FormatExport, icones: IconesDrawio, feuille: Feuille) =>
     sortir(async () => {
       const schemas = [];
       for (const id of ids) schemas.push(await schemaDuCoffre(id));
-      const fait = await exporterSchemas(schemas, format, icones);
+      const fait = await exporterSchemas(schemas, format, icones, feuille);
       if (!fait) return null;
       const sautes = fait.sautes > 0 ? ` ${pluriel(fait.sautes, "schéma vide n'a", "schémas vides n'ont")} pas d'image.` : "";
       return `${pluriel(fait.ecrits, "fichier écrit", "fichiers écrits")} dans ${fait.dossier}.${sautes}`;
@@ -629,11 +631,11 @@
   /** Depuis le détail, une image sort de la page montrée ; depuis la liste, de la première. */
   const pageDeSortie = (s: SchemaResume) => (lu === s.id && pageMontree ? pageMontree : undefined);
 
-  const exporter = (s: SchemaResume, format: FormatExport, icones: IconesDrawio) =>
+  const exporter = (s: SchemaResume, format: FormatExport, icones: IconesDrawio, feuille: Feuille) =>
     sortir(async () => {
       const schema = await schemaDuCoffre(s.id);
       if (estImage(format) && estVide(schema)) return "Ce schéma est vide : rien à exporter en image.";
-      const chemin = await exporterSchema(schema, format, vueDeSortie(s), icones, pageDeSortie(s));
+      const chemin = await exporterSchema(schema, format, vueDeSortie(s), icones, pageDeSortie(s), feuille);
       return chemin ? `Schéma exporté vers ${chemin}` : null;
     }, "Export impossible : ");
 
@@ -659,11 +661,14 @@
       return dit && format !== "pdf" ? `${dit}${avisEnClair(await coffreChiffre(), "fichier")}` : dit;
     }, "Dossier technique impossible : ");
 
-  const imprimer = (s: SchemaResume) =>
+  /** Le schéma dont on choisit ce que la feuille porte (52E), avant la fenêtre « Imprimer » de l'application. */
+  let aImprimer = $state<SchemaResume | null>(null);
+
+  const imprimer = (s: SchemaResume, feuille: Feuille) =>
     sortir(async () => {
       const schema = await schemaDuCoffre(s.id);
       if (estVide(schema)) return "Ce schéma est vide : rien à imprimer.";
-      return imprimerSchema(schema, vueDeSortie(s), pageDeSortie(s));
+      return imprimerSchema(schema, vueDeSortie(s), pageDeSortie(s), feuille);
     }, "Impression impossible : ");
 
   /**
@@ -881,7 +886,7 @@
           >
             <Share2 size={16} aria-hidden="true" /> Partager
           </button>
-          <button type="button" class="bouton" onclick={() => imprimer(resumeLu)}>
+          <button type="button" class="bouton" onclick={() => (aImprimer = resumeLu)}>
             <Printer size={16} aria-hidden="true" /> Imprimer…
           </button>
         {/if}
@@ -1248,7 +1253,7 @@
 {#snippet entreesSorties()}
   <button type="button" role="menuitem" onclick={() => choisir(partager)}>Copier l'image</button>
   <button type="button" role="menuitem" onclick={() => choisir((s) => (aExporter = s))}>Exporter…</button>
-  <button type="button" role="menuitem" onclick={() => choisir(imprimer)}>Imprimer…</button>
+  <button type="button" role="menuitem" onclick={() => choisir((s) => (aImprimer = s))}>Imprimer…</button>
 {/snippet}
 
 {#if menu}
@@ -1383,7 +1388,7 @@
   <DialogueExport
     titre=""
     nombre={ids.length}
-    onvalider={(format, icones) => exporterPlusieurs(ids, format, icones)}
+    onvalider={(format, icones, feuille) => exporterPlusieurs(ids, format, icones, feuille)}
     onfermer={() => (aExporterPlusieurs = null)}
   />
 {/if}
@@ -1469,9 +1474,14 @@
   <DialogueExport
     titre={s.titre}
     vide={connu !== undefined && estVide(connu)}
-    onvalider={(format, icones) => exporter(s, format, icones)}
+    onvalider={(format, icones, feuille) => exporter(s, format, icones, feuille)}
     onfermer={() => (aExporter = null)}
   />
+{/if}
+
+{#if aImprimer}
+  {@const s = aImprimer}
+  <DialogueImpression titre={s.titre} onvalider={(feuille) => imprimer(s, feuille)} onfermer={() => (aImprimer = null)} />
 {/if}
 
 {#if importOuvert}

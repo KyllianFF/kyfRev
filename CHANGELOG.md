@@ -52,6 +52,14 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   revient quand on repasse « à angle » après un autre tracé. Un équipement verrouillé, rangé dans une zone ou posé dans
   un cadre garde sa place, et le plan rangé s'écarte du cadre. Les machines virtuelles se posent près de leur hyperviseur
   s'il est seul ; sinon la revue conseille de les rattacher.
+- Schémas : cartouche et légende (rangée 52E). Une image exportée (PNG, SVG) et une feuille imprimée peuvent porter un
+  cartouche, posé sous le plan à droite : titre, vue, page et son rang, date du jour, numéro de révision. Deux cases,
+  « Cartouche » et « Légende », dans « Exporter… » et dans une boîte « Imprimer le schéma » qui précède la fenêtre
+  d'impression : le cartouche est coché pour l'impression, décoché pour une image ; la légende reste cochée. Ni l'un ni
+  l'autre n'est un objet du plan, et rien ne recouvre un équipement.
+- Schémas : « Établi par » est vide au départ, et aucun nom n'est écrit sans avoir été saisi. Le nom saisi est gardé
+  pour les sorties suivantes, sur ce poste seulement.
+- Schémas : chaque enregistrement compte une révision, écrite dans le schéma.
 - Schémas : simuler une panne (rangée 52D). Un mode de la revue, ouvert par « Simuler une panne… », par le clic droit
   sur un équipement, ou par la carte d'un équipement critique qui tient par un seul voisin. Un clic sur un équipement
   ou un câble le met en panne, Maj+clic en ajoute un autre : il se barre, ses câbles passent en pointillés d'alerte, et

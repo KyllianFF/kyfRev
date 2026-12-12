@@ -3,12 +3,13 @@
 // Ce qui sort est toujours clair, avec sa légende, quel que soit le thème de l'écran.
 
 import { api } from "../api";
-import { dessinerSchema } from "./dessin";
+import { type Cartouche, dessinerSchema } from "./dessin";
 import { chargerImages } from "./images";
 import { ecrireBibliothequeDrawio, ecrireDrawio, type IconesDrawio, NOM_BIBLIOTHEQUE } from "./drawio";
 import { ecrireSchema } from "./format";
 import type { Schema, Vue } from "./modele";
 import { aPlusieursPages, equipementsParPage, nomDeLaPage, pagesDe, pageValide } from "./pages";
+import { vue as vueDe } from "./vues";
 
 export type FormatExport = "png" | "svg" | "drawio" | "json";
 
@@ -88,9 +89,69 @@ export function echellePng(largeur: number, hauteur: number): number {
 /** Les couleurs du thème remplacées par leur valeur claire par défaut : le SVG ne dépend plus de la page. */
 export const couleursClaires = (svg: string): string => svg.replace(/var\(--[\w-]+,\s*([^)]+)\)/g, "$1");
 
-/** SVG autonome d'un schéma : couleurs claires, légende. Sans `vue`, celle du schéma ; sans `page`, sa première page. */
-export function svgAutonome(schema: Schema, vue?: Vue, page?: string): string {
-  return couleursClaires(dessinerSchema(schema, { ...(vue ? { vue } : {}), legende: true, ...(page !== undefined ? { page } : {}) }));
+/**
+ * Ce qu'une feuille sortie porte en plus du plan (52E) : son cartouche, sa légende. Ni l'un ni l'autre n'est un objet du
+ * plan : ils se posent dans la bande du bas au moment de l'export ou de l'impression. « Établi par » est vide tant qu'on
+ * ne l'a pas saisi : aucun nom n'est écrit sans son auteur.
+ */
+export type Feuille = { cartouche: boolean; legende: boolean; etabliPar: string };
+/** Une image exportée : sa légende, comme toujours ; le cartouche se demande. */
+export const FEUILLE_IMAGE: Feuille = { cartouche: false, legende: true, etabliPar: "" };
+/** Une feuille imprimée : cartouche et légende. */
+export const FEUILLE_IMPRESSION: Feuille = { cartouche: true, legende: true, etabliPar: "" };
+
+const CLE_ETABLI_PAR = "kyfrev.schemas.etabli-par";
+export const ETABLI_PAR_MAX = 60;
+
+/** Le nom saisi la dernière fois dans « Établi par », sur ce poste ; vide si rien n'a été saisi. */
+export function lireEtabliPar(): string {
+  try {
+    return (globalThis.localStorage?.getItem(CLE_ETABLI_PAR) ?? "").trim().slice(0, ETABLI_PAR_MAX);
+  } catch {
+    return "";
+  }
+}
+
+/** Garde le nom saisi pour les sorties suivantes, sur ce poste seulement ; un nom vide l'oublie. */
+export function retenirEtabliPar(nom: string): void {
+  const propre = nom.trim().slice(0, ETABLI_PAR_MAX);
+  try {
+    if (propre) globalThis.localStorage?.setItem(CLE_ETABLI_PAR, propre);
+    else globalThis.localStorage?.removeItem(CLE_ETABLI_PAR);
+  } catch {
+    // Sans stockage, le nom vaut pour cette sortie seulement.
+  }
+}
+
+/** Le cartouche d'une page : titre, vue, page et son rang, date du jour, révision, et l'auteur s'il s'est nommé. */
+export function cartoucheDe(schema: Schema, vue: Vue | undefined, page: string | undefined, etabliPar: string, jour = new Date()): Cartouche {
+  const pages = pagesDe(schema);
+  const id = pageValide(schema, page);
+  const rang = Math.max(0, pages.findIndex((p) => p.id === id)) + 1;
+  const deux = (n: number) => String(n).padStart(2, "0");
+  return {
+    titre: schema.titre || NOM_PAR_DEFAUT,
+    sousTitre: `Schéma réseau · vue ${(vue ?? vueDe(schema.vue)).nom.toLowerCase()}`,
+    page: `${nomDeLaPage(schema, id)} · ${rang} / ${pages.length}`,
+    date: `${deux(jour.getDate())}/${deux(jour.getMonth() + 1)}/${jour.getFullYear()}`,
+    ...(schema.revision ? { revision: schema.revision } : {}),
+    ...(etabliPar.trim() ? { etabliPar: etabliPar.trim().slice(0, ETABLI_PAR_MAX) } : {}),
+  };
+}
+
+/**
+ * SVG autonome d'un schéma : couleurs claires, et ce que `feuille` demande (la légende, sans plus de précision). Sans
+ * `vue`, celle du schéma ; sans `page`, sa première page.
+ */
+export function svgAutonome(schema: Schema, vue?: Vue, page?: string, feuille: Feuille = FEUILLE_IMAGE, jour?: Date): string {
+  return couleursClaires(
+    dessinerSchema(schema, {
+      ...(vue ? { vue } : {}),
+      legende: feuille.legende,
+      ...(page !== undefined ? { page } : {}),
+      ...(feuille.cartouche ? { cartouche: cartoucheDe(schema, vue, page, feuille.etabliPar, jour) } : {}),
+    }),
+  );
 }
 
 /** Le titre d'une image sortie d'un schéma à plusieurs pages porte le nom de sa page (« Réseau - Étage 2 »). */
@@ -140,13 +201,13 @@ export async function enPng(svg: string, echelleDe = echellePng): Promise<Uint8A
 }
 
 /** Les octets d'un export, dans le format voulu : une image montre une page, draw.io et le modèle les gardent toutes. */
-async function octetsDe(schema: Schema, format: FormatExport, vue?: Vue, icones?: IconesDrawio, page?: string): Promise<Uint8Array> {
+async function octetsDe(schema: Schema, format: FormatExport, vue?: Vue, icones?: IconesDrawio, page?: string, feuille?: Feuille): Promise<Uint8Array> {
   if (format === "json") return new TextEncoder().encode(ecrireSchema(schema));
   // Les images du coffre (37C) entrent dans le fichier : elles se lisent toutes d'abord.
   await chargerImages(schema);
   if (format === "drawio") return new TextEncoder().encode(ecrireDrawio(schema, icones, vue));
-  if (format === "svg") return new TextEncoder().encode(svgAutonome(schema, vue, page));
-  return enPng(svgAutonome(schema, vue, page));
+  if (format === "svg") return new TextEncoder().encode(svgAutonome(schema, vue, page, feuille));
+  return enPng(svgAutonome(schema, vue, page, feuille));
 }
 
 /**
@@ -160,11 +221,12 @@ export async function exporterSchema(
   vue?: Vue,
   icones?: IconesDrawio,
   page?: string,
+  feuille?: Feuille,
 ): Promise<string | null> {
   const dossier = await api.choisirDossier("Dossier où enregistrer l'export du schéma");
   if (!dossier) return null;
   const titre = estImage(format) ? titreDeLaSortie(schema, page) : schema.titre;
-  return api.exporterSchema(dossier, nomDeFichier(titre, format), await octetsDe(schema, format, vue, icones, page));
+  return api.exporterSchema(dossier, nomDeFichier(titre, format), await octetsDe(schema, format, vue, icones, page, feuille));
 }
 
 /**
@@ -197,6 +259,7 @@ export async function exporterSchemas(
   schemas: readonly Schema[],
   format: FormatExport,
   icones?: IconesDrawio,
+  feuille?: Feuille,
 ): Promise<{ dossier: string; ecrits: number; sautes: number } | null> {
   const dossier = await api.choisirDossier("Dossier où enregistrer l'export des schémas");
   if (!dossier) return null;
@@ -208,7 +271,7 @@ export async function exporterSchemas(
       continue;
     }
     const titre = estImage(format) ? titreDeLaSortie(schema) : schema.titre;
-    await api.exporterSchema(dossier, nomDeFichier(titre, format), await octetsDe(schema, format, undefined, icones));
+    await api.exporterSchema(dossier, nomDeFichier(titre, format), await octetsDe(schema, format, undefined, icones, undefined, feuille));
     ecrits++;
   }
   return { dossier, ecrits, sautes };
@@ -248,12 +311,12 @@ export function feuilleMontree(feuilles: readonly FeuilleImprimee[], page?: stri
  * avec l'aperçu, ouvert sur `page` (la page montrée) : « Certaines » y propose déjà son numéro. Rend ce qu'il faut dire
  * du travail parti, ou rien.
  */
-export async function imprimerSchema(schema: Schema, vue?: Vue, page?: string): Promise<string | null> {
+export async function imprimerSchema(schema: Schema, vue?: Vue, page?: string, feuille: Feuille = FEUILLE_IMPRESSION): Promise<string | null> {
   const feuilles = feuillesAImprimer(schema);
   await chargerImages(schema);
   const images: [string, Uint8Array][] = [];
-  for (const feuille of feuilles) {
-    images.push([feuille.titre, await enPng(svgAutonome(schema, vue, feuille.page), echelleImpression)]);
+  for (const f of feuilles) {
+    images.push([f.titre, await enPng(svgAutonome(schema, vue, f.page, feuille), echelleImpression)]);
   }
   return api.imprimerSchema(schema.titre || NOM_PAR_DEFAUT, images, feuilleMontree(feuilles, page));
 }

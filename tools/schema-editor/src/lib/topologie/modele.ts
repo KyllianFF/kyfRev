@@ -657,6 +657,11 @@ export type Schema = {
    * n'est écrite que s'il y en a ; une version qui ne la connaît pas la perd en réécrivant le schéma.
    */
   revueIgnores?: string[];
+  /**
+   * Le numéro de révision (52E) : compté à chaque enregistrement, il se lit dans le cartouche d'une feuille exportée ou
+   * imprimée. Un schéma jamais réenregistré depuis n'en a pas.
+   */
+  revision?: number;
 };
 
 /** Le tracé des câbles d'un schéma (37C) : droits, à angle ou courbes. */
