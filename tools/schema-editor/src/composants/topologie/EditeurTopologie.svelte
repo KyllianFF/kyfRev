@@ -662,6 +662,8 @@
   /** Ce que la carte survolée de la revue concerne (52A) : entouré sur le plan. */
   let haloRevue = $state<readonly string[] | null>(null);
   let panneauRevue = $state<{ ouvrirLePoint: (objet: string) => void }>();
+  /** Niveau 3 (52C) : les adresses en cause, écrites sous les équipements pendant la revue, et les câbles fautifs. */
+  let alertesRevue = $state.raw<{ adresses: Map<string, string>; liens: Set<string> } | null>(null);
   let placesProposees = $state<ReadonlyMap<string, { x: number; y: number }> | null>(null);
   function ouvrirRevue(ouverte = !revueOuverte) {
     menu = null;
@@ -1781,6 +1783,7 @@
           {editeur}
           reperes={memoire ? reperesMemoire : revueOuverte && !exercice ? reperesRevue : reperes}
           halo={revueOuverte && !exercice && !memoire ? haloRevue : null}
+          alertes={revueOuverte && !exercice && !memoire ? alertesRevue : null}
           onrepere={revueOuverte && !exercice && !memoire ? (objet) => panneauRevue?.ouvrirLePoint(objet) : undefined}
           ecarts={ecartsDuPlan}
           deplaces={revueOuverte && !exercice && !memoire ? placesProposees : null}
@@ -1912,6 +1915,7 @@
               {editeur}
               onhalo={(objets) => (haloRevue = objets)}
               onvoir={(objets) => canevas?.cadrer(objets)}
+              onalertes={(alertes) => (alertesRevue = alertes)}
               onmontrer={montrer}
               oncadrer={(objets) => {
                 editeur.selection = objets;

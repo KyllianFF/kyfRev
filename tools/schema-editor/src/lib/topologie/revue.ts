@@ -38,6 +38,10 @@ export type PointDeRevue = {
   membres?: string[][];
   /** Des machines hébergées à rattacher à cet hyperviseur, le seul du schéma (52A). */
   rattacher?: string;
+  /** Niveau 3 (52C) : l'adresse en cause, par objet, écrite sous l'équipement pendant la revue. */
+  adresses?: { objet: string; texte: string }[];
+  /** Deux équipements partagent une adresse : peut-être exprès (VRRP, HSRP, cluster), et la carte le propose. */
+  virtuelle?: [string, string];
   /** Des câbles se croisent : « Corriger » propose une disposition (49B). */
   ranger?: true;
   /** Le remède est un ajout : « Sécuriser… » ouvre « Sécuriser ce schéma » (50C). */
@@ -61,7 +65,9 @@ const DETAILS: Partial<Record<Constat["genre"], string>> = {
   "adresse-double": "Deux équipements ne peuvent pas répondre à la même adresse, sauf une paire haute disponibilité déclarée.",
   "mac-double": "Une adresse MAC est unique sur un réseau : l'une des deux est sans doute mal recopiée.",
   masque: "Un masque différent de celui du réseau coupe l'équipement d'une partie de ses voisins.",
-  passerelle: "Une passerelle hors du réseau de l'équipement ne peut pas être jointe.",
+  passerelle: "Une passerelle hors du réseau de l'équipement, ou que personne ne porte, ne peut pas être jointe.",
+  "sous-reseaux": "Les deux bouts d'un câble adressé sont dans le même sous-réseau, sinon rien ne passe de l'un à l'autre.",
+  "adresse-reservee": "L'adresse du réseau et celle de diffusion ne se donnent à aucune machine.",
   "vlan-differents": "Les deux bouts d'un câble portent les mêmes VLAN, sinon le trafic se perd d'un côté.",
   "vlan-trunk": "Le VLAN sert de part et d'autre : sans lui dans le trunk, les deux côtés ne se voient pas.",
   vitesse: "Deux ports reliés négocient la même vitesse.",
@@ -129,6 +135,9 @@ function coherencePointParPoint(schema: Schema): PointDeRevue[] {
         objets,
         ...(objets[0] ? { corriger: objets[0] } : {}),
         genre: c.genre,
+        ...(c.adresses ? { adresses: c.adresses } : {}),
+        ...(c.paire ? { virtuelle: c.paire } : {}),
+        ...(c.genre === "sous-reseaux" ? { cadrer: true as const } : {}),
         source: "calcul",
       };
     });
@@ -681,3 +690,17 @@ export function appliquerDisposition(schema: Schema, places: ReadonlyMap<string,
 /** « 9 équipements déplacés, aucun lien changé. » */
 export const texteDeLaDisposition = (nombre: number): string =>
   `${nombre} équipement${nombre > 1 ? "s" : ""} déplacé${nombre > 1 ? "s" : ""}, aucun lien changé.`;
+
+/**
+ * Ce que la revue écrit sur le plan pour le niveau 3 (52C) : sous chaque équipement, l'adresse en cause ; et les câbles
+ * dont les deux bouts ne sont pas dans le même sous-réseau, à épaissir.
+ */
+export function alertesDuPlan(points: readonly PointDeRevue[]): { adresses: Map<string, string>; liens: Set<string> } {
+  const adresses = new Map<string, string>();
+  const liens = new Set<string>();
+  for (const p of points) {
+    for (const a of p.adresses ?? []) if (!adresses.has(a.objet)) adresses.set(a.objet, a.texte);
+    if (p.genre === "sous-reseaux" && p.objets[0]) liens.add(p.objets[0]);
+  }
+  return { adresses, liens };
+}

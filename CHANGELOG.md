@@ -52,6 +52,15 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   revient quand on repasse « à angle » après un autre tracé. Un équipement verrouillé, rangé dans une zone ou posé dans
   un cadre garde sa place, et le plan rangé s'écarte du cadre. Les machines virtuelles se posent près de leur hyperviseur
   s'il est seul ; sinon la revue conseille de les rattacher.
+- Schémas : vérification de niveau 3 (rangée 52C). Cinq règles fixes lisent les adresses IPv4 déjà saisies, sans rien
+  demander : adresse en double (comparée nue, dans le même VLAN ou sans VLAN connu), câble dont les deux ports adressés
+  ne sont pas dans le même sous-réseau, masque à part, passerelle hors du réseau ou que personne ne porte, adresse du
+  réseau ou de diffusion donnée à une interface. Chacune propose sa correction : la première adresse libre (passerelles
+  et adresses réservées écartées), le bout minoritaire aligné, le masque majoritaire, la passerelle du réseau.
+- Schémas : pendant la revue, l'adresse en cause s'écrit en couleur d'alerte sous son équipement, et le câble entre deux
+  sous-réseaux s'épaissit. Dans le plan IP, la ligne fautive prend la couleur d'alerte et dit pourquoi. Deux équipements
+  qui partagent exprès une adresse (VRRP, HSRP, cluster) : « C'est une adresse virtuelle » le déclare et fait taire la
+  règle.
 - Schémas : dans la revue, chaque point porte sa correction (rangée 52A). Le bouton dit ce qu'il fait et le fait :
   « Passer en cuivre », « Aligner sur 1 Gbit/s », « Réactiver l'interface », « Les rattacher à ESXi 1 ». Un Ctrl+Z défait,
   et l'annonce du bas propose « Annuler ». Quand la valeur se choisit (deux vitesses, une adresse), « Modifier… » ouvre

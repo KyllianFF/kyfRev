@@ -133,6 +133,7 @@
     recouvrement,
     reperes = [],
     halo = null,
+    alertes = null,
     onrepere,
     ecarts = null,
     deplaces = null,
@@ -182,6 +183,8 @@
     reperes?: Repere[];
     /** Ce que la carte survolée de la revue concerne (52A) : équipements entourés, câbles accentués. */
     halo?: readonly string[] | null;
+    /** Niveau 3 de la revue (52C) : l'adresse en cause sous chaque équipement, les câbles fautifs épaissis. */
+    alertes?: { adresses: ReadonlyMap<string, string>; liens: ReadonlySet<string> } | null;
     /** Un repère du plan vient d'être désigné : la revue ouvre sa carte. */
     onrepere?: ((objet: string) => void) | undefined;
     /** Les places proposées par la revue (49B) : chaque équipement déplacé se voit en tirets là où il irait. */
@@ -2617,6 +2620,7 @@
       class:apercu-ajout={marques?.get(t.lien.id) === "ajout"}
       class:apercu-rebranche={marques?.get(t.lien.id) === "rebranche"}
       class:halo={aura?.has(t.lien.id)}
+      class:alerte={alertes?.liens.has(t.lien.id)}
       class:ecart-manquant={ecarts?.get(t.lien.id) === "manquant"}
       class:ecart-faux={ecarts?.get(t.lien.id) === "faux"}
       class:relie={survole !== null && (t.lien.a.equipement === survole || t.lien.b.equipement === survole)}
@@ -2828,6 +2832,7 @@
     {@const def = definition(e.type)}
     {@const couleur = couleurDe(e)}
     {@const adresse = affichage.adresses ? adresseAffichee(e) : ""}
+    {@const fautive = alertes?.adresses.get(e.id)}
     {@const b = boiteDe(e, 0)}
     <g
       class="equipement"
@@ -2885,7 +2890,10 @@
       >
         <text x={e.position.x} y={ligneDuNom(b, 0)} class="nom">{e.nom}{e.statut === "hors-service" ? " (hors service)" : e.statut === "prevu" ? " (prévu)" : ""}</text>
         {#if adresse}
-          <text x={e.position.x} y={ligneDuNom(b, 1)} class="adresse">{adresse}</text>
+          <text x={e.position.x} y={ligneDuNom(b, 1)} class="adresse" class:fautive={fautive !== undefined && fautive.split("/")[0] === adresse.split("/")[0]}>{adresse}</text>
+        {/if}
+        {#if fautive !== undefined && !(adresse && fautive.split("/")[0] === adresse.split("/")[0])}
+          <text x={e.position.x} y={ligneDuNom(b, 1) + (adresse ? 14 : 0)} class="adresse fautive" data-alerte={e.id}>{fautive}</text>
         {/if}
       </g>
       {#if e.replie}
@@ -4234,6 +4242,18 @@
     @starting-style {
       opacity: 0;
     }
+  }
+
+  /* Niveau 3 de la revue (52C) : l'adresse en cause, et le câble dont les deux bouts ne s'entendent pas. */
+  .adresse.fautive {
+    fill: var(--retard);
+    font-weight: 700;
+  }
+
+  .lien.alerte > .trait {
+    stroke: var(--retard);
+    stroke-width: calc(var(--epaisseur) + 1.6px);
+    opacity: 1;
   }
 
   .lien.halo > .trait {

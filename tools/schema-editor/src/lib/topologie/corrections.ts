@@ -4,8 +4,11 @@
 
 import { ipv4, reseauDe } from "./adressage";
 import {
+  adressesDuPort,
   adressesIpv4,
+  adressesNues,
   type GenreConstat,
+  ROUTEURS,
   listeDesVlans,
   reseauAttendu,
   separerAdresse,
@@ -117,7 +120,7 @@ function masque(schema: Schema, e: Equipement): Correction | null {
     return {
       lignes: [{ cle: "masque", ou: `${e.nom}${iface ? ` · ${iface.nom}` : ""}`, avant: `${a.adresse}/${a.prefixe}`, apres: `${a.adresse}/${prefixe}` }],
       raison: `Le masque de son réseau, ${attendu} : celui de sa passerelle, sinon celui de ses voisins.`,
-      geste: `Passer le masque en /${prefixe}`,
+      geste: `Passer ${e.nom} en /${prefixe}`,
       fait: `Masque de ${e.nom} passé en /${prefixe}`,
       appliquer: (s) => {
         const cible = equipementDe(s, e.id);
@@ -129,9 +132,6 @@ function masque(schema: Schema, e: Equipement): Correction | null {
   }
   return null;
 }
-
-/** Les équipements qui routent : une passerelle est l'un d'eux. */
-const ROUTEURS = new Set(["routeur", "pare-feu", "cpe", "sd-wan", "switch-coeur", "modem", "passerelle-vpn"]);
 
 function passerelle(schema: Schema, e: Equipement): Correction | null {
   const premiere = adressesIpv4(e)[0];
@@ -160,14 +160,16 @@ function adresseDouble(schema: Schema, ids: string[]): Correction | null {
   const [premier, second] = [equipementDe(schema, ids[0] ?? ""), equipementDe(schema, ids[1] ?? "")];
   if (!premier || !second) return null;
   const ecrites = (e: Equipement) => [e.gestion?.adresse?.trim() ?? "", ...e.interfaces.flatMap((i) => i.adresses.map((a) => a.adresse.trim()))].filter(Boolean);
-  const double = ecrites(second).find((a) => ecrites(premier).includes(a));
+  // À l'adresse nue : « 10.0.0.1/24 » en gestion et « 10.0.0.1 » sur un port sont la même.
+  const nues = new Set(ecrites(premier).map((a) => separerAdresse(a).adresse));
+  const double = ecrites(second).find((a) => nues.has(separerAdresse(a).adresse));
   if (!double) return null;
   const { adresse: nue, prefixe: ecrit } = separerAdresse(double);
   const entree = second.interfaces.flatMap((i) => i.adresses).find((a) => a.adresse.trim() === double);
   const prefixe = ecrit ?? entree?.prefixe;
   const depart = ipv4(nue);
   if (depart === null) return null;
-  const prises = new Set(schema.equipements.flatMap((e) => ecrites(e).map((a) => separerAdresse(a).adresse)));
+  const prises = adressesPrises(schema);
   const reseau = prefixe === undefined ? null : reseauDe(nue, prefixe);
   let libre: string | null = null;
   for (let n = depart + 1; n < depart + 1024 && libre === null; n++) {
@@ -182,7 +184,7 @@ function adresseDouble(schema: Schema, ids: string[]): Correction | null {
   return {
     lignes: [{ cle: "adresse", ou: second.nom, avant: double, apres: proposee, libre: true }],
     raison: `La première adresse libre${reseau ? ` de ${reseau}` : ""} après celle-ci. ${premier.nom} garde la sienne.`,
-    geste: `Passer ${second.nom} en ${libre}`,
+    geste: `Donner ${libre} à ${second.nom}`,
     fait: `${second.nom} passe en ${libre}`,
     appliquer: (s, valeurs = {}) => {
       const cible = equipementDe(s, second.id);
@@ -197,6 +199,90 @@ function adresseDouble(schema: Schema, ids: string[]): Correction | null {
       if (ici) ici.adresse = separerAdresse(voulue).adresse;
     },
   };
+}
+
+/** Toutes les adresses déjà prises du schéma, nues : celles des équipements, et les passerelles qu'ils désignent. */
+function adressesPrises(schema: Schema): Set<string> {
+  const prises = new Set<string>();
+  for (const e of schema.equipements) {
+    for (const a of adressesNues(e)) prises.add(a);
+    const passerelle = separerAdresse(e.passerelle ?? "").adresse;
+    if (ipv4(passerelle) !== null) prises.add(passerelle);
+  }
+  return prises;
+}
+
+/** La première adresse libre d'un sous-réseau, hors adresse du réseau et de diffusion ; rien : il est plein. */
+export function premiereLibre(schema: Schema, dedans: string, prefixe: number): string | null {
+  const reseau = ipv4((reseauDe(dedans, prefixe) ?? "").split("/")[0] ?? "");
+  if (reseau === null || prefixe >= 31) return null;
+  const prises = adressesPrises(schema);
+  const fin = reseau + 2 ** (32 - prefixe) - 1;
+  for (let n = reseau + 1; n < fin && n <= reseau + 4096; n++) {
+    if (!prises.has(texteIpv4(n))) return texteIpv4(n);
+  }
+  return null;
+}
+
+/** Un lien, deux sous-réseaux (52C) : le bout dont le réseau compte le moins d'adresses rejoint celui de l'autre. */
+function sousReseaux(schema: Schema, lien: Lien): Correction | null {
+  const bouts = [lien.a, lien.b].map((bout) => ({ bout, adresse: adressesDuPort(interfaceDe(schema, bout))[0] }));
+  const [x, y] = bouts;
+  if (!x?.adresse || !y?.adresse) return null;
+  // Déjà dans le même sous-réseau, à l'un des deux masques : rien à aligner.
+  const meme = (p: number) => reseauDe(x.adresse?.adresse ?? "", p) === reseauDe(y.adresse?.adresse ?? "", p);
+  if (meme(x.adresse.prefixe) || meme(y.adresse.prefixe)) return null;
+  const poids = (a: { adresse: string; prefixe: number }) =>
+    schema.equipements.flatMap((e) => adressesIpv4(e)).filter((v) => reseauDe(v.adresse, a.prefixe) === reseauDe(a.adresse, a.prefixe)).length;
+  // À égalité, le second bout bouge : le premier est celui d'où le câble a été tiré.
+  const [garde, bouge] = poids(x.adresse) >= poids(y.adresse) ? [x, y] : [y, x];
+  if (!garde.adresse || !bouge.adresse) return null;
+  const prefixe = garde.adresse.prefixe;
+  const libre = premiereLibre(schema, garde.adresse.adresse, prefixe);
+  const nom = equipementDe(schema, bouge.bout.equipement)?.nom ?? "?";
+  if (libre === null) return null;
+  const avant = bouge.adresse.adresse;
+  return {
+    lignes: [{ cle: "adresse", ou: nomDuBout(schema, bouge.bout), avant: `${avant}/${bouge.adresse.prefixe}`, apres: `${libre}/${prefixe}`, libre: true }],
+    raison: `La première adresse libre de ${reseauDe(garde.adresse.adresse, prefixe)}, le réseau de l'autre bout, où il y a le plus d'adresses.`,
+    geste: `Passer ${nom} en ${libre}`,
+    fait: `${nom} passe en ${libre}/${prefixe}`,
+    appliquer: (s, valeurs = {}) => {
+      const entree = interfaceDe(s, bouge.bout)?.adresses.find((a) => a.adresse.trim() === avant);
+      if (!entree) return;
+      const saisie = separerAdresse((valeurs.adresse ?? "").trim());
+      const lue = ipv4(saisie.adresse) !== null ? saisie : { adresse: libre, prefixe };
+      entree.adresse = lue.adresse;
+      entree.prefixe = lue.prefixe ?? prefixe;
+    },
+  };
+}
+
+/** Une adresse de réseau ou de diffusion sur une interface (52C) : la première adresse libre du même réseau. */
+function adresseReservee(schema: Schema, e: Equipement): Correction | null {
+  for (const a of adressesIpv4(e)) {
+    if (a.prefixe >= 31) continue;
+    const [n, reseau] = [ipv4(a.adresse), ipv4((reseauDe(a.adresse, a.prefixe) ?? "").split("/")[0] ?? "")];
+    if (n === null || reseau === null || (n !== reseau && n !== reseau + 2 ** (32 - a.prefixe) - 1)) continue;
+    const libre = premiereLibre(schema, a.adresse, a.prefixe);
+    if (libre === null) return null;
+    const iface = a.interface ? e.interfaces.find((i) => i.id === a.interface) : undefined;
+    return {
+      lignes: [{ cle: "adresse", ou: `${e.nom}${iface ? ` · ${iface.nom}` : ""}`, avant: `${a.adresse}/${a.prefixe}`, apres: `${libre}/${a.prefixe}`, libre: true }],
+      raison: `La première adresse libre de ${reseauDe(a.adresse, a.prefixe)}, passerelles et adresses réservées écartées.`,
+      geste: `Donner ${libre} à ${e.nom}`,
+      fait: `${e.nom} passe en ${libre}`,
+      appliquer: (s, valeurs = {}) => {
+        const cible = equipementDe(s, e.id);
+        const saisie = separerAdresse((valeurs.adresse ?? "").trim()).adresse;
+        const voulue = ipv4(saisie) !== null ? saisie : libre;
+        const entree = cible?.interfaces.find((i) => i.id === a.interface)?.adresses.find((x) => x.adresse.trim() === a.adresse);
+        if (entree) entree.adresse = voulue;
+        else if (cible?.gestion?.adresse) cible.gestion.adresse = `${voulue}/${a.prefixe}`;
+      },
+    };
+  }
+  return null;
 }
 
 function desactivee(schema: Schema, lien: Lien): Correction | null {
@@ -259,6 +345,10 @@ export function correctionDe(schema: Schema, genre: GenreConstat | undefined, ob
       return equipement ? passerelle(schema, equipement) : null;
     case "adresse-double":
       return adresseDouble(schema, [...objets]);
+    case "sous-reseaux":
+      return lien ? sousReseaux(schema, lien) : null;
+    case "adresse-reservee":
+      return equipement ? adresseReservee(schema, equipement) : null;
     default:
       return null;
   }
