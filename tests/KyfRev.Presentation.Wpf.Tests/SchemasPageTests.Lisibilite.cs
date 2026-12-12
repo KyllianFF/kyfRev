@@ -100,7 +100,7 @@ public sealed partial class SchemasPageTests
         scene.WaitFor("document.querySelector('svg.canevas').classList.contains('foyer') && document.querySelector('.detail-branchement') !== null");
         Assert.AreEqual("l_1|l_2|l_3|l_4", TextOf(scene, "[...document.querySelectorAll('svg.canevas g.lien.vif')].map((g) => g.dataset.id).join('|')"));
         Assert.AreEqual("d_d1|d_d2", TextOf(scene, "[...document.querySelectorAll('svg.canevas g.equipement.vif')].map((g) => g.dataset.id).join('|')"));
-        Assert.AreEqual(2, Count(scene, "svg.canevas .cadre-accent"));
+        Assert.AreEqual(2, Count(scene, "svg.canevas g.equipement .icone.effleure"));
         Assert.AreEqual(
             "Source : D1 [G1/0/1–4 · Po12] ↔ Destination : D2 [G1/0/1–4 · Po12] | Mode : Trunk (natif 999 · tagués 100, 101, 102) | 4 câbles · LACP · Fibre multimode",
             TextOf(scene, "document.querySelector('.detail-branchement').getAttribute('aria-label')"));
@@ -113,11 +113,11 @@ public sealed partial class SchemasPageTests
         Assert.AreEqual("0", scene.Script("document.documentElement.scrollWidth - document.documentElement.clientWidth"), "Pas de défilement de côté.");
         scene.Picture($"schemas-lisibilite-cable-{suffix}");
 
-        // Le pointeur sur D1 : tous ses câbles, lui seul cerclé, ses voisins nets ; la barre s'en va.
+        // Le pointeur sur D1 : tous ses câbles, lui seul en relief, ses voisins nets ; la barre s'en va.
         var (ex, ey) = PointDe(scene, "svg.canevas g.equipement[data-id=d_d1] .pave", 0.5, 0.5);
         scene.Mouse("mouseMoved", ex, ey);
         scene.WaitFor("document.querySelectorAll('svg.canevas g.lien.vif').length === 10 && document.querySelector('.detail-branchement') === null");
-        Assert.AreEqual(1, Count(scene, "svg.canevas .cadre-accent"));
+        Assert.AreEqual(1, Count(scene, "svg.canevas g.equipement .icone.effleure"));
         Assert.AreEqual("d_a1|d_a2|d_a3|d_d1|d_d2|d_r1", TextOf(scene, "[...document.querySelectorAll('svg.canevas g.equipement.vif')].map((g) => g.dataset.id).sort().join('|')"));
         Settle(scene);
         scene.Picture($"schemas-lisibilite-equipement-{suffix}");
