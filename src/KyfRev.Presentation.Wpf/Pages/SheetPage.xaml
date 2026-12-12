@@ -567,6 +567,12 @@
         <DockPanel>
           <ContentControl x:Name="OutlinePane" DockPanel.Dock="Left" Width="{x:Static pages:SheetPageViewModel.OutlineWidth}" Margin="0,0,16,12" Focusable="False" IsTabStop="False"
                           Content="{Binding}" ContentTemplate="{StaticResource OutlinePanel}" kyf:Transitions.Shown="{Binding ShowsOutline}" kyf:Transitions.ShownFrom="Left" />
+          <!-- L'assistant, en écriture (rangée 47A) : un volet à droite, ou un tiroir par le bas quand la place manque. Rangés
+               à côté de la fiche, ils ne couvrent jamais le texte mis en forme. -->
+          <pages:AssistantPane x:Name="AssistantSide" DockPanel.Dock="Right" DataContext="{Binding Assistant}" Width="{x:Static pages:SheetPageViewModel.AssistantWidth}" Margin="16,0,10,12"
+                               kyf:Transitions.Shown="{Binding DataContext.ShowsAssistantSide, RelativeSource={RelativeSource AncestorType=UserControl}}" kyf:Transitions.ShownFrom="Right" />
+          <pages:AssistantPane x:Name="AssistantDrawer" DockPanel.Dock="Bottom" DataContext="{Binding Assistant}" Height="{x:Static pages:SheetPageViewModel.AssistantDrawerHeight}" Margin="0,8,10,8"
+                               kyf:Transitions.Shown="{Binding DataContext.ShowsAssistantDrawer, RelativeSource={RelativeSource AncestorType=UserControl}}" kyf:Transitions.ShownFrom="Bottom" />
           <!-- Les passages et les rétroliens se partagent la colonne de droite ; seul, l'un des deux la prend toute. -->
           <UniformGrid x:Name="SidePanes" DockPanel.Dock="Right" Columns="1">
             <ContentControl x:Name="PassagesPane" Width="{x:Static pages:SheetPageViewModel.PassagesWidth}" Margin="16,0,10,12" Focusable="False" IsTabStop="False"
@@ -944,6 +950,36 @@
     </kyf:Dialog>
 
     <!-- Imprimer (Ctrl+P) : les réglages et l'aperçu, dans une fenêtre au-dessus de la fiche. -->
+    <!-- Avant le premier envoi dans un coffre (rangée 47E) : ce qui part, vers qui, et le texte exact à la demande. -->
+    <kyf:Dialog x:Name="AssistantConfirm" DataContext="{Binding Assistant}" Title="{x:Static pages:AssistantText.ConfirmTitle}" IsOpen="{Binding IsConfirming, Mode=OneWay, FallbackValue=False}"
+                PrimaryButtonText="{x:Static pages:AssistantText.Send}" Closed="OnAssistantConfirmClosed">
+      <StackPanel>
+        <TextBlock Text="{x:Static pages:AssistantText.ConfirmIntro}" Style="{DynamicResource Kyf.Text.Body}" TextWrapping="Wrap" />
+        <Border BorderBrush="{DynamicResource Kyf.Brush.Divider}" BorderThickness="1" CornerRadius="{DynamicResource Kyf.Radius.Control}" Padding="12,4" Margin="0,10,0,0">
+          <StackPanel>
+            <DockPanel Margin="0,6">
+              <TextBlock x:Name="ConfirmSheetWords" DockPanel.Dock="Right" Text="{Binding ConfirmSheetWords}" Style="{DynamicResource Kyf.Text.Caption}" VerticalAlignment="Center" Margin="12,0,0,0" />
+              <TextBlock x:Name="ConfirmSheetLine" Text="{Binding ConfirmSheet}" Style="{DynamicResource Kyf.Text.BodyStrong}" TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+            <DockPanel Margin="0,6">
+              <TextBlock DockPanel.Dock="Right" Text="{Binding ConfirmInstructionsWords}" Style="{DynamicResource Kyf.Text.Caption}" VerticalAlignment="Center" Margin="12,0,0,0" />
+              <TextBlock Text="{x:Static pages:AssistantText.ConfirmInstructions}" Style="{DynamicResource Kyf.Text.BodyStrong}" TextWrapping="Wrap" />
+            </DockPanel>
+            <DockPanel x:Name="ConfirmAbout" Margin="0,6" Visibility="{Binding ConfirmHasAbout, Converter={StaticResource Visible}}">
+              <TextBlock DockPanel.Dock="Right" Text="{Binding ConfirmAboutWords}" Style="{DynamicResource Kyf.Text.Caption}" VerticalAlignment="Center" Margin="12,0,0,0" />
+              <TextBlock Text="{x:Static pages:AssistantText.AboutMeTitle}" Style="{DynamicResource Kyf.Text.BodyStrong}" TextWrapping="Wrap" />
+            </DockPanel>
+          </StackPanel>
+        </Border>
+        <TextBlock Text="{x:Static pages:AssistantText.ConfirmWhere}" Style="{DynamicResource Kyf.Text.Secondary}" TextWrapping="Wrap" Margin="0,10,0,0" />
+        <CheckBox x:Name="ConfirmSilence" Content="{x:Static pages:AssistantText.ConfirmSilence}" IsChecked="{Binding Silence}" Margin="0,12,0,0" />
+        <ToggleButton x:Name="ConfirmExactToggle" Content="{x:Static pages:AssistantText.ConfirmExact}" Style="{DynamicResource Kyf.Button.Tool}" Padding="12,0" HorizontalAlignment="Left" Margin="0,10,0,0"
+                      IsChecked="{Binding ShowsExact}" />
+        <TextBox x:Name="ConfirmExactBox" Text="{Binding ConfirmExact, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True" VerticalContentAlignment="Top" MaxHeight="220"
+                 VerticalScrollBarVisibility="Auto" Margin="0,8,0,0" AutomationProperties.Name="{x:Static pages:AssistantText.ConfirmExactBox}"
+                 Visibility="{Binding ShowsExact, Converter={StaticResource Visible}}" />
+      </StackPanel>
+    </kyf:Dialog>
     <kyf:Dialog x:Name="PrintDialog" DataContext="{Binding Print}" Title="{Binding Title}" IsOpen="{Binding IsOpen, Mode=OneWay}" CardMaxWidth="900" IsWide="True"
                 PrimaryButtonText="{x:Static pages:PrintText.Print}" IsPrimaryEnabled="{Binding CanPrint}" Closed="OnPrintClosed">
       <pages:PrintView x:Name="PrintContent" />

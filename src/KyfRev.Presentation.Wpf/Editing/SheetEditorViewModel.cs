@@ -257,6 +257,12 @@ internal interface IEditorSurface
     /// </summary>
     Task<bool> SyncAsync();
 
+    /// <summary>
+    /// Remplace la première occurrence d'un extrait du Markdown par un autre texte, d'un seul geste qu'Annuler défait ;
+    /// faux si l'extrait n'est plus dans la fiche, ou si le champ n'a pas répondu.
+    /// </summary>
+    Task<bool> ReplaceExcerptAsync(string excerpt, string text);
+
     /// <summary>Remplace tout par un contenu déjà connu : rien à enregistrer, rien à annuler.</summary>
     void ReplaceAll(string text);
 
@@ -795,6 +801,18 @@ public sealed partial class SheetEditorViewModel : ObservableObject
 
     /// <summary>Le champ actif.</summary>
     internal IEditorSurface? Surface => _surface;
+
+    /// <summary>L'assistant de la fiche, quand elle est dans un coffre qui l'autorise : son bouton est au bout du ruban.</summary>
+    [ObservableProperty]
+    public partial KyfRev.Presentation.Wpf.Pages.AssistantSheetViewModel? Assistant { get; set; }
+
+    /// <summary>Le Markdown en cours, dernière frappe comprise, sans la ligne de mise en page ; rien si le champ ne répond pas.</summary>
+    internal async Task<string?> CurrentTextAsync() =>
+        _surface is { } surface && await surface.SyncAsync().ConfigureAwait(true) ? surface.Text : null;
+
+    /// <summary>Remplace un extrait du Markdown par un texte, d'un geste qu'Annuler défait ; faux si l'extrait n'y est plus.</summary>
+    internal async Task<bool> ReplaceExcerptAsync(string excerpt, string text) =>
+        _surface is { } surface && await surface.ReplaceExcerptAsync(excerpt, text).ConfigureAwait(true);
 
     /// <summary>Les champs d'écriture : le code, et le texte mis en forme, créé à la première demande.</summary>
     internal void Attach(IEditorSurface source, Func<IEditorSurface?> visual)

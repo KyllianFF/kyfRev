@@ -126,6 +126,7 @@ internal sealed partial class SheetPage : UserControl
                 previous.PageSetup?.PageWanted -= OnPageWanted;
                 previous.Sharing?.PropertyChanged -= OnSharingChanged;
                 previous.Masks?.PropertyChanged -= OnMasksChanged;
+                previous.Assistant?.PropertyChanged -= OnAssistantChanged;
                 if (previous.ReadAloud is { } reader)
                 {
                     reader.PropertyChanged -= OnReadAloudChanged;
@@ -156,6 +157,7 @@ internal sealed partial class SheetPage : UserControl
                 ShowOpening(page);
                 page.Sharing?.PropertyChanged += OnSharingChanged;
                 page.Masks?.PropertyChanged += OnMasksChanged;
+                page.Assistant?.PropertyChanged += OnAssistantChanged;
                 page.Print?.PropertyChanged += OnPrintChanged;
                 ApplySheetZoom(page);
                 page.ReadAloud?.PropertyChanged += OnReadAloudChanged;
@@ -736,6 +738,24 @@ internal sealed partial class SheetPage : UserControl
         }
     }
 
+    /// <summary>La fenêtre d'avant le premier envoi à l'assistant se pose elle aussi sur le texte mis en forme.</summary>
+    private void OnAssistantChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(AssistantSheetViewModel.IsConfirming) && DataContext is SheetPageViewModel page && ReferenceEquals(sender, page.Assistant))
+        {
+            UpdateCovered(page);
+        }
+    }
+
+    /// <summary>« Envoyer » envoie la fiche à l'assistant ; tout autre choix n'envoie rien.</summary>
+    private void OnAssistantConfirmClosed(object sender, DialogClosedEventArgs e)
+    {
+        if (DataContext is SheetPageViewModel { Assistant: { } assistant })
+        {
+            assistant.AnswerConfirmCommand.Execute(e.Choice == DialogChoice.Primary);
+        }
+    }
+
     /// <summary>La fenêtre des masques, ouverte en écriture, se pose elle aussi sur le texte mis en forme.</summary>
     private void OnMasksChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
@@ -746,7 +766,7 @@ internal sealed partial class SheetPage : UserControl
     }
 
     private void UpdateCovered(SheetPageViewModel page) =>
-        EditorView.PageCovered = page.IsEditing || page.IsDeleting || page.ShowsOutlineOverlay || page.ShowsPassagesOverlay || page.Sharing is { IsShowing: true } || page.Masks is { IsOpen: true } || page.Print is { IsOpen: true };
+        EditorView.PageCovered = page.IsEditing || page.IsDeleting || page.ShowsOutlineOverlay || page.ShowsPassagesOverlay || page.Sharing is { IsShowing: true } || page.Masks is { IsOpen: true } || page.Print is { IsOpen: true } || page.Assistant is { IsConfirming: true };
 
     /// <summary>La réponse à la confirmation (révision en avance, J0, archivage) part vers la barre de révision.</summary>
     private void OnConfirmationClosed(object sender, DialogClosedEventArgs e)
@@ -824,6 +844,11 @@ internal sealed partial class SheetPage : UserControl
         share.SetBinding(MenuItem.CommandProperty, new Binding("DataContext.RequestShareCommand") { Source = this });
         share.SetBinding(VisibilityProperty, new Binding("DataContext.CanShare") { Source = this, Converter = visible, FallbackValue = Visibility.Collapsed });
         Ribbon.ViewMenu.Items.Add(share);
+        // En barre courte, le bouton « Assistant » du ruban n'a plus sa place : il est ici.
+        var assistant = new MenuItem { Header = AssistantText.Button, IsCheckable = true };
+        assistant.SetBinding(MenuItem.IsCheckedProperty, new Binding("DataContext.Assistant.IsOpen") { Source = this, Mode = BindingMode.TwoWay });
+        assistant.SetBinding(VisibilityProperty, new Binding("DataContext.Assistant.IsAvailable") { Source = this, Converter = visible, FallbackValue = Visibility.Collapsed });
+        Ribbon.ViewMenu.Items.Add(assistant);
     }
 
     /// <summary>« ⋯ » de l'en-tête étroit : le plan et les passages, dans un menu ouvert sous le bouton.</summary>

@@ -14,7 +14,18 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   fichier, n'écrit rien, ne va pas sur le web). « Essayer » envoie une phrase d'essai, rien du coffre. Chaque coffre
   s'autorise à part, sur ce poste. Les cinq textes donnés à l'assistant (consignes communes, toute la fiche, un passage
   choisi, schéma réseau, à propos de moi) se lisent, se récrivent et se rétablissent. Aucun bouton « Assistant » n'existe
-  encore dans les fiches ni dans les schémas : ils viennent avec les lots suivants.
+  encore dans les schémas : il vient avec un lot suivant.
+- Assistant, fiche entière (rangées 47A et 47E) : en Écrire, dans un coffre qui l'autorise, un bouton « Assistant » au
+  bout du ruban (sous « ⋯ » en fenêtre étroite) fait lire la fiche et ouvre un volet de propositions à côté d'elle, un
+  tiroir sous elle quand la place manque. Quatre familles : reformuler, à masquer en révision, à définir (le mot rejoint
+  le lexique de la fiche), manques (« À vérifier avec votre cours »). Rien ne s'écrit sans « Accepter », le texte proposé
+  se retouche avant, et ce qui est accepté passe par l'éditeur : Ctrl+Z le défait. La première fois dans un coffre, une
+  fenêtre montre ce qui part (la fiche, les consignes, « À propos de moi », avec leur nombre de mots, et le texte exact
+  à la demande) ; « Ne plus me le demander pour ce coffre » est décochée au départ. Pendant la lecture, « Arrêter » ;
+  sans rien à proposer ou en cas de panne, une phrase le dit, avec « Réessayer ». Un passage à masquer est mis en gras,
+  seule façon de masquer dans kyfRev. Refermé puis rouvert, ou au retour de Lire ou de Réviser, le volet montre ce qu'il
+  avait trouvé sans rien renvoyer ; « Redemander », dans son en-tête, fait relire la fiche. Rien n'est gardé une fois
+  la fiche quittée.
 - Schémas réseau, plan dense (rangée 44) : les câbles d'un même agrégat (Port-Channel) ne s'étiquettent plus qu'une fois.
   Un badge par bout, écrit en entier et posé hors des traits (« Po12 (G1/0/1–4) », « Po3 (G1/0/1–2,5) », jamais de « … »),
   et une seule pilule du mode contre le cercle (« Trunk · U 999 · T 100,101,102 »). Aucune étiquette ne couvre plus le nom

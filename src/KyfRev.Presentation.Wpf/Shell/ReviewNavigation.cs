@@ -83,10 +83,11 @@ public sealed class ReviewNavigation : IReviewOpener
     private readonly MachineSettings? _machine;
     private readonly SheetSharingViewModel? _sharing;
     private readonly KyfRev.Presentation.Wpf.Printing.IPrintService? _printing;
+    private readonly IAssistantEngine? _assistant;
     private ShellViewModel? _shell;
 
     /// <summary>La navigation, sur les cas d'usage des fiches, des révisions et des rappels, et la séance gardée sur ce poste.</summary>
-    public ReviewNavigation(SheetUseCases sheets, AnnotationUseCases annotations, ReviewUseCases reviews, ReminderUseCases reminders, VaultUseCases vaults, IStudySessionStore sessions, TimeProvider time, IExternalLinks links, EditingUseCases editing, EditorEnvironment environment, SettingsUseCases? settings = null, ISpeech? speech = null, MachineSettings? machine = null, SheetSharingViewModel? sharing = null, KyfRev.Presentation.Wpf.Printing.IPrintService? printing = null)
+    public ReviewNavigation(SheetUseCases sheets, AnnotationUseCases annotations, ReviewUseCases reviews, ReminderUseCases reminders, VaultUseCases vaults, IStudySessionStore sessions, TimeProvider time, IExternalLinks links, EditingUseCases editing, EditorEnvironment environment, SettingsUseCases? settings = null, ISpeech? speech = null, MachineSettings? machine = null, SheetSharingViewModel? sharing = null, KyfRev.Presentation.Wpf.Printing.IPrintService? printing = null, IAssistantEngine? assistant = null)
     {
         ArgumentNullException.ThrowIfNull(sheets);
         ArgumentNullException.ThrowIfNull(reviews);
@@ -103,6 +104,7 @@ public sealed class ReviewNavigation : IReviewOpener
         _machine = machine;
         _sharing = sharing;
         _printing = printing;
+        _assistant = assistant;
         _editing = editing;
         _environment = environment;
         _links = links;
@@ -290,10 +292,37 @@ public sealed class ReviewNavigation : IReviewOpener
             MarksDefinedWords = _machine?.Current.MarkDefinedWords ?? true,
             OpenPassage = inSession ? null : OpenPassageInSheet,
             Sharing = _sharing,
+            Assistant = AssistantOf(() => created),
             FocusMode = inSession ? null : Shell,
             SheetActions = inSession ? null : SheetActions,
         };
         return created;
+    }
+
+    /// <summary>
+    /// L'assistant d'une fiche : il lit et écrit par l'éditeur de la page, jamais dans le fichier. Rien sans moteur ou sans
+    /// réglages du poste.
+    /// </summary>
+    private AssistantSheetViewModel? AssistantOf(Func<SheetPageViewModel?> page) =>
+        _assistant is null || _machine is null
+            ? null
+            : new AssistantSheetViewModel(
+                _machine,
+                _assistant,
+                new AssistantSheetTarget(
+                    () => _vaults.State().Vault,
+                    () => page()?.Reading?.Title ?? string.Empty,
+                    () => page()?.Editor is { } editor ? editor.CurrentTextAsync() : Task.FromResult<string?>(null),
+                    (excerpt, text) => page()?.Editor is { } editor ? editor.ReplaceExcerptAsync(excerpt, text) : Task.FromResult(false),
+                    () => page()?.Editor?.UndoCommand.Execute(null)),
+                OpenAssistantSettings);
+
+    private void OpenAssistantSettings()
+    {
+        if (_shell?.AllNavigation.FirstOrDefault(item => item.Page is SettingsHubViewModel) is { } settings)
+        {
+            _shell.Navigate(settings);
+        }
     }
 
     private void OpenSheet(string sheetId, bool revising, string? passageId = null, bool writes = false, (int Start, int End)? range = null, bool prints = false, bool revisesIfDue = false)

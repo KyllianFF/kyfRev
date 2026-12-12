@@ -166,6 +166,15 @@
       <!-- Les onglets ; quand la place manque, ils n'apparaissent qu'avec le volet, et l'affichage passe sous « ⋯ ». -->
       <DockPanel x:Name="TabRow" DockPanel.Dock="Top" Margin="4,2,4,0">
         <StackPanel x:Name="ViewButtons" DockPanel.Dock="Right" Orientation="Horizontal">
+          <!-- L'assistant (rangée 47A) : seulement dans un coffre qui l'autorise ; il ouvre son volet à côté de la fiche. -->
+          <ToggleButton x:Name="AssistantToggle" Style="{DynamicResource Kyf.Button.Tool}" Padding="10,0" Margin="0,0,4,0" IsChecked="{Binding Assistant.IsOpen, FallbackValue=False}"
+                        Visibility="{Binding Assistant.IsAvailable, Converter={StaticResource Visible}, FallbackValue=Collapsed}"
+                        ToolTip="{x:Static pages:AssistantText.ButtonHelp}" AutomationProperties.Name="{x:Static pages:AssistantText.Button}" AutomationProperties.HelpText="{x:Static pages:AssistantText.ButtonHelp}">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="{x:Static kyf:Icons.Assistant}" FontFamily="{DynamicResource Kyf.Font.Icons}" VerticalAlignment="Center" Margin="0,0,6,0" />
+              <TextBlock Text="{x:Static pages:AssistantText.Button}" VerticalAlignment="Center" />
+            </StackPanel>
+          </ToggleButton>
           <Button x:Name="HistoryButton" Style="{DynamicResource Kyf.Button.Tool}" Padding="12,0" Margin="0,0,4,0" Content="{x:Static editing:EditingText.History}" Command="{Binding OpenHistoryCommand}" />
           <ToggleButton x:Name="PreviewToggle" Style="{DynamicResource Kyf.Button.Tool}" Padding="12,0" Margin="0,0,4,0" Content="{x:Static editing:EditingText.Preview}" IsChecked="{Binding IsPreviewOn}"
                         Visibility="{Binding IsMarkdownShown, Converter={StaticResource Visible}}" />

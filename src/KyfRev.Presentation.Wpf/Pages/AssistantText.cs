@@ -152,4 +152,168 @@ public static class AssistantText
 
     /// <summary>Une panne en une ligne.</summary>
     public static string FailureOf(AssistantFailure failure) => string.Create(CultureInfo.CurrentCulture, $"{FailureTitle(failure)}. {FailureHelp(failure)}");
+
+    /// <summary>« À propos de moi », dans la liste de ce qui part.</summary>
+    public const string AboutMeTitle = "« À propos de moi »";
+
+    /// <summary>Le bouton du ruban d'Écrire, et le titre du volet.</summary>
+    public const string Button = "Assistant";
+
+    /// <summary>Ce que fait le bouton.</summary>
+    public const string ButtonHelp = "Demander à l'assistant des propositions pour cette fiche";
+
+    /// <summary>Referme le volet.</summary>
+    public const string Close = "Fermer";
+
+    /// <summary>La demande est partie.</summary>
+    public const string Reading = "Lecture de la fiche…";
+
+    /// <summary>Rien à proposer : son titre.</summary>
+    public const string Nothing = "Rien à proposer pour cette fiche.";
+
+    /// <summary>Rien à proposer : la suite.</summary>
+    public const string NothingHelp = "L'assistant n'a trouvé ni passage à reformuler, ni mot à masquer ou à définir, ni manque.";
+
+    /// <summary>Toutes les cartes ont reçu leur réponse.</summary>
+    public const string AllAnswered = "Toutes les propositions ont reçu leur réponse.";
+
+    /// <summary>Redemande des propositions.</summary>
+    public const string AskAgain = "Redemander";
+
+    /// <summary>Ce que fait « Redemander », dans l'en-tête du volet.</summary>
+    public const string AskAgainHelp = "Fait relire la fiche et remplace ces propositions";
+
+    /// <summary>Relance après une panne.</summary>
+    public const string Retry = "Réessayer";
+
+    /// <summary>Ouvre les Paramètres.</summary>
+    public const string OpenSettings = "Ouvrir les paramètres";
+
+    /// <summary>Écarte toutes les cartes.</summary>
+    public const string RefuseAll = "Tout refuser";
+
+    /// <summary>Accepte une reformulation.</summary>
+    public const string Accept = "Accepter";
+
+    /// <summary>Accepte un masquage.</summary>
+    public const string Mask = "Masquer";
+
+    /// <summary>Accepte une définition.</summary>
+    public const string Define = "Ajouter au lexique";
+
+    /// <summary>Accepte un ajout.</summary>
+    public const string Add = "Ajouter";
+
+    /// <summary>Écarte une carte.</summary>
+    public const string Refuse = "Refuser";
+
+    /// <summary>Défait la dernière proposition acceptée.</summary>
+    public const string Undo = "Annuler";
+
+    /// <summary>La fiche a changé depuis la demande : l'extrait n'y est plus.</summary>
+    public const string Gone = "Ce passage a changé depuis la demande : la proposition ne peut plus s'écrire.";
+
+    /// <summary>Un ajout se vérifie.</summary>
+    public const string Check = "À vérifier avec votre cours.";
+
+    /// <summary>Avant un ajout : le passage qui le précède.</summary>
+    public const string After = "Après :";
+
+    /// <summary>Le champ du texte proposé, ouvert par « Modifier ».</summary>
+    public const string ProposedBox = "Le texte proposé";
+
+    /// <summary>La carte précédente, en tiroir.</summary>
+    public const string Previous = "Proposition précédente";
+
+    /// <summary>La carte suivante, en tiroir.</summary>
+    public const string Next = "Proposition suivante";
+
+    /// <summary>Le filtre sans famille.</summary>
+    public const string All = "Tout";
+
+    /// <summary>La fiche est trop longue pour partir entière.</summary>
+    public const string TooLong = "Cette fiche est trop longue pour être envoyée entière.";
+
+    /// <summary>Le texte de l'éditeur n'a pas pu être lu.</summary>
+    public const string NotRead = "Le texte de la fiche n'a pas pu être lu. Réessayez dans un instant.";
+
+    /// <summary>La fenêtre d'avant le premier envoi.</summary>
+    public const string ConfirmTitle = "Avant le premier envoi dans ce coffre";
+
+    /// <summary>Ce que dit la fenêtre.</summary>
+    public const string ConfirmIntro = "Pour répondre, l'assistant doit lire ce que vous lui confiez. Voici ce qui part pour cette demande :";
+
+    /// <summary>Où cela part.</summary>
+    public const string ConfirmWhere = "Vers : Claude Code de ce poste, puis Anthropic, avec votre abonnement. Rien d'autre du coffre ne part : ni les autres fiches, ni votre suivi, ni vos images.";
+
+    /// <summary>La case de la fenêtre.</summary>
+    public const string ConfirmSilence = "Ne plus me le demander pour ce coffre";
+
+    /// <summary>Montre ce qui part, mot pour mot.</summary>
+    public const string ConfirmExact = "Voir le texte exact";
+
+    /// <summary>Le champ du texte exact.</summary>
+    public const string ConfirmExactBox = "Le texte envoyé à l'assistant";
+
+    /// <summary>Envoie.</summary>
+    public const string Send = "Envoyer";
+
+    /// <summary>Les consignes qui partent.</summary>
+    public const string ConfirmInstructions = "Les consignes (communes + toute la fiche)";
+
+    /// <summary>« Assistant · 6 propositions ».</summary>
+    public static string Header(int count) => count switch
+    {
+        0 => Button,
+        1 => string.Create(CultureInfo.CurrentCulture, $"{Button} · 1 proposition"),
+        _ => string.Create(CultureInfo.CurrentCulture, $"{Button} · {count} propositions"),
+    };
+
+    /// <summary>« Assistant · 2 sur 6 », en tiroir.</summary>
+    public static string HeaderAt(int rank, int count) => string.Create(CultureInfo.CurrentCulture, $"{Button} · {rank} sur {count}");
+
+    /// <summary>« Reformuler · 2 ».</summary>
+    public static string FilterOf(string name, int count) => string.Create(CultureInfo.CurrentCulture, $"{name} · {count}");
+
+    /// <summary>« La fiche « Mitose » ».</summary>
+    public static string ConfirmSheet(string title) => string.Create(CultureInfo.CurrentCulture, $"La fiche « {title} »");
+
+    /// <summary>« 1 840 mots ».</summary>
+    public static string WordCount(int count) => count == 1 ? "1 mot" : string.Create(CultureInfo.CurrentCulture, $"{count:N0} mots");
+
+    /// <summary>Le nom d'une famille, sur sa carte.</summary>
+    public static string KindOf(AssistantProposalKind kind) => kind switch
+    {
+        AssistantProposalKind.Rewrite => "Reformuler",
+        AssistantProposalKind.Mask => "À masquer en révision",
+        AssistantProposalKind.Define => "À définir",
+        _ => "Manque",
+    };
+
+    /// <summary>Le nom d'une famille, dans les filtres.</summary>
+    public static string FilterNameOf(AssistantProposalKind kind) => kind switch
+    {
+        AssistantProposalKind.Rewrite => "Reformuler",
+        AssistantProposalKind.Mask => "À masquer",
+        AssistantProposalKind.Define => "À définir",
+        _ => "Manques",
+    };
+
+    /// <summary>Le bouton qui accepte une carte de cette famille.</summary>
+    public static string AcceptOf(AssistantProposalKind kind) => kind switch
+    {
+        AssistantProposalKind.Rewrite => Accept,
+        AssistantProposalKind.Mask => Mask,
+        AssistantProposalKind.Define => Define,
+        _ => Add,
+    };
+
+    /// <summary>Ce que dit une carte acceptée.</summary>
+    public static string AcceptedOf(AssistantProposalKind kind) => kind switch
+    {
+        AssistantProposalKind.Rewrite => "Reformulé",
+        AssistantProposalKind.Mask => "Masqué",
+        AssistantProposalKind.Define => "Ajouté au lexique",
+        _ => "Ajouté",
+    };
 }

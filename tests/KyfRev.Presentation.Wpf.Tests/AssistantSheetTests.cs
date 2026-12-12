@@ -1,0 +1,404 @@
+using KyfRev.Application.Model;
+using KyfRev.Application.Ports;
+using KyfRev.Presentation.Wpf.Pages;
+using KyfRev.Presentation.Wpf.Shell;
+
+namespace KyfRev.Presentation.Wpf.Tests;
+
+/// <summary>Un moteur d'essai : il garde les demandes et répond quand l'essai le dit. Rien ne part.</summary>
+internal sealed class FakeAssistantEngine : IAssistantEngine
+{
+    public List<AssistantRequest> Asked { get; } = [];
+
+    public TaskCompletionSource<AssistantAnswer> Next { get; set; } = new();
+
+    public CancellationToken Token { get; private set; }
+
+    public bool IsInstalled() => true;
+
+    public Task<AssistantAnswer> AskAsync(AssistantRequest request, CancellationToken cancellation)
+    {
+        Asked.Add(request);
+        Token = cancellation;
+        return Next.Task;
+    }
+
+    public void Answers(AssistantAnswer answer)
+    {
+        var next = Next;
+        Next = new();
+        next.SetResult(answer);
+    }
+}
+
+/// <summary>Le volet de l'assistant en Écrire (rangée 47A) et ses états (47E), sur un texte en mémoire et un faux moteur.</summary>
+[TestClass]
+public sealed class AssistantSheetTests
+{
+    internal const string Sheet = "# Routage\n\nLe routage inter-VLAN c'est quand on fait passer le trafic.\n\nOn utilise l'encapsulation 802.1Q et des SVI.\n";
+
+    internal const string Answer =
+        """{"propositions":[{"famille":"reformulation","extrait":"c'est quand on fait passer le trafic","propose":"fait passer le trafic","raison":"Plus court."},{"famille":"masquer","extrait":"l'encapsulation 802.1Q","propose":"l'encapsulation ==802.1Q==","raison":"Un terme à savoir retrouver."},{"famille":"definir","extrait":"SVI","propose":"interface virtuelle d'un switch de niveau 3","raison":"Jamais expliqué."},{"famille":"manque","extrait":"des SVI.","propose":"Limite : tout le trafic passe par un seul lien.","raison":"Une limite que la fiche ne dit pas."}]}""";
+
+    private const string Root = @"C:\Coffre";
+
+    private static readonly string[] FilterLabels = ["Tout · 4", "Reformuler · 1", "À masquer · 1", "À définir · 1", "Manques · 1"];
+
+    /// <summary>Un volet sur un texte en mémoire : ce qui s'écrit y est gardé, Annuler rend le texte d'avant.</summary>
+    private sealed class Scene : IDisposable
+    {
+        private readonly Stack<string> _before = new();
+
+        public Scene(bool allowed = true, bool silent = true, string root = Root, Action? settings = null)
+        {
+            Store.Stored = new MachinePreferences
+            {
+                AssistantEnabled = allowed,
+                AssistantVaults = NamedValues.None.With(Root, silent ? AssistantAccess.Silent : AssistantAccess.Allowed),
+            };
+            Machine = new MachineSettings(Store);
+            var target = new AssistantSheetTarget(() => root.Length == 0 ? null : root, () => "Routage", () => Task.FromResult<string?>(Text), Replace, () => Text = _before.Pop());
+            Model = new AssistantSheetViewModel(Machine, Engine, target, settings);
+        }
+
+        public MemoryMachinePreferences Store { get; } = new();
+
+        public MachineSettings Machine { get; }
+
+        public FakeAssistantEngine Engine { get; } = new();
+
+        public string? Text { get; set; } = Sheet;
+
+        public AssistantSheetViewModel Model { get; }
+
+        public AssistantCard Card(AssistantProposalKind kind) => Model.Cards.Single(card => card.Kind == kind);
+
+        public void Dispose() => Model.Dispose();
+
+        private Task<bool> Replace(string excerpt, string text)
+        {
+            if (Text is not { } current || current.IndexOf(excerpt, StringComparison.Ordinal) is not (>= 0 and var start))
+            {
+                return Task.FromResult(false);
+            }
+            _before.Push(current);
+            Text = string.Concat(current.AsSpan(0, start), text, current.AsSpan(start + excerpt.Length));
+            return Task.FromResult(true);
+        }
+    }
+
+    [TestMethod]
+    public void The_button_shows_only_where_the_assistant_is_on_and_allowed()
+    {
+        using var off = new Scene(allowed: false);
+        using var elsewhere = new Scene(root: @"C:\Autre");
+        using var none = new Scene(root: string.Empty);
+        using var on = new Scene();
+
+        Assert.IsFalse(off.Model.IsAvailable || elsewhere.Model.IsAvailable || none.Model.IsAvailable);
+        Assert.IsTrue(on.Model.IsAvailable);
+
+        off.Model.IsOpen = true;
+        Assert.AreEqual(AssistantPhase.Idle, off.Model.Phase);
+        Assert.IsEmpty(off.Engine.Asked, "éteint, rien ne part");
+
+        on.Model.IsOpen = true;
+        Assert.IsTrue(on.Model.IsAsking);
+        on.Machine.Update(p => p with { AssistantEnabled = false });
+        Assert.IsFalse(on.Model.IsAvailable || on.Model.IsOpen, "éteint pendant la demande : le volet se referme");
+        Assert.IsTrue(on.Engine.Token.IsCancellationRequested);
+        on.Engine.Answers(AssistantAnswer.Of(Answer));
+        Assert.AreEqual(AssistantPhase.Idle, on.Model.Phase);
+        Assert.IsEmpty(on.Model.Cards, "la réponse d'une demande quittée ne sert plus");
+    }
+
+    [TestMethod]
+    public void The_first_time_in_a_vault_what_leaves_is_shown_before_anything_is_sent()
+    {
+        using var scene = new Scene(silent: false);
+        scene.Machine.Update(p => p with { AssistantTexts = AssistantContexts.With(p.AssistantTexts, AssistantContextKind.AboutMe, "Je débute en réseau.") });
+        var model = scene.Model;
+
+        model.IsOpen = true;
+
+        Assert.IsTrue(model.IsConfirming);
+        Assert.IsEmpty(scene.Engine.Asked, "rien ne part avant « Envoyer »");
+        Assert.AreEqual((AssistantText.ConfirmSheet("Routage"), "19 mots", true, "4 mots"), (model.ConfirmSheet, model.ConfirmSheetWords, model.ConfirmHasAbout, model.ConfirmAboutWords));
+        StringAssert.Contains(model.ConfirmExact, Sheet, StringComparison.Ordinal);
+        StringAssert.Contains(model.ConfirmExact, "Je débute en réseau.", StringComparison.Ordinal);
+        Assert.IsFalse(model.Silence, "la case est décochée au départ");
+        model.AskCommand.Execute(null);
+        Assert.IsTrue(model.IsConfirming);
+
+        model.AnswerConfirmCommand.Execute(false);
+        Assert.AreEqual((AssistantPhase.Idle, false), (model.Phase, model.IsOpen));
+        Assert.IsEmpty(scene.Engine.Asked);
+        model.AnswerConfirmCommand.Execute(true);
+        Assert.IsEmpty(scene.Engine.Asked, "sans fenêtre ouverte, « Envoyer » ne fait rien");
+
+        model.IsOpen = true;
+        model.AnswerConfirmCommand.Execute(true);
+        Assert.IsTrue(model.IsAsking);
+        Assert.AreEqual(AssistantProposals.Request(scene.Machine.Current.AssistantTexts, "Routage", Sheet), scene.Engine.Asked.Single());
+        Assert.IsTrue(AssistantAccess.AsksBeforeSending(scene.Machine.Current, Root), "sans la case, la fenêtre reviendra");
+        scene.Engine.Answers(AssistantAnswer.Of(Answer));
+
+        model.AskCommand.Execute(null);
+        Assert.IsTrue(model.IsConfirming);
+        model.Silence = true;
+        model.AnswerConfirmCommand.Execute(true);
+        Assert.IsFalse(AssistantAccess.AsksBeforeSending(scene.Store.Stored, Root));
+        Assert.IsTrue(AssistantAccess.IsAllowed(scene.Store.Stored, Root));
+        scene.Engine.Answers(AssistantAnswer.Of(Answer));
+        model.AskCommand.Execute(null);
+        Assert.IsTrue(model.IsAsking, "la case cochée, la demande part aussitôt");
+    }
+
+    [TestMethod]
+    public void The_cards_come_by_family_and_nothing_is_written_before_accept()
+    {
+        using var scene = new Scene();
+        var model = scene.Model;
+        model.IsOpen = true;
+        Assert.IsTrue(model.StopCommand.CanExecute(null));
+
+        scene.Engine.Answers(AssistantAnswer.Of(Answer));
+
+        Assert.IsTrue(model.IsProposing);
+        Assert.IsFalse(model.StopCommand.CanExecute(null));
+        Assert.AreEqual(Sheet, scene.Text, "rien n'est écrit sans « Accepter »");
+        Assert.AreEqual((AssistantText.Header(4), 4, true, false), (model.Header, model.Cards.Count, model.HasFilters, model.HasSteps));
+        CollectionAssert.AreEqual(FilterLabels, model.Filters.Select(filter => filter.Label).ToArray());
+        var rewrite = scene.Card(AssistantProposalKind.Rewrite);
+        Assert.AreEqual((AssistantText.Accept, true, false, false, true, "Plus court."), (rewrite.AcceptLabel, rewrite.StrikesExcerpt, rewrite.IsDefinition, rewrite.IsGap, rewrite.HasReason, rewrite.Reason));
+        Assert.AreEqual((AssistantText.Mask, AssistantText.Define, AssistantText.Add), (scene.Card(AssistantProposalKind.Mask).AcceptLabel, scene.Card(AssistantProposalKind.Define).AcceptLabel, scene.Card(AssistantProposalKind.Gap).AcceptLabel));
+        Assert.AreEqual(AssistantText.KindOf(AssistantProposalKind.Rewrite), rewrite.KindLabel);
+        Assert.AreEqual("c'est quand on fait passer le trafic", rewrite.Excerpt);
+
+        model.ChooseCommand.Execute(model.Filters[2]);
+        Assert.AreSame(scene.Card(AssistantProposalKind.Mask), model.Cards.Single());
+        Assert.IsTrue(model.Filters[2].IsChosen && !model.Filters[0].IsChosen && model.Filters[2].HasCards);
+        Assert.AreEqual(AssistantProposalKind.Mask, model.Filters[2].Kind);
+        model.ChooseCommand.Execute(null);
+        model.AcceptCommand.Execute(model.Cards[0]);
+        Assert.AreEqual(Sheet.Replace("802.1Q", "**802.1Q**", StringComparison.Ordinal), scene.Text);
+        Assert.IsTrue(model.Filters[0].IsChosen, "une famille vidée rend « Tout »");
+        Assert.AreEqual((4, AssistantText.Header(3), true), (model.Cards.Count, model.Header, model.CanUndoLast));
+        var masked = model.Cards.Single(card => card.IsAccepted);
+        Assert.AreEqual(AssistantText.AcceptedOf(AssistantProposalKind.Mask), masked.AcceptedLabel);
+        model.AcceptCommand.Execute(masked);
+        Assert.AreEqual(Sheet.Replace("802.1Q", "**802.1Q**", StringComparison.Ordinal), scene.Text, "une carte acceptée ne s'écrit pas deux fois");
+
+        model.UndoLastCommand.Execute(null);
+        Assert.AreEqual(Sheet, scene.Text);
+        Assert.IsTrue(masked.IsPending && !model.CanUndoLast);
+        model.UndoLastCommand.Execute(null);
+        Assert.AreEqual(Sheet, scene.Text);
+    }
+
+    [TestMethod]
+    public void Each_family_writes_its_own_way_and_a_retouched_text_is_the_one_written()
+    {
+        using var scene = new Scene();
+        var model = scene.Model;
+        model.IsOpen = true;
+        scene.Engine.Answers(AssistantAnswer.Of(Answer));
+        var rewrite = scene.Card(AssistantProposalKind.Rewrite);
+
+        model.EditCommand.Execute(rewrite);
+        Assert.IsTrue(rewrite.IsEditing);
+        rewrite.Text = "achemine le trafic\r\n";
+        model.AcceptCommand.Execute(rewrite);
+        Assert.IsFalse(rewrite.IsEditing);
+        StringAssert.Contains(scene.Text, "Le routage inter-VLAN achemine le trafic.", StringComparison.Ordinal);
+
+        model.AcceptCommand.Execute(scene.Card(AssistantProposalKind.Gap));
+        StringAssert.Contains(scene.Text, "des SVI.\n\nLimite : tout le trafic passe par un seul lien.", StringComparison.Ordinal);
+        Assert.DoesNotContain(rewrite, model.Cards, "seule la dernière carte acceptée reste, pour « Annuler »");
+
+        model.AcceptCommand.Execute(scene.Card(AssistantProposalKind.Define));
+        StringAssert.EndsWith(scene.Text, "## Lexique\n\n- **SVI** : interface virtuelle d'un switch de niveau 3\n", StringComparison.Ordinal);
+
+        var mask = scene.Card(AssistantProposalKind.Mask);
+        model.EditCommand.Execute(mask);
+        model.EditCommand.Execute(mask);
+        Assert.IsFalse(mask.IsEditing, "« Modifier » referme aussi");
+        mask.Text = " ";
+        model.AcceptCommand.Execute(mask);
+        Assert.IsTrue(mask.IsGone, "un texte vidé ne s'écrit pas");
+        model.EditCommand.Execute(mask);
+        Assert.IsFalse(mask.IsEditing);
+        model.EditCommand.Execute(null);
+        model.AcceptCommand.Execute(null);
+        model.RefuseCommand.Execute(null);
+    }
+
+    [TestMethod]
+    public void A_sheet_that_changed_since_the_request_refuses_the_card_and_refusing_empties_the_pane()
+    {
+        using var scene = new Scene();
+        var model = scene.Model;
+        model.IsOpen = true;
+        scene.Engine.Answers(AssistantAnswer.Of(Answer));
+
+        scene.Text = "# Routage\n\nTout a été récrit, avec des SVI.\n";
+        var rewrite = scene.Card(AssistantProposalKind.Rewrite);
+        model.AcceptCommand.Execute(rewrite);
+        Assert.IsTrue(rewrite.IsGone && !rewrite.IsPending);
+        Assert.AreEqual(AssistantText.Header(3), model.Header);
+
+        scene.Text = null;
+        var define = scene.Card(AssistantProposalKind.Define);
+        model.AcceptCommand.Execute(define);
+        Assert.IsTrue(define.IsGone, "sans le texte de l'éditeur, rien ne s'écrit");
+
+        model.RefuseCommand.Execute(scene.Card(AssistantProposalKind.Mask));
+        Assert.HasCount(3, model.Cards);
+        model.RefuseAllCommand.Execute(null);
+        Assert.IsTrue(model.IsEmpty);
+        Assert.AreEqual((AssistantText.AllAnswered, string.Empty), (model.EmptyTitle, model.EmptyHelp));
+
+        scene.Text = Sheet;
+        model.AskCommand.Execute(null);
+        scene.Engine.Answers(AssistantAnswer.Of(Answer));
+        var gap = scene.Card(AssistantProposalKind.Gap);
+        model.AcceptCommand.Execute(gap);
+        model.RefuseCommand.Execute(gap);
+        Assert.IsFalse(model.CanUndoLast, "la carte acceptée, écartée, ne se défait plus d'ici");
+        model.RefuseAllCommand.Execute(null);
+        Assert.IsTrue(model.IsEmpty);
+    }
+
+    [TestMethod]
+    public void Leaving_writing_keeps_what_was_found_and_asking_again_replaces_it()
+    {
+        using var scene = new Scene();
+        var model = scene.Model;
+        Assert.IsFalse(model.CanAskAgain);
+        model.IsOpen = true;
+        Assert.IsFalse(model.CanAskAgain, "pendant la lecture, « Arrêter » suffit");
+        scene.Engine.Answers(AssistantAnswer.Of(Answer));
+        Assert.IsTrue(model.CanAskAgain);
+        model.AcceptCommand.Execute(scene.Card(AssistantProposalKind.Mask));
+
+        model.Leave();
+
+        Assert.AreEqual((false, AssistantPhase.Proposing, 3, false), (model.IsOpen, model.Phase, model.Cards.Count, model.CanUndoLast));
+        model.IsOpen = true;
+        Assert.HasCount(1, scene.Engine.Asked, "rouvert, le volet montre ce qu'il avait trouvé : rien ne repart");
+        Assert.AreEqual(AssistantText.Header(3), model.Header);
+
+        model.AskCommand.Execute(null);
+        Assert.IsTrue(model.IsAsking);
+        Assert.IsEmpty(model.Cards);
+        Assert.HasCount(2, scene.Engine.Asked);
+        model.Leave();
+        Assert.AreEqual(AssistantPhase.Idle, model.Phase, "une demande quittée en route est abandonnée");
+        scene.Engine.Answers(AssistantAnswer.Of(Answer));
+        Assert.IsEmpty(model.Cards);
+    }
+
+    [TestMethod]
+    public void In_a_drawer_one_card_shows_at_a_time()
+    {
+        using var scene = new Scene();
+        var model = scene.Model;
+        model.IsNarrow = true;
+        model.IsOpen = true;
+        scene.Engine.Answers(AssistantAnswer.Of(Answer));
+
+        Assert.AreEqual((1, true, AssistantText.HeaderAt(1, 4)), (model.Cards.Count, model.HasSteps, model.Header));
+        Assert.AreEqual(AssistantProposalKind.Rewrite, model.Cards[0].Kind);
+        Assert.IsFalse(model.HasFilters || model.HasFoot, "en tiroir, la place va à la carte");
+        model.StepCommand.Execute("1");
+        Assert.AreEqual((AssistantProposalKind.Mask, AssistantText.HeaderAt(2, 4)), (model.Cards[0].Kind, model.Header));
+        model.StepCommand.Execute("-1");
+        model.StepCommand.Execute("-1");
+        Assert.AreEqual(AssistantText.HeaderAt(1, 4), model.Header, "la première carte ne recule pas");
+        for (var step = 0; step < 6; step++)
+        {
+            model.StepCommand.Execute("1");
+        }
+        Assert.AreEqual((AssistantProposalKind.Gap, AssistantText.HeaderAt(4, 4)), (model.Cards[0].Kind, model.Header));
+
+        model.IsNarrow = false;
+        Assert.AreEqual((4, false, AssistantText.Header(4)), (model.Cards.Count, model.HasSteps, model.Header));
+        Assert.IsTrue(model.HasFilters && model.HasFoot);
+        model.ChooseCommand.Execute(model.Filters[1]);
+        model.IsNarrow = true;
+        Assert.IsTrue(model.Filters[0].IsChosen, "le tiroir montre toutes les cartes");
+        Assert.AreEqual(AssistantText.HeaderAt(1, 4), model.Header);
+    }
+
+    [TestMethod]
+    public void Nothing_to_propose_and_each_failure_are_said_plainly()
+    {
+        var opened = 0;
+        using var scene = new Scene(settings: () => opened++);
+        var model = scene.Model;
+
+        model.IsOpen = true;
+        scene.Engine.Answers(AssistantAnswer.Of("{\"propositions\":[]}"));
+        Assert.IsTrue(model.IsEmpty);
+        Assert.AreEqual((AssistantText.Nothing, AssistantText.NothingHelp), (model.EmptyTitle, model.EmptyHelp));
+
+        model.AskCommand.Execute(null);
+        scene.Engine.Answers(AssistantAnswer.Of("du texte"));
+        Assert.AreEqual((true, AssistantText.FailureTitle(AssistantFailure.Unreadable), false), (model.IsFailed, model.FailureTitle, model.OffersSettings));
+
+        model.AskCommand.Execute(null);
+        scene.Engine.Answers(AssistantAnswer.Failed(AssistantFailure.LimitReached));
+        Assert.AreEqual((AssistantText.FailureTitle(AssistantFailure.LimitReached), AssistantText.FailureHelp(AssistantFailure.LimitReached), false), (model.FailureTitle, model.FailureHelp, model.OffersSettings));
+
+        model.AskCommand.Execute(null);
+        scene.Engine.Answers(AssistantAnswer.Failed(AssistantFailure.NotSignedIn));
+        Assert.IsTrue(model.OffersSettings);
+        model.OpenSettingsCommand.Execute(null);
+        Assert.AreEqual(1, opened);
+
+        model.AskCommand.Execute(null);
+        model.StopCommand.Execute(null);
+        Assert.IsTrue(scene.Engine.Token.IsCancellationRequested);
+        scene.Engine.Answers(AssistantAnswer.Failed(AssistantFailure.Stopped));
+        Assert.AreEqual((AssistantPhase.Idle, false), (model.Phase, model.IsOpen), "arrêtée, la demande referme le volet sans rien dire de plus");
+
+        scene.Text = new string('a', AssistantProposals.MaximumSheetLength + 1);
+        model.IsOpen = true;
+        Assert.AreEqual((true, AssistantText.TooLong), (model.IsFailed, model.FailureTitle));
+        scene.Text = null;
+        model.AskCommand.Execute(null);
+        Assert.AreEqual(AssistantText.NotRead, model.FailureTitle);
+        Assert.HasCount(5, scene.Engine.Asked);
+
+        model.CloseCommand.Execute(null);
+        Assert.IsFalse(model.IsOpen);
+        using var without = new Scene();
+        without.Model.IsOpen = true;
+        without.Engine.Answers(AssistantAnswer.Failed(AssistantFailure.NotFound));
+        Assert.IsFalse(without.Model.OffersSettings, "sans chemin vers les Paramètres, pas de bouton");
+        without.Model.OpenSettingsCommand.Execute(null);
+    }
+
+    [TestMethod]
+    public void The_words_of_the_pane_follow_the_counts_and_the_marks()
+    {
+        Assert.AreEqual((AssistantText.Button, "Assistant · 1 proposition", "Assistant · 3 propositions"), (AssistantText.Header(0), AssistantText.Header(1), AssistantText.Header(3)));
+        Assert.AreEqual(("1 mot", "0 mots"), (AssistantText.WordCount(1), AssistantText.WordCount(0)));
+        Assert.HasCount(4, Enum.GetValues<AssistantProposalKind>().Select(AssistantText.KindOf).Distinct().ToArray());
+        Assert.HasCount(4, Enum.GetValues<AssistantProposalKind>().Select(AssistantText.AcceptedOf).Distinct().ToArray());
+        Assert.HasCount(4, Enum.GetValues<AssistantProposalKind>().Select(AssistantText.FilterNameOf).Distinct().ToArray());
+        (string, bool)[] marked = [("l'encapsulation ", false), ("802.1Q", true), (" et ", false), ("SVI", true)];
+        CollectionAssert.AreEqual(marked, AssistantPane.Pieces("l'encapsulation **802.1Q** et **SVI**").ToArray());
+        (string, bool)[] plain = [("a ==b== c", false)];
+        CollectionAssert.AreEqual(plain, AssistantPane.Pieces("a ==b== c").ToArray(), "seul le gras masque");
+        (string, bool)[] odd = [("x", true), ("**** y", false)];
+        CollectionAssert.AreEqual(odd, AssistantPane.Pieces("**x****** y").ToArray());
+        Assert.IsEmpty(AssistantPane.Pieces(string.Empty));
+        Assert.ThrowsExactly<ArgumentNullException>(() => new AssistantCard(null!));
+        using var scene = new Scene();
+        var target = new AssistantSheetTarget(() => Root, () => "t", () => Task.FromResult<string?>(null), (_, _) => Task.FromResult(false), () => { });
+        Assert.ThrowsExactly<ArgumentNullException>(() => new AssistantSheetViewModel(null!, scene.Engine, target));
+        Assert.ThrowsExactly<ArgumentNullException>(() => new AssistantSheetViewModel(scene.Machine, null!, target));
+        Assert.ThrowsExactly<ArgumentNullException>(() => new AssistantSheetViewModel(scene.Machine, scene.Engine, null!));
+    }
+}

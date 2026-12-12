@@ -321,6 +321,9 @@ function traiter(message: VersEditeur): void {
     case "sheetLink":
       editeur.insererLienFiche(message.label, message.address);
       break;
+    case "replaceExcerpt":
+      envoyer({ kind: "excerpt", id: message.id, done: editeur.remplacerExtrait(message.excerpt, message.text) });
+      break;
     case "replaceWord":
       editeur.remplacerMot(message.start, message.end, message.text);
       break;
