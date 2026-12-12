@@ -8,6 +8,9 @@
 </script>
 
 <script lang="ts">
+  import { appliquerReorganisation, reorganiser, texteDeLaReorganisation } from "../../lib/topologie/reorganiser";
+  import { decrireSchema } from "../../lib/topologie/revue";
+  import { type Disposition, DISPOSITIONS, dispositionDe, nomDeLaDisposition, nomDeLaTopologie, nomReconnu, type Topologie, TOPOLOGIES } from "../../lib/topologie/topologies";
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import Workflow from "@lucide/svelte/icons/workflow";
@@ -194,7 +197,7 @@
   let connexion = $state<{ source: string | null; destination: string | null } | null>(null);
   let exportOuvert = $state(false);
   /** Le menu ouvert de la barre d'outils, un seul à la fois. */
-  let menu = $state<"cables" | "relations" | "formes" | "affichage" | "plus" | null>(null);
+  let menu = $state<"cables" | "relations" | "formes" | "affichage" | "plus" | "reorganiser" | null>(null);
   /** Les actions sur les équipements, pour « ⋯ » du volet et le clic droit sur le plan. */
   let actions = $state<ActionsEquipement>();
   /** Le menu d'un clic droit sur un équipement : ses actions, au pointeur. */
@@ -461,6 +464,54 @@
   ];
 
   /** Tracé des câbles du schéma : droits, à angle droit ou courbes (37C). Le réglage est celui du schéma, pas du mode. */
+  /**
+   * « Réorganiser » (rangée 51) : la topologie de la page montrée est reconnue à ses câbles, et la disposition qui lui va
+   * est conseillée ; une autre peut être demandée. Le calcul est fait ici. L'assistant, s'il est demandé, recommande une
+   * des dix topologies et dit pourquoi : c'est encore ce calcul qui place.
+   */
+  const apercuReorganisation = $derived(menu === "reorganiser" ? reorganiser(editeur.schema, editeur.pageMontree) : null);
+  let assistantSchema = $state<{ disponible: boolean; moteur: string } | null>(null);
+  let demandeTopologie = $state(false);
+
+  function reorganiserLaPage(demandee?: Disposition, dit = "") {
+    menu = null;
+    const reorganisation = reorganiser(editeur.schema, editeur.pageMontree, demandee);
+    if (!reorganisation) {
+      editeur.annonce = "Rien à réorganiser : il faut au moins deux équipements libres sur cette page.";
+      return;
+    }
+    editeur.agir((s) => appliquerReorganisation(s, reorganisation), dit + texteDeLaReorganisation(reorganisation));
+    requestAnimationFrame(() => canevas?.toutVoir());
+  }
+
+  function ouvrirReorganiser() {
+    menu = menu === "reorganiser" ? null : "reorganiser";
+    if (menu === "reorganiser" && assistantSchema === null)
+      api
+        .assistantSchema()
+        .then((reponse) => (assistantSchema = reponse))
+        .catch(() => (assistantSchema = { disponible: false, moteur: "" }));
+  }
+
+  /** L'assistant recommande une topologie ; la page est rangée dans la disposition qui lui va. */
+  async function demanderLaTopologie() {
+    if (demandeTopologie) return;
+    demandeTopologie = true;
+    try {
+      const reponse = await api.topologieSchema(editeur.schema.titre, decrireSchema(editeur.schema).texte);
+      if (reponse.etat === "ok" && TOPOLOGIES.some((t) => t.valeur === reponse.topologie)) {
+        const topologie = reponse.topologie as Topologie;
+        reorganiserLaPage(dispositionDe(topologie), `L'assistant recommande : ${nomDeLaTopologie(topologie).toLowerCase()}. ${reponse.raison} `);
+      } else if (reponse.etat === "panne") {
+        editeur.annonce = `${reponse.titre} ${reponse.aide}`.trim();
+      }
+    } catch (erreur) {
+      editeur.annonce = `La demande n'a pas abouti : ${messageErreur(erreur)}`;
+    } finally {
+      demandeTopologie = false;
+    }
+  }
+
   function reglerCables(trace: TraceCables) {
     if (traceCablesDe(editeur.schema) === trace) return;
     editeur.agir(
@@ -1409,6 +1460,55 @@
       <button type="button" class="outil cadre large tres-large" aria-pressed={revueOuverte} title="Revue du schéma : les points de vigilance, numérotés sur le plan" data-outil="revue" onclick={() => ouvrirRevue()}>
         Revue
       </button>
+      <span class="ancre large tres-large">
+        <button
+          type="button"
+          class="outil cadre"
+          aria-expanded={menu === "reorganiser"}
+          aria-haspopup="menu"
+          title="Réorganiser cette page : la topologie est reconnue à ses câbles, et la disposition qui lui va est proposée. Un seul geste, que Ctrl+Z annule."
+          data-outil="reorganiser"
+          disabled={editeur.fige}
+          onclick={ouvrirReorganiser}
+        >
+          Réorganiser <ChevronDown size={14} aria-hidden="true" />
+        </button>
+        {#if menu === "reorganiser"}
+          <div class="menu menu-reorganiser" role="menu" aria-label="Réorganiser la page">
+            {#if apercuReorganisation}
+              <span class="titre-menu" aria-hidden="true">Topologie reconnue</span>
+              <p class="reconnue" data-topologie={apercuReorganisation.reconnue?.topologie ?? "aucune"}>
+                {#if apercuReorganisation.reconnue}
+                  <strong>{nomReconnu(apercuReorganisation.reconnue)}</strong>
+                  <span>{apercuReorganisation.reconnue.pourquoi.charAt(0).toUpperCase() + apercuReorganisation.reconnue.pourquoi.slice(1)}.</span>
+                {:else}
+                  <span>Aucun câble sur cette page : rien à reconnaître.</span>
+                {/if}
+              </p>
+              <button type="button" role="menuitem" class="conseillee" data-disposition="conseillee" onclick={() => reorganiserLaPage()}>
+                Ranger en {nomDeLaDisposition(apercuReorganisation.conseillee).toLowerCase()} <span class="note">conseillé</span>
+              </button>
+              <hr />
+              <span class="titre-menu" aria-hidden="true">Autre disposition</span>
+              {#each DISPOSITIONS.filter((d) => d.valeur !== apercuReorganisation.conseillee) as d (d.valeur)}
+                <button type="button" role="menuitem" data-disposition={d.valeur} title={d.aide} onclick={() => reorganiserLaPage(d.valeur)}>{d.nom}</button>
+              {/each}
+              <hr />
+              <span class="titre-menu" aria-hidden="true">Assistant</span>
+              {#if assistantSchema?.disponible}
+                <button type="button" role="menuitem" data-geste="demander-topologie" aria-busy={demandeTopologie} disabled={demandeTopologie} onclick={() => void demanderLaTopologie()}>
+                  {demandeTopologie ? "L'assistant lit le schéma…" : "Demander la topologie à l'assistant"}
+                </button>
+                <p class="aide-menu">Il recommande une des dix topologies et dit pourquoi ; l'application place.</p>
+              {:else}
+                <p class="aide-menu" data-assistant="absent">L'assistant n'est pas activé sur ce poste : la topologie est reconnue par l'application.</p>
+              {/if}
+            {:else}
+              <p class="aide-menu">Rien à réorganiser : il faut au moins deux équipements libres sur cette page.</p>
+            {/if}
+          </div>
+        {/if}
+      </span>
       <button type="button" class="outil cadre large tres-large" title="Importer : un modèle de kyfRev, un fichier draw.io ou Visio (.vsdx)" onclick={importer}>
         Importer…
       </button>
@@ -1614,6 +1714,7 @@
               </span>
               <!-- Sous 1000 px, « Revue » quitte l'en-tête pour ce menu. -->
               <button type="button" role="menuitemcheckbox" aria-checked={revueOuverte} data-menu="revue" onclick={() => ouvrirRevue()}>Revue du schéma</button>
+              <button type="button" role="menuitem" data-menu="reorganiser" disabled={editeur.fige} onclick={() => { menu = null; reorganiserLaPage(); }}>Réorganiser</button>
               <hr />
             {/if}
             <!-- Des titres de section (retour du 11/12) : la liste ne se lit plus d'une traite. -->
@@ -2394,6 +2495,46 @@
   }
 
   /* « Relation ▾ » (50B) : treize genres en quatre groupes ; le menu défile si la fenêtre est basse. */
+  .menu-reorganiser {
+    right: 0;
+    left: auto;
+    width: min(340px, calc(100vw - 24px));
+    max-height: min(660px, calc(100vh - 110px));
+    overflow-y: auto;
+  }
+
+  .menu-reorganiser .reconnue {
+    display: grid;
+    gap: 2px;
+    margin: 0;
+    padding: 0 6px 8px;
+    font-size: 12.5px;
+    line-height: 1.4;
+  }
+
+  .menu-reorganiser .reconnue span,
+  .menu-reorganiser .aide-menu {
+    color: var(--texte-secondaire);
+  }
+
+  .menu-reorganiser .aide-menu {
+    margin: 0;
+    padding: 2px 6px 6px;
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  .menu-reorganiser .conseillee {
+    font-weight: 700;
+  }
+
+  .menu-reorganiser .note {
+    margin-left: 6px;
+    color: var(--texte-secondaire);
+    font-size: 11px;
+    font-weight: 400;
+  }
+
   .menu-relations {
     min-width: 280px;
     max-height: min(660px, calc(100vh - 150px));

@@ -104,6 +104,7 @@ const COURANTS = [
   "switch-coeur",
   "routeur",
   "pare-feu",
+  "repartiteur",
   "point-acces",
   "serveur",
   "nas",

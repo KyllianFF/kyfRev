@@ -49,11 +49,12 @@ describe("plateau d'équipements : tuiles", () => {
     const tuiles = tuilesDuPlateau("tous");
     expect(tuiles.length).toBe(TYPES.length);
     expect(new Set(tuiles.map((t) => t.genre)).size).toBe(TYPES.length);
-    expect(tuiles.slice(0, 13).map((t) => t.nom)).toEqual([
+    expect(tuiles.slice(0, 14).map((t) => t.nom)).toEqual([
       "Switch",
       "Cœur",
       "Routeur",
       "Pare-feu",
+      "Répartiteur",
       "Borne Wi-Fi",
       "Serveur",
       "NAS",

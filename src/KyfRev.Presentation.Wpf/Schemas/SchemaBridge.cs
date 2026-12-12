@@ -292,6 +292,12 @@ internal sealed partial class SchemaBridge(SchemaUseCases schemas, IFolderPicker
                     throw new ArgumentException(SchemaText.BadCall);
                 }
                 return (await Assistant.HardenAsync(Argument(args, 0), Argument(args, 1)).ConfigureAwait(true), null);
+            case "topologieSchema":
+                if (Assistant is null)
+                {
+                    throw new ArgumentException(SchemaText.BadCall);
+                }
+                return (await Assistant.ArrangeAsync(Argument(args, 0), Argument(args, 1)).ConfigureAwait(true), null);
             case "arreterRevueSchema":
                 Assistant?.Stop();
                 return (null, null);

@@ -728,13 +728,24 @@ export const typeConnu = (type: string): boolean => PAR_TYPE.has(type);
 export const typesDe = (categorie: Categorie): DefinitionType[] =>
   TYPES.filter((d) => d.categorie === categorie);
 
-/** Recherche dans la bibliothèque, sans casse ni accents. */
+/** Les autres noms sous lesquels un équipement se cherche : le mot anglais du métier, un sigle, un produit courant. */
+const AUTRES_NOMS: Record<string, string> = {
+  repartiteur: "load balancer loadbalancer équilibreur de charge adc reverse proxy haproxy",
+  "pare-feu": "firewall fw",
+  switch: "commutateur",
+  "switch-coeur": "commutateur core",
+  routeur: "router",
+  "point-acces": "access point ap wifi",
+  serveur: "server",
+};
+
+/** Recherche dans la bibliothèque, sans casse ni accents : le nom, le nom court, et les autres noms du métier. */
 export function chercherTypes(recherche: string): DefinitionType[] {
   const plat = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
   const mots = plat(recherche).split(/\s+/).filter(Boolean);
   if (mots.length === 0) return TYPES;
   return TYPES.filter((d) => {
-    const texte = plat(`${d.nom} ${d.court} ${d.type}`);
+    const texte = plat(`${d.nom} ${d.court} ${d.type} ${AUTRES_NOMS[d.type] ?? ""}`);
     return mots.every((m) => texte.includes(m));
   });
 }

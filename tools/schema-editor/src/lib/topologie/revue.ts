@@ -8,7 +8,7 @@ import { type Constat, diagnostiquer, type GenreConstat } from "./diagnostic";
 import { CLE_REVUE_MAX as CLE_MAX, lireIgnores } from "./format";
 import type { Equipement, Lien, Point, Schema } from "./modele";
 import { equipementDe, interfaceDe, nomDuGenreDeRelation, RELATIONS_DE_SERVICE, TAILLES_EQUIPEMENT, vitesseEnClair } from "./modele";
-import { criticiteDe, nomDeLUsage, usageDe } from "./usages";
+import { criticiteDe, nomDeLUsage, usageDe, HEBERGES } from "./usages";
 import { pageDeLObjet } from "./pages";
 import { reglesDeServices } from "./regles";
 import { champsDe, configDuBout } from "./vlans";
@@ -144,7 +144,6 @@ const RANGS_RESEAU: Record<string, number> = {
   "switch-coeur": 3,
   "switch-distribution": 4,
 };
-const HEBERGES = new Set(["machine-virtuelle", "conteneur", "compose", "noeud-kubernetes"]);
 
 export function rangDe(e: Equipement): number {
   const categorie = definition(e.type).categorie;
@@ -201,7 +200,7 @@ export type Genes = {
 
 type Lecture = Genes & { premier?: [Trait, Trait]; survol?: { trait: Trait; sur: Equipement } };
 
-function lireLePlan(schema: Schema, page: string | undefined, places?: ReadonlyMap<string, Point>, prepare?: Preparation): Lecture {
+export function lireLePlan(schema: Schema, page: string | undefined, places?: ReadonlyMap<string, Point>, prepare?: Preparation): Lecture {
   const { pages, traits, jumeaux, equipements } = prepare ?? preparer(schema, page);
   const ou = (e: Equipement) => places?.get(e.id) ?? e.position;
   const lecture: Lecture = { croisements: 0, survols: 0, redondants: 0 };
@@ -231,7 +230,7 @@ type Preparation = {
 };
 
 /** Ce qui ne change pas quand on déplace des équipements : les pages, les câbles, les jumeaux. */
-function preparer(schema: Schema, page: string | undefined): Preparation {
+export function preparer(schema: Schema, page: string | undefined): Preparation {
   const pages = pagesDe(schema);
   const traits = traitsDe(schema, pages).filter((t) => page === undefined || pages.get(t.a.id) === page);
   return {
@@ -409,8 +408,8 @@ export function decrireSchema(schema: Schema): { texte: string; elements: string
 // --- La disposition qui rend le plan lisible (49B) -----------------------------------------------------------------------
 
 /** L'écart entre deux équipements d'un même niveau, et entre deux niveaux. */
-const PAS_X = 180;
-const PAS_Y = 150;
+export const PAS_X = 180;
+export const PAS_Y = 150;
 /** Un niveau plus long passe à la ligne : une rangée de trente postes ne se lit pas. */
 const PAR_RANGEE = 12;
 
@@ -430,7 +429,7 @@ export type Disposition = {
 };
 
 /** Les équipements d'une page qui peuvent bouger : ni verrouillés, ni rangés dans une zone. */
-function libresDe(schema: Schema, page: string | undefined): Equipement[] {
+export function libresDe(schema: Schema, page: string | undefined): Equipement[] {
   const enZone = new Set(schema.groupes.flatMap((g) => g.membres));
   return schema.equipements.filter((e) => (page === undefined || (pageDeLObjet(schema, e.id) ?? "") === page) && !e.verrou && !enZone.has(e.id));
 }
@@ -439,7 +438,7 @@ function libresDe(schema: Schema, page: string | undefined): Equipement[] {
 const ECHANGES_MAX = 40;
 
 /** Ce que coûte un plan à lire : un câble sur un équipement plus qu'un croisement, un croisement redondant presque rien. */
-const coutDe = (l: Genes) => l.survols * 50 + l.croisements * 30 + l.redondants;
+export const coutDe = (l: Genes) => l.survols * 50 + l.croisements * 30 + l.redondants;
 
 const longueurDe = (traits: readonly Trait[], ou: (e: Equipement) => Point) =>
   traits.reduce((somme, t) => somme + Math.hypot(ou(t.a).x - ou(t.b).x, ou(t.a).y - ou(t.b).y), 0);
@@ -556,7 +555,7 @@ function parNiveaux(schema: Schema, page: string | undefined, libres: Equipement
 }
 
 /** Ce qui ne bouge pas (une zone, un équipement verrouillé) garde sa place : le plan rangé se pose à côté, pas dessus. */
-function ecarterDesObstacles(schema: Schema, page: string | undefined, libres: Equipement[], places: Map<string, Point>): Map<string, Point> {
+export function ecarterDesObstacles(schema: Schema, page: string | undefined, libres: Equipement[], places: Map<string, Point>): Map<string, Point> {
   const ids = new Set(libres.map((e) => e.id));
   const marge = 70;
   const obstacles = [

@@ -102,6 +102,15 @@ public sealed partial class SchemaAssistantViewModel : ObservableObject, IDispos
     public Task<JsonObject> HardenAsync(string title, string description) =>
         AskAsync(title, description, AssistantSchemaHardening.Request, Additions);
 
+    /// <summary>
+    /// « Réorganiser » avec l'assistant (rangée 51) : il recommande une topologie prise dans une liste fermée, et dit
+    /// pourquoi. Rend « ok » avec elle, que l'éditeur dessine lui-même ; « annule » ou « panne » comme pour la revue.
+    /// </summary>
+    /// <param name="title">Le titre du schéma.</param>
+    /// <param name="description">Sa description : noms, types, adresses, VLAN et liens.</param>
+    public Task<JsonObject> ArrangeAsync(string title, string description) =>
+        AskAsync(title, description, AssistantSchemaTopology.Request, Layout);
+
     private async Task<JsonObject> AskAsync(string title, string description, Func<NamedValues, string, string, AssistantRequest> ask, Func<string, JsonObject?> read)
     {
         ArgumentNullException.ThrowIfNull(title);
@@ -182,6 +191,11 @@ public sealed partial class SchemaAssistantViewModel : ObservableObject, IDispos
         }
         return new JsonObject { ["etat"] = Done, ["constats"] = list };
     }
+
+    private static JsonObject? Layout(string answer) =>
+        AssistantSchemaTopology.Read(answer) is { } layout
+            ? new JsonObject { ["etat"] = Done, ["topologie"] = layout.Topology, ["raison"] = layout.Reason }
+            : null;
 
     private static JsonObject? Additions(string answer)
     {

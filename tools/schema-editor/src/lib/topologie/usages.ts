@@ -49,3 +49,8 @@ export function criticiteDe(equipement: Pick<Equipement, "type" | "criticite">):
 }
 
 export const nomDeLaCriticite = (criticite: Criticite): string => CRITICITES.find((c) => c.valeur === criticite)?.nom ?? criticite;
+
+/** Ce qui tourne sur un hôte : machines virtuelles, conteneurs, nœuds. */
+export const HEBERGES = new Set(["machine-virtuelle", "conteneur", "compose", "noeud-kubernetes"]);
+/** Ce qui héberge. */
+export const HYPERVISEURS = new Set(["esxi", "proxmox", "hyper-v", "hyperviseur", "cluster-virtualisation", "hote-docker"]);

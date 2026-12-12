@@ -8,7 +8,7 @@ import { CLE_REVUE_MAX } from "./format";
 import type { Equipement, Lien, Relation, Schema, UsageVlan, Vlan } from "./modele";
 import { equipementDe, interfaceDe, vitesseEnClair } from "./modele";
 import type { PointDeRevue } from "./revue";
-import { usageDe } from "./usages";
+import { HEBERGES, HYPERVISEURS, usageDe } from "./usages";
 
 const cle = (regle: string, ...ids: string[]) => `calcul:${regle}:${ids.join("|")}`.slice(0, CLE_REVUE_MAX);
 const liste = (noms: string[]) => (noms.length <= 1 ? (noms[0] ?? "") : `${noms.slice(0, -1).join(", ")} et ${noms.at(-1)}`);
@@ -346,7 +346,27 @@ function critiqueSansSecours({ schema, graphe }: Contexte): PointDeRevue[] {
   return points;
 }
 
-/** Les points que donnent les huit règles, la sécurité d'abord. */
+/**
+ * Des machines hébergées sans hôte, quand le schéma a plusieurs hyperviseurs : « Réorganiser » ne sait pas sous lequel
+ * les ranger, et la panne d'un hôte ne dit pas ce qu'elle emporte. Avec un seul hyperviseur, le doute n'existe pas.
+ */
+function hebergesSansHote({ schema }: Contexte): PointDeRevue[] {
+  if (schema.equipements.filter((e) => HYPERVISEURS.has(e.type)).length < 2) return [];
+  const rattaches = new Set(schema.relations.filter((r) => r.genre === "hebergement").flatMap((r) => [r.de, r.vers]));
+  const seuls = schema.equipements.filter((e) => HEBERGES.has(e.type) && !rattaches.has(e.id));
+  if (seuls.length === 0) return [];
+  return [
+    point({
+      cle: cle("sans-hote", ...seuls.map((e) => e.id).sort()),
+      famille: "coherence",
+      titre: seuls.length > 1 ? `Conseil : rattacher ${seuls.length} machines à leur hyperviseur` : `Conseil : rattacher « ${seuls[0]?.nom} » à son hyperviseur`,
+      detail: `${liste(seuls.map((e) => e.nom))} ${seuls.length > 1 ? "n'ont" : "n'a"} pas de relation « Hébergement », et le schéma a plusieurs hyperviseurs : « Réorganiser » ${seuls.length > 1 ? "les" : "la"} laisse à part, faute de savoir sous lequel ${seuls.length > 1 ? "les" : "la"} ranger.`,
+      objets: seuls.map((e) => e.id),
+    }),
+  ];
+}
+
+/** Les points que donnent les règles de services, la sécurité d'abord. */
 export function reglesDeServices(schema: Schema): PointDeRevue[] {
   const contexte: Contexte = {
     schema,
@@ -362,5 +382,6 @@ export function reglesDeServices(schema: Schema): PointDeRevue[] {
     ...accesSansAuthentification(contexte),
     ...fluxPlusRapideQueSonChemin(contexte),
     ...fluxSansRoutage(contexte),
+    ...hebergesSansHote(contexte),
   ];
 }

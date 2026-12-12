@@ -632,6 +632,12 @@ export type Schema = {
    * version qui ne la connaît pas trace des câbles droits.
    */
   cablesCourbes?: true;
+  /**
+   * Câbles à angle rangés en peignes (51B) : entre deux rangées, chaque équipement du haut a son palier, juste sous lui,
+   * et ses câbles en descendent. « Réorganiser » l'écrit avec ses rangées ; elle ne joue que pour les câbles à angle, et
+   * reste quand on passe par un autre tracé.
+   */
+  cablesEnPeigne?: true;
   /** Ce qui est affiché (D50) ; sinon, ce que prévoit la vue. */
   affichage?: Partial<Affichage> & { densite?: Densite };
   /**
