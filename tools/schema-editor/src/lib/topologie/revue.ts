@@ -36,7 +36,7 @@ export type PointDeRevue = {
   /** Des câbles se croisent : « Corriger » propose une disposition (49B). */
   ranger?: true;
   /** Le remède est un ajout : « Sécuriser… » ouvre « Sécuriser ce schéma » (50C). */
-  securiser?: true;
+  securiser?: true | "renforce";
   /** « Montrer » cadre tous les objets du point, pas seulement le premier (50C). */
   cadrer?: true;
   /** Calculé par l'éditeur, ou jugé par l'assistant. */

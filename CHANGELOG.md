@@ -52,6 +52,16 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   revient quand on repasse « à angle » après un autre tracé. Un équipement verrouillé, rangé dans une zone ou posé dans
   un cadre garde sa place, et le plan rangé s'écarte du cadre. Les machines virtuelles se posent près de leur hyperviseur
   s'il est seul ; sinon la revue conseille de les rattacher.
+- Schémas : « Sécuriser ce schéma » se montre sur le plan lui-même, en prévisualisation (rangée 51C). Les ajouts
+  paraissent en pointillés verts, numérotés comme leurs cartes ; les câbles rebranchés, en pointillés gris. Rien n'est
+  écrit tant qu'on n'applique pas : « Appliquer sur le schéma » carte par carte (avec ce dont l'ajout a besoin), « Ignorer »,
+  « Tout appliquer », « Annuler la prévisualisation » ; un Ctrl+Z retire ce qui vient d'être appliqué. « Dupliquer vers
+  une variante… » garde la copie à côté. Chaque carte dit pourquoi : risque couvert, point de panne unique, VLAN et
+  routage. Quand la place manque sous la sortie, ce qui est dessous descend d'un rang, zones et notes comprises.
+- Schémas : les trois profils de sécurité s'appellent « Durcissement logique » (aucun matériel), « Standard (Périmètre &
+  DMZ) » et « Haute Dispo (Critique / NIS 2) ». Le pare-feu commence au deuxième ; le bastion d'administration et le
+  second lien WAN s'ajoutent à ce que l'application sait dessiner ; le second annuaire passe en Haute Dispo. Le pare-feu
+  reprend tous les câbles de la sortie vers l'intérieur : aucun ne le contourne plus.
 - Schémas : la pastille d'un port dit aussi le débit de son câble, « Gi0/1 · 10G » (rangée 51B). Sur un câble seul, là où le port
   s'écrit, le débit s'écrit avec lui : jamais l'un sans l'autre faute de place, et le nom du port se coupe avant le débit.
   Le badge d'un faisceau ne dit que ses ports ; « Débit des faisceaux », dans le menu Affichage, y ajoute le débit

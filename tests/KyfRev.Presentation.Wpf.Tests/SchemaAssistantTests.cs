@@ -126,7 +126,7 @@ public sealed class SchemaAssistantTests
         var asking = model.HardenAsync("Siège", Description);
         Assert.AreEqual(AssistantSchemaHardening.Request(NamedValues.None, "Siège", Description), scene.Engine.Asked.Single());
         Assert.AreEqual("annule", (string)model.ReviewAsync("Siège", Description, Elements).Result["etat"]!, "une demande à la fois, revue comprise");
-        scene.Engine.Answers(AssistantAnswer.Of("""{"niveaux":[{"niveau":"standard","ajouts":[{"genre":"ids","raison":"Le cœur porte tout."},{"genre":"bastion","raison":"Hors liste."}]},{"niveau":"essentiel","ajouts":[{"genre":"pare-feu","raison":"R1 est exposé."}]}]}"""));
+        scene.Engine.Answers(AssistantAnswer.Of("""{"niveaux":[{"niveau":"standard","ajouts":[{"genre":"ids","raison":"Le cœur porte tout."},{"genre":"honeypot","raison":"Hors liste."}]},{"niveau":"essentiel","ajouts":[{"genre":"pare-feu","raison":"R1 est exposé."}]}]}"""));
         var done = asking.Result;
         Assert.AreEqual(
             """{"etat":"ok","niveaux":{"essentiel":[{"genre":"pare-feu","raison":"R1 est exposé."}],"standard":[{"genre":"ids","raison":"Le cœur porte tout."}],"renforce":[]}}""",

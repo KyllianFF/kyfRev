@@ -38,7 +38,7 @@ describe("l'authentification", () => {
     const point = pointDe(schema, "auth-unique");
     expect(point?.titre).toBe("Un seul serveur d'authentification");
     expect(point?.detail).toContain("SW-1 et SW-2 dépendent de AD-1");
-    expect(point).toMatchObject({ famille: "securite", securiser: true, objets: [ad.id, sw1.id, sw2.id], source: "calcul" });
+    expect(point).toMatchObject({ famille: "securite", securiser: "renforce", objets: [ad.id, sw1.id, sw2.id], source: "calcul" });
     expect(pointsCalcules(schema).some((p) => p.cle === point?.cle)).toBe(true);
     expect(annuaireSeul(schema)?.id).toBe(ad.id);
 
@@ -52,15 +52,15 @@ describe("l'authentification", () => {
     expect(annuaireSeul(schema)).toBeNull();
   });
 
-  it("propose un second serveur au niveau Standard, prévu, en paire, et chaque client s'y authentifie", () => {
+  it("propose un second serveur au profil Haute Dispo, prévu, en paire, et chaque client s'y authentifie", () => {
     const schema = schemaVide("Siège");
     const [coeur, sw, ad] = [poser(schema, "switch-coeur", "CORE"), poser(schema, "switch", "SW-1"), poser(schema, "serveur", "AD-1")];
     cabler(schema, coeur, sw);
     cabler(schema, coeur, ad);
     relier(schema, { genre: "authentification", de: sw.id, vers: ad.id });
-    expect(ajoutsParRegles(schema, "essentiel").map((a) => a.genre)).not.toContain("annuaire-double");
-    expect(ajoutsParRegles(schema, "standard").map((a) => a.genre)).toContain("annuaire-double");
-    const copie = copieSecurisee(schema, "standard", ajoutsParRegles(schema, "standard")).schema;
+    expect(ajoutsParRegles(schema, "standard").map((a) => a.genre)).not.toContain("annuaire-double");
+    expect(ajoutsParRegles(schema, "renforce").map((a) => a.genre)).toContain("annuaire-double");
+    const copie = copieSecurisee(schema, "renforce", ajoutsParRegles(schema, "renforce")).schema;
     const second = copie.equipements.find((e) => e.nom === "AD-1-2");
     expect(second).toMatchObject({ type: "serveur", statut: "prevu", role: "Second serveur d'authentification" });
     expect(copie.relations.some((r) => r.genre === "haute-disponibilite" && r.vers === second?.id && r.nom === "Annuaire répliqué")).toBe(true);

@@ -1914,7 +1914,7 @@
                 montrer(objet);
                 voletOuvert = true;
               }}
-              onnumeros={(numeros) => (reperesRevue = numeros.map((n): Repere => ({ ...n, ton: "ecart" })))}
+              onnumeros={(numeros) => (reperesRevue = numeros.map((n): Repere => ({ ...n, ton: n.ton ?? "ecart" })))}
               onapercu={(places) => (placesProposees = places)}
               onrange={() => requestAnimationFrame(() => canevas?.toutVoir())}
               oncopie={(copie) => void ouvrirCopieSecurisee(copie)}

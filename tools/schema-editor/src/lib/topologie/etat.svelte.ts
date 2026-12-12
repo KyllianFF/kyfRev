@@ -68,7 +68,19 @@ export class EditeurSchema {
    * Un exercice de dépannage (34B) : une copie en mémoire, jamais enregistrée, que rien ne modifie (les opérations sont
    * refusées sans bruit, un geste commencé revient à sa place).
    */
-  fige = $state(false);
+  #gele = $state(false);
+  get fige(): boolean {
+    return this.#gele || this.apercu !== null;
+  }
+  set fige(valeur: boolean) {
+    this.#gele = valeur;
+  }
+
+  /**
+   * La prévisualisation de « Sécuriser » (51C) : le schéma tel qu'il serait avec les ajouts, que le plan montre à la place
+   * du schéma sans que rien soit écrit, et ce qui s'y distingue. Tant qu'elle est là, le plan ne se modifie pas.
+   */
+  apercu = $state.raw<{ schema: Schema; marques: ReadonlyMap<string, "ajout" | "rebranche"> } | null>(null);
 
   /**
    * Une copie en mémoire (34B, 34C) : elle ne s'enregistre jamais. Figée pour un dépannage ; modifiable pour refaire un schéma
@@ -95,7 +107,7 @@ export class EditeurSchema {
   readonly pages = $derived(pagesDe(this.schema));
   readonly pageMontree = $derived(pageValide(this.schema, this.page));
   /** Le schéma vu de la page montrée : ce que le plan dessine et ce que ses gestes touchent. */
-  readonly vuePage = $derived(surLaPage(this.schema, this.pageMontree));
+  readonly vuePage = $derived(surLaPage(this.apercu?.schema ?? this.schema, this.pageMontree));
   /** Les câbles de la page montrée qui mènent à une autre page. */
   readonly renvois = $derived(renvoisDeLaPage(this.schema, this.pageMontree));
   readonly equipementsParPage = $derived(equipementsParPage(this.schema));
@@ -234,6 +246,19 @@ export class EditeurSchema {
    */
   agir(operation: (schema: Schema) => void, annonce?: string): boolean {
     if (this.fige) return false;
+    return this.#operer(operation, annonce);
+  }
+
+  /**
+   * Écrit sur le schéma depuis la prévisualisation (« Appliquer sur le schéma ») : comme `agir`, alors que le plan montre
+   * encore le calque. Un Ctrl+Z le retire.
+   */
+  appliquerDeLApercu(operation: (schema: Schema) => void, annonce?: string): boolean {
+    if (this.#gele) return false;
+    return this.#operer(operation, annonce);
+  }
+
+  #operer(operation: (schema: Schema) => void, annonce?: string): boolean {
     const avant = this.#instantane();
     const connus = elementsDuSchema(this.schema);
     try {
@@ -262,7 +287,7 @@ export class EditeurSchema {
   /** Fin du geste : mémorisé seulement si quelque chose a changé. */
   finirGeste(avant: string): void {
     if (this.#instantane() === avant) return;
-    if (this.fige) {
+    if (this.#gele) {
       this.schema = JSON.parse(avant);
       return;
     }
@@ -315,7 +340,7 @@ export class EditeurSchema {
 
   /** Programme l'enregistrement automatique. */
   programmer(): void {
-    if (this.fige || this.enMemoire) return;
+    if (this.#gele || this.enMemoire) return;
     if (this.sauvegarde !== "conflit") this.sauvegarde = "modifie";
     if (this.#minuterie) clearTimeout(this.#minuterie);
     this.#minuterie = setTimeout(() => void this.enregistrer(), DELAI_SAUVEGARDE);
@@ -323,7 +348,7 @@ export class EditeurSchema {
 
   /** Enregistre tout de suite (fermeture, Ctrl+S). */
   async enregistrer(): Promise<void> {
-    if (this.fige || this.enMemoire) return;
+    if (this.#gele || this.enMemoire) return;
     if (this.#minuterie) clearTimeout(this.#minuterie);
     this.#minuterie = null;
     if (this.#enCours) await this.#enCours;
