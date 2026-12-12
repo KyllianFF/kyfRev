@@ -1921,6 +1921,15 @@
   }
 
   /** Ce qu'occupe un équipement choisi, son nom et son adresse compris (cadre de sélection, bulle). */
+  /**
+   * Le relief de l'icône (53G) : choisie, elle se soulève franchement ; survolée, ou au bout d'un câble mis en
+   * évidence, à peine. Au repos, l'ombre fine de toujours.
+   */
+  function reliefDe(id: string): "releve" | "effleure" | "ombre" {
+    if (choisis.has(id)) return "releve";
+    return survole === id || evidence?.accentues.has(id) ? "effleure" : "ombre";
+  }
+
   function cadreDe(e: Equipement): Zone {
     const b = boiteDe(e, 0);
     const adresse = affichage.adresses ? adresseAffichee(e) : "";
@@ -2514,6 +2523,36 @@
     <filter id="ombre" x="-20%" y="-20%" width="140%" height="150%">
       <feDropShadow dx="0" dy="1.5" stdDeviation="1.6" flood-color="#000000" flood-opacity="0.28" />
     </filter>
+    <!--
+      Le relief d'un équipement choisi ou survolé (53G) : un liseré net qui suit la silhouette de l'icône, et la même
+      forme, pleine, décalée en bas à droite. Aucun flou : la marque change donc de forme avec chaque équipement.
+    -->
+    <filter id="releve" x="-40%" y="-40%" width="190%" height="200%" color-interpolation-filters="sRGB">
+      <feMorphology in="SourceAlpha" operator="dilate" radius="2.2" result="silhouette" />
+      <feFlood class="teinte-relief" result="teinte" />
+      <feComposite in="teinte" in2="silhouette" operator="in" result="lisere" />
+      <feOffset in="silhouette" dx="5" dy="6" result="decalee" />
+      <feFlood class="teinte-relief" flood-opacity="0.55" result="teinte-portee" />
+      <feComposite in="teinte-portee" in2="decalee" operator="in" result="portee" />
+      <feMerge>
+        <feMergeNode in="portee" />
+        <feMergeNode in="lisere" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+    <filter id="effleure" x="-40%" y="-40%" width="190%" height="200%" color-interpolation-filters="sRGB">
+      <feMorphology in="SourceAlpha" operator="dilate" radius="1.4" result="silhouette" />
+      <feFlood class="teinte-relief" flood-opacity="0.7" result="teinte" />
+      <feComposite in="teinte" in2="silhouette" operator="in" result="lisere" />
+      <feOffset in="silhouette" dx="3" dy="3.5" result="decalee" />
+      <feFlood class="teinte-relief" flood-opacity="0.4" result="teinte-portee" />
+      <feComposite in="teinte-portee" in2="decalee" operator="in" result="portee" />
+      <feMerge>
+        <feMergeNode in="portee" />
+        <feMergeNode in="lisere" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
     <linearGradient id="dalle" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#7cc0f0" />
       <stop offset="1" stop-color="#2f6fb7" />
@@ -2873,6 +2912,7 @@
     {@const adresse = affichage.adresses ? adresseAffichee(e) : ""}
     {@const fautive = alertes?.adresses.get(e.id)}
     {@const b = boiteDe(e, 0)}
+    {@const relief = reliefDe(e.id)}
     <g
       class="equipement"
       class:choisi={choisis.has(e.id)}
@@ -2906,7 +2946,11 @@
         class:apercu-ajout={marques?.get(e.id) === "ajout"}
       />
       <g
-        filter="url(#ombre)"
+        class="icone"
+        class:leve={relief === "releve"}
+        class:effleure={relief === "effleure"}
+        data-relief={relief}
+        filter="url(#{relief})"
         opacity={e.statut === "hors-service" ? 0.45 : e.statut === "prevu" ? 0.55 : 1}
         pointer-events="none"
       >
@@ -2942,10 +2986,8 @@
       {/if}
       {#if choisis.has(e.id)}
         {@const c = cadreDe(e)}
-        <rect x={c.x0} y={c.y0} width={c.x1 - c.x0} height={c.y1 - c.y0} rx="9" class="cadre-objet" />
-      {:else if evidence?.accentues.has(e.id)}
-        <!-- Un bout du câble en évidence, ou l'équipement survolé : cerclé d'accent, sans être choisi. -->
-        <rect x={b.x0 - 3} y={b.y0 - 3} width={b.x1 - b.x0 + 6} height={b.y1 - b.y0 + 6} rx="8" class="cadre-accent" />
+        <!-- Choisi, l'équipement se soulève (53G). Ce cadre ne sert qu'en contraste élevé, où le système retire les filtres. -->
+        <rect x={c.x0} y={c.y0} width={c.x1 - c.x0} height={c.y1 - c.y0} rx="9" class="cadre-objet secours" />
       {/if}
       {#if !simplifie && !e.verrou && def.ports.length + e.interfaces.length > 0}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -3538,7 +3580,7 @@
   .equipement:focus-visible .pave {
     stroke: var(--focus);
     stroke-width: 2.5;
-    stroke-dasharray: none;
+    stroke-dasharray: 3 3;
   }
 
   .lien:focus-visible .prise {
@@ -3812,9 +3854,38 @@
     stroke: none;
   }
 
-  .equipement:hover .pave {
-    fill: var(--surface-2);
-    fill-opacity: 0.5;
+  /* L'icône se soulève (53G) : sa marque est un filtre, son déplacement une transition courte. */
+  .icone {
+    transition: transform 120ms ease-out;
+  }
+
+  .icone.effleure {
+    transform: translate(-1px, -2px);
+  }
+
+  .icone.leve {
+    transform: translate(-2px, -4px);
+  }
+
+  .teinte-relief {
+    flood-color: var(--principale);
+  }
+
+  .equipement.choisi .nom {
+    fill: var(--principale);
+    font-weight: 700;
+  }
+
+  /* En contraste élevé, le système retire les filtres : le cadre revient. */
+  .cadre-objet.secours {
+    display: none;
+  }
+
+  @media (forced-colors: active) {
+    .cadre-objet.secours {
+      display: inline;
+      stroke: Highlight;
+    }
   }
 
   .pave.prevu {
@@ -4019,17 +4090,11 @@
     stroke: var(--principale);
   }
 
-  .cadre-accent {
-    fill: none;
-    stroke: var(--principale);
-    stroke-width: 2;
-    pointer-events: none;
-  }
-
   @media (prefers-reduced-motion: reduce) {
     .lien,
     .relation,
     .equipement,
+    .icone,
     .etiquette {
       transition: none;
     }

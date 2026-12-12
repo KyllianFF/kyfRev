@@ -395,6 +395,12 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   qui est mis de côté va dans `.suivi/corbeille/conflits/`.
 
 ### Modifié
+- Schémas, équipement choisi ou survolé (planche 53G, variante G1) : plus de cadre ni de pavé gris. Un liseré net de la
+  couleur d'accent suit le contour de l'icône, la même forme pleine est décalée en bas à droite, et l'icône monte (4 px
+  choisie, 2 px survolée, en 120 ms ; d'un coup en animations réduites). La marque change donc avec chaque équipement,
+  ceux du magasin comme les images à fond transparent. Le nom de l'équipement choisi passe en couleur d'accent. Au
+  clavier, un anneau en pointillés dit où l'on est ; en contraste élevé de Windows, le cadre revient. L'export et
+  l'impression ne changent pas.
 - Exercices, partage, papier et statistiques (rangée 43, planches E à H). Dans un exercice, une seule ligne d'action sous
   les champs : « Corriger » avant ; après, « Recommencer » prend sa place (les champs se vident, l'énoncé reste), avec
   « Un autre énoncé » à côté et le score à droite. La correction se déplie sous cette ligne (220 ms), sur un fond doux, et
