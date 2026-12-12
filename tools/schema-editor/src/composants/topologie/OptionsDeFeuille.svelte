@@ -19,7 +19,7 @@
     <span class="aide">Seulement ce que cette page contient. En bas à gauche.</span>
   </label>
   {#if feuille.cartouche}
-    <label class="champ">
+    <label class="etabli-par">
       <span class="nom">Établi par</span>
       <input type="text" name="{groupe}-etabli-par" maxlength={ETABLI_PAR_MAX} placeholder="Nom ou service (facultatif)" autocomplete="off" bind:value={feuille.etabliPar} />
       <span class="aide">Vide au départ : rien n'est écrit sans vous. Gardé pour les sorties suivantes, sur ce poste.</span>
@@ -84,17 +84,17 @@
     overflow-wrap: anywhere;
   }
 
-  .champ {
+  .etabli-par {
     display: grid;
     gap: 4px;
     padding: 4px 0 0 38px;
   }
 
-  .champ .aide {
+  .etabli-par .aide {
     grid-column: 1;
   }
 
-  .champ input {
+  .etabli-par input {
     min-width: 0;
     min-height: 32px;
     padding: 4px 10px;
@@ -105,7 +105,7 @@
     font: inherit;
   }
 
-  .champ input:focus-visible {
+  .etabli-par input:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 1px;
   }

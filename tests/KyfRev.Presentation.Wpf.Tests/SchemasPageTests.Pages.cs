@@ -79,6 +79,7 @@ public sealed partial class SchemasPageTests
         // L'impression sort toutes les pages, une par feuille dans l'ordre des onglets, le nom de chacune en tête ; l'aperçu
         // s'ouvre sur la page montrée, et « Certaines » propose son numéro.
         scene.Script("[...document.querySelectorAll('.entete-lecture button')].find((b) => b.textContent.includes('Imprimer')).click()");
+        ContinuePrint(scene);
         UiThread.Until(() => model.Print.IsOpen, TimeSpan.FromSeconds(30));
         Assert.AreEqual("Imprimer « Réseau du lycée »", model.Print.Title);
         Assert.AreEqual("Réseau du lycée - Étage 1|Réseau du lycée - Étage 2|Réseau du lycée - Salle serveurs|Réseau du lycée - Site distant", string.Join("|", model.Print.Pictures.Select(picture => picture.Title)));

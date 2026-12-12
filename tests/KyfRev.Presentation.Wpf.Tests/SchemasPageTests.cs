@@ -643,6 +643,11 @@ public sealed partial class SchemasPageTests
         scene.Script("document.querySelector('li.carte').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 60, clientY: 60 }))");
         scene.WaitFor("document.querySelector('.menu[role=menu]') !== null");
         scene.Script("[...document.querySelectorAll('.menu [role=menuitem]')].find((entree) => entree.textContent.includes('Imprimer')).click()");
+        // D'abord ce que la feuille porte (52E) : cartouche et légende, cochés pour l'impression.
+        scene.WaitFor("document.querySelector('dialog[data-impression][open]') !== null");
+        Assert.AreEqual("true|true", TextOf(scene, "[...document.querySelectorAll('dialog[data-impression] input[type=checkbox]')].map((c) => c.checked).join('|')"));
+        Assert.IsFalse(model.Print.IsOpen, "la fenêtre de l'application attend « Continuer… »");
+        ContinuePrint(scene);
         UiThread.Until(() => model.Print.IsOpen, TimeSpan.FromSeconds(30));
         Assert.AreEqual("Imprimer « Réseau »", model.Print.Title);
         Assert.IsGreaterThanOrEqualTo(3000, Math.Max(model.Print.Picture!.PixelWidth, model.Print.Picture.PixelHeight), "assez fine pour le papier");
@@ -849,6 +854,13 @@ public sealed partial class SchemasPageTests
 
     private static string Tabs(IslandScene scene) =>
         JsonSerializer.Deserialize<string>(scene.Script("[...document.querySelectorAll('.pages .onglet')].map((o) => o.querySelector('.nom').textContent + (o.getAttribute('aria-selected') === 'true' ? '*' : '')).join('|')"))!;
+
+    /// <summary>La boîte « Imprimer le schéma » (52E) : « Continuer… » ouvre la fenêtre « Imprimer » de l'application.</summary>
+    private static void ContinuePrint(IslandScene scene)
+    {
+        scene.WaitFor("document.querySelector('dialog[data-impression][open] form') !== null");
+        scene.Script("document.querySelector('dialog[data-impression][open] form').requestSubmit()");
+    }
 
     /// <summary>
     /// Un clic droit sur <paramref name="selector"/> jusqu'à ce que le menu paraisse. Il ne se redonne qu'après avoir laissé
