@@ -31,6 +31,14 @@ public sealed partial class SchemasPageTests
         const string ports = "[...document.querySelectorAll('svg.canevas text')].map((t) => t.textContent.trim()).filter((t) => /^(\\d+\\/\\d+|eno\\d|vmnic\\d|WAN\\d|LAN\\d)( |$)/.test(t))";
         scene.WaitFor($"{ports}.length > 0");
         Assert.AreEqual("0", TextOf(scene, $"String({ports}.filter((t) => !/ · \\d+(,\\d)?[GM]$/.test(t)).length)"), TextOf(scene, $"{ports}.join(' | ')"));
+
+        // « Débit des faisceaux » est une option du menu Affichage, éteinte au départ.
+        scene.Script("document.querySelector('button[aria-label=Affichage]').click()");
+        const string option = "[...document.querySelectorAll('.menu-affichage label')].find((l) => l.textContent.includes('Débit des faisceaux'))?.querySelector('input')";
+        scene.WaitFor($"{option} !== undefined");
+        Assert.AreEqual("false", TextOf(scene, $"String({option}.checked)"));
+        scene.Script($"{option}.click()");
+        scene.WaitFor($"{option}.checked");
         scene.WaitFor("document.getAnimations().length === 0");
         scene.Picture($"schemas-pilule-{(theme == ThemeKind.Dark ? "sombre" : "clair")}{(narrow ? "-470" : string.Empty)}");
     }

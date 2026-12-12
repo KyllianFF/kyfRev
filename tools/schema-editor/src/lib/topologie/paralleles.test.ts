@@ -111,8 +111,8 @@ describe("câbles parallèles sans agrégat : un badge par bout (45A)", () => {
   it("des ports consécutifs dans l'ordre : une plage à chaque bout, une seule pilule sans préfixe", () => {
     const { s, liens } = construire(suite());
     expect(badges(s).map((e) => [e.cle, e.texte, e.lignes])).toEqual([
-      ["port-a", "1/1–4 · 4×1G", undefined],
-      ["port-b", "1/1–4 · 4×1G", undefined],
+      ["port-a", "1/1–4", undefined],
+      ["port-b", "1/1–4", undefined],
     ]);
     expect(pilules(s).map((e) => [e.texte, e.couleur])).toEqual([["Access · U 10", "#2563eb"]]);
     // Tout est porté par le premier câble ; les quatre sont du même faisceau, sans cercle.
@@ -125,14 +125,14 @@ describe("câbles parallèles sans agrégat : un badge par bout (45A)", () => {
 
   it("des noms longs, deux câbles seulement", () => {
     expect(badges(construire(suite("G1/0/", TRUNK), { prefixe: "G1/0/" }).s).map((e) => e.texte)).toEqual([
-      "G1/0/1–4 · 4×1G",
-      "G1/0/1–4 · 4×1G",
+      "G1/0/1–4",
+      "G1/0/1–4",
     ]);
     const deux = construire([
       ["1/1", "1/1", A10],
       ["1/2", "1/2", A10],
     ]).s;
-    expect(badges(deux).map((e) => e.texte)).toEqual(["1/1–2 · 2×1G", "1/1–2 · 2×1G"]);
+    expect(badges(deux).map((e) => e.texte)).toEqual(["1/1–2", "1/1–2"]);
     expect(pilules(deux)).toHaveLength(1);
   });
 
@@ -166,10 +166,10 @@ describe("câbles parallèles sans agrégat : un badge par bout (45A)", () => {
 describe("ports croisés ou non consécutifs : une pile dans l'ordre des câbles (45B)", () => {
   it("l'exemple de la demande : les lignes suivent les câbles de haut en bas", () => {
     const { s, liens } = construire(croises());
-    expect(bout(s, "port-a")?.lignes).toEqual(["1/4 · 1G", "1/1 · 1G", "1/2 · 1G", "1/3 · 1G"]);
-    expect(bout(s, "port-b")?.lignes).toEqual(["1/4 · 1G", "1/1 · 1G", "1/3 · 1G", "1/2 · 1G"]);
+    expect(bout(s, "port-a")?.lignes).toEqual(["1/4", "1/1", "1/2", "1/3"]);
+    expect(bout(s, "port-b")?.lignes).toEqual(["1/4", "1/1", "1/3", "1/2"]);
     // Le texte, pour un lecteur d'écran : les mêmes ports, à la suite.
-    expect(bout(s, "port-a")?.texte).toBe("1/4 · 1G, 1/1 · 1G, 1/2 · 1G, 1/3 · 1G");
+    expect(bout(s, "port-a")?.texte).toBe("1/4, 1/1, 1/2, 1/3");
     // C'est bien l'ordre qu'on voit : les câbles rangés par hauteur, et le port de chacun sur SW 1.
     const mise = page(s);
     const vus = [...mise.liens].sort((x, y) => (x.trace[0]?.y ?? 0) - (y.trace[0]?.y ?? 0)).map((l) => l.lien.id);
@@ -177,8 +177,8 @@ describe("ports croisés ou non consécutifs : une pile dans l'ordre des câbles
       const lien = liens.find((l) => l.id === id) as Lien;
       return s.equipements.flatMap((e) => e.interfaces).find((i) => i.id === lien[cote].interface)?.nom;
     };
-    expect(vus.map((id) => `${nomSur(id, "a")} · 1G`)).toEqual(bout(s, "port-a")?.lignes);
-    expect(vus.map((id) => `${nomSur(id, "b")} · 1G`)).toEqual(bout(s, "port-b")?.lignes);
+    expect(vus.map((id) => nomSur(id, "a"))).toEqual(bout(s, "port-a")?.lignes);
+    expect(vus.map((id) => nomSur(id, "b"))).toEqual(bout(s, "port-b")?.lignes);
     // Les câbles ont tous la même configuration : une seule pilule, sans préfixe.
     expect(pilules(s).map((e) => e.texte)).toEqual(["Access · U 10"]);
   });
@@ -189,7 +189,7 @@ describe("ports croisés ou non consécutifs : une pile dans l'ordre des câbles
       ["1/2", "1/2", A10],
       ["1/4", "1/4", A10],
     ]);
-    expect(lignesDe(bout(s, "port-a"))).toEqual(["1/1 · 1G", "1/2 · 1G", "1/4 · 1G"]);
+    expect(lignesDe(bout(s, "port-a"))).toEqual(["1/1", "1/2", "1/4"]);
   });
 
   it("la pile est un seul cadre, une ligne de 12 px par câble, à côté du faisceau", () => {
@@ -197,10 +197,10 @@ describe("ports croisés ou non consécutifs : une pile dans l'ordre des câbles
     const pile = bout(s, "port-a") as Etiquette;
     const cadre = cadreEtiquette(pile, 0);
     expect(cadre.y1 - cadre.y0).toBe(4 * 12 + 6);
-    expect(cadre.x1 - cadre.x0).toBeCloseTo("1/4 · 1G".length * 10 * 0.58 + 10, 5);
+    expect(cadre.x1 - cadre.x0).toBeCloseTo("1/4".length * 10 * 0.58 + 10, 5);
     const svg = dessinerSchema(s, { vue: vue("physique") });
     expect(svg).toMatch(/<rect [^>]*height="54\.0" rx="8\.0"/);
-    for (const ligne of ["1/4 · 1G", "1/1 · 1G", "1/2 · 1G", "1/3 · 1G"]) expect(svg).toContain(`>${ligne}</text>`);
+    for (const ligne of ["1/4", "1/1", "1/2", "1/3"]) expect(svg).toContain(`>${ligne}</text>`);
     // L'image est cadrée assez large pour la pile entière.
     const [, y] = (/viewBox="([^"]+)"/.exec(svg)?.[1] ?? "").split(" ").map(Number);
     expect(y).toBeLessThanOrEqual(cadre.y0 - 8);
@@ -214,8 +214,8 @@ describe("ports croisés ou non consécutifs : une pile dans l'ordre des câbles
       const lien = liens.find((l) => l.id === id) as Lien;
       return s.equipements.flatMap((e) => e.interfaces).find((i) => i.id === lien[cote].interface)?.nom;
     };
-    expect(bout(s, "port-a")?.lignes).toEqual(vus.map((id) => `${nomSur(id, "a")} · 1G`));
-    expect(bout(s, "port-b")?.lignes).toEqual(vus.map((id) => `${nomSur(id, "b")} · 1G`));
+    expect(bout(s, "port-a")?.lignes).toEqual(vus.map((id) => nomSur(id, "a")));
+    expect(bout(s, "port-b")?.lignes).toEqual(vus.map((id) => nomSur(id, "b")));
     // Les piles sont à côté du faisceau, pas sur un câble, et sous le bloc du nom de SW 1.
     const xs = mise.liens.map((l) => l.trace[0]?.x ?? 0);
     for (const e of badges(s)) {
@@ -227,22 +227,22 @@ describe("ports croisés ou non consécutifs : une pile dans l'ordre des câbles
 
   it("deux suites en sens inverse : celle qui descend s'écrit en pile (B2)", () => {
     const inverse = construire([1, 2, 3, 4].map((k) => [`1/${k}`, `1/${5 - k}`, A10] as Cable)).s;
-    expect(lignesDe(bout(inverse, "port-a"))).toEqual(["1/1–4 · 4×1G"]);
-    expect(lignesDe(bout(inverse, "port-b"))).toEqual(["1/4 · 1G", "1/3 · 1G", "1/2 · 1G", "1/1 · 1G"]);
+    expect(lignesDe(bout(inverse, "port-a"))).toEqual(["1/1–4"]);
+    expect(lignesDe(bout(inverse, "port-b"))).toEqual(["1/4", "1/3", "1/2", "1/1"]);
     // Deux câbles qui se croisent : même règle.
     const deux = construire([
       ["1/1", "1/2", A10],
       ["1/2", "1/1", A10],
     ]).s;
-    expect(lignesDe(bout(deux, "port-a"))).toEqual(["1/1–2 · 2×1G"]);
-    expect(lignesDe(bout(deux, "port-b"))).toEqual(["1/2 · 1G", "1/1 · 1G"]);
+    expect(lignesDe(bout(deux, "port-a"))).toEqual(["1/1–2"]);
+    expect(lignesDe(bout(deux, "port-b"))).toEqual(["1/2", "1/1"]);
   });
 
   it("les deux bouts descendent ensemble : rien n'est croisé, deux plages", () => {
     const { s } = construire([1, 2, 3, 4].map((k) => [`1/${5 - k}`, `1/${5 - k}`, A10] as Cable));
     expect(badges(s).map((e) => [e.texte, e.lignes])).toEqual([
-      ["1/1–4 · 4×1G", undefined],
-      ["1/1–4 · 4×1G", undefined],
+      ["1/1–4", undefined],
+      ["1/1–4", undefined],
     ]);
   });
 
@@ -253,8 +253,8 @@ describe("ports croisés ou non consécutifs : une pile dans l'ordre des câbles
       ["1/2", "1/3", A10],
       ["1/1", "1/2", A10],
     ]);
-    expect(lignesDe(bout(s, "port-a"))).toEqual(["1/1–4 · 4×1G"]);
-    expect(lignesDe(bout(s, "port-b"))).toEqual(["1/4 · 1G", "1/1 · 1G", "1/3 · 1G", "1/2 · 1G"]);
+    expect(lignesDe(bout(s, "port-a"))).toEqual(["1/1–4"]);
+    expect(lignesDe(bout(s, "port-b"))).toEqual(["1/4", "1/1", "1/3", "1/2"]);
   });
 });
 
@@ -267,8 +267,8 @@ describe("des configurations différentes : une pilule par configuration, avec s
       ["1/3 ↔ 1/2 : Access · U 20", "#b4530f"],
     ]);
     // Les badges de bout restent regroupés.
-    expect(bout(s, "port-a")?.lignes).toEqual(["1/4 · 1G", "1/1 · 1G", "1/2 · 1G", "1/3 · 1G"]);
-    expect(bout(s, "port-b")?.lignes).toEqual(["1/4 · 1G", "1/1 · 1G", "1/3 · 1G", "1/2 · 1G"]);
+    expect(bout(s, "port-a")?.lignes).toEqual(["1/4", "1/1", "1/2", "1/3"]);
+    expect(bout(s, "port-b")?.lignes).toEqual(["1/4", "1/1", "1/3", "1/2"]);
     // Chaque pilule est au premier câble de sa configuration.
     const mise = page(s);
     expect(liens.map((l) => (mise.etiquettes.get(l.id) ?? []).filter((e) => e.cle === "vlan").length)).toEqual([1, 0, 1, 1]);
@@ -278,12 +278,11 @@ describe("des configurations différentes : une pilule par configuration, avec s
     const { s } = construire(DIVERS);
     const mise = page(s);
     // Le haut du faisceau le long du trajet (ses bouts se posent sur l'icône, en éventail : 46A).
+    const haut = Math.min(...mise.liens.map((l) => l.trace[1]?.y ?? 0));
     const boites = pilules(s).map((e) => boiteEtiquette(e, 0));
     // De haut en bas comme les câbles, centrées l'une sous l'autre, 3 px entre deux, la dernière à 3 px du faisceau.
     expect(boites.map((b) => Math.round(b.y1 - b.y0))).toEqual([16, 16, 16]);
-    // Du côté resté libre : au-dessus du faisceau ou, comme ici où les badges « port · débit » sont au-dessus, en dessous.
-    const bas = Math.max(...mise.liens.map((l) => l.trace[1]?.y ?? 0));
-    expect(boites.map((b) => Math.round(b.y0 - bas))).toEqual([3, 22, 41]);
+    expect(boites.map((b) => Math.round(haut - b.y1))).toEqual([41, 22, 3]);
     expect(new Set(pilules(s).map((e) => Math.round(e.x))).size).toBe(1);
   });
 
@@ -295,7 +294,7 @@ describe("des configurations différentes : une pilule par configuration, avec s
       ["1/4", "1/4", TRUNK],
     ]);
     expect(pilules(s).map((e) => e.texte)).toEqual(["1/1–2 : Access · U 10", "1/3–4 : Trunk · U 999 · T 100,101"]);
-    expect(badges(s).map((e) => e.texte)).toEqual(["1/1–4 · 4×1G", "1/1–4 · 4×1G"]);
+    expect(badges(s).map((e) => e.texte)).toEqual(["1/1–4", "1/1–4"]);
   });
 
   it("un seul câble a une configuration : sa pilule dit lequel", () => {
@@ -374,7 +373,7 @@ describe("ce qui reste hors du faisceau", () => {
       ["vlan", "Access · U 10"],
     ]);
     // Les trois autres forment le faisceau : 1/1, 1/3, 1/4 ne se suivent plus, ils s'écrivent en pile.
-    expect(lignesDe(mise.etiquettes.get(liens[0]?.id ?? "")?.find((e) => e.cle === "port-a"))).toEqual(["1/1 · 1G", "1/3 · 1G", "1/4 · 1G"]);
+    expect(lignesDe(mise.etiquettes.get(liens[0]?.id ?? "")?.find((e) => e.cle === "port-a"))).toEqual(["1/1", "1/3", "1/4"]);
   });
 
   it("un câble dont un port a été déplacé à la main garde ses étiquettes ; déplacer le badge du faisceau ne le défait pas", () => {
@@ -388,7 +387,7 @@ describe("ce qui reste hors du faisceau", () => {
     mise = page(s);
     expect(mise.paralleles.size).toBe(3);
     const badge = mise.etiquettes.get(liens[0]?.id ?? "")?.find((e) => e.cle === "port-a");
-    expect(lignesDe(badge)).toEqual(["1/1 · 1G", "1/2 · 1G", "1/4 · 1G"]);
+    expect(lignesDe(badge)).toEqual(["1/1", "1/2", "1/4"]);
     expect(badge?.ancre).toBeDefined();
   });
 
@@ -415,8 +414,8 @@ describe("ce qui reste hors du faisceau", () => {
     expect([...mise.paralleles.keys()]).toEqual([liens[1]?.id, liens[2]?.id]);
     expect(mise.liens.filter((l) => l.cercle).map((l) => l.lien.id)).toEqual([liens[0]?.id]);
     expect((mise.etiquettes.get(liens[1]?.id ?? "") ?? []).filter((e) => e.genre === "port").map((e) => e.texte)).toEqual([
-      "1/2–3 · 2×1G",
-      "1/2–3 · 2×1G",
+      "1/2–3",
+      "1/2–3",
     ]);
   });
 
@@ -495,7 +494,7 @@ describe("draw.io : la pile de ports", () => {
     const { s, liens } = construire(croises());
     const fichier = ecrireDrawio(s, "kyfrev", vue("physique"));
     const cellule = new RegExp(`<object id="${liens[0]?.id}-port-a" label="([^"]*)"[^>]*><mxCell style="([^"]*)"[^>]*><mxGeometry [^>]*height="([^"]*)"`).exec(fichier);
-    expect(cellule?.[1]).toBe("1/4 · 1G&#10;1/1 · 1G&#10;1/2 · 1G&#10;1/3 · 1G");
+    expect(cellule?.[1]).toBe("1/4&#10;1/1&#10;1/2&#10;1/3");
     expect(cellule?.[2]).toContain("absoluteArcSize=1;arcSize=16;");
     expect(Number(cellule?.[3])).toBe(54);
     // Une pilule sur une ligne garde ses bouts ronds.

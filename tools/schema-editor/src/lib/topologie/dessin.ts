@@ -2213,6 +2213,7 @@ export function affichageDe(schema: Pick<Schema, "affichage">, v: Vue): Affichag
     annotations: choix.annotations ?? true,
     zones: choix.zones ?? true,
     flux: choix.flux ?? true,
+    debitFaisceaux: choix.debitFaisceaux ?? false,
   };
 }
 
@@ -2276,6 +2277,7 @@ export function mettreEnPage(
   options: { survol?: boolean; sansParalleles?: boolean } = {},
 ): MiseEnPage {
   const affichage = affichageDe(schema, v);
+  const debitFaisceaux = affichage.debitFaisceaux;
   const densite = densiteDe(schema);
   const [epure, detaille] = [densite === "epure", densite === "detaille"];
   const parId = new Map(schema.equipements.map((e) => [e.id, e]));
@@ -2456,8 +2458,9 @@ export function mettreEnPage(
         // Un seul débit pour le badge de l'agrégat : celui de tous ses câbles, ou aucun s'ils diffèrent.
         if (grappe.some((g) => elements.get(g.lien.id)?.debit !== porteur.debit)) delete porteur.debit;
       }
-      // Compté : « Po12 (G1/0/1–4) · 4×10G ».
+      // Compté, si le schéma le demande : « Po12 (G1/0/1–4) · 4×10G ». Sinon le badge d'un agrégat ne dit que ses ports.
       const nombre = grappe.reduce((n, g) => n + g.brins, 0);
+      if (nombre > 1 && !debitFaisceaux) delete porteur.debit;
       if (porteur.debit && nombre > 1) porteur.debitGroupe = `${nombre}×${porteur.debit}`;
       if (grappe.length > 1) {
         for (const g of grappe.slice(1)) {
@@ -2557,7 +2560,8 @@ export function mettreEnPage(
         return (compact ? plages(noms[k] ?? []) : (noms[k] ?? []).join("\n")) || undefined;
       }) as [string | undefined, string | undefined];
       // Un seul débit pour le badge du faisceau : celui de tous ses câbles, ou aucun s'ils diffèrent.
-      if (membres.some((g) => elements.get(g.lien.id)?.debit !== porteur.debit)) delete porteur.debit;
+      // Et seulement si le schéma le demande (« Débit des faisceaux »).
+      if (!debitFaisceaux || membres.some((g) => elements.get(g.lien.id)?.debit !== porteur.debit)) delete porteur.debit;
       else if (porteur.debit) porteur.debitGroupe = `${membres.length}×${porteur.debit}`;
       for (const g of membres.slice(1)) delete elements.get(g.lien.id)?.ports;
     }

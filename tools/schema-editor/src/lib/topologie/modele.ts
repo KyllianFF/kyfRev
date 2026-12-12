@@ -695,6 +695,8 @@ export type Affichage = {
   zones: boolean;
   /** Les flèches de services et flux (dépendance, flux, administration, authentification). */
   flux: boolean;
+  /** Le débit compté sur le badge d'un faisceau ou d'un agrégat (« 4×10G ») : une option, éteinte au départ. */
+  debitFaisceaux: boolean;
 };
 export const AFFICHAGES: { valeur: keyof Affichage; nom: string }[] = [
   { valeur: "ports", nom: "Noms des ports" },
@@ -704,6 +706,7 @@ export const AFFICHAGES: { valeur: keyof Affichage; nom: string }[] = [
   { valeur: "annotations", nom: "Notes, textes et flèches" },
   { valeur: "zones", nom: "Zones" },
   { valeur: "flux", nom: "Flèches de services et flux" },
+  { valeur: "debitFaisceaux", nom: "Débit des faisceaux (4×10G)" },
 ];
 
 /**

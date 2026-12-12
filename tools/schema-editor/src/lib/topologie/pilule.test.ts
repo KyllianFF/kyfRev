@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Etiquette, mettreEnPage, PLACE_DU_PORT } from "./dessin";
+import { affichageDe, type Etiquette, mettreEnPage, PLACE_DU_PORT } from "./dessin";
 import { debitCourt, debitDuLien, type Equipement, type Lien, type Schema, schemaVide } from "./modele";
 import { ajouterInterface, connecter, creerEquipement } from "./operations";
 import { vue } from "./vues";
@@ -80,7 +80,7 @@ describe("la pilule « port · débit »", () => {
     expect(ports(s)).toEqual([]);
   });
 
-  it("sur un faisceau, compte les câbles ; si leurs débits diffèrent, le badge n'en dit aucun", () => {
+  it("sur un faisceau, ne dit le débit que si le schéma le demande : compté, et aucun si les débits diffèrent", () => {
     const s = schemaVide("Faisceau");
     const a = creerEquipement(s, "switch", { x: 0, y: 0 });
     const b = creerEquipement(s, "switch", { x: 600, y: 0 });
@@ -92,6 +92,10 @@ describe("la pilule « port · débit »", () => {
     };
     const liens = ["1/1", "1/2"].map((nom) => connecter(s, bout(a, nom), bout(b, nom)));
     s.affichage = { ports: true };
+    // L'option est éteinte au départ : le badge du faisceau ne dit que ses ports.
+    expect(affichageDe(s, vue("physique")).debitFaisceaux).toBe(false);
+    expect(ports(s).map((e) => e.texte)).toEqual(["1/1–2", "1/1–2"]);
+    s.affichage = { ports: true, debitFaisceaux: true };
     expect(ports(s).map((e) => e.texte)).toEqual(["1/1–2 · 2×1G", "1/1–2 · 2×1G"]);
     (liens[1] as Lien).debit = 100;
     expect(ports(s).map((e) => e.texte)).toEqual(["1/1–2", "1/1–2"]);

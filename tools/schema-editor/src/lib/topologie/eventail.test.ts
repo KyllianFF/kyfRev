@@ -133,7 +133,7 @@ describe("quatre câbles entre deux switchs (46A) : l'éventail", () => {
 
   it("les badges du faisceau restent au-dessus de lui", () => {
     const badges = [...mise.etiquettes.values()].flat().filter((e) => e.genre === "port");
-    expect(badges.map((e) => e.texte)).toEqual(["1/1–4 · 4×1G", "1/1–4 · 4×1G"]);
+    expect(badges.map((e) => e.texte)).toEqual(["1/1–4", "1/1–4"]);
     // Au-dessus du câble du haut, comme sur la planche : jamais sur les câbles qui se rapprochent.
     for (const e of badges) expect(e.y).toBeLessThan(-24);
   });
