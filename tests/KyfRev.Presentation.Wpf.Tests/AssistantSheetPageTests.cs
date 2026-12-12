@@ -29,7 +29,7 @@ public sealed class AssistantSheetPageTests
     {
         private readonly UiThread _ui = new();
 
-        public Scene(double width, ThemeKind theme, bool silent = true, string sheet = Sheet)
+        public Scene(double width, ThemeKind theme, bool silent = true, string sheet = Sheet, bool splits = false)
         {
             Vault = new ReadingVault(sheet, passage: false);
             Store.Stored = new MachinePreferences
@@ -48,7 +48,10 @@ public sealed class AssistantSheetPageTests
                     () => page()?.Reading?.Title ?? string.Empty,
                     () => page()?.Editor is { } editor ? editor.CurrentTextAsync() : Task.FromResult<string?>(null),
                     (excerpt, text) => page()?.Editor is { } editor ? editor.ReplaceExcerptAsync(excerpt, text) : Task.FromResult(false),
-                    () => page()?.Editor?.UndoCommand.Execute(null))));
+                    () => page()?.Editor?.UndoCommand.Execute(null))
+                {
+                    Split = splits ? AssistantSplitting.Target(page, Vault.App.Sheets, Vault.App.Folders) : null,
+                }));
             Page.LoadCommand.Execute(null);
             UiThread.Until(() => !Page.IsLoading);
             SheetPage = new SheetPage { DataContext = Page, Width = width, Height = 760 };
@@ -335,6 +338,82 @@ public sealed class AssistantSheetPageTests
         TestShell.Flush();
         Assert.IsFalse(compare.IsVisible);
         Assert.AreEqual(Long, scene.Text);
+    }
+
+    private const string Wide = "Le routage.\n\n## Router-on-a-stick\n\nUn seul port.\n\n## Pannes fréquentes\n\nTrunk absent.\n\n## Commandes\n\nshow vlan.\n";
+
+    [STATestMethod]
+    [DataRow(1280, ThemeKind.Light)]
+    [DataRow(1280, ThemeKind.Dark)]
+    [DataRow(470, ThemeKind.Light)]
+    [DataRow(470, ThemeKind.Dark)]
+    public void Splitting_creates_the_sheets_in_their_folders_and_the_page_reads_what_is_left(int width, ThemeKind theme)
+    {
+        using var scene = new Scene(width, theme, sheet: Wide, splits: true);
+        var name = "assistant-decouper-" + width + "-" + (theme == ThemeKind.Dark ? "sombre" : "clair");
+        var pane = width < 880 ? scene.SheetPage.AssistantDrawer : scene.SheetPage.AssistantSide;
+        var folder = string.Join('/', scene.Vault.App.Sheets.Open(scene.Page.SheetId).Value.Path.Split('/').Skip(1).SkipLast(1));
+
+        scene.Assistant.IsOpen = true;
+        TestShell.Flush();
+        Assert.IsTrue(pane.ChoiceSplit.IsVisible);
+        scene.Assistant.SplitCommand.Execute(null);
+        UiThread.Until(() => scene.Engine.Asked.Count == 1);
+
+        var asked = scene.Engine.Asked.Single().Content;
+        StringAssert.Contains(asked, "0. (début de la fiche) (reste)\n1. Router-on-a-stick\n2. Pannes fréquentes\n3. Commandes\n", StringComparison.Ordinal);
+        StringAssert.Contains(asked, "Dossier actuel : " + AssistantSplit.NameOf(folder) + "\n", StringComparison.Ordinal);
+        StringAssert.Contains(asked, "Dossiers existants :", StringComparison.Ordinal);
+        scene.Engine.Answers(AssistantAnswer.Of("{\"fiches\":[{\"titre\":\"Dépanner le routage\",\"parties\":[2,3],\"dossier\":\"Réseau/Dépannage\"}],\"dossier\":" + JsonSerializer.Serialize(folder) + "}"));
+        TestShell.Flush();
+
+        Assert.IsTrue(pane.SplitPanel.IsVisible && pane.SplitApplyButton.IsVisible && pane.SplitCancelButton.IsVisible);
+        Assert.AreEqual(2, pane.SplitCardsList.Items.Count);
+        Assert.AreEqual("Découper · 1 fiche", pane.SplitApplyButton.Content);
+        Assert.AreEqual(AssistantText.SplitIntro(2), pane.SplitIntroLine.Text);
+        scene.Capture(name);
+
+        pane.SplitApplyButton.Command.Execute(null);
+        UiThread.Until(() => scene.Page.Done is not null || scene.Page.Problem is not null);
+
+        Assert.AreEqual(AssistantText.SplitDone(1, null), scene.Page.Done);
+        Assert.IsFalse(scene.Page.IsWriting || scene.Assistant.IsOpen, "la page est revenue à la lecture de ce qui reste");
+        var rest = scene.Vault.App.Sheets.Open(scene.Page.SheetId).Value.Body;
+        StringAssert.Contains(rest, "Un seul port.", StringComparison.Ordinal);
+        Assert.DoesNotContain("Trunk absent", rest);
+        Assert.DoesNotContain("show vlan", rest);
+        CollectionAssert.Contains(scene.Vault.App.Folders.Folders().Value.ToList(), "Réseau/Dépannage", "le dossier à créer l'a été");
+        scene.Capture(name + "-fait");
+    }
+
+    [STATestMethod]
+    public void One_subject_only_moves_the_sheet_to_the_advised_folder()
+    {
+        using var scene = new Scene(1280, ThemeKind.Light, silent: false, sheet: Wide, splits: true);
+        var pane = scene.SheetPage.AssistantSide;
+        scene.Assistant.IsOpen = true;
+        TestShell.Flush();
+
+        scene.Assistant.SplitCommand.Execute(null);
+        UiThread.Until(() => scene.Assistant.IsConfirming);
+        TestShell.Flush();
+        Assert.IsTrue(scene.SheetPage.ConfirmFoldersRow.IsVisible, "la fenêtre dit que les noms des dossiers partent aussi");
+        Assert.AreEqual(scene.Assistant.ConfirmFolders, scene.SheetPage.ConfirmFoldersCount.Text);
+        scene.Capture("assistant-decouper-premier-envoi-1280-clair");
+        scene.SheetPage.AssistantConfirm.Close(DialogChoice.Primary);
+        UiThread.Until(() => scene.Engine.Asked.Count == 1);
+        scene.Engine.Answers(AssistantAnswer.Of("{\"fiches\":[],\"dossier\":\"Réseau\"}"));
+        TestShell.Flush();
+
+        Assert.AreEqual(1, pane.SplitCardsList.Items.Count);
+        Assert.IsFalse(pane.SplitFootLine.IsVisible || scene.Assistant.SplitCards[0].HasPartsNote, "un seul sujet : rien à dire des parties");
+        Assert.AreEqual((AssistantText.SplitMove, AssistantText.SplitLeave), (pane.SplitApplyButton.Content, pane.SplitCancelButton.Content));
+        scene.Capture("assistant-decouper-un-sujet-1280-clair");
+        pane.SplitApplyButton.Command.Execute(null);
+        UiThread.Until(() => scene.Page.Done is not null || scene.Page.Problem is not null);
+
+        Assert.AreEqual(AssistantText.SplitDone(0, "Réseau"), scene.Page.Done);
+        StringAssert.Contains(scene.Vault.App.Sheets.Open(scene.Page.SheetId).Value.Path, "/Réseau/", StringComparison.Ordinal);
     }
 
     [STATestMethod]

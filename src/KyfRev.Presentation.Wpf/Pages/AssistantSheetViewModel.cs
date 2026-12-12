@@ -36,6 +36,9 @@ public enum AssistantPhase
 
     /// <summary>Les blocs pris viennent d'être écrits.</summary>
     Rewritten,
+
+    /// <summary>Les coupes et les dossiers proposés sont à l'écran.</summary>
+    Splitting,
 }
 
 /// <summary>La fiche en cours d'écriture, vue par l'assistant : son titre, son texte, et la façon d'y écrire.</summary>
@@ -48,6 +51,9 @@ public sealed record AssistantSheetTarget(Func<string?> Root, Func<string> Title
 {
     /// <summary>Les textes auxquels tiennent les passages et les définitions de la fiche : récrire leur bloc les détache.</summary>
     public Func<IReadOnlyList<string>> Anchors { get; init; } = () => [];
+
+    /// <summary>Découper et ranger la fiche par le coffre ; rien : le choix n'est pas offert.</summary>
+    public AssistantSplitTarget? Split { get; init; }
 }
 
 /// <summary>Un filtre du volet : toutes les cartes, ou une famille.</summary>
@@ -202,6 +208,8 @@ public sealed partial class AssistantSheetViewModel : ObservableObject, IDisposa
     [NotifyPropertyChangedFor(nameof(IsRewritten))]
     [NotifyPropertyChangedFor(nameof(CanChooseAgain))]
     [NotifyPropertyChangedFor(nameof(CanValidateRewrite))]
+    [NotifyPropertyChangedFor(nameof(IsSplitting))]
+    [NotifyPropertyChangedFor(nameof(CanApplySplit))]
     [NotifyPropertyChangedFor(nameof(IsEmpty))]
     [NotifyPropertyChangedFor(nameof(IsFailed))]
     [NotifyCanExecuteChangedFor(nameof(StopCommand))]
@@ -306,8 +314,9 @@ public sealed partial class AssistantSheetViewModel : ObservableObject, IDisposa
     {
         _asking?.Cancel();
         IsOpen = false;
-        if (Phase is AssistantPhase.Asking or AssistantPhase.Confirming or AssistantPhase.Choosing or AssistantPhase.Comparing or AssistantPhase.Rewritten)
+        if (Phase is AssistantPhase.Asking or AssistantPhase.Confirming or AssistantPhase.Choosing or AssistantPhase.Comparing or AssistantPhase.Rewritten or AssistantPhase.Splitting)
         {
+            ForgetSplit();
             // Une comparaison quittée ne revient pas : elle visait le texte d'alors, et l'éditeur n'est plus là pour défaire.
             ForgetRewrite();
             _rewritten = 0;
@@ -336,13 +345,18 @@ public sealed partial class AssistantSheetViewModel : ObservableObject, IDisposa
     [RelayCommand]
     private async Task AskAsync()
     {
-        if (!IsAvailable || Phase is AssistantPhase.Asking or AssistantPhase.Confirming or AssistantPhase.Comparing)
+        if (!IsAvailable || Phase is AssistantPhase.Asking or AssistantPhase.Confirming or AssistantPhase.Comparing or AssistantPhase.Splitting)
         {
             return;
         }
-        if (!_wantsRewrite)
+        if (!_wantsRewrite && !_wantsSplit)
         {
             Clear();
+        }
+        // Découper lit le fichier : la fiche est enregistrée avant, et le texte envoyé est le sien.
+        if (_wantsSplit && !await ReadSplitSourceAsync().ConfigureAwait(true))
+        {
+            return;
         }
         if (await _sheet.Text().ConfigureAwait(true) is not { } text)
         {
@@ -356,9 +370,11 @@ public sealed partial class AssistantSheetViewModel : ObservableObject, IDisposa
         }
         var preferences = _machine.Current;
         _text = text;
-        _request = _wantsRewrite
-            ? AssistantRewrite.Request(preferences.AssistantTexts, _sheet.Title(), text)
-            : AssistantProposals.Request(preferences.AssistantTexts, _sheet.Title(), text);
+        _request = _wantsSplit && _source is { } source
+            ? AssistantSplit.Request(preferences.AssistantTexts, _sheet.Title(), text, source.Parts, source.Folder, source.Folders)
+            : _wantsRewrite
+                ? AssistantRewrite.Request(preferences.AssistantTexts, _sheet.Title(), text)
+                : AssistantProposals.Request(preferences.AssistantTexts, _sheet.Title(), text);
         if (AssistantAccess.AsksBeforeSending(preferences, _sheet.Root() ?? string.Empty))
         {
             var about = AssistantContexts.Of(preferences.AssistantTexts, AssistantContextKind.AboutMe);
@@ -367,6 +383,8 @@ public sealed partial class AssistantSheetViewModel : ObservableObject, IDisposa
             ConfirmInstructionsWords = AssistantText.WordCount(WordsOf(_request.Instructions) - WordsOf(about));
             ConfirmHasAbout = about.Length > 0;
             ConfirmAboutWords = AssistantText.WordCount(WordsOf(about));
+            ConfirmHasFolders = _wantsSplit;
+            ConfirmFolders = AssistantText.NameCount(_wantsSplit ? _source?.Folders.Count ?? 0 : 0);
             ConfirmExact = _request.Instructions + "\n\n" + _request.Content;
             ShowsExact = false;
             Silence = false;
@@ -564,6 +582,11 @@ public sealed partial class AssistantSheetViewModel : ObservableObject, IDisposa
                 return;
             }
             Fail(AssistantText.FailureTitle(answer.Failure), AssistantText.FailureHelp(answer.Failure), answer.Failure is AssistantFailure.NotFound or AssistantFailure.NotSignedIn);
+            return;
+        }
+        if (_wantsSplit)
+        {
+            ShowSplit(answer.Text);
             return;
         }
         if (_wantsRewrite)

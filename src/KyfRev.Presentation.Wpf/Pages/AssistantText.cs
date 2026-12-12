@@ -105,6 +105,7 @@ public static class AssistantText
         AssistantContextKind.Common => "Consignes communes",
         AssistantContextKind.Sheet => "Toute la fiche",
         AssistantContextKind.Rewrite => "Réécrire la fiche",
+        AssistantContextKind.Split => "Découper et ranger",
         AssistantContextKind.Selection => "Un passage choisi",
         AssistantContextKind.Schema => "Schéma réseau",
         _ => "À propos de moi",
@@ -116,6 +117,7 @@ public static class AssistantText
         AssistantContextKind.Common => "Rôle, langue, syntaxe des fiches, ne rien inventer.",
         AssistantContextKind.Sheet => "Quelles propositions faire, combien, sous quelle forme.",
         AssistantContextKind.Rewrite => "Comment récrire une fiche entière, et ce qu'il faut laisser.",
+        AssistantContextKind.Split => "Quand découper une fiche, et comment nommer ses parts.",
         AssistantContextKind.Selection => "Ne toucher qu'à ce qui est demandé.",
         AssistantContextKind.Schema => "Sécurité et lisibilité.",
         _ => "Votre formation et votre niveau, si vous voulez. Vide au départ.",
@@ -190,6 +192,104 @@ public static class AssistantText
 
     /// <summary>Ce que fait le deuxième choix.</summary>
     public const string ChoiceRewriteHelp = "Une version entière, à comparer bloc par bloc.";
+
+    /// <summary>Le troisième choix du volet.</summary>
+    public const string ChoiceSplit = "Découper et ranger";
+
+    /// <summary>Ce que fait le troisième choix.</summary>
+    public const string ChoiceSplitHelp = "Plusieurs fiches, chacune dans son dossier.";
+
+    /// <summary>Un seul sujet, mais un dossier conseillé.</summary>
+    public const string SplitOneSubject = "Un seul sujet : rien à découper. Cette fiche serait mieux rangée ici :";
+
+    /// <summary>Un seul sujet, bien rangé : son titre.</summary>
+    public const string SplitNothing = "Un seul sujet : rien à découper.";
+
+    /// <summary>Un seul sujet, bien rangé : la suite.</summary>
+    public const string SplitNothingHelp = "Et la fiche est déjà dans le dossier qui lui convient.";
+
+    /// <summary>La fiche d'origine.</summary>
+    public const string SplitStays = "reste cette fiche";
+
+    /// <summary>Une fiche créée.</summary>
+    public const string SplitKeepsStep = "garde l'étape";
+
+    /// <summary>Le dossier d'une carte n'existe pas encore.</summary>
+    public const string SplitNewFolder = "Ce dossier sera créé.";
+
+    /// <summary>Sous les cartes.</summary>
+    public const string SplitFoot = "Une partie qui porte un passage ou une définition reste dans la fiche. Les liens [[…]] vers la fiche continuent d'y mener.";
+
+    /// <summary>Range la fiche sans la découper.</summary>
+    public const string SplitMove = "Déplacer la fiche";
+
+    /// <summary>Ne range pas la fiche.</summary>
+    public const string SplitLeave = "Laisser";
+
+    /// <summary>Le titre d'une fiche à créer, pour le lecteur d'écran.</summary>
+    public const string SplitTitleBox = "Titre de la fiche";
+
+    /// <summary>La case d'une fiche à créer, pour le lecteur d'écran.</summary>
+    public const string SplitTake = "Créer cette fiche";
+
+    /// <summary>Le dossier d'une carte, pour le lecteur d'écran.</summary>
+    public const string SplitFolderBox = "Dossier";
+
+    /// <summary>Le découpage n'a pas pu se faire.</summary>
+    public const string SplitFailed = "La fiche n'a pas été découpée";
+
+    /// <summary>Dans la fenêtre d'avant l'envoi.</summary>
+    public const string ConfirmFolders = "Les noms de vos dossiers";
+
+    /// <summary>« L'assistant voit 3 sujets dans cette fiche… ».</summary>
+    public static string SplitIntro(int subjects) =>
+        string.Create(CultureInfo.CurrentCulture, $"L'assistant voit {subjects:N0} sujets dans cette fiche. Chaque fiche cochée est créée avec les mêmes étiquettes, et garde l'étape.");
+
+    /// <summary>« Garde : A, B. ».</summary>
+    public static string SplitKeeps(IReadOnlyList<string> titles)
+    {
+        ArgumentNullException.ThrowIfNull(titles);
+        return titles.Count == 0 ? "Garde le début de la fiche." : "Garde : " + string.Join(", ", titles) + ".";
+    }
+
+    /// <summary>« Prend : « A », « B ». ».</summary>
+    public static string SplitTakes(IReadOnlyList<string> titles)
+    {
+        ArgumentNullException.ThrowIfNull(titles);
+        return "Prend : " + string.Join(", ", titles.Select(title => "« " + title + " »")) + ".";
+    }
+
+    /// <summary>« Découper · 2 fiches » : court, pour tenir dans le volet.</summary>
+    public static string SplitApply(int sheets) => sheets switch
+    {
+        0 => "Découper et ranger",
+        1 => "Découper · 1 fiche",
+        _ => string.Create(CultureInfo.CurrentCulture, $"Découper · {sheets:N0} fiches"),
+    };
+
+    /// <summary>« 2 fiches créées, fiche rangée dans « Network ». ».</summary>
+    public static string SplitDone(int created, string? movedTo)
+    {
+        var made = created switch
+        {
+            0 => string.Empty,
+            1 => "1 fiche créée",
+            _ => string.Create(CultureInfo.CurrentCulture, $"{created:N0} fiches créées"),
+        };
+        var moved = movedTo is null ? string.Empty : "fiche rangée dans « " + AssistantSplit.NameOf(movedTo) + " »";
+        var text = made.Length > 0 && moved.Length > 0 ? made + ", " + moved : made + moved;
+        return text.Length == 0 ? string.Empty : char.ToUpper(text[0], CultureInfo.CurrentCulture) + text[1..] + ".";
+    }
+
+    /// <summary>« Network / 3 - Routage », « (racine) », « … · nouveau ».</summary>
+    public static string FolderLabel(string folder, bool isNew)
+    {
+        ArgumentNullException.ThrowIfNull(folder);
+        return AssistantSplit.NameOf(folder).Replace("/", " / ", StringComparison.Ordinal) + (isNew ? " · nouveau" : string.Empty);
+    }
+
+    /// <summary>« 14 noms ».</summary>
+    public static string NameCount(int count) => count == 1 ? "1 nom" : string.Create(CultureInfo.CurrentCulture, $"{count:N0} noms");
 
     /// <summary>Ramène aux choix du volet.</summary>
     public const string ChooseAgain = "Autre demande";

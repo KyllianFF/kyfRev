@@ -84,10 +84,11 @@ public sealed class ReviewNavigation : IReviewOpener
     private readonly SheetSharingViewModel? _sharing;
     private readonly KyfRev.Presentation.Wpf.Printing.IPrintService? _printing;
     private readonly IAssistantEngine? _assistant;
+    private readonly FolderUseCases? _folders;
     private ShellViewModel? _shell;
 
     /// <summary>La navigation, sur les cas d'usage des fiches, des révisions et des rappels, et la séance gardée sur ce poste.</summary>
-    public ReviewNavigation(SheetUseCases sheets, AnnotationUseCases annotations, ReviewUseCases reviews, ReminderUseCases reminders, VaultUseCases vaults, IStudySessionStore sessions, TimeProvider time, IExternalLinks links, EditingUseCases editing, EditorEnvironment environment, SettingsUseCases? settings = null, ISpeech? speech = null, MachineSettings? machine = null, SheetSharingViewModel? sharing = null, KyfRev.Presentation.Wpf.Printing.IPrintService? printing = null, IAssistantEngine? assistant = null)
+    public ReviewNavigation(SheetUseCases sheets, AnnotationUseCases annotations, ReviewUseCases reviews, ReminderUseCases reminders, VaultUseCases vaults, IStudySessionStore sessions, TimeProvider time, IExternalLinks links, EditingUseCases editing, EditorEnvironment environment, SettingsUseCases? settings = null, ISpeech? speech = null, MachineSettings? machine = null, SheetSharingViewModel? sharing = null, KyfRev.Presentation.Wpf.Printing.IPrintService? printing = null, IAssistantEngine? assistant = null, FolderUseCases? folders = null)
     {
         ArgumentNullException.ThrowIfNull(sheets);
         ArgumentNullException.ThrowIfNull(reviews);
@@ -105,6 +106,7 @@ public sealed class ReviewNavigation : IReviewOpener
         _sharing = sharing;
         _printing = printing;
         _assistant = assistant;
+        _folders = folders;
         _editing = editing;
         _environment = environment;
         _links = links;
@@ -317,6 +319,7 @@ public sealed class ReviewNavigation : IReviewOpener
                     () => page()?.Editor?.UndoCommand.Execute(null))
                 {
                     Anchors = () => page()?.Passages.Where(entry => entry.IsPassage).Select(entry => entry.Annotation.Anchor.Exact).ToList() ?? [],
+                    Split = _folders is null ? null : AssistantSplitting.Target(page, _sheets, _folders),
                 },
                 OpenAssistantSettings);
 

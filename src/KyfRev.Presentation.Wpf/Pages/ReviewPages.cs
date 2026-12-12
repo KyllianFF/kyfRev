@@ -509,6 +509,12 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
     /// <summary>Hauteur du tiroir de l'assistant.</summary>
     public const double AssistantDrawerHeight = 250;
 
+    /// <summary>La hauteur du tiroir quand il montre les fiches à créer (rangée 48B) : il lui faut une carte entière.</summary>
+    public const double AssistantSplitDrawerHeight = 340;
+
+    /// <summary>La hauteur du tiroir de l'assistant.</summary>
+    public double AssistantDrawerSize => Assistant is { IsSplitting: true } ? AssistantSplitDrawerHeight : AssistantDrawerHeight;
+
     /// <summary>L'assistant de la fiche en écriture (rangée 47A) ; rien : aucun bouton, aucun volet.</summary>
     public AssistantSheetViewModel? Assistant
     {
@@ -518,8 +524,9 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
             field = value;
             value?.PropertyChanged += (_, e) =>
             {
-                if (e.PropertyName is nameof(AssistantSheetViewModel.IsOpen) or nameof(AssistantSheetViewModel.IsNarrow) or nameof(AssistantSheetViewModel.IsComparing))
+                if (e.PropertyName is nameof(AssistantSheetViewModel.IsOpen) or nameof(AssistantSheetViewModel.IsNarrow) or nameof(AssistantSheetViewModel.IsComparing) or nameof(AssistantSheetViewModel.IsSplitting))
                 {
+                    OnPropertyChanged(nameof(AssistantDrawerSize));
                     OnPropertyChanged(nameof(ShowsAssistantCompare));
                     OnPropertyChanged(nameof(ShowsAssistantSide));
                     OnPropertyChanged(nameof(ShowsAssistantDrawer));
@@ -2076,11 +2083,14 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
     }
 
     /// <summary>Le message se montre à nouveau, même identique à un message refermé entre-temps.</summary>
-    private void ShowDone(string message)
+    internal void ShowDone(string message)
     {
         Done = null;
         Done = message;
     }
+
+    /// <summary>Ce qui n'a pas pu se faire se dit au-dessus du texte.</summary>
+    internal void ShowProblem(string message) => Problem = message;
 
     /// <summary>Écrit dans le texte le dessin, la formule ou le lien composé dans une saisie encore ouverte, s'il y a quelque chose.</summary>
     private static void InsertWhatIsComposed(SheetEditorViewModel editor)

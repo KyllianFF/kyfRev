@@ -60,7 +60,7 @@ public sealed class AssistantSheetTests
     {
         private readonly Stack<string> _before = new();
 
-        public Scene(bool allowed = true, bool silent = true, string root = Root, Action? settings = null, IReadOnlyList<string>? anchors = null)
+        public Scene(bool allowed = true, bool silent = true, string root = Root, Action? settings = null, IReadOnlyList<string>? anchors = null, AssistantSplitSource? split = null)
         {
             Store.Stored = new MachinePreferences
             {
@@ -68,7 +68,16 @@ public sealed class AssistantSheetTests
                 AssistantVaults = NamedValues.None.With(Root, silent ? AssistantAccess.Silent : AssistantAccess.Allowed),
             };
             Machine = new MachineSettings(Store);
-            var target = new AssistantSheetTarget(() => root.Length == 0 ? null : root, () => "Routage", () => Task.FromResult<string?>(Text), Replace, () => Text = _before.Pop()) { Anchors = () => anchors ?? [] };
+            var target = new AssistantSheetTarget(() => root.Length == 0 ? null : root, () => "Routage", () => Task.FromResult<string?>(Text), Replace, () => Text = _before.Pop())
+            {
+                Anchors = () => anchors ?? [],
+                Split = split is null ? null : new AssistantSplitTarget(() => Task.FromResult(SplitSource), (groups, folder) =>
+                {
+                    Applied.Add((groups, folder));
+                    return Task.FromResult(ApplyError);
+                }),
+            };
+            SplitSource = split;
             Model = new AssistantSheetViewModel(Machine, Engine, target, settings);
         }
 
@@ -77,6 +86,12 @@ public sealed class AssistantSheetTests
         public MachineSettings Machine { get; }
 
         public FakeAssistantEngine Engine { get; } = new();
+
+        public AssistantSplitSource? SplitSource { get; set; }
+
+        public List<(IReadOnlyList<SheetSplitGroup> Groups, string? Folder)> Applied { get; } = [];
+
+        public string? ApplyError { get; set; }
 
         public string? Text { get; set; } = Sheet;
 
@@ -562,6 +577,156 @@ public sealed class AssistantSheetTests
         StringAssert.Contains(model.ConfirmExact, AssistantContexts.DefaultOf(AssistantContextKind.Rewrite), StringComparison.Ordinal);
         model.AnswerConfirmCommand.Execute(true);
         Assert.AreEqual(AssistantRewrite.Request(scene.Machine.Current.AssistantTexts, "Routage", Sheet), scene.Engine.Asked.Single());
+    }
+
+    private static readonly AssistantSplitSource Source = new(
+        [new(0, string.Empty, 12, false), new(1, "Router-on-a-stick", 40, false), new(2, "Switch de niveau 3", 30, true), new(3, "Pannes", 25, false), new(4, "Commandes", 20, false)],
+        "Network",
+        ["Network", "Network/6 - Dépannage"]);
+
+    private const string SplitAnswer =
+        """{"fiches":[{"titre":"Dépanner","parties":[3,4],"dossier":"Network/6 - Dépannage"},{"titre":"VRRP","parties":[1],"dossier":"Network/7 - HA"}],"dossier":"Network/3 - Routage"}""";
+
+    [TestMethod]
+    public void Splitting_shows_a_card_per_sheet_and_nothing_moves_before_the_button()
+    {
+        using var without = new Scene();
+        without.Model.IsOpen = true;
+        Assert.IsFalse(without.Model.CanSplit);
+        without.Model.SplitCommand.Execute(null);
+        Assert.IsTrue(without.Model.IsChoosing, "sans coffre pour découper, le choix n'existe pas");
+
+        using var scene = new Scene(split: Source);
+        var model = scene.Model;
+        model.IsOpen = true;
+        Assert.IsTrue(model.CanSplit);
+
+        model.SplitCommand.Execute(null);
+
+        Assert.IsTrue(model.IsAsking && model.WantsSplit && !model.WantsRewrite);
+        Assert.AreEqual(AssistantSplit.Request(scene.Machine.Current.AssistantTexts, "Routage", Sheet, Source.Parts, "Network", Source.Folders), scene.Engine.Asked.Single());
+        scene.Engine.Answers(AssistantAnswer.Of(SplitAnswer));
+        Assert.IsTrue(model.IsSplitting);
+        Assert.IsFalse(model.CanChooseAgain || model.CanAskAgain);
+        Assert.AreEqual((AssistantText.ChoiceSplit, AssistantText.SplitIntro(3), "Découper · 2 fiches", AssistantText.RewriteCancel, true), (model.Header, model.SplitIntro, model.SplitLabel, model.SplitCancelLabel, model.CanApplySplit));
+        Assert.HasCount(3, model.SplitCards);
+        var (original, repair, vrrp) = (model.SplitCards[0], model.SplitCards[1], model.SplitCards[2]);
+        Assert.AreEqual((true, false, "Routage", "Garde : Switch de niveau 3.", AssistantText.SplitStays, false), (original.IsOriginal, original.IsNewSheet, original.Title, original.PartsNote, original.Note, original.IsChosen));
+        Assert.AreEqual(("Network/3 - Routage", true, "Network / 3 - Routage · nouveau"), (original.Folder.Value, original.IsNewFolder, original.Folder.Label));
+        Assert.AreEqual(("Dépanner", "Prend : « Pannes », « Commandes ».", AssistantText.SplitKeepsStep, true, false), (repair.Title, repair.PartsNote, repair.Note, repair.IsChosen, repair.IsNewFolder));
+        string[] listed = ["(racine)", "Network", "Network / 6 - Dépannage"];
+        CollectionAssert.AreEqual(listed, repair.Folders.Select(folder => folder.Label).ToArray());
+        Assert.IsTrue(vrrp.IsNewFolder && vrrp.Folders.Contains(vrrp.Folder), "un dossier à créer est dans sa liste, marqué « nouveau »");
+        Assert.IsEmpty(scene.Applied);
+
+        model.SplitCommand.Execute(null);
+        model.ChooseAgainCommand.Execute(null);
+        Assert.IsTrue(model.IsSplitting);
+        vrrp.IsChosen = false;
+        Assert.AreEqual("Découper · 1 fiche", model.SplitLabel);
+        repair.IsChosen = false;
+        Assert.AreEqual((AssistantText.SplitMove, true), (model.SplitLabel, model.CanApplySplit), "plus de fiche à créer : il reste à ranger celle-ci");
+        original.Folder = original.Folders.Single(folder => folder.Value == "Network");
+        Assert.AreEqual((AssistantText.SplitApply(0), false), (model.SplitLabel, model.CanApplySplit));
+        model.ApplySplitCommand.Execute(null);
+        Assert.IsTrue(model.IsSplitting);
+        Assert.IsEmpty(scene.Applied);
+
+        repair.IsChosen = true;
+        repair.Title = " Dépannage ";
+        model.ApplySplitCommand.Execute(null);
+
+        var (groups, folder) = scene.Applied.Single();
+        Assert.IsNull(folder, "la fiche qui reste ne change pas de dossier");
+        Assert.AreEqual(("Dépannage", "Network/6 - Dépannage", "3,4"), (groups.Single().Title, groups.Single().Folder, string.Join(',', groups.Single().Parts)));
+        Assert.AreEqual((AssistantPhase.Idle, false, 0), (model.Phase, model.IsOpen, model.SplitCards.Count));
+    }
+
+    [TestMethod]
+    public void One_subject_only_offers_a_folder_and_each_dead_end_is_said()
+    {
+        using var scene = new Scene(split: Source);
+        var model = scene.Model;
+        model.IsOpen = true;
+
+        model.SplitCommand.Execute(null);
+        scene.Engine.Answers(AssistantAnswer.Of("{\"fiches\":[],\"dossier\":\"Network/6 - Dépannage\"}"));
+        Assert.IsTrue(model.IsSplitting);
+        Assert.AreEqual((1, AssistantText.SplitOneSubject, AssistantText.SplitLeave, AssistantText.SplitMove, string.Empty), (model.SplitCards.Count, model.SplitIntro, model.SplitCancelLabel, model.SplitLabel, model.SplitCards[0].PartsNote));
+        model.ApplySplitCommand.Execute(null);
+        Assert.AreEqual((0, "Network/6 - Dépannage"), (scene.Applied.Single().Groups.Count, scene.Applied.Single().Folder));
+
+        model.IsOpen = true;
+        model.SplitCommand.Execute(null);
+        scene.Engine.Answers(AssistantAnswer.Of("{\"fiches\":[],\"dossier\":\"Network\"}"));
+        Assert.IsTrue(model.IsEmpty);
+        Assert.AreEqual((AssistantText.SplitNothing, AssistantText.SplitNothingHelp), (model.EmptyTitle, model.EmptyHelp));
+
+        model.AskCommand.Execute(null);
+        Assert.IsTrue(model.WantsSplit, "« Redemander » refait la même demande");
+        scene.Engine.Answers(AssistantAnswer.Of("du texte"));
+        Assert.AreEqual((true, AssistantText.FailureTitle(AssistantFailure.Unreadable)), (model.IsFailed, model.FailureTitle));
+
+        model.AskCommand.Execute(null);
+        scene.Engine.Answers(AssistantAnswer.Of(SplitAnswer));
+        model.CancelSplitCommand.Execute(null);
+        Assert.IsTrue(model.IsChoosing);
+        Assert.IsEmpty(model.SplitCards);
+        model.CancelSplitCommand.Execute(null);
+
+        model.SplitCommand.Execute(null);
+        scene.Engine.Answers(AssistantAnswer.Of(SplitAnswer));
+        model.Leave();
+        Assert.AreEqual((AssistantPhase.Idle, 0), (model.Phase, model.SplitCards.Count));
+
+        model.IsOpen = true;
+        model.SplitCommand.Execute(null);
+        scene.Engine.Answers(AssistantAnswer.Of(SplitAnswer));
+        scene.ApplyError = "Découpage refusé.";
+        model.ApplySplitCommand.Execute(null);
+        Assert.AreEqual((true, AssistantText.SplitFailed, "Découpage refusé."), (model.IsFailed, model.FailureTitle, model.FailureHelp));
+
+        var asked = scene.Engine.Asked.Count;
+        scene.SplitSource = null;
+        model.AskCommand.Execute(null);
+        Assert.AreEqual((true, AssistantText.NotRead, asked), (model.IsFailed, model.FailureTitle, scene.Engine.Asked.Count));
+
+        model.ChooseAgainCommand.Execute(null);
+        model.ProposeCommand.Execute(null);
+        Assert.IsFalse(model.WantsSplit);
+    }
+
+    [TestMethod]
+    public void The_first_sending_of_a_split_says_that_the_folder_names_leave_too()
+    {
+        using var scene = new Scene(silent: false, split: Source);
+        var model = scene.Model;
+        model.IsOpen = true;
+
+        model.ProposeCommand.Execute(null);
+        Assert.IsTrue(model.IsConfirming);
+        Assert.IsFalse(model.ConfirmHasFolders);
+        model.AnswerConfirmCommand.Execute(false);
+
+        model.IsOpen = true;
+        model.SplitCommand.Execute(null);
+        Assert.IsTrue(model.IsConfirming);
+        Assert.AreEqual((true, "2 noms"), (model.ConfirmHasFolders, model.ConfirmFolders));
+        StringAssert.Contains(model.ConfirmExact, "- Network/6 - Dépannage", StringComparison.Ordinal);
+    }
+
+    [TestMethod]
+    public void The_words_of_the_split_follow_the_counts()
+    {
+        Assert.AreEqual(("Découper et ranger", "Découper · 1 fiche", "Découper · 3 fiches"), (AssistantText.SplitApply(0), AssistantText.SplitApply(1), AssistantText.SplitApply(3)));
+        Assert.AreEqual(("Garde le début de la fiche.", "Garde : A, B.", "Prend : « A ».", "1 nom"), (AssistantText.SplitKeeps([]), AssistantText.SplitKeeps(["A", "B"]), AssistantText.SplitTakes(["A"]), AssistantText.NameCount(1)));
+        Assert.AreEqual(
+            ("2 fiches créées, fiche rangée dans « (racine) ».", "1 fiche créée.", "Fiche rangée dans « Network ».", string.Empty),
+            (AssistantText.SplitDone(2, string.Empty), AssistantText.SplitDone(1, null), AssistantText.SplitDone(0, "Network"), AssistantText.SplitDone(0, null)));
+        Assert.AreEqual(("(racine)", "A / B · nouveau"), (AssistantText.FolderLabel(string.Empty, false), AssistantText.FolderLabel("A/B", true)));
+        Assert.ThrowsExactly<ArgumentNullException>(() => AssistantText.SplitKeeps(null!));
+        Assert.ThrowsExactly<ArgumentNullException>(() => AssistantText.SplitTakes(null!));
+        Assert.ThrowsExactly<ArgumentNullException>(() => AssistantText.FolderLabel(null!, false));
     }
 
     [TestMethod]
