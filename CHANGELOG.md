@@ -52,6 +52,13 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   revient quand on repasse « à angle » après un autre tracé. Un équipement verrouillé, rangé dans une zone ou posé dans
   un cadre garde sa place, et le plan rangé s'écarte du cadre. Les machines virtuelles se posent près de leur hyperviseur
   s'il est seul ; sinon la revue conseille de les rattacher.
+- Schémas : simuler une panne (rangée 52D). Un mode de la revue, ouvert par « Simuler une panne… », par le clic droit
+  sur un équipement, ou par la carte d'un équipement critique qui tient par un seul voisin. Un clic sur un équipement
+  ou un câble le met en panne, Maj+clic en ajoute un autre : il se barre, ses câbles passent en pointillés d'alerte, et
+  tout ce qui n'a plus de chemin vers l'extérieur se grise, avec ce qu'il héberge. Sans extérieur sur la page, c'est le
+  chemin vers le cœur qui compte. Le volet dit ce qui s'arrête, ce qui est coupé et les flux qui ne passent plus, et
+  dresse la liste des points de défaillance uniques de la page, du plus grave au moins grave. Rien n'est écrit dans le
+  schéma ; Échap quitte.
 - Schémas : flux exposé (rangée 52B). Un flux de données venu d'Internet, d'un opérateur ou d'un service cloud vers
   l'intérieur est suivi le long des câbles : sans pare-feu sur le chemin et hors d'une zone DMZ, c'est un point
   critique, en tête de la revue et dans la couleur d'alerte. Un accès d'administration venu de l'extérieur (SSH, RDP,

@@ -118,7 +118,7 @@
   // --- « ⋯ » : les entrées du clic droit sur l'équipement, dans le même ordre -------------------------------------
 
   const entrees = $derived(
-    entreesEquipement(schema, [equipement.id], { simplifie: false, copiee: configurationCopiee.valeur }),
+    entreesEquipement(schema, [equipement.id], { simplifie: false, copiee: configurationCopiee.valeur, simuler: !editeur.enMemoire }),
   );
 
   function fermerMenu(rendreLaMain: boolean) {

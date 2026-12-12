@@ -55,6 +55,7 @@
     onapercu,
     onrange,
     oncopie,
+    onsimuler,
     onfermer,
   }: {
     editeur: EditeurSchema;
@@ -78,6 +79,8 @@
     onrange: () => void;
     /** « Dupliquer vers une variante » : crée dans le coffre la copie sécurisée, puis l'ouvre ; l'original reste tel quel. */
     oncopie: (copie: Schema) => void;
+    /** Ouvre la simulation de panne (52D), sur ces éléments déjà en panne. */
+    onsimuler: (pannes: string[]) => void;
     onfermer: () => void;
   } = $props();
 
@@ -515,6 +518,7 @@
       </span>
     {:else}
       <button type="button" class="bouton petit" data-geste="securiser" title="VLAN, pare-feu, DMZ, redondance : trois profils, en prévisualisation sur le plan" onclick={() => ouvrirSecuriser()}>Sécuriser ce schéma…</button>
+      <button type="button" class="bouton petit" data-geste="simuler" title="Un équipement ou un câble tombe : le plan montre ce qui tombe avec lui, sans rien écrire" onclick={() => onsimuler([])}>Simuler une panne…</button>
       {#if corrections.size > 1 && !editeur.fige}
         <button type="button" class="bouton petit" data-geste="tout-corriger" title="Les corrections qui n'ajoutent rien au plan, d'un seul geste" onclick={() => { fermerCorrection(); toutCorriger = true; }}>Tout corriger ({corrections.size})…</button>
       {/if}
@@ -616,6 +620,9 @@
                     title={point.cadrer ? "Cadre les équipements concernés" : undefined}
                     onclick={() => (point.cadrer ? oncadrer(point.objets) : onmontrer(point.objets[0] ?? ""))}>Montrer</button
                   >
+                {/if}
+                {#if point.panne}
+                  <button type="button" class="bouton petit" data-geste="simuler-point" title="Met ce voisin en panne sur le plan, pour voir ce qui tombe : rien n'est écrit" onclick={() => onsimuler(point.panne ? [point.panne] : [])}>Simuler la panne</button>
                 {/if}
                 {#if point.securiser && !editeur.fige}
                   <button type="button" class="bouton petit" data-geste="securiser-point" title="Montre les ajouts sur le plan, en prévisualisation : rien n'est écrit avant « Appliquer »" onclick={() => ouvrirSecuriser(point.securiser === "renforce" ? "renforce" : undefined)}>Sécuriser…</button>

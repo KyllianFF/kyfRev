@@ -8,6 +8,7 @@ import { type Schema, TAILLES_EQUIPEMENT } from "./modele";
 export type ActionEquipement =
   | "connecter"
   | "dupliquer"
+  | "simuler-panne"
   | "copier"
   | "verrouiller"
   | "replier"
@@ -42,7 +43,7 @@ export type EntreeEquipement = {
 export function entreesEquipement(
   schema: Schema,
   ids: readonly string[],
-  options: { simplifie: boolean; copiee: ConfigurationCopiee | null },
+  options: { simplifie: boolean; copiee: ConfigurationCopiee | null; simuler?: boolean },
 ): EntreeEquipement[] {
   const voulus = new Set(ids);
   const equipements = schema.equipements.filter((e) => voulus.has(e.id));
@@ -74,6 +75,8 @@ export function entreesEquipement(
     { action: "copier", nom: "Copier", touche: "Ctrl+C" },
     { action: "verrouiller", nom: e.verrou ? "Déverrouiller la place" : "Verrouiller la place" },
   );
+  if (options.simuler && !simplifie)
+    entrees.push({ action: "simuler-panne", nom: "Simuler sa panne", titre: "Montre sur le plan ce qui tombe avec lui : rien n'est écrit dans le schéma." });
   if (definition(e.type).hebergeur)
     entrees.push({ action: "replier", nom: e.replie ? "Déplier ce qu'il héberge" : "Replier ce qu'il héberge" });
   if (e.pose)
