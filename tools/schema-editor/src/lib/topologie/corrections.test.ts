@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { correctionDe } from "./corrections";
+import { aChoisir, correctionDe, correctionDuPoint } from "./corrections";
 import { diagnostiquer, type GenreConstat } from "./diagnostic";
 import { type Equipement, type Interface, type Schema, schemaVide } from "./modele";
 import { connecter, creerEquipement } from "./operations";
@@ -176,5 +176,100 @@ describe("la correction d'un constat", () => {
       expect(correctionDe(schema, genre, ["inconnu"])).toBeNull();
       expect(correctionDe(schema, genre, [genre === "masque" || genre === "passerelle" ? a.id : lien.id])).toBeNull();
     }
+  });
+});
+
+// Rangée 52A : le bouton du point dit ce qu'il fait, et le fait ; plusieurs constats du même genre tiennent en un point.
+describe("corriger en un clic (52A)", () => {
+  function troisCables() {
+    const schema = schemaVide("Essai");
+    const coeur = equipement(schema, "switch", "Cœur");
+    const liens = ["SW1", "SW2", "SW3"].map((nom, k) => {
+      const lien = connecter(schema, port(coeur, k), port(equipement(schema, "switch", nom)));
+      lien.support = "fibre-multimode";
+      return lien;
+    });
+    return { schema, liens };
+  }
+
+  it("chaque correction dit son geste et ce qu'elle a fait", () => {
+    const { schema, a, b, lien } = deuxSwitches();
+    iface(a).vitesse = 100;
+    iface(b).vitesse = 1000;
+    expect(correctionDe(schema, "vitesse", [lien.id])).toMatchObject({ geste: "Aligner sur 1 Gbit/s", fait: "Vitesse alignée aux deux bouts" });
+    iface(a).vitesse = 1000;
+    iface(a).admin = "desactive";
+    expect(correctionDe(schema, "interface-desactivee", [lien.id])).toMatchObject({ geste: "Réactiver l'interface", fait: "Interface réactivée" });
+    iface(b).admin = "desactive";
+    expect(correctionDe(schema, "interface-desactivee", [lien.id])?.geste).toBe("Réactiver les deux interfaces");
+    lien.support = "fibre-multimode";
+    expect(correctionDe(schema, "support", [lien.id])).toMatchObject({ geste: "Passer en cuivre", fait: "Support passé en cuivre" });
+  });
+
+  it("un choix à faire se dit : la vitesse se choisit, le support non", () => {
+    const { schema, a, b, lien } = deuxSwitches();
+    iface(a).vitesse = 100;
+    iface(b).vitesse = 1000;
+    const vitesse = correctionDe(schema, "vitesse", [lien.id]);
+    lien.support = "fibre-multimode";
+    const support = correctionDe(schema, "support", [lien.id]);
+    expect([vitesse && aChoisir(vitesse), support && aChoisir(support)]).toEqual([true, false]);
+  });
+
+  it("plusieurs câbles du même défaut se corrigent d'un geste", () => {
+    const { schema, liens } = troisCables();
+    const point = { genre: "support" as const, objets: liens.map((l) => l.id), membres: liens.map((l) => [l.id]) };
+    const correction = correctionDuPoint(schema, point);
+    expect(correction).toMatchObject({ geste: "Passer les 3 en cuivre", fait: "3 liens passés en cuivre" });
+    expect(correction?.lignes.map((l) => [l.cle, l.avant, l.apres])).toEqual([
+      ["0:support", "fibre multimode", "cuivre"],
+      ["1:support", "fibre multimode", "cuivre"],
+      ["2:support", "fibre multimode", "cuivre"],
+    ]);
+    expect(correction && aChoisir(correction)).toBe(false);
+    correction?.appliquer(schema);
+    expect([liens.map((l) => l.support), constats(schema, "support").length]).toEqual([["cuivre", "cuivre", "cuivre"], 0]);
+    expect(correctionDuPoint(schema, point)).toBeNull();
+  });
+
+  it("un seul membre encore fautif garde le geste du câble seul", () => {
+    const { schema, liens } = troisCables();
+    (liens[0] as (typeof liens)[0]).support = "cuivre";
+    (liens[1] as (typeof liens)[0]).support = "cuivre";
+    const correction = correctionDuPoint(schema, { genre: "support", objets: liens.map((l) => l.id), membres: liens.map((l) => [l.id]) });
+    expect(correction?.geste).toBe("Passer en cuivre");
+  });
+
+  it("rattache les machines au seul hyperviseur, par une relation « Hébergement » chacune", () => {
+    const schema = schemaVide("Essai");
+    const hote = equipement(schema, "esxi", "ESXi 1");
+    const [vm1, vm2] = [equipement(schema, "machine-virtuelle", "VM 1"), equipement(schema, "machine-virtuelle", "VM 2")];
+    const point = { objets: [vm1.id, vm2.id], rattacher: hote.id };
+    const correction = correctionDuPoint(schema, point);
+    expect(correction).toMatchObject({ geste: "Les rattacher à ESXi 1", fait: "2 machines rattachées à ESXi 1" });
+    expect(correction?.lignes).toEqual([
+      { cle: vm1.id, ou: "VM 1", avant: "aucun hôte", apres: "ESXi 1" },
+      { cle: vm2.id, ou: "VM 2", avant: "aucun hôte", apres: "ESXi 1" },
+    ]);
+    correction?.appliquer(schema);
+    expect(schema.relations.map((r) => [r.genre, r.de, r.vers, r.statut])).toEqual([
+      ["hebergement", hote.id, vm1.id, "actif"],
+      ["hebergement", hote.id, vm2.id, "actif"],
+    ]);
+    // Deux fois de suite n'en ajoute pas deux ; une machine seule se dit au singulier.
+    correction?.appliquer(schema);
+    expect(schema.relations).toHaveLength(2);
+    expect(correctionDuPoint(schema, point)).toBeNull();
+    const vm3 = equipement(schema, "machine-virtuelle", "VM 3");
+    expect(correctionDuPoint(schema, { objets: [vm3.id], rattacher: hote.id })).toMatchObject({ geste: "La rattacher à ESXi 1", fait: "Machine rattachée à ESXi 1" });
+    expect(correctionDuPoint(schema, { objets: [vm3.id], rattacher: "absent" })).toBeNull();
+  });
+
+  it("un point sans genre ni membres n'a pas de correction ; avec un genre, celle du constat", () => {
+    const { schema, lien } = deuxSwitches();
+    lien.support = "fibre-multimode";
+    expect(correctionDuPoint(schema, { objets: [lien.id] })).toBeNull();
+    expect(correctionDuPoint(schema, { genre: "support", objets: [lien.id] })?.geste).toBe("Passer en cuivre");
+    expect(correctionDuPoint(schema, { genre: "support", objets: [], membres: [] })).toBeNull();
   });
 });

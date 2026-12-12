@@ -132,6 +132,8 @@
     onmenu,
     recouvrement,
     reperes = [],
+    halo = null,
+    onrepere,
     ecarts = null,
     deplaces = null,
   }: {
@@ -178,6 +180,10 @@
     recouvrement?: () => DOMRect | null;
     /** Des repères numérotés sur des objets du plan (les fautes désignées d'un exercice de dépannage, 34B). */
     reperes?: Repere[];
+    /** Ce que la carte survolée de la revue concerne (52A) : équipements entourés, câbles accentués. */
+    halo?: readonly string[] | null;
+    /** Un repère du plan vient d'être désigné : la revue ouvre sa carte. */
+    onrepere?: ((objet: string) => void) | undefined;
     /** Les places proposées par la revue (49B) : chaque équipement déplacé se voit en tirets là où il irait. */
     deplaces?: ReadonlyMap<string, Point> | null;
     /** Les écarts d'un schéma refait de mémoire (34C), sur le plan du modèle : ce qui manque en tirets, ce qui est faux. */
@@ -761,6 +767,8 @@
     return g ? { x: g.position.x, y: g.position.y, largeur: g.taille.largeur, hauteur: g.taille.hauteur } : null;
   }
 
+  const aura = $derived(halo && halo.length > 0 ? new Set(halo) : null);
+
   /** Où se pose le repère d'un objet : en haut à gauche d'un équipement, au tiers d'un câble depuis son premier bout. */
   function placeDuRepere(id: string): Point | null {
     const e = parId.get(id);
@@ -859,8 +867,18 @@
     if (cadres.length === 0) return;
     const [x, y] = [Math.min(...cadres.map((c) => c.x)), Math.min(...cadres.map((c) => c.y))];
     const [w, h] = [Math.max(...cadres.map((c) => c.x + c.largeur)) - x, Math.max(...cadres.map((c) => c.y + c.hauteur)) - y];
-    const zoom = Math.max(0.15, Math.min(1, (largeur / w) * 0.7, (hauteur / h) * 0.7));
-    camera = { x: x - (largeur / zoom - w) / 2, y: y - (hauteur / zoom - h) / 2, zoom };
+    // Dans ce que le volet ou le tiroir laisse voir du plan : ce qu'on cadre ne tombe pas dessous.
+    const cadre = svg?.getBoundingClientRect();
+    const couvert = recouvrement?.() ?? null;
+    const vu = cadre
+      ? partieVisible(
+          { x: cadre.left, y: cadre.top, largeur: cadre.width, hauteur: cadre.height },
+          couvert ? { x: couvert.left, y: couvert.top, largeur: couvert.width, hauteur: couvert.height } : null,
+        )
+      : null;
+    const [lv, hv] = vu && vu.largeur > 0 && vu.hauteur > 0 ? [vu.largeur, vu.hauteur] : [largeur, hauteur];
+    const zoom = Math.max(0.15, Math.min(1, (lv / w) * 0.7, (hv / h) * 0.7));
+    camera = { x: x - (lv / zoom - w) / 2, y: y - (hv / zoom - h) / 2, zoom };
   }
 
   function amenerAuCentre(id: string): void {
@@ -2598,6 +2616,7 @@
       class:prevu={t.lien.statut === "prevu"}
       class:apercu-ajout={marques?.get(t.lien.id) === "ajout"}
       class:apercu-rebranche={marques?.get(t.lien.id) === "rebranche"}
+      class:halo={aura?.has(t.lien.id)}
       class:ecart-manquant={ecarts?.get(t.lien.id) === "manquant"}
       class:ecart-faux={ecarts?.get(t.lien.id) === "faux"}
       class:relie={survole !== null && (t.lien.a.equipement === survole || t.lien.b.equipement === survole)}
@@ -2797,6 +2816,14 @@
     </g>
   {/each}
 
+  {#if aura}
+    {#each visibles as e (e.id)}
+      {#if aura.has(e.id)}
+        {@const b = boiteDe(e, 0)}
+        <rect class="aura" data-aura={e.id} x={b.x0 - 14} y={b.y0 - 14} width={b.x1 - b.x0 + 28} height={b.y1 - b.y0 + 28} rx="14" />
+      {/if}
+    {/each}
+  {/if}
   {#each visibles as e (e.id)}
     {@const def = definition(e.type)}
     {@const couleur = couleurDe(e)}
@@ -3062,7 +3089,18 @@
   {#each reperes as r (r.objet)}
     {@const ou = placeDuRepere(r.objet)}
     {#if ou}
-      <g class="repere {r.ton}" data-repere={r.objet} pointer-events="visiblePainted">
+      <!-- svelte-ignore a11y_no_static_element_interactions : la carte du volet, qui dit la même chose, se joint au clavier -->
+      <g
+        class="repere {r.ton}"
+        class:ouvre={onrepere !== undefined}
+        data-repere={r.objet}
+        pointer-events="visiblePainted"
+        onpointerdown={(ev) => {
+          if (!onrepere || ev.button !== 0) return;
+          ev.stopPropagation();
+          onrepere(r.objet);
+        }}
+      >
         <title>{r.titre}</title>
         <circle cx={ou.x} cy={ou.y} r="10" />
         <text x={ou.x} y={ou.y} dy="0.35em" text-anchor="middle">{r.numero}</text>
@@ -4178,6 +4216,36 @@
 
   .deplaces rect {
     fill: color-mix(in srgb, var(--principale) 12%, transparent);
+  }
+
+  .repere.ouvre {
+    cursor: pointer;
+  }
+
+  /* Le halo de la revue (52A) : ce dont parle la carte survolée. */
+  .aura {
+    fill: none;
+    stroke: var(--principale);
+    stroke-width: 10;
+    opacity: 0.24;
+    pointer-events: none;
+    transition: opacity 140ms ease-out;
+
+    @starting-style {
+      opacity: 0;
+    }
+  }
+
+  .lien.halo > .trait {
+    stroke: var(--principale);
+    stroke-width: calc(var(--epaisseur) + 1.2px);
+    opacity: 1;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .aura {
+      transition: none;
+    }
   }
 
   .repere circle {

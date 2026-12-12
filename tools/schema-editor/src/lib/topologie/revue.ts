@@ -4,6 +4,7 @@
 // noms, types, adresses, VLAN et liens. Rien n'est modifié tout seul : un point se montre, se corrige à la main ou s'ignore.
 
 import { definition } from "./catalogue";
+import { correctionDe } from "./corrections";
 import { type Constat, diagnostiquer, type GenreConstat } from "./diagnostic";
 import { CLE_REVUE_MAX as CLE_MAX, lireIgnores } from "./format";
 import type { Equipement, Lien, Point, Schema } from "./modele";
@@ -33,6 +34,10 @@ export type PointDeRevue = {
   corriger?: string;
   /** Le genre du constat du diagnostic, pour en calculer la correction (49A). */
   genre?: GenreConstat;
+  /** Plusieurs constats du même genre réunis en un point (52A) : les objets de chacun, corrigés d'un seul geste. */
+  membres?: string[][];
+  /** Des machines hébergées à rattacher à cet hyperviseur, le seul du schéma (52A). */
+  rattacher?: string;
   /** Des câbles se croisent : « Corriger » propose une disposition (49B). */
   ranger?: true;
   /** Le remède est un ajout : « Sécuriser… » ouvre « Sécuriser ce schéma » (50C). */
@@ -64,8 +69,54 @@ const DETAILS: Partial<Record<Constat["genre"], string>> = {
   "interface-desactivee": "Un câble branché sur une interface désactivée ne porte rien.",
 };
 
+/**
+ * Les câbles dont le support ne va pas, réunis par remède (52A) : « 14 liens : support fibre monomode à passer en
+ * cuivre » tient en une carte et se corrige d'un geste. Un câble seul, ou sans remède sûr, garde son point.
+ */
+function reunirLesSupports(schema: Schema, points: PointDeRevue[]): PointDeRevue[] {
+  const lots = new Map<string, PointDeRevue[]>();
+  for (const p of points) {
+    const ligne = p.genre === "support" ? correctionDe(schema, "support", p.objets)?.lignes[0] : undefined;
+    if (!ligne) continue;
+    const cle = `${ligne.avant}→${ligne.apres}`;
+    lots.set(cle, [...(lots.get(cle) ?? []), p]);
+  }
+  const reunis = new Map<PointDeRevue, PointDeRevue | null>();
+  for (const [cle, lot] of lots) {
+    const liens = [...new Set(lot.map((p) => p.objets[0] as string))];
+    if (liens.length < 2) continue;
+    const [avant, apres] = cle.split("→");
+    lot.forEach((p, rang) =>
+      reunis.set(
+        p,
+        rang > 0
+          ? null
+          : {
+              cle: cleDe("calcul", "supports", cle, ...[...liens].sort()),
+              famille: "coherence",
+              titre: `${liens.length} liens : support ${avant} à passer en ${apres}`,
+              detail: "Le support du câble ne va pas avec ses deux ports.",
+              objets: liens,
+              genre: "support",
+              membres: liens.map((id) => [id]),
+              cadrer: true,
+              source: "calcul",
+            },
+      ),
+    );
+  }
+  return points.flatMap((p) => {
+    const r = reunis.get(p);
+    return r === undefined ? [p] : r ? [r] : [];
+  });
+}
+
 /** La cohérence : ce que le diagnostic du schéma relève déjà, hors structure et informations manquantes. */
 function coherence(schema: Schema): PointDeRevue[] {
+  return reunirLesSupports(schema, coherencePointParPoint(schema));
+}
+
+function coherencePointParPoint(schema: Schema): PointDeRevue[] {
   return diagnostiquer(schema)
     .filter((c) => c.niveau === "avertissement")
     .map((c): PointDeRevue => {

@@ -348,14 +348,30 @@ function critiqueSansSecours({ schema, graphe }: Contexte): PointDeRevue[] {
 }
 
 /**
- * Des machines hébergées sans hôte, quand le schéma a plusieurs hyperviseurs : « Réorganiser » ne sait pas sous lequel
- * les ranger, et la panne d'un hôte ne dit pas ce qu'elle emporte. Avec un seul hyperviseur, le doute n'existe pas.
+ * Des machines hébergées sans hôte. Avec plusieurs hyperviseurs, « Réorganiser » ne sait pas sous lequel les ranger, et
+ * la panne d'un hôte ne dit pas ce qu'elle emporte. Avec un seul, il n'y a pas de doute : le point porte sa correction,
+ * « Les rattacher à ESXi 1 » (52A).
  */
 function hebergesSansHote({ schema }: Contexte): PointDeRevue[] {
-  if (schema.equipements.filter((e) => HYPERVISEURS.has(e.type)).length < 2) return [];
+  const hyperviseurs = schema.equipements.filter((e) => HYPERVISEURS.has(e.type));
+  if (hyperviseurs.length === 0) return [];
   const rattaches = new Set(schema.relations.filter((r) => r.genre === "hebergement").flatMap((r) => [r.de, r.vers]));
   const seuls = schema.equipements.filter((e) => HEBERGES.has(e.type) && !rattaches.has(e.id));
   if (seuls.length === 0) return [];
+  const hote = hyperviseurs[0];
+  if (hyperviseurs.length === 1 && hote) {
+    return [
+      point({
+        cle: cle("sans-hote-seul", ...seuls.map((e) => e.id).sort()),
+        famille: "coherence",
+        titre: seuls.length > 1 ? `${seuls.length} machines sans hyperviseur déclaré` : `« ${seuls[0]?.nom} » sans hyperviseur déclaré`,
+        detail: `${liste(seuls.map((e) => e.nom))} ; un seul hyperviseur sur le schéma, ${hote.nom}.`,
+        objets: seuls.map((e) => e.id),
+        rattacher: hote.id,
+        cadrer: true,
+      }),
+    ];
+  }
   return [
     point({
       cle: cle("sans-hote", ...seuls.map((e) => e.id).sort()),

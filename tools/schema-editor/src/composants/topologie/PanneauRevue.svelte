@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onDestroy, onMount, tick } from "svelte";
   import { api, messageErreur } from "../../lib/api";
-  import { correctionDe } from "../../lib/topologie/corrections";
+  import Check from "@lucide/svelte/icons/check";
+  import { aChoisir, correctionDuPoint } from "../../lib/topologie/corrections";
   import type { EditeurSchema } from "../../lib/topologie/etat.svelte";
   import type { Point, Schema } from "../../lib/topologie/modele";
   import {
@@ -38,12 +39,16 @@
   // Le volet « Revue du schéma » (rangées 47C et 49) : des points de vigilance numérotés comme sur le plan. La cohérence
   // et les croisements sont calculés par l'éditeur ; la sécurité vient de l'assistant, à la demande. « Corriger » propose
   // la valeur de chaque côté, ou les places qui défont les croisements : rien n'est écrit avant « Appliquer ».
+  // Rangée 52A : le bouton d'un point dit ce qu'il fait et le fait (« Passer les 14 en cuivre »), un Ctrl+Z défait ; la
+  // carte survolée entoure sur le plan ce dont elle parle, et un numéro du plan ramène à sa carte.
   let {
     editeur,
     onmontrer,
     oncadrer,
     oncorriger,
     onnumeros,
+    onhalo,
+    onvoir,
     onapercu,
     onrange,
     oncopie,
@@ -58,6 +63,10 @@
     oncorriger: (objet: string) => void;
     /** Les numéros à poser sur le plan. */
     onnumeros: (numeros: { objet: string; numero: number; titre: string; ton?: "trouvee" }[]) => void;
+    /** Ce que la carte survolée, ou qui a le focus, concerne : à entourer sur le plan. Rien : plus de halo. */
+    onhalo: (objets: readonly string[] | null) => void;
+    /** Fenêtre étroite : la carte du tiroir change, le plan se cadre sur ce dont elle parle, sans rien choisir. */
+    onvoir: (objets: string[]) => void;
     /** Les places proposées, à montrer en tirets sur le plan ; rien : plus d'aperçu. */
     onapercu: (places: ReadonlyMap<string, Point> | null) => void;
     /** Le plan vient d'être rangé : il se montre en entier. */
@@ -79,6 +88,10 @@
   let facon = $state<FaconDeRanger>("peu");
   let toutCorriger = $state(false);
   let rang = $state(0);
+  /** La carte survolée, ou qui a le focus (sa clé) : son halo est sur le plan. */
+  let survol = $state<string | null>(null);
+  /** Les points corrigés depuis l'ouverture du volet : repliés en « Corrigé » tant qu'un Ctrl+Z ne les ramène pas. */
+  let faits = $state<{ cle: string; titre: string }[]>([]);
   /** « Sécuriser ce schéma » (49C) : le niveau choisi, et ce que l'assistant a proposé pour chacun, s'il a été demandé. */
   let securiser = $state(false);
   let niveau = $state<NiveauDeSecurite>("standard");
@@ -103,11 +116,17 @@
   /** Ce qui se corrige tout seul, par point : la valeur proposée de chaque côté. */
   const corrections = $derived(
     new Map(revue.points.flatMap((p) => {
-      const c = p.genre ? correctionDe(editeur.schema, p.genre, p.objets) : null;
+      const c = correctionDuPoint(editeur.schema, p);
       return c ? [[p.cle, c] as const] : [];
     })),
   );
   const pointOuvert = $derived(revue.points.find((p) => p.cle === ouvert) ?? null);
+  const corriges = $derived(etroit ? [] : faits.filter((f) => !revue.points.some((p) => p.cle === f.cle)));
+  // Le halo : la carte survolée ; en fenêtre étroite, la seule carte montrée.
+  $effect(() => {
+    const point = securiser ? undefined : (visibles.find((v) => v.point.cle === survol)?.point ?? (etroit ? visibles[0]?.point : undefined));
+    onhalo(point && point.objets.length > 0 ? point.objets : null);
+  });
   /** La disposition proposée, tant que le point des croisements est ouvert. */
   const disposition = $derived(pointOuvert?.ranger && !editeur.fige ? proposerDisposition(editeur.schema, editeur.pageMontree, facon) : null);
 
@@ -147,21 +166,71 @@
     valeurs = {};
   }
 
+/** Annonce ce qui vient d'être corrigé, avec « Annuler », et replie les cartes en « Corrigé ». */
+  function noter(points: readonly PointDeRevue[], annonce: string) {
+    editeur.annulable = annonce;
+    const cles = new Set(points.map((p) => p.cle));
+    faits = [...faits.filter((f) => !cles.has(f.cle)), ...points.map((p) => ({ cle: p.cle, titre: p.titre }))];
+  }
+
   function appliquerCorrection(point: PointDeRevue) {
     const choisies = { ...valeurs };
-    editeur.agir((s) => correctionDe(s, point.genre, point.objets)?.appliquer(s, choisies), "Corrigé. Ctrl+Z pour revenir.");
+    const annonce = "Corrigé.";
+    if (editeur.agir((s) => correctionDuPoint(s, point)?.appliquer(s, choisies), annonce)) noter([point], annonce);
     fermerCorrection();
+  }
+
+  /** Le bouton du point (52A) : il dit ce qu'il fait, et le fait avec les valeurs proposées. */
+  function corrigerDUnGeste(point: PointDeRevue) {
+    const correction = corrections.get(point.cle);
+    if (!correction) return;
+    const annonce = `${correction.fait}.`;
+    if (editeur.agir((s) => correctionDuPoint(s, point)?.appliquer(s), annonce)) noter([point], annonce);
+    fermerCorrection();
+  }
+
+  const SAISIES: Partial<Record<NonNullable<PointDeRevue["genre"]>, string>> = {
+    passerelle: "Saisir la passerelle…",
+    "mac-double": "Saisir l'adresse MAC…",
+    "adresse-double": "Saisir l'adresse…",
+    masque: "Saisir le masque…",
+  };
+  /** Ce qui n'a pas de correction sûre ne fait pas semblant : le bouton dit ce qu'il reste à écrire. */
+  const saisieDe = (point: PointDeRevue) => (point.genre ? SAISIES[point.genre] : undefined) ?? "Ouvrir ses propriétés…";
+
+  /** Passe à une autre carte du tiroir : le plan suit, pour que son halo se voie au-dessus. */
+  function allerAuPoint(place: number) {
+    rang = place;
+    const objets = montres[place]?.point.objets ?? [];
+    if (objets.length > 0) onvoir([...objets]);
+  }
+
+  /** Un numéro du plan ramène à sa carte : elle vient à la vue et prend le focus. */
+  export function ouvrirLePoint(objet: string) {
+    if (securiser) return;
+    const trouve = (liste: typeof montres) => liste.findIndex((x) => x.point.objets[0] === objet);
+    if (trouve(montres) < 0) filtre = "tout";
+    void tick().then(() => {
+      const place = trouve(montres);
+      const cle = montres[place]?.point.cle;
+      if (cle === undefined) return;
+      rang = place;
+      void tick().then(() => {
+        const carte = [...(racine?.querySelectorAll<HTMLElement>("li[data-cle]") ?? [])].find((li) => li.dataset.cle === cle);
+        carte?.scrollIntoView({ block: "nearest" });
+        (carte?.querySelector<HTMLElement>("button") ?? carte)?.focus();
+      });
+    });
   }
 
   function appliquerTout() {
     const points = revue.points.filter((p) => corrections.has(p.cle));
     // Chaque correction se recalcule sur le schéma déjà corrigé : deux points peuvent toucher la même interface.
-    editeur.agir(
-      (s) => {
-        for (const p of points) correctionDe(s, p.genre, p.objets)?.appliquer(s);
-      },
-      `${points.length} point${points.length > 1 ? "s" : ""} corrigé${points.length > 1 ? "s" : ""}. Ctrl+Z pour revenir.`,
-    );
+    const annonce = `${points.length} point${points.length > 1 ? "s" : ""} corrigé${points.length > 1 ? "s" : ""}.`;
+    const fait = editeur.agir((s) => {
+      for (const p of points) correctionDuPoint(s, p)?.appliquer(s);
+    }, annonce);
+    if (fait) noter(points, annonce);
     toutCorriger = false;
     fermerCorrection();
   }
@@ -180,6 +249,7 @@
   onDestroy(() => {
     media?.removeEventListener("change", mesurer);
     onnumeros([]);
+    onhalo(null);
     onapercu(null);
     editeur.apercu = null;
     if (etat.genre === "encours" || etatAjouts.genre === "encours") void api.arreterRevueSchema().catch(() => undefined);
@@ -376,8 +446,8 @@
     {#if etroit && montres.length > 0}
       <h3 class="titre">Revue · {courant + 1} sur {montres.length}</h3>
       <span class="pas">
-        <button type="button" class="bouton petit" aria-label="Point précédent" disabled={courant === 0} onclick={() => (rang = courant - 1)}>‹</button>
-        <button type="button" class="bouton petit" aria-label="Point suivant" disabled={courant >= montres.length - 1} onclick={() => (rang = courant + 1)}>›</button>
+        <button type="button" class="bouton petit" aria-label="Point précédent" disabled={courant === 0} onclick={() => allerAuPoint(courant - 1)}>‹</button>
+        <button type="button" class="bouton petit" aria-label="Point suivant" disabled={courant >= montres.length - 1} onclick={() => allerAuPoint(courant + 1)}>›</button>
       </span>
     {:else}
       <h3 class="titre">Revue du schéma</h3>
@@ -422,7 +492,7 @@
     {:else}
       <button type="button" class="bouton petit" data-geste="securiser" title="VLAN, pare-feu, DMZ, redondance : trois profils, en prévisualisation sur le plan" onclick={() => ouvrirSecuriser()}>Sécuriser ce schéma…</button>
       {#if corrections.size > 1 && !editeur.fige}
-        <button type="button" class="bouton petit" data-geste="tout-corriger" title="Les points dont la valeur se déduit, d'un seul geste" onclick={() => { fermerCorrection(); toutCorriger = true; }}>Tout corriger ({corrections.size})…</button>
+        <button type="button" class="bouton petit" data-geste="tout-corriger" title="Les corrections qui n'ajoutent rien au plan, d'un seul geste" onclick={() => { fermerCorrection(); toutCorriger = true; }}>Tout corriger ({corrections.size})…</button>
       {/if}
     {/if}
   </div>
@@ -432,7 +502,19 @@
   {:else}
     <ol class="points">
       {#each visibles as { point, numero } (point.cle)}
-        <li data-point={point.famille}>
+        <li
+          data-point={point.famille}
+          data-cle={point.cle}
+          class:vif={survol === point.cle}
+          onpointerenter={() => (survol = point.cle)}
+          onpointerleave={() => {
+            if (survol === point.cle) survol = null;
+          }}
+          onfocusin={() => (survol = point.cle)}
+          onfocusout={() => {
+            if (survol === point.cle) survol = null;
+          }}
+        >
           <span class="numero" aria-hidden="true">{numero}</span>
           <div class="textes">
             <span class="famille">{nomFamille(point.famille)}{point.source === "assistant" ? " · assistant" : ""}</span>
@@ -492,6 +574,10 @@
               </div>
             {:else}
               <span class="gestes">
+                {#if !editeur.fige && corrections.has(point.cle)}
+                  {@const correction = corrections.get(point.cle)}
+                  <button type="button" class="bouton petit principal" data-geste="corriger-direct" title="{correction?.raison} Ctrl+Z défait." onclick={() => corrigerDUnGeste(point)}>{correction?.geste}</button>
+                {/if}
                 {#if point.objets[0]}
                   <button
                     type="button"
@@ -504,16 +590,29 @@
                 {#if point.securiser && !editeur.fige}
                   <button type="button" class="bouton petit" data-geste="securiser-point" title="Montre les ajouts sur le plan, en prévisualisation : rien n'est écrit avant « Appliquer »" onclick={() => ouvrirSecuriser(point.securiser === "renforce" ? "renforce" : undefined)}>Sécuriser…</button>
                 {/if}
-                {#if !editeur.fige && (corrections.has(point.cle) || point.ranger)}
+                {#if !editeur.fige && corrections.has(point.cle)}
+                  {#if aChoisir(corrections.get(point.cle) ?? { lignes: [], raison: "", geste: "", fait: "", appliquer: () => undefined })}
+                    <button type="button" class="bouton petit" data-geste="corriger" title="Une autre valeur que celle proposée : rien n'est écrit avant « Appliquer »" onclick={() => ouvrir(point)}>Modifier…</button>
+                  {/if}
+                {:else if !editeur.fige && point.ranger}
                   <button type="button" class="bouton petit" data-geste="corriger" title="Propose la correction : rien n'est écrit avant « Appliquer »" onclick={() => ouvrir(point)}>Corriger</button>
                 {:else if point.corriger && !editeur.fige}
-                  <button type="button" class="bouton petit" data-geste="proprietes" title="La valeur ne se devine pas : ouvre ses propriétés" onclick={() => oncorriger(point.corriger ?? "")}>Corriger…</button>
+                  <button type="button" class="bouton petit" data-geste="proprietes" title="La valeur ne se devine pas : ouvre ses propriétés" onclick={() => oncorriger(point.corriger ?? "")}>{saisieDe(point)}</button>
                 {/if}
                 {#if !editeur.fige}
                   <button type="button" class="bouton petit discret" title="Ce point ne reviendra pas pour ce schéma" onclick={() => editeur.agir((s) => ignorer(s, point.cle), "Point ignoré : Ctrl+Z pour l'annuler.")}>Ignorer</button>
                 {/if}
               </span>
             {/if}
+          </div>
+        </li>
+      {/each}
+      {#each corriges as f (f.cle)}
+        <li class="fait" data-fait>
+          <span class="numero fait" aria-hidden="true"><Check size={14} /></span>
+          <div class="textes">
+            <span class="famille">Corrigé</span>
+            <span class="texte">{f.titre}</span>
           </div>
         </li>
       {/each}
@@ -664,6 +763,21 @@
     font-size: 12px;
     font-weight: 700;
     place-items: center;
+  }
+
+  /* La carte dont le halo est sur le plan (52A). */
+  .points li.vif {
+    background: var(--surface-2);
+    box-shadow: -8px 0 0 var(--surface-2), 8px 0 0 var(--surface-2);
+  }
+
+  /* Un point corrigé : replié, jusqu'à ce qu'un Ctrl+Z le ramène. */
+  .points li.fait {
+    opacity: 0.6;
+  }
+
+  .numero.fait {
+    background: var(--succes);
   }
 
   /* Les numéros de la prévisualisation, de la couleur du calque sur le plan. */
