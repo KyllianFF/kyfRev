@@ -25,10 +25,11 @@ export type GenreAjout =
   | "ids"
   | "ips"
   | "pare-feu-ha"
-  | "coeur-double";
+  | "coeur-double"
+  | "annuaire-double";
 
 /** L'ordre où les ajouts se dessinent : chacun s'appuie sur les précédents. */
-const ORDRE: GenreAjout[] = ["pare-feu", "vlan-invites", "vlan-gestion", "dmz", "lien-double", "ids", "ips", "pare-feu-ha", "coeur-double"];
+const ORDRE: GenreAjout[] = ["pare-feu", "vlan-invites", "vlan-gestion", "dmz", "lien-double", "annuaire-double", "ids", "ips", "pare-feu-ha", "coeur-double"];
 
 const TEXTES: Record<GenreAjout, { titre: string; raison: string }> = {
   "pare-feu": { titre: "Un pare-feu en tête", raison: "Tout ce qui entre et sort passe par un seul point, où il est filtré." },
@@ -40,12 +41,13 @@ const TEXTES: Record<GenreAjout, { titre: string; raison: string }> = {
   ips: { titre: "Une prévention d'intrusion (IPS) en coupure", raison: "Entre le pare-feu et le cœur, elle bloque ce qu'elle reconnaît, au lieu de seulement le signaler." },
   "pare-feu-ha": { titre: "Deux pare-feu en haute disponibilité", raison: "Le second reprend si le premier tombe : la sortie ne dépend plus d'un seul boîtier." },
   "coeur-double": { titre: "Deux cœurs, les liens doublés", raison: "Chaque switch est relié aux deux cœurs : la panne de l'un ne coupe personne." },
+  "annuaire-double": { titre: "Un second serveur d'authentification", raison: "L'annuaire est répliqué : la panne du premier n'empêche plus personne de s'authentifier." },
 };
 
 const PAR_NIVEAU: Record<NiveauDeSecurite, GenreAjout[]> = {
   essentiel: ["pare-feu", "vlan-invites", "vlan-gestion"],
-  standard: ["pare-feu", "vlan-invites", "vlan-gestion", "dmz", "lien-double", "ids"],
-  renforce: ["pare-feu", "vlan-invites", "vlan-gestion", "dmz", "lien-double", "ips", "pare-feu-ha", "coeur-double"],
+  standard: ["pare-feu", "vlan-invites", "vlan-gestion", "dmz", "lien-double", "annuaire-double", "ids"],
+  renforce: ["pare-feu", "vlan-invites", "vlan-gestion", "dmz", "lien-double", "annuaire-double", "ips", "pare-feu-ha", "coeur-double"],
 };
 
 export type Ajout = { genre: GenreAjout; titre: string; raison: string };
@@ -92,6 +94,15 @@ const aUnVlan = (schema: Schema, mots: RegExp) => schema.vlans.some((v) => mots.
 const enHauteDispo = (schema: Schema, id: string) =>
   schema.relations.some((r) => r.genre === "haute-disponibilite" && (r.de === id || r.vers === id));
 
+/** Le serveur auprès duquel tout le schéma s'authentifie, s'il est seul : ni second, ni paire, ni grappe (50C). */
+export function annuaireSeul(schema: Schema): Equipement | null {
+  const serveurs = [...new Set(schema.relations.filter((r) => r.genre === "authentification").map((r) => r.vers))];
+  const seul = serveurs.length === 1 ? equipementDe(schema, serveurs[0] as string) : undefined;
+  if (!seul) return null;
+  const double = schema.relations.some((r) => (r.genre === "haute-disponibilite" || r.genre === "cluster") && (r.de === seul.id || r.vers === seul.id));
+  return double ? null : seul;
+}
+
 /** Ce qu'un ajout suppose du schéma tel qu'il est, les ajouts d'avant compris. */
 function utile(schema: Schema, genre: GenreAjout): boolean {
   const [coeur, pareFeu] = [coeurDe(schema), pareFeuDe(schema)];
@@ -117,6 +128,8 @@ function utile(schema: Schema, genre: GenreAjout): boolean {
       return coeur !== null && !schema.equipements.some((e) => /\b(ids|ips)\b/i.test(`${e.nom} ${e.role ?? ""}`));
     case "pare-feu-ha":
       return pareFeu !== null && !enHauteDispo(schema, pareFeu.id) && schema.equipements.filter((e) => e.type === "pare-feu").length === 1;
+    case "annuaire-double":
+      return annuaireSeul(schema) !== null;
     case "coeur-double":
       return coeur !== null && !enHauteDispo(schema, coeur.id) && schema.equipements.filter((e) => e.type === "switch-coeur").length < 2;
   }
@@ -232,6 +245,15 @@ const DESSINS: Record<GenreAjout, (schema: Schema) => void> = {
     const second = prevu(schema, "pare-feu", `${fw.nom}-2`, { x: fw.position.x + ECART, y: fw.position.y }, fw, "Second pare-feu, haute disponibilité");
     relier(schema, { genre: "haute-disponibilite", de: fw.id, vers: second.id, statut: "prevu", nom: "Actif / passif" });
     for (const id of voisins) cabler(schema, second, equipementDe(schema, id) as Equipement, "Lien doublé");
+  },
+  "annuaire-double": (schema) => {
+    const premier = annuaireSeul(schema) as Equipement;
+    const clients = [...new Set(schema.relations.filter((r) => r.genre === "authentification" && r.vers === premier.id).map((r) => r.de))];
+    const voisin = equipementDe(schema, liensDe(schema, premier.id).map((l) => voisinDe(l, premier.id))[0] ?? "");
+    const second = prevu(schema, premier.type, `${premier.nom}-2`, { x: premier.position.x + ECART, y: premier.position.y }, premier, "Second serveur d'authentification");
+    relier(schema, { genre: "haute-disponibilite", de: premier.id, vers: second.id, statut: "prevu", nom: "Annuaire répliqué" });
+    if (voisin) cabler(schema, second, voisin, "Lien du second annuaire");
+    for (const client of clients) relier(schema, { genre: "authentification", de: client, vers: second.id, statut: "prevu" });
   },
   "coeur-double": (schema) => {
     const coeur = coeurDe(schema) as Equipement;

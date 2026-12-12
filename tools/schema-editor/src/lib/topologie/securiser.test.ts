@@ -46,7 +46,7 @@ describe("les trois niveaux", () => {
     expect(genres(schema, "renforce")).toEqual(["pare-feu", "vlan-invites", "vlan-gestion", "dmz", "lien-double", "ips", "pare-feu-ha", "coeur-double"]);
     expect(ajoutsParRegles(schema, "essentiel")[0]).toEqual({ genre: "pare-feu", titre: "Un pare-feu en tête", raison: "Tout ce qui entre et sort passe par un seul point, où il est filtré." });
     expect(ecrireSchema(schema)).toBe(avant);
-    expect(GENRES_PERMIS).toHaveLength(9);
+    expect(GENRES_PERMIS).toHaveLength(10);
   });
 
   it("ne propose pas ce que le schéma a déjà", () => {

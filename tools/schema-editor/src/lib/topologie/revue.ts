@@ -10,6 +10,7 @@ import type { Equipement, Lien, Point, Schema } from "./modele";
 import { equipementDe, interfaceDe, nomDuGenreDeRelation, RELATIONS_DE_SERVICE, TAILLES_EQUIPEMENT, vitesseEnClair } from "./modele";
 import { criticiteDe, nomDeLUsage, usageDe } from "./usages";
 import { pageDeLObjet } from "./pages";
+import { reglesDeServices } from "./regles";
 import { champsDe, configDuBout } from "./vlans";
 
 export type Famille = "securite" | "coherence" | "lisibilite";
@@ -34,6 +35,10 @@ export type PointDeRevue = {
   genre?: GenreConstat;
   /** Des câbles se croisent : « Corriger » propose une disposition (49B). */
   ranger?: true;
+  /** Le remède est un ajout : « Sécuriser… » ouvre « Sécuriser ce schéma » (50C). */
+  securiser?: true;
+  /** « Montrer » cadre tous les objets du point, pas seulement le premier (50C). */
+  cadrer?: true;
   /** Calculé par l'éditeur, ou jugé par l'assistant. */
   source: "calcul" | "assistant";
 };
@@ -293,7 +298,7 @@ function lisibilite(schema: Schema): PointDeRevue[] {
 }
 
 /** Les points que l'éditeur calcule seul, cohérence d'abord. */
-export const pointsCalcules = (schema: Schema): PointDeRevue[] => [...coherence(schema), ...lisibilite(schema)];
+export const pointsCalcules = (schema: Schema): PointDeRevue[] => [...coherence(schema), ...reglesDeServices(schema), ...lisibilite(schema)];
 
 /**
  * La revue : les points de l'assistant (sécurité), puis ceux de l'éditeur (cohérence, lisibilité), puis la lisibilité vue
@@ -528,6 +533,24 @@ function parNiveaux(schema: Schema, page: string | undefined, libres: Equipement
     }
     const cout = coutDe(lireLePlan(schema, page, places, prepare));
     if (cout < meilleur.cout) meilleur = { places, ordre: niveaux.map((n) => [...n]), cout };
+  }
+  // Ce qu'un flux, une administration ou une authentification relie dans un même niveau se met côte à côte, si les câbles
+  // n'y perdent rien : la flèche reste courte et ne passe sur personne.
+  meilleur.ordre.forEach((ordre, k) => (niveaux[k] = [...ordre]));
+  for (const r of schema.relations) {
+    if (!RELATIONS_DE_SERVICE.has(r.genre) || r.de === r.vers) continue;
+    const k = niveaux.findIndex((n) => n.some((e) => e.id === r.de));
+    const niveau = niveaux[k];
+    const [de, vers] = [niveau?.findIndex((e) => e.id === r.de) ?? -1, niveau?.findIndex((e) => e.id === r.vers) ?? -1];
+    if (!niveau || vers < 0 || Math.abs(de - vers) === 1) continue;
+    const avant = [...niveau];
+    const [bouge] = niveau.splice(vers, 1) as [Equipement];
+    const ancre = niveau.findIndex((e) => e.id === r.de);
+    niveau.splice(vers > de ? ancre + 1 : ancre, 0, bouge);
+    const essai = placer();
+    const cout = coutDe(lireLePlan(schema, page, essai, prepare));
+    if (cout <= meilleur.cout) meilleur = { places: essai, ordre: niveaux.map((n) => [...n]), cout };
+    else niveaux[k] = avant;
   }
   return ecarterDesObstacles(schema, page, libres, meilleur.places);
 }

@@ -841,6 +841,26 @@
     amenerAuCentre(id);
   }
 
+  /**
+   * Cadre plusieurs objets à la fois (50C) : les deux bouts d'un flux qui ne peut pas passer. Le zoom ne dépasse pas la
+   * taille réelle ; ce qui est sur une autre page que le premier reste hors champ.
+   */
+  export function cadrer(ids: string[]): void {
+    const premier = ids[0];
+    if (!premier) return;
+    const sienne = editeur.pageDe(premier);
+    if (sienne !== undefined && sienne !== editeur.pageMontree) {
+      montrer(premier);
+      return;
+    }
+    const cadres = ids.map(cadreDeLObjet).filter((c): c is Boite => c !== null);
+    if (cadres.length === 0) return;
+    const [x, y] = [Math.min(...cadres.map((c) => c.x)), Math.min(...cadres.map((c) => c.y))];
+    const [w, h] = [Math.max(...cadres.map((c) => c.x + c.largeur)) - x, Math.max(...cadres.map((c) => c.y + c.hauteur)) - y];
+    const zoom = Math.max(0.15, Math.min(1, (largeur / w) * 0.7, (hauteur / h) * 0.7));
+    camera = { x: x - (largeur / zoom - w) / 2, y: y - (hauteur / zoom - h) / 2, zoom };
+  }
+
   function amenerAuCentre(id: string): void {
     const trace = traces.find((t) => t.lien.id === id)?.trace;
     const note = schema.annotations.find((n) => n.id === id);
