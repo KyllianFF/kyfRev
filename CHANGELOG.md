@@ -58,7 +58,8 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   autres à sa suite, leurs équipements rangés par « Réorganiser » avec leurs câbles ; un seul Ctrl+Z les retire. Un
   équipement charnière (un hyperviseur, le switch des postes) est dessiné sur les deux pages qu'il relie : c'est le
   même, modifié partout, avec une place et un tracé de câbles par page. Le retirer d'une page le laisse sur les autres.
-  Un câble qui quitte la page finit en renvoi, comme avant, vers la page du rôle d'en face. À partir de vingt
+  Un câble qui quitte la page finit en renvoi vers la page du rôle d'en face ; les câbles d'un même équipement vers une
+  même page partagent désormais une pastille, qui les compte (« → Cœur et accès · 2 câbles »), le détail en infobulle. À partir de vingt
   équipements sur une page, la revue le propose dans « Lisibilité » ; rien ne se découpe tout seul. Un schéma dont un
   équipement est sur plusieurs pages s'écrit au format 4, qu'une version plus ancienne de kyfRev refuse d'ouvrir.
 - Schémas : cartouche et légende (rangée 52E). Une image exportée (PNG, SVG) et une feuille imprimée peuvent porter un

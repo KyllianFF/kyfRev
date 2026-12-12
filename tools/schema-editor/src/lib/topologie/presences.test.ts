@@ -248,12 +248,16 @@ describe("un équipement sur plusieurs pages : la vue d'une page", () => {
     expect(renvoisDeLaPage(d.schema, d.serveurs).map((r) => r.page.nom)).toEqual(["Cœur et accès", "Cœur et accès"]);
     expect(renvoisDeLaPage(d.schema, d.serveurs)[0]?.texte).toMatch(/^→ Cœur et accès · Cœur · /);
     // SW 1 est sur « Cœur et accès » et sur « Postes » : ses postes ne sont que sur la seconde (et sur la vue d'ensemble).
-    expect(renvoisDeLaPage(d.schema, d.coeurEtAcces).map((r) => [r.nomEquipement, r.page.nom])).toEqual([
-      ["Serveur 1", "Serveurs et stockage"],
-      ["ESXi 1", "Serveurs et stockage"],
-      ["PC 1", "Postes et périphériques"],
-      ["PC 2", "Postes et périphériques"],
+    // Les deux câbles d'un même équipement vers une même page partagent une pastille, qui les compte.
+    const groupes = renvoisDeLaPage(d.schema, d.coeurEtAcces);
+    expect(groupes.map((r) => [r.texte, r.detail])).toEqual([
+      ["→ Serveurs et stockage · 2 câbles", expect.stringMatching(/^Serveur 1 · .+, ESXi 1 · .+$/)],
+      ["→ Postes et périphériques · 2 câbles", expect.stringMatching(/^PC 1 · .+, PC 2 · .+$/)],
     ]);
+    expect(groupes[0]).toMatchObject({ lien: d.cables.versServeur, liens: [d.cables.versServeur.id, d.cables.versEsx.id], versEquipements: [d.serveur.id, d.esx.id], equipement: d.coeur.id });
+    // Un seul câble : la pastille dit l'équipement et le port d'en face.
+    expect(renvoisDeLaPage(d.schema, d.postes).map((r) => r.liens.length)).toEqual([1]);
+    expect(renvoisDeLaPage(d.schema, d.postes)[0]?.texte).toMatch(/^→ Cœur et accès · Cœur · /);
     // La pastille part de la place d'ici.
     expect(renvoisDeLaPage(d.schema, d.serveurs)[0]?.depart).toEqual(placeSurLaPage(d.schema, d.serveur, d.serveurs));
     // Un câble ou une relation se montre là où il est dessiné.

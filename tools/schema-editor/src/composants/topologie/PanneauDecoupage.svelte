@@ -110,7 +110,7 @@
 
   <footer>
     <p class="aide">
-      Un câble entre deux pages devient un renvoi à chaque bout, comme aujourd'hui. Un seul Ctrl+Z retire les pages créées. Renommer une page se fait ici ou sur l'onglet.
+      Un câble entre deux pages devient un renvoi à chaque bout ; ceux d'un même équipement vers une même page partagent le leur. Un seul Ctrl+Z retire les pages créées. Renommer une page se fait ici ou sur l'onglet.
     </p>
   </footer>
 </div>

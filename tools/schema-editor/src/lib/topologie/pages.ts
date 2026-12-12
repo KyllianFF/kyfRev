@@ -336,7 +336,10 @@ export function surLaPage(schema: Schema, page?: string): Schema {
 
 /** Un câble dont l'autre bout est sur une autre page, tel qu'il se dessine sur celle-ci. */
 export type Renvoi = {
+  /** Le câble montré ; quand plusieurs partagent la pastille, le premier : c'est lui qui garde sa place. */
   lien: Lien;
+  /** Tous les câbles de la pastille : ceux de cet équipement vers cette page. */
+  liens: string[];
   /** Le bout du câble qui est sur cette page : la place de sa pastille, déplacée à la main, est gardée sous cette clé. */
   cle: CleRenvoi;
   /** L'équipement de cette page. */
@@ -346,7 +349,10 @@ export type Renvoi = {
   versEquipement: string;
   nomEquipement: string;
   port: string;
-  /** « → Étage 2 · SW-Étage2 · 1/48 ». */
+  /** Les équipements d'en face, et le détail à dire : « SW 2 · 1/3, SwitchTST01 · 1/9 ». */
+  versEquipements: string[];
+  detail: string;
+  /** « → Étage 2 · SW-Étage2 · 1/48 », ou « → Étage 2 · 3 câbles » quand plusieurs partagent la pastille. */
   texte: string;
   /** D'où part le trait (le centre de l'équipement) et où est la pastille (son centre, sa taille). */
   depart: Point;
@@ -366,7 +372,7 @@ const ECART_RENVOIS = 26;
 export const largeurDuRenvoi = (texte: string): number => Math.round(texte.length * TAILLE_RENVOI * 0.58 + 22);
 
 /**
- * Les renvois d'une page : un par câble qui la quitte. La pastille se pose à côté de l'équipement, du côté où il
+ * Les renvois d'une page : un par équipement et par page d'en face, pour les câbles qui la quittent. La pastille se pose à côté de l'équipement, du côté où il
  * est sur la page (vers le bord le plus proche), un peu au-dessus de son centre : assez bas pour ne pas passer
  * sous la barre d'actions d'un équipement choisi. Plusieurs renvois d'un même équipement s'empilent vers le bas.
  * Une pastille déplacée à la main garde son écart à cette place : elle suit son équipement.
@@ -383,8 +389,9 @@ export function renvoisDeLaPage(schema: Schema, page?: string, caches: Set<strin
   if (places.size === 0) return [];
   const milieuX = [...places.values()].reduce((somme, p) => somme + p.x, 0) / places.size;
   const charges = equipementsParPage(schema);
-  const rangs = new Map<string, number>();
-  const renvois: Renvoi[] = [];
+  // Les câbles qui quittent la page, groupés : ceux d'un même équipement vers une même page partagent une pastille.
+  type Sortie = { lien: Lien; cle: CleRenvoi; local: Equipement; distant: Equipement; port: string; page: string };
+  const groupes = new Map<string, Sortie[]>();
   for (const lien of schema.liens) {
     for (const [bout, autre, cle] of [
       [lien.a, lien.b, "renvoi-a"],
@@ -393,43 +400,55 @@ export function renvoisDeLaPage(schema: Schema, page?: string, caches: Set<strin
       const local = parId.get(bout.equipement);
       const distant = parId.get(autre.equipement);
       if (!local || !distant || caches.has(local.id)) continue;
-      const position = places.get(local.id);
-      if (!position || places.has(distant.id)) continue;
+      if (!places.has(local.id) || places.has(distant.id)) continue;
       // L'autre bout peut être sur plusieurs pages : le renvoi mène à celle où ce bout-ci n'est pas, sinon à la moins
       // chargée (la page de son rôle plutôt que la vue d'ensemble).
       const siennes = pagesDeLEquipement(schema, local);
       const lesSiennes = pagesDeLEquipement(schema, distant);
-      const pageDistante =
+      const page =
         lesSiennes.find((p) => !siennes.includes(p)) ??
         lesSiennes.reduce((choisie, p) => ((charges.get(p) ?? 0) < (charges.get(choisie) ?? 0) ? p : choisie), lesSiennes[0] as string);
-      const port = interfaceDe(schema, autre)?.nom ?? "";
-      const nomPage = nomDeLaPage(schema, pageDistante);
-      const texte = `→ ${[nomPage, distant.nom, port].filter(Boolean).join(" · ")}`;
-      const largeur = largeurDuRenvoi(texte);
-      const rang = rangs.get(local.id) ?? 0;
-      rangs.set(local.id, rang + 1);
-      const cote = places.size > 1 && position.x < milieuX ? -1 : 1;
-      const base = {
-        x: position.x + cote * (DEMI_COTE + 44 + largeur / 2),
-        y: position.y - 20 + rang * ECART_RENVOIS,
-      };
-      const place = lien.poses?.[cle]?.place;
-      renvois.push({
-        lien,
-        cle,
-        equipement: local.id,
-        page: { id: pageDistante, nom: nomPage },
-        versEquipement: distant.id,
-        nomEquipement: distant.nom,
-        port,
-        texte,
-        depart: { ...position },
-        centre: place ? { x: base.x + place.x, y: base.y + place.y } : base,
-        base,
-        largeur,
-        hauteur: HAUTEUR_RENVOI,
-      });
+      const sortie: Sortie = { lien, cle, local, distant, port: interfaceDe(schema, autre)?.nom ?? "", page };
+      const groupe = groupes.get(`${local.id}|${page}`);
+      if (groupe) groupe.push(sortie);
+      else groupes.set(`${local.id}|${page}`, [sortie]);
     }
+  }
+  const rangs = new Map<string, number>();
+  const renvois: Renvoi[] = [];
+  for (const groupe of groupes.values()) {
+    const { lien, cle, local, distant, port, page: pageDistante } = groupe[0] as Sortie;
+    const position = places.get(local.id) as Point;
+    const nomPage = nomDeLaPage(schema, pageDistante);
+    // Un seul câble dit l'équipement et le port d'en face ; plusieurs, leur nombre : le détail est dans l'infobulle.
+    const texte = groupe.length > 1 ? `→ ${nomPage} · ${groupe.length} câbles` : `→ ${[nomPage, distant.nom, port].filter(Boolean).join(" · ")}`;
+    const largeur = largeurDuRenvoi(texte);
+    const rang = rangs.get(local.id) ?? 0;
+    rangs.set(local.id, rang + 1);
+    const cote = places.size > 1 && position.x < milieuX ? -1 : 1;
+    const base = {
+      x: position.x + cote * (DEMI_COTE + 44 + largeur / 2),
+      y: position.y - 20 + rang * ECART_RENVOIS,
+    };
+    const place = lien.poses?.[cle]?.place;
+    renvois.push({
+      lien,
+      cle,
+      liens: groupe.map((s) => s.lien.id),
+      equipement: local.id,
+      page: { id: pageDistante, nom: nomPage },
+      versEquipement: distant.id,
+      versEquipements: [...new Set(groupe.map((s) => s.distant.id))],
+      nomEquipement: distant.nom,
+      port,
+      detail: groupe.map((s) => [s.distant.nom, s.port].filter(Boolean).join(" · ")).join(", "),
+      texte,
+      depart: { ...position },
+      centre: place ? { x: base.x + place.x, y: base.y + place.y } : base,
+      base,
+      largeur,
+      hauteur: HAUTEUR_RENVOI,
+    });
   }
   return renvois;
 }

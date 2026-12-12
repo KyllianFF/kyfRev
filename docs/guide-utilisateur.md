@@ -477,7 +477,8 @@ pages se crée par la boîte de connexion détaillée (les équipements y sont r
 l'onglet d'une autre page (ou choisissez-la dans le menu des pages) : le câble reste en main, et la consigne le rappelle
 (« Câble en main depuis Cœur (Étage 1) : choisissez un équipement, sur cette page ou une autre »). Choisissez l'équipement
 et son port, comme d'habitude ; Échap repose le câble. Un câble entre deux pages se dessine sur chacune en renvoi, en
-pointillé : « → Étage 2 · SW-Étage2 · 1/48 », la page, l'équipement et le port d'en face. Un clic sur le renvoi mène à
+pointillé : « → Étage 2 · SW-Étage2 · 1/48 », la page, l'équipement et le port d'en face. Plusieurs câbles d'un même
+équipement vers une même page partagent un renvoi, qui les compte (« → Étage 2 · 3 câbles ») ; son infobulle les détaille. Un clic sur le renvoi mène à
 l'autre page ; tirée, la pastille se déplace (au clavier : les flèches, Maj pour aller plus vite), et sa place est gardée
 pour chaque bout du câble ; « Remettre à sa place », sous la pastille choisie, la remet à côté de son équipement. Les vues
 valent pour la page montrée ; le plan IP et le diagnostic regardent tout le schéma. Une image exportée (PNG, SVG) montre la

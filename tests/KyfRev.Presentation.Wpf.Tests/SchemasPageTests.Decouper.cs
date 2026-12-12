@@ -75,15 +75,16 @@ public sealed partial class SchemasPageTests
         Assert.HasCount(2, hinge["ailleurs"]!.AsArray(), "ESXi 1 est aussi sur « Serveurs et stockage » et sur « Machines »");
         Assert.AreEqual(860, hinge["position"]!["x"]!.GetValue<double>(), "sa place de la vue d'ensemble n'a pas bougé");
 
-        // La page « Machines » : ESXi 1 et ses trois machines, rangés ; ses câbles vers le réseau finissent en renvois.
+        // La page « Machines » : ESXi 1 et ses trois machines, rangés ; ses deux câbles vers le réseau partagent un renvoi.
         scene.Script("document.querySelectorAll('.pages .onglet')[3].click()");
         scene.WaitFor("document.querySelector('.pages .onglet[aria-selected=true] .nom').textContent === 'Machines'");
         scene.WaitFor("document.querySelectorAll('svg.canevas g.equipement').length === 4");
         Assert.AreEqual("esxi|vm1|vm2|vm3", DevicesShown(scene));
-        Assert.AreEqual(2, Count(scene, "svg.canevas g.renvoi"));
+        Assert.AreEqual(1, Count(scene, "svg.canevas g.renvoi"));
+        Assert.AreEqual("→ Cœur et accès · 2 câbles", TextOf(scene, "document.querySelector('svg.canevas g.renvoi text').textContent.trim()"));
         Assert.AreEqual(
-            "→ Cœur et accès · SW 2 · 1/3|→ Cœur et accès · SwitchTST01 · 1/9",
-            TextOf(scene, "[...document.querySelectorAll('svg.canevas g.renvoi text')].map((t) => t.textContent.trim()).sort().join('|')"));
+            "Aller à la page « Cœur et accès », sur SW 2 · 1/3, SwitchTST01 · 1/9 ; glisser pour déplacer la pastille",
+            TextOf(scene, "document.querySelector('svg.canevas g.renvoi title').textContent.trim()"));
         scene.WaitFor("document.getAnimations().length === 0");
         scene.Picture($"schemas-decouper-page-{suffix}");
 
