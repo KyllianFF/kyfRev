@@ -164,10 +164,9 @@ public sealed partial class SchemasPageTests
         scene.WaitFor("document.getAnimations().length === 0");
         scene.Picture($"schemas-regles-montrer-{suffix}");
 
-        // « Sécuriser… » sur l'annuaire unique : le niveau Standard propose le second serveur.
+        // « Sécuriser… » sur l'annuaire unique : il s'ouvre au profil Haute Dispo, qui propose le second serveur.
         scene.Script(directory + ".querySelector('[data-geste=securiser-point]').click()");
-        scene.WaitFor("document.querySelector('[data-revue] [data-niveau=standard]') !== null");
-        scene.Script("document.querySelector('[data-revue] [data-niveau=standard]').click()");
+        scene.WaitFor("document.querySelector('[data-revue] [data-niveau=renforce]')?.getAttribute('aria-checked') === 'true'");
         scene.WaitFor("document.querySelector('[data-revue] li[data-ajout=annuaire-double]') !== null");
         StringAssert.Contains(TextOf(scene, "document.querySelector('[data-revue] li[data-ajout=annuaire-double]').textContent"), "Un second serveur d'authentification", StringComparison.Ordinal);
         scene.Script("document.querySelector('[data-revue] li[data-ajout=annuaire-double]').scrollIntoView({ block: 'center' })");

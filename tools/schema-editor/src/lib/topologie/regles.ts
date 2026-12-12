@@ -164,7 +164,8 @@ function serveurDAuthentificationUnique({ schema, nom, relations }: Contexte): P
       titre: "Un seul serveur d'authentification",
       detail: `${liste(clients.map(nom))} ${clients.length > 1 ? "dépendent" : "dépend"} de ${nom(seul)}, sans second annuaire ni paire. S'il tombe, plus personne ne s'authentifie.`,
       objets: [seul, ...clients],
-      securiser: true,
+      // Le second annuaire est une redondance : il est au profil « Haute Dispo » (51C).
+      securiser: "renforce",
     }),
   ];
 }

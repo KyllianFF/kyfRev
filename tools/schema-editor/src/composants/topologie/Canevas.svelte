@@ -189,6 +189,8 @@
   const PAS = 20;
   // La page montrée (30A) : le plan ne dessine et ne touche qu'elle ; ses câbles vers les autres pages sont des renvois.
   const schema = $derived(editeur.vuePage);
+  /** La prévisualisation de « Sécuriser » (51C) : ce qui est ajouté se montre en pointillés verts, ce qui est rebranché en gris. */
+  const marques = $derived(editeur.apercu?.marques ?? null);
   // Le mode simplifié dessine la vue simplifiée, sans changer la vue du schéma.
   const v = $derived(vueDe(simplifie ? "simplifiee" : schema.vue));
   const dessine = $derived(simplifie ? epurer(schema) : schema);
@@ -2500,7 +2502,7 @@
   {/each}
 
   {#each groupesTries as g (g.id)}
-    <g class="groupe" class:choisi={choisis.has(g.id)}>
+    <g class="groupe" class:choisi={choisis.has(g.id)} class:apercu-ajout={marques?.get(g.id) === "ajout"}>
       <rect
         x={g.position.x}
         y={g.position.y}
@@ -2594,6 +2596,8 @@
       class="lien"
       class:choisi={choisis.has(t.lien.id)}
       class:prevu={t.lien.statut === "prevu"}
+      class:apercu-ajout={marques?.get(t.lien.id) === "ajout"}
+      class:apercu-rebranche={marques?.get(t.lien.id) === "rebranche"}
       class:ecart-manquant={ecarts?.get(t.lien.id) === "manquant"}
       class:ecart-faux={ecarts?.get(t.lien.id) === "faux"}
       class:relie={survole !== null && (t.lien.a.equipement === survole || t.lien.b.equipement === survole)}
@@ -2826,6 +2830,7 @@
         rx="8"
         class="pave"
         class:prevu={e.statut === "prevu"}
+        class:apercu-ajout={marques?.get(e.id) === "ajout"}
       />
       <g
         filter="url(#ombre)"
@@ -3998,6 +4003,33 @@
 
   .lien.prevu .trait {
     opacity: 0.6;
+  }
+
+  /* La prévisualisation de « Sécuriser » (51C) : rien de ceci n'est encore écrit sur le schéma. */
+  .pave.apercu-ajout {
+    stroke: var(--succes);
+    stroke-width: 2;
+    stroke-dasharray: 6 4;
+    fill: var(--succes-fond);
+    fill-opacity: 0.6;
+  }
+
+  .lien.apercu-ajout .trait {
+    stroke: var(--succes);
+    stroke-dasharray: 7 5;
+    opacity: 1;
+  }
+
+  .lien.apercu-rebranche .trait {
+    stroke: var(--texte-secondaire);
+    stroke-dasharray: 2 5;
+    opacity: 1;
+  }
+
+  .groupe.apercu-ajout .cadre-groupe {
+    stroke: var(--succes);
+    stroke-width: 2;
+    fill: var(--succes);
   }
 
   .passage {

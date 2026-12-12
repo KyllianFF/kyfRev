@@ -36,7 +36,7 @@ public sealed class AssistantSchemaHardeningTests
               {"niveau":"essentiel","ajouts":[
                 {"genre":"pare-feu","raison":" R1 est relié\nà Internet sans filtre. "},
                 {"genre":"pare-feu","raison":"Un doublon."},
-                {"genre":"bastion","raison":"Hors de la liste."},
+                {"genre":"honeypot","raison":"Hors de la liste."},
                 {"genre":"vlan-invites"},
                 "du texte"
               ]},
