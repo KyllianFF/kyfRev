@@ -5,6 +5,7 @@
   import X from "@lucide/svelte/icons/x";
   import { onMount } from "svelte";
   import { capaciteDe, planEnCsv, planIp } from "../../lib/topologie/adressage";
+  import { diagnostiquer, type GenreConstat, separerAdresse } from "../../lib/topologie/diagnostic";
   import type { Schema } from "../../lib/topologie/modele";
 
   // Plan d'adressage IP du schéma (D47) : les adresses par sous-réseau, avec
@@ -25,6 +26,16 @@
   let boite: HTMLDialogElement;
   let copie = $state(false);
   const plan = $derived(planIp(schema));
+  // Niveau 3 (52C) : la ligne d'une adresse que la revue met en cause prend la couleur d'alerte, et dit pourquoi.
+  const RAISONS: Partial<Record<GenreConstat, string>> = { masque: "masque différent", "sous-reseaux": "autre sous-réseau que son lien", "adresse-reservee": "adresse réservée" };
+  const fautes = $derived(
+    new Map(
+      diagnostiquer(schema).flatMap((c) => {
+        const raison = RAISONS[c.genre];
+        return raison ? (c.adresses ?? []).map((a) => [`${a.objet}|${separerAdresse(a.texte).adresse}`, { raison, message: c.message }] as const) : [];
+      }),
+    ),
+  );
 
   onMount(() => boite.showModal());
 
@@ -93,10 +104,12 @@
             </thead>
             <tbody>
               {#each s.lignes as l, i (`${l.equipement}-${l.adresse}-${i}`)}
-                <tr class:doublon={l.doublon}>
+                {@const faute = fautes.get(`${l.equipement}|${l.adresse}`)}
+                <tr class:doublon={l.doublon || faute !== undefined} data-faute={faute?.raison}>
                   <td class="adresse">
                     {l.adresse}{l.prefixe !== undefined ? `/${l.prefixe}` : ""}
                     {#if l.doublon}<span class="alerte" title="Cette adresse figure aussi ailleurs dans le schéma"> (en double)</span>{/if}
+                    {#if faute}<span class="alerte" title={faute.message}> ({faute.raison})</span>{/if}
                   </td>
                   <td>
                     <button type="button" class="lien-texte" title="Montrer sur le plan" onclick={() => onmontrer(l.equipement)}>{l.nomEquipement}</button>

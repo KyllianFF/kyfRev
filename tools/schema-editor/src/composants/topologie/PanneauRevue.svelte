@@ -5,6 +5,7 @@
   import { aChoisir, correctionDuPoint } from "../../lib/topologie/corrections";
   import type { EditeurSchema } from "../../lib/topologie/etat.svelte";
   import type { Point, Schema } from "../../lib/topologie/modele";
+  import { relier } from "../../lib/topologie/operations";
   import {
     type Ajout,
     type AjoutPropose,
@@ -20,6 +21,7 @@
     nomDuNiveau,
   } from "../../lib/topologie/securiser";
   import {
+    alertesDuPlan,
     appliquerDisposition,
     type ConstatAssistant,
     decrireSchema,
@@ -48,6 +50,7 @@
     oncorriger,
     onnumeros,
     onhalo,
+    onalertes,
     onvoir,
     onapercu,
     onrange,
@@ -65,6 +68,8 @@
     onnumeros: (numeros: { objet: string; numero: number; titre: string; ton?: "trouvee" }[]) => void;
     /** Ce que la carte survolée, ou qui a le focus, concerne : à entourer sur le plan. Rien : plus de halo. */
     onhalo: (objets: readonly string[] | null) => void;
+    /** Niveau 3 (52C) : les adresses en cause à écrire sous les équipements, les câbles à épaissir. Rien : plus d'alerte. */
+    onalertes: (alertes: { adresses: Map<string, string>; liens: Set<string> } | null) => void;
     /** Fenêtre étroite : la carte du tiroir change, le plan se cadre sur ce dont elle parle, sans rien choisir. */
     onvoir: (objets: string[]) => void;
     /** Les places proposées, à montrer en tirets sur le plan ; rien : plus d'aperçu. */
@@ -122,6 +127,7 @@
   );
   const pointOuvert = $derived(revue.points.find((p) => p.cle === ouvert) ?? null);
   const corriges = $derived(etroit ? [] : faits.filter((f) => !revue.points.some((p) => p.cle === f.cle)));
+  $effect(() => onalertes(securiser ? null : alertesDuPlan(revue.points)));
   // Le halo : la carte survolée ; en fenêtre étroite, la seule carte montrée.
   $effect(() => {
     const point = securiser ? undefined : (visibles.find((v) => v.point.cle === survol)?.point ?? (etroit ? visibles[0]?.point : undefined));
@@ -194,9 +200,20 @@
     "mac-double": "Saisir l'adresse MAC…",
     "adresse-double": "Saisir l'adresse…",
     masque: "Saisir le masque…",
+    "sous-reseaux": "Saisir l'adresse…",
+    "adresse-reservee": "Saisir l'adresse…",
   };
   /** Ce qui n'a pas de correction sûre ne fait pas semblant : le bouton dit ce qu'il reste à écrire. */
   const saisieDe = (point: PointDeRevue) => (point.genre ? SAISIES[point.genre] : undefined) ?? "Ouvrir ses propriétés…";
+
+  /** Deux équipements partagent une adresse exprès (VRRP, HSRP, cluster) : une relation le dit, la règle se tait (52C). */
+  function declarerVirtuelle(point: PointDeRevue) {
+    const paire = point.virtuelle;
+    if (!paire) return;
+    const annonce = "Adresse virtuelle déclarée : elle n'est plus signalée.";
+    const fait = editeur.agir((s) => void relier(s, { genre: "haute-disponibilite", de: paire[0], vers: paire[1], nom: "Adresse virtuelle" }), annonce);
+    if (fait) editeur.annulable = annonce;
+  }
 
   /** Passe à une autre carte du tiroir : le plan suit, pour que son halo se voie au-dessus. */
   function allerAuPoint(place: number) {
@@ -250,6 +267,7 @@
     media?.removeEventListener("change", mesurer);
     onnumeros([]);
     onhalo(null);
+    onalertes(null);
     onapercu(null);
     editeur.apercu = null;
     if (etat.genre === "encours" || etatAjouts.genre === "encours") void api.arreterRevueSchema().catch(() => undefined);
@@ -598,6 +616,9 @@
                   <button type="button" class="bouton petit" data-geste="corriger" title="Propose la correction : rien n'est écrit avant « Appliquer »" onclick={() => ouvrir(point)}>Corriger</button>
                 {:else if point.corriger && !editeur.fige}
                   <button type="button" class="bouton petit" data-geste="proprietes" title="La valeur ne se devine pas : ouvre ses propriétés" onclick={() => oncorriger(point.corriger ?? "")}>{saisieDe(point)}</button>
+                {/if}
+                {#if point.virtuelle && !editeur.fige}
+                  <button type="button" class="bouton petit" data-geste="adresse-virtuelle" title="VRRP, HSRP, cluster : les deux la partagent exprès. Une relation « Haute disponibilité » le dit, et la règle se tait." onclick={() => declarerVirtuelle(point)}>C'est une adresse virtuelle</button>
                 {/if}
                 {#if !editeur.fige}
                   <button type="button" class="bouton petit discret" title="Ce point ne reviendra pas pour ce schéma" onclick={() => editeur.agir((s) => ignorer(s, point.cle), "Point ignoré : Ctrl+Z pour l'annuler.")}>Ignorer</button>

@@ -27,6 +27,8 @@ export type GenreConstat =
   | "mac-double"
   | "masque"
   | "passerelle"
+  | "sous-reseaux"
+  | "adresse-reservee"
   | "gestion";
 export type Constat = {
   niveau: Niveau;
@@ -36,6 +38,8 @@ export type Constat = {
   objets: string[];
   /** Adresse partagée par deux équipements : peut-être une paire haute disponibilité (D51). */
   paire?: [string, string];
+  /** Niveau 3 (52C) : l'adresse en cause, par objet, pour l'écrire sous l'équipement pendant la revue. */
+  adresses?: { objet: string; texte: string }[];
 };
 
 /**
@@ -131,6 +135,19 @@ export function diagnostiquer(schema: Schema): Constat[] {
   // Adresses IP et MAC en double.
   const adresses = new Map<string, string[]>();
   const macs = new Map<string, string[]>();
+  // Une adresse IPv4 se compare nue : « 10.0.0.1/24 » en gestion et « 10.0.0.1 » sur un port sont la même (52C).
+  const ecrites = new Map<string, string>();
+  const vlansDe = new Map<string, Map<string, number | undefined>>();
+  const noterAdresse = (e: Equipement, texte: string, vlan: number | undefined, noter: (carte: Map<string, string[]>, cle: string) => void) => {
+    const nue = separerAdresse(texte).adresse;
+    const cle = ipv4(nue) !== null ? nue : texte;
+    if (!cle) return;
+    if (!ecrites.has(cle)) ecrites.set(cle, texte);
+    const vus = vlansDe.get(cle) ?? new Map<string, number | undefined>();
+    if (!vus.has(e.id)) vus.set(e.id, vlan);
+    vlansDe.set(cle, vus);
+    noter(adresses, cle);
+  };
   for (const e of schema.equipements) {
     const vues = new Set<string>();
     const noter = (carte: Map<string, string[]>, cle: string) => {
@@ -138,9 +155,9 @@ export function diagnostiquer(schema: Schema): Constat[] {
       vues.add(`${carte === macs ? "m" : "a"}${cle}`);
       carte.set(cle, [...(carte.get(cle) ?? []), e.id]);
     };
-    if (e.gestion?.adresse) noter(adresses, e.gestion.adresse.trim());
+    if (e.gestion?.adresse) noterAdresse(e, e.gestion.adresse.trim(), e.gestion.vlan, noter);
     for (const i of e.interfaces) {
-      for (const a of i.adresses) noter(adresses, a.adresse.trim());
+      for (const a of i.adresses) noterAdresse(e, a.adresse.trim(), i.vlan?.acces, noter);
       for (const m of i.macs) noter(macs, m.trim().toLowerCase().replaceAll("-", ":"));
     }
   }
@@ -148,14 +165,20 @@ export function diagnostiquer(schema: Schema): Constat[] {
   // Une adresse partagée au sein d'une paire haute disponibilité n'est pas un doublon.
   const grappes = grappesHauteDispo(schema);
   const partagee = (ids: string[]) => new Set(ids.map((id) => grappes.get(id) ?? id)).size === 1;
-  for (const [adresse, ids] of adresses) {
+  for (const [cle, tous] of adresses) {
+    // Dans le même VLAN, ou sans VLAN connu : la même adresse dans deux VLAN distincts n'est pas un doublon.
+    const vlans = vlansDe.get(cle);
+    const memeVlan = (a: string, b: string) => vlans?.get(a) === undefined || vlans.get(b) === undefined || vlans.get(a) === vlans.get(b);
+    const ids = tous.filter((a) => tous.some((b) => b !== a && memeVlan(a, b)));
     if (ids.length > 1 && !partagee(ids)) {
+      const adresse = ecrites.get(cle) ?? cle;
       constats.push({
         niveau: "avertissement",
         genre: "adresse-double",
         message: `Adresse ${adresse} utilisée par ${ids.map(nomDe).join(", ")}.`,
         objets: ids,
         ...(ids.length === 2 ? { paire: [ids[0], ids[1]] as [string, string] } : {}),
+        adresses: ids.map((objet) => ({ objet, texte: adresse })),
       });
     }
   }
@@ -170,7 +193,7 @@ export function diagnostiquer(schema: Schema): Constat[] {
     }
   }
 
-  constats.push(...vlansAbsentsDesTrunks(schema), ...masquesEtPasserelles(schema));
+  constats.push(...vlansAbsentsDesTrunks(schema), ...masquesEtPasserelles(schema), ...sousReseauxDesLiens(schema), ...adressesReservees(schema));
 
   // Informations manquantes : l'adresse de gestion d'un équipement administrable.
   for (const e of schema.equipements) {
@@ -356,18 +379,100 @@ function masquesEtPasserelles(schema: Schema): Constat[] {
         genre: "masque",
         message: `« ${e.nom} » : masque /${a.prefixe} différent de celui de son réseau ${attendu}.`,
         objets: [e.id],
+        adresses: [{ objet: e.id, texte: `${a.adresse}/${a.prefixe}` }],
       });
     }
     const passerelle = e.passerelle ? separerAdresse(e.passerelle).adresse : "";
     const premiere = adresses[0];
     if (!premiere || ipv4(passerelle) === null) continue;
-    if (adresses.some((a) => dans(passerelle, a.adresse, a.prefixe))) continue;
+    const sienne = adresses.find((a) => dans(passerelle, a.adresse, a.prefixe));
+    if (sienne) {
+      // Dans son réseau, mais portée par personne alors qu'un équipement qui route y a une autre adresse (52C) : sans
+      // routeur dessiné dans ce réseau, rien à dire, la passerelle est peut-être hors du schéma.
+      const autres = schema.equipements.filter((x) => x.id !== e.id);
+      const portee = autres.some((x) => adressesNues(x).has(passerelle));
+      const routeurs = autres.filter((x) => ROUTEURS.has(x.type) && adressesIpv4(x).some((a) => dans(a.adresse, sienne.adresse, sienne.prefixe)));
+      if (portee || routeurs.length === 0) continue;
+      constats.push({
+        niveau: "avertissement",
+        genre: "passerelle",
+        message: `« ${e.nom} » : passerelle ${passerelle} portée par aucun équipement du schéma.`,
+        objets: [e.id],
+        adresses: [{ objet: e.id, texte: `passerelle ${passerelle}` }],
+      });
+      continue;
+    }
     constats.push({
       niveau: "avertissement",
       genre: "passerelle",
       message: `« ${e.nom} » : passerelle ${passerelle} hors de son réseau ${reseauDe(premiere.adresse, premiere.prefixe)}.`,
       objets: [e.id],
+      adresses: [{ objet: e.id, texte: `passerelle ${passerelle}` }],
     });
+  }
+  return constats;
+}
+
+// --- Niveau 3 (52C) -------------------------------------------------------------------------------------------------------
+
+/** Les équipements qui routent : une passerelle est l'un d'eux. */
+export const ROUTEURS = new Set(["routeur", "pare-feu", "cpe", "sd-wan", "switch-coeur", "modem", "passerelle-vpn"]);
+
+/** Toutes les adresses IPv4 écrites sur un équipement, nues, avec ou sans masque. */
+export function adressesNues(e: Equipement): Set<string> {
+  const textes = [e.gestion?.adresse ?? "", ...e.interfaces.flatMap((i) => i.adresses.map((a) => a.adresse))];
+  return new Set(textes.map((t) => separerAdresse(t).adresse).filter((a) => ipv4(a) !== null));
+}
+
+/** Les adresses IPv4 à masque d'une interface (hors point à point : un /31 ou un /32 ne se compare pas). */
+export function adressesDuPort(i: Interface | undefined): AdresseIpv4[] {
+  return (i?.adresses ?? []).flatMap((a) => {
+    const adresse = a.adresse.trim();
+    return a.prefixe !== undefined && a.prefixe < 31 && ipv4(adresse) !== null ? [{ adresse, prefixe: a.prefixe, interface: i?.id ?? "" }] : [];
+  });
+}
+
+/** Un câble dont les deux ports ont une adresse, sans sous-réseau commun : rien ne passe de l'un à l'autre. */
+function sousReseauxDesLiens(schema: Schema): Constat[] {
+  const constats: Constat[] = [];
+  for (const lien of schema.liens) {
+    const [a, b] = [adressesDuPort(interfaceDe(schema, lien.a)), adressesDuPort(interfaceDe(schema, lien.b))];
+    const [pa, pb] = [a[0], b[0]];
+    if (!pa || !pb) continue;
+    if (a.some((x) => b.some((y) => dans(x.adresse, y.adresse, y.prefixe) || dans(y.adresse, x.adresse, x.prefixe)))) continue;
+    const nom = (id: string) => schema.equipements.find((e) => e.id === id)?.nom ?? "?";
+    constats.push({
+      niveau: "avertissement",
+      genre: "sous-reseaux",
+      message: `Un lien, deux sous-réseaux : ${nom(lien.a.equipement)} en ${pa.adresse}/${pa.prefixe}, ${nom(lien.b.equipement)} en ${pb.adresse}/${pb.prefixe}.`,
+      objets: [lien.id, lien.a.equipement, lien.b.equipement],
+      adresses: [
+        { objet: lien.a.equipement, texte: `${pa.adresse}/${pa.prefixe}` },
+        { objet: lien.b.equipement, texte: `${pb.adresse}/${pb.prefixe}` },
+      ],
+    });
+  }
+  return constats;
+}
+
+/** L'adresse du réseau ou celle de diffusion, donnée à une interface : aucune machine ne peut la porter. */
+function adressesReservees(schema: Schema): Constat[] {
+  const constats: Constat[] = [];
+  for (const e of schema.equipements) {
+    for (const a of adressesIpv4(e)) {
+      if (a.prefixe >= 31) continue;
+      const [n, reseau] = [ipv4(a.adresse), ipv4((reseauDe(a.adresse, a.prefixe) ?? "").split("/")[0] ?? "")];
+      if (n === null || reseau === null) continue;
+      const diffusion = reseau + 2 ** (32 - a.prefixe) - 1;
+      if (n !== reseau && n !== diffusion) continue;
+      constats.push({
+        niveau: "avertissement",
+        genre: "adresse-reservee",
+        message: `« ${e.nom} » : ${a.adresse}/${a.prefixe} est l'adresse ${n === reseau ? "du réseau" : "de diffusion"}, elle ne se donne pas à une interface.`,
+        objets: [e.id],
+        adresses: [{ objet: e.id, texte: `${a.adresse}/${a.prefixe}` }],
+      });
+    }
   }
   return constats;
 }
