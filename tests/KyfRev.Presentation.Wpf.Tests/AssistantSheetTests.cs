@@ -31,6 +31,17 @@ internal sealed class FakeAssistantEngine : IAssistantEngine
     }
 }
 
+/// <summary>Les gestes d'essai du volet.</summary>
+internal static class AssistantSheetGestures
+{
+    /// <summary>Ouvre le volet et choisit « Des propositions » : ce que le bouton faisait seul avant la rangée 48A.</summary>
+    public static void Open(this AssistantSheetViewModel model)
+    {
+        model.IsOpen = true;
+        model.ProposeCommand.Execute(null);
+    }
+}
+
 /// <summary>Le volet de l'assistant en Écrire (rangée 47A) et ses états (47E), sur un texte en mémoire et un faux moteur.</summary>
 [TestClass]
 public sealed class AssistantSheetTests
@@ -49,7 +60,7 @@ public sealed class AssistantSheetTests
     {
         private readonly Stack<string> _before = new();
 
-        public Scene(bool allowed = true, bool silent = true, string root = Root, Action? settings = null)
+        public Scene(bool allowed = true, bool silent = true, string root = Root, Action? settings = null, IReadOnlyList<string>? anchors = null)
         {
             Store.Stored = new MachinePreferences
             {
@@ -57,7 +68,7 @@ public sealed class AssistantSheetTests
                 AssistantVaults = NamedValues.None.With(Root, silent ? AssistantAccess.Silent : AssistantAccess.Allowed),
             };
             Machine = new MachineSettings(Store);
-            var target = new AssistantSheetTarget(() => root.Length == 0 ? null : root, () => "Routage", () => Task.FromResult<string?>(Text), Replace, () => Text = _before.Pop());
+            var target = new AssistantSheetTarget(() => root.Length == 0 ? null : root, () => "Routage", () => Task.FromResult<string?>(Text), Replace, () => Text = _before.Pop()) { Anchors = () => anchors ?? [] };
             Model = new AssistantSheetViewModel(Machine, Engine, target, settings);
         }
 
@@ -98,11 +109,11 @@ public sealed class AssistantSheetTests
         Assert.IsFalse(off.Model.IsAvailable || elsewhere.Model.IsAvailable || none.Model.IsAvailable);
         Assert.IsTrue(on.Model.IsAvailable);
 
-        off.Model.IsOpen = true;
+        off.Model.Open();
         Assert.AreEqual(AssistantPhase.Idle, off.Model.Phase);
         Assert.IsEmpty(off.Engine.Asked, "éteint, rien ne part");
 
-        on.Model.IsOpen = true;
+        on.Model.Open();
         Assert.IsTrue(on.Model.IsAsking);
         on.Machine.Update(p => p with { AssistantEnabled = false });
         Assert.IsFalse(on.Model.IsAvailable || on.Model.IsOpen, "éteint pendant la demande : le volet se referme");
@@ -119,7 +130,7 @@ public sealed class AssistantSheetTests
         scene.Machine.Update(p => p with { AssistantTexts = AssistantContexts.With(p.AssistantTexts, AssistantContextKind.AboutMe, "Je débute en réseau.") });
         var model = scene.Model;
 
-        model.IsOpen = true;
+        model.Open();
 
         Assert.IsTrue(model.IsConfirming);
         Assert.IsEmpty(scene.Engine.Asked, "rien ne part avant « Envoyer »");
@@ -136,7 +147,7 @@ public sealed class AssistantSheetTests
         model.AnswerConfirmCommand.Execute(true);
         Assert.IsEmpty(scene.Engine.Asked, "sans fenêtre ouverte, « Envoyer » ne fait rien");
 
-        model.IsOpen = true;
+        model.Open();
         model.AnswerConfirmCommand.Execute(true);
         Assert.IsTrue(model.IsAsking);
         Assert.AreEqual(AssistantProposals.Request(scene.Machine.Current.AssistantTexts, "Routage", Sheet), scene.Engine.Asked.Single());
@@ -159,7 +170,7 @@ public sealed class AssistantSheetTests
     {
         using var scene = new Scene();
         var model = scene.Model;
-        model.IsOpen = true;
+        model.Open();
         Assert.IsTrue(model.StopCommand.CanExecute(null));
 
         scene.Engine.Answers(AssistantAnswer.Of(Answer));
@@ -201,7 +212,7 @@ public sealed class AssistantSheetTests
     {
         using var scene = new Scene();
         var model = scene.Model;
-        model.IsOpen = true;
+        model.Open();
         scene.Engine.Answers(AssistantAnswer.Of(Answer));
         var rewrite = scene.Card(AssistantProposalKind.Rewrite);
 
@@ -238,7 +249,7 @@ public sealed class AssistantSheetTests
     {
         using var scene = new Scene();
         var model = scene.Model;
-        model.IsOpen = true;
+        model.Open();
         scene.Engine.Answers(AssistantAnswer.Of(Answer));
 
         scene.Text = "# Routage\n\nTout a été récrit, avec des SVI.\n";
@@ -275,7 +286,7 @@ public sealed class AssistantSheetTests
         using var scene = new Scene();
         var model = scene.Model;
         Assert.IsFalse(model.CanAskAgain);
-        model.IsOpen = true;
+        model.Open();
         Assert.IsFalse(model.CanAskAgain, "pendant la lecture, « Arrêter » suffit");
         scene.Engine.Answers(AssistantAnswer.Of(Answer));
         Assert.IsTrue(model.CanAskAgain);
@@ -284,7 +295,7 @@ public sealed class AssistantSheetTests
         model.Leave();
 
         Assert.AreEqual((false, AssistantPhase.Proposing, 3, false), (model.IsOpen, model.Phase, model.Cards.Count, model.CanUndoLast));
-        model.IsOpen = true;
+        model.Open();
         Assert.HasCount(1, scene.Engine.Asked, "rouvert, le volet montre ce qu'il avait trouvé : rien ne repart");
         Assert.AreEqual(AssistantText.Header(3), model.Header);
 
@@ -304,7 +315,7 @@ public sealed class AssistantSheetTests
         using var scene = new Scene();
         var model = scene.Model;
         model.IsNarrow = true;
-        model.IsOpen = true;
+        model.Open();
         scene.Engine.Answers(AssistantAnswer.Of(Answer));
 
         Assert.AreEqual((1, true, AssistantText.HeaderAt(1, 4)), (model.Cards.Count, model.HasSteps, model.Header));
@@ -337,7 +348,7 @@ public sealed class AssistantSheetTests
         using var scene = new Scene(settings: () => opened++);
         var model = scene.Model;
 
-        model.IsOpen = true;
+        model.Open();
         scene.Engine.Answers(AssistantAnswer.Of("{\"propositions\":[]}"));
         Assert.IsTrue(model.IsEmpty);
         Assert.AreEqual((AssistantText.Nothing, AssistantText.NothingHelp), (model.EmptyTitle, model.EmptyHelp));
@@ -363,7 +374,7 @@ public sealed class AssistantSheetTests
         Assert.AreEqual((AssistantPhase.Idle, false), (model.Phase, model.IsOpen), "arrêtée, la demande referme le volet sans rien dire de plus");
 
         scene.Text = new string('a', AssistantProposals.MaximumSheetLength + 1);
-        model.IsOpen = true;
+        model.Open();
         Assert.AreEqual((true, AssistantText.TooLong), (model.IsFailed, model.FailureTitle));
         scene.Text = null;
         model.AskCommand.Execute(null);
@@ -373,10 +384,199 @@ public sealed class AssistantSheetTests
         model.CloseCommand.Execute(null);
         Assert.IsFalse(model.IsOpen);
         using var without = new Scene();
-        without.Model.IsOpen = true;
+        without.Model.Open();
         without.Engine.Answers(AssistantAnswer.Failed(AssistantFailure.NotFound));
         Assert.IsFalse(without.Model.OffersSettings, "sans chemin vers les Paramètres, pas de bouton");
         without.Model.OpenSettingsCommand.Execute(null);
+    }
+
+    [TestMethod]
+    public void Opening_the_pane_offers_its_choices_and_sends_nothing()
+    {
+        using var scene = new Scene();
+        var model = scene.Model;
+
+        model.IsOpen = true;
+
+        Assert.IsTrue(model.IsChoosing);
+        Assert.AreEqual(AssistantText.Button, model.Header);
+        Assert.IsFalse(model.CanChooseAgain || model.CanAskAgain);
+        Assert.IsEmpty(scene.Engine.Asked, "rien ne part avant le choix");
+        model.ChooseAgainCommand.Execute(null);
+        Assert.IsTrue(model.IsChoosing);
+
+        model.ProposeCommand.Execute(null);
+        Assert.IsTrue(model.IsAsking && !model.WantsRewrite);
+        model.ProposeCommand.Execute(null);
+        model.RewriteCommand.Execute(null);
+        model.ChooseAgainCommand.Execute(null);
+        Assert.IsTrue(model.IsAsking, "pendant la lecture, seul « Arrêter » répond");
+        Assert.HasCount(1, scene.Engine.Asked);
+        scene.Engine.Answers(AssistantAnswer.Of(Answer));
+        Assert.IsTrue(model.IsProposing && model.CanChooseAgain && model.HasFilters);
+
+        model.ChooseAgainCommand.Execute(null);
+        Assert.IsTrue(model.IsChoosing);
+        Assert.IsFalse(model.HasFilters || model.HasSteps || model.HasFoot, "les choix ne gardent ni filtres ni pied");
+        Assert.AreEqual(AssistantText.Button, model.Header);
+        model.ProposeCommand.Execute(null);
+        Assert.AreEqual((AssistantPhase.Proposing, 4, true), (model.Phase, model.Cards.Count, model.HasFilters));
+        Assert.HasCount(1, scene.Engine.Asked, "les propositions déjà trouvées reviennent sans nouvelle demande");
+
+        model.ChooseAgainCommand.Execute(null);
+        model.Leave();
+        Assert.AreEqual((AssistantPhase.Idle, false), (model.Phase, model.IsOpen));
+        model.Open();
+        Assert.IsTrue(model.IsProposing);
+        Assert.HasCount(1, scene.Engine.Asked);
+    }
+
+    private const string RewriteAnswer =
+        """{"fiche":"# Routage\n\nLe routage inter-VLAN fait passer le trafic.\n\nOn utilise l'encapsulation ==802.1Q== et des SVI."}""";
+
+    [TestMethod]
+    public void A_rewritten_sheet_compares_block_by_block_and_only_the_taken_blocks_are_written()
+    {
+        using var scene = new Scene(anchors: ["c'est quand"]);
+        var model = scene.Model;
+        model.IsOpen = true;
+
+        model.RewriteCommand.Execute(null);
+
+        Assert.IsTrue(model.IsAsking && model.WantsRewrite);
+        Assert.AreEqual(AssistantRewrite.Request(scene.Machine.Current.AssistantTexts, "Routage", Sheet), scene.Engine.Asked.Single());
+        scene.Engine.Answers(AssistantAnswer.Of(RewriteAnswer));
+        Assert.IsTrue(model.IsComparing);
+        Assert.AreEqual(Sheet, scene.Text, "rien n'est écrit sans « Valider la bascule »");
+        Assert.HasCount(3, model.RewriteRows);
+        var (title, first, second) = (model.RewriteRows[0], model.RewriteRows[1], model.RewriteRows[2]);
+        Assert.AreEqual((true, false, AssistantText.RewriteSame(1), false), (title.IsNote, title.IsChanged, title.Note, title.IsTaken));
+        Assert.AreEqual((true, false, true, 1, AssistantText.RewriteAttached(1)), (first.IsChanged, first.IsTaken, first.HasAttached, first.Attached, first.AttachedNote));
+        Assert.IsTrue(first.IsKept && first.ShowsBefore && !first.ShowsAfter, "un bloc qui porte un passage est gardé au départ");
+        Assert.AreEqual(("Le routage inter-VLAN c'est quand on fait passer le trafic.", "Le routage inter-VLAN fait passer le trafic."), (first.Before, first.After));
+        Assert.AreEqual((true, false, true, "On utilise l'encapsulation **802.1Q** et des SVI."), (second.IsTaken, second.HasAttached, second.ShowsAfter, second.After));
+        Assert.AreEqual(("2 blocs changés sur 3 · 1 pris", "Valider la bascule · 1", true), (model.RewriteSummary, model.ValidateLabel, model.CanValidateRewrite));
+
+        model.AskCommand.Execute(null);
+        model.ProposeCommand.Execute(null);
+        model.RewriteCommand.Execute(null);
+        Assert.IsTrue(model.IsComparing);
+        Assert.HasCount(1, scene.Engine.Asked, "pendant la comparaison, rien d'autre ne part");
+
+        model.TakeAllCommand.Execute(null);
+        Assert.IsTrue(first.IsTaken && first.ShowsAfter);
+        Assert.AreEqual("Valider la bascule · 2", model.ValidateLabel);
+        first.ShowsBefore = true;
+        Assert.IsFalse(first.ShowsAfter);
+        Assert.IsTrue(first.IsTaken, "regarder « Avant » ne change pas le choix");
+        model.KeepAllCommand.Execute(null);
+        Assert.AreEqual(("2 blocs changés sur 3 · 0 pris", AssistantText.RewriteValidate(0), false), (model.RewriteSummary, model.ValidateLabel, model.CanValidateRewrite));
+        model.ValidateRewriteCommand.Execute(null);
+        Assert.IsTrue(model.IsComparing);
+        Assert.AreEqual(Sheet, scene.Text);
+
+        second.IsTaken = true;
+        model.ValidateRewriteCommand.Execute(null);
+
+        Assert.AreEqual(Sheet.Replace("802.1Q", "**802.1Q**", StringComparison.Ordinal), scene.Text, "seul le bloc pris est écrit");
+        Assert.IsTrue(model.IsRewritten && model.CanChooseAgain);
+        Assert.AreEqual((AssistantText.Rewritten(1), 0), (model.RewrittenTitle, model.RewriteRows.Count));
+        model.UndoRewriteCommand.Execute(null);
+        Assert.AreEqual(Sheet, scene.Text, "un seul geste défait toute la bascule");
+        Assert.IsTrue(model.IsChoosing);
+        model.UndoRewriteCommand.Execute(null);
+        Assert.AreEqual(Sheet, scene.Text);
+    }
+
+    [TestMethod]
+    public void A_rewrite_that_changes_nothing_or_cannot_be_used_says_so()
+    {
+        using var scene = new Scene();
+        var model = scene.Model;
+        model.IsOpen = true;
+        model.Open();
+        scene.Engine.Answers(AssistantAnswer.Of(Answer));
+        model.ChooseAgainCommand.Execute(null);
+
+        model.RewriteCommand.Execute(null);
+        scene.Engine.Answers(AssistantAnswer.Of("{\"fiche\":\"# Routage\\n\\nLe routage inter-VLAN c'est quand on fait passer le trafic.\\n\\nOn utilise l'encapsulation 802.1Q et des SVI.\"}"));
+        Assert.IsTrue(model.IsEmpty);
+        Assert.AreEqual((AssistantText.RewriteNothing, AssistantText.RewriteNothingHelp), (model.EmptyTitle, model.EmptyHelp));
+
+        model.AskCommand.Execute(null);
+        Assert.IsTrue(model.WantsRewrite, "« Redemander » refait la même demande");
+        scene.Engine.Answers(AssistantAnswer.Of("du texte"));
+        Assert.AreEqual((true, AssistantText.FailureTitle(AssistantFailure.Unreadable)), (model.IsFailed, model.FailureTitle));
+
+        model.ChooseAgainCommand.Execute(null);
+        model.RewriteCommand.Execute(null);
+        scene.Engine.Answers(AssistantAnswer.Of("{\"fiche\":\"# Routage\\n\\nOn utilise l'encapsulation 802.1Q et des SVI.\\n\\nAjout.\"}"));
+        Assert.IsTrue(model.IsComparing);
+        Assert.AreEqual(AssistantText.RewriteNothingAfter, model.RewriteRows.Single(row => row.IsChanged && row.Part.Length > 0).After);
+        Assert.AreEqual(AssistantText.RewriteNothingBefore, model.RewriteRows.Single(row => row.IsChanged && row.Part.Length == 0).Before);
+        model.CancelRewriteCommand.Execute(null);
+        Assert.IsTrue(model.IsChoosing);
+        Assert.IsEmpty(model.RewriteRows);
+        model.CancelRewriteCommand.Execute(null);
+        Assert.AreEqual(Sheet, scene.Text, "« Annuler » ne touche à rien");
+        model.ProposeCommand.Execute(null);
+        Assert.HasCount(4, model.Cards, "les propositions d'avant sont encore là");
+
+        model.ChooseAgainCommand.Execute(null);
+        model.RewriteCommand.Execute(null);
+        scene.Engine.Answers(AssistantAnswer.Of(RewriteAnswer));
+        scene.Text = Sheet + "\nUne ligne de plus.\n";
+        model.ValidateRewriteCommand.Execute(null);
+        Assert.AreEqual((true, AssistantText.RewriteChanged, AssistantText.RewriteChangedHelp), (model.IsFailed, model.FailureTitle, model.FailureHelp));
+        Assert.AreEqual(Sheet + "\nUne ligne de plus.\n", scene.Text, "une fiche qui a bougé n'est pas récrite");
+
+        scene.Text = Sheet;
+        model.AskCommand.Execute(null);
+        scene.Engine.Answers(AssistantAnswer.Of(RewriteAnswer));
+        Assert.IsTrue(model.IsComparing);
+        model.Leave();
+        Assert.AreEqual((AssistantPhase.Idle, 0, false), (model.Phase, model.RewriteRows.Count, model.IsOpen));
+
+        model.IsOpen = true;
+        model.RewriteCommand.Execute(null);
+        scene.Engine.Answers(AssistantAnswer.Of(RewriteAnswer));
+        model.ValidateRewriteCommand.Execute(null);
+        Assert.IsTrue(model.IsRewritten);
+        Assert.IsEmpty(model.Cards, "les propositions visaient l'ancien texte");
+        model.Leave();
+        Assert.AreEqual(AssistantPhase.Idle, model.Phase);
+        model.UndoRewriteCommand.Execute(null);
+        StringAssert.Contains(scene.Text, "**802.1Q**", StringComparison.Ordinal, "une fois la fiche quittée, le volet ne défait plus");
+    }
+
+    [TestMethod]
+    public void The_first_sending_of_a_rewrite_shows_what_leaves_too()
+    {
+        using var scene = new Scene(silent: false);
+        var model = scene.Model;
+        model.IsOpen = true;
+
+        model.RewriteCommand.Execute(null);
+
+        Assert.IsTrue(model.IsConfirming);
+        StringAssert.Contains(model.ConfirmExact, AssistantContexts.DefaultOf(AssistantContextKind.Rewrite), StringComparison.Ordinal);
+        model.AnswerConfirmCommand.Execute(true);
+        Assert.AreEqual(AssistantRewrite.Request(scene.Machine.Current.AssistantTexts, "Routage", Sheet), scene.Engine.Asked.Single());
+    }
+
+    [TestMethod]
+    public void The_words_of_the_comparison_follow_the_counts()
+    {
+        Assert.AreEqual(("1 bloc changé sur 1 · 1 pris", "3 blocs changés sur 9 · 2 pris"), (AssistantText.RewriteSummary(1, 1, 1), AssistantText.RewriteSummary(3, 9, 2)));
+        Assert.AreEqual(("Valider la bascule", "Valider la bascule · 2"), (AssistantText.RewriteValidate(0), AssistantText.RewriteValidate(2)));
+        Assert.AreEqual(("Fiche récrite : 1 bloc", "Fiche récrite : 3 blocs"), (AssistantText.Rewritten(1), AssistantText.Rewritten(3)));
+        Assert.AreEqual(("1 bloc inchangé", "2 blocs inchangés"), (AssistantText.RewriteSame(1), AssistantText.RewriteSame(2)));
+        StringAssert.StartsWith(AssistantText.RewriteKept(1), "1 bloc jamais récrit (", StringComparison.Ordinal);
+        StringAssert.StartsWith(AssistantText.RewriteKept(2), "2 blocs jamais récrits (", StringComparison.Ordinal);
+        StringAssert.StartsWith(AssistantText.RewriteAttached(2), "2 passages tiennent", StringComparison.Ordinal);
+        var kept = new AssistantRewriteRow(new AssistantRewritePart(AssistantRewriteKind.Kept, 0, 5, "| a |", "| a |", 2), 0);
+        Assert.AreEqual((true, AssistantText.RewriteKept(2), false), (kept.IsNote, kept.Note, kept.IsTaken));
+        Assert.ThrowsExactly<ArgumentNullException>(() => new AssistantRewriteRow(null!, 0));
     }
 
     [TestMethod]

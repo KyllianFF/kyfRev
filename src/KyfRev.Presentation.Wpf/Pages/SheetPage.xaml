@@ -663,6 +663,10 @@
                         Content="{Binding}" ContentTemplate="{StaticResource PassagesPanel}" kyf:Transitions.Shown="{Binding ShowsPassagesOverlay}" kyf:Transitions.ShownFrom="Right" />
         <ContentControl x:Name="BacklinksOverlay" HorizontalAlignment="Right" VerticalAlignment="Top" Width="{x:Static pages:SheetPageViewModel.PassagesOverlayWidth}" Focusable="False" IsTabStop="False"
                         Content="{Binding}" ContentTemplate="{StaticResource BacklinksPanel}" kyf:Transitions.Shown="{Binding ShowsBacklinksOverlay}" kyf:Transitions.ShownFrom="Right" />
+        <!-- La fiche récrite par l'assistant se compare ici, à la place de l'éditeur, le temps du choix (rangée 48A). -->
+        <Border x:Name="AssistantCompareHost" Background="{DynamicResource Kyf.Brush.Background}" Visibility="Collapsed" kyf:Transitions.Shown="{Binding ShowsAssistantCompare, FallbackValue=False}">
+          <pages:AssistantCompare x:Name="AssistantCompareView" DataContext="{Binding Assistant}" />
+        </Border>
       </Grid>
       </Grid>
 

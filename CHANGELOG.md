@@ -26,6 +26,13 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   seule façon de masquer dans kyfRev. Refermé puis rouvert, ou au retour de Lire ou de Réviser, le volet montre ce qu'il
   avait trouvé sans rien renvoyer ; « Redemander », dans son en-tête, fait relire la fiche. Rien n'est gardé une fois
   la fiche quittée.
+- Assistant, réécrire toute la fiche (rangée 48A) : le volet s'ouvre sur deux choix, « Des propositions » et « Réécrire
+  toute la fiche », et rien ne part avant ce choix. La version récrite ne s'écrit pas : elle se compare à la place de
+  l'éditeur, le texte d'aujourd'hui à gauche, le proposé à droite, avec un interrupteur par bloc changé, « Tout prendre »
+  et « Tout garder ». « Valider la bascule » écrit les blocs pris d'un seul geste (un Ctrl+Z ou « Annuler la bascule » le
+  défait), « Annuler » ne touche à rien. Schémas, blocs de code, tableaux, images et lexique ne sont jamais récrits, même
+  si l'assistant y a touché. Un bloc auquel tient un passage est gardé au départ, avec un avertissement. En fenêtre
+  étroite, une carte par bloc avec « Avant / Après ». Ses consignes se règlent dans les Paramètres (« Réécrire la fiche »).
 - Schémas réseau, plan dense (rangée 44) : les câbles d'un même agrégat (Port-Channel) ne s'étiquettent plus qu'une fois.
   Un badge par bout, écrit en entier et posé hors des traits (« Po12 (G1/0/1–4) », « Po3 (G1/0/1–2,5) », jamais de « … »),
   et une seule pilule du mode contre le cercle (« Trunk · U 999 · T 100,101,102 »). Aucune étiquette ne couvre plus le nom

@@ -84,6 +84,9 @@
         <Button x:Name="AskAgainIcon" DockPanel.Dock="Right" Content="{x:Static kyf:Icons.Sync}" Style="{DynamicResource Kyf.Button.Icon}" Command="{Binding AskCommand}"
                 ToolTip="{x:Static pages:AssistantText.AskAgainHelp}" AutomationProperties.Name="{x:Static pages:AssistantText.AskAgain}" AutomationProperties.HelpText="{x:Static pages:AssistantText.AskAgainHelp}"
                 Visibility="{Binding CanAskAgain, Converter={StaticResource Visible}}" />
+        <Button x:Name="ChooseAgainButton" DockPanel.Dock="Right" Content="{x:Static kyf:Icons.Previous}" Style="{DynamicResource Kyf.Button.Icon}" Command="{Binding ChooseAgainCommand}"
+                ToolTip="{x:Static pages:AssistantText.ChooseAgain}" AutomationProperties.Name="{x:Static pages:AssistantText.ChooseAgain}"
+                Visibility="{Binding CanChooseAgain, Converter={StaticResource Visible}}" />
         <StackPanel x:Name="StepButtons" DockPanel.Dock="Right" Orientation="Horizontal" Visibility="{Binding HasSteps, Converter={StaticResource Visible}}">
           <Button x:Name="StepPreviousButton" Content="{x:Static kyf:Icons.Previous}" Style="{DynamicResource Kyf.Button.Icon}" Command="{Binding StepCommand}" CommandParameter="-1"
                   ToolTip="{x:Static pages:AssistantText.Previous}" AutomationProperties.Name="{x:Static pages:AssistantText.Previous}" />
@@ -108,6 +111,34 @@
         <TextBlock Text="{x:Static pages:AssistantText.ClaudeCode}" Style="{DynamicResource Kyf.Text.Caption}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
       </DockPanel>
       <Grid>
+        <!-- Ce que l'assistant peut faire de la fiche (rangée 48A) : rien ne part avant ce choix. -->
+        <ScrollViewer x:Name="ChoicesPanel" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" Visibility="{Binding IsChoosing, Converter={StaticResource Visible}}">
+          <StackPanel>
+            <Button x:Name="ChoicePropose" Command="{Binding ProposeCommand}" HorizontalContentAlignment="Stretch" Height="NaN" Padding="12,8" Margin="0,0,0,8"
+                    AutomationProperties.Name="{x:Static pages:AssistantText.ChoicePropose}" AutomationProperties.HelpText="{x:Static pages:AssistantText.ChoiceProposeHelp}">
+              <StackPanel>
+                <TextBlock Text="{x:Static pages:AssistantText.ChoicePropose}" Style="{DynamicResource Kyf.Text.BodyStrong}" TextWrapping="Wrap" />
+                <TextBlock Text="{x:Static pages:AssistantText.ChoiceProposeHelp}" Style="{DynamicResource Kyf.Text.Secondary}" TextWrapping="Wrap" />
+              </StackPanel>
+            </Button>
+            <Button x:Name="ChoiceRewrite" Command="{Binding RewriteCommand}" HorizontalContentAlignment="Stretch" Height="NaN" Padding="12,8"
+                    AutomationProperties.Name="{x:Static pages:AssistantText.ChoiceRewrite}" AutomationProperties.HelpText="{x:Static pages:AssistantText.ChoiceRewriteHelp}">
+              <StackPanel>
+                <TextBlock Text="{x:Static pages:AssistantText.ChoiceRewrite}" Style="{DynamicResource Kyf.Text.BodyStrong}" TextWrapping="Wrap" />
+                <TextBlock Text="{x:Static pages:AssistantText.ChoiceRewriteHelp}" Style="{DynamicResource Kyf.Text.Secondary}" TextWrapping="Wrap" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+        </ScrollViewer>
+        <!-- La bascule vient d'être écrite. -->
+        <StackPanel x:Name="RewrittenPanel" Margin="4,4,4,0" Visibility="{Binding IsRewritten, Converter={StaticResource Visible}}">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{x:Static kyf:Icons.Check}" FontFamily="{DynamicResource Kyf.Font.Icons}" Foreground="{DynamicResource Kyf.Brush.Success}" VerticalAlignment="Center" Margin="0,0,6,0" />
+            <TextBlock x:Name="RewrittenLine" Text="{Binding RewrittenTitle}" Style="{DynamicResource Kyf.Text.BodyStrong}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+          </StackPanel>
+          <TextBlock Text="{x:Static pages:AssistantText.RewrittenHelp}" Style="{DynamicResource Kyf.Text.Secondary}" TextWrapping="Wrap" Margin="0,4,0,0" />
+          <Button x:Name="UndoRewriteButton" Content="{x:Static pages:AssistantText.RewriteUndo}" Command="{Binding UndoRewriteCommand}" HorizontalAlignment="Left" Margin="0,10,0,0" />
+        </StackPanel>
         <StackPanel x:Name="AskingPanel" Margin="4,4,4,0" Visibility="{Binding IsAsking, Converter={StaticResource Visible}}">
           <TextBlock Text="{x:Static pages:AssistantText.Reading}" Style="{DynamicResource Kyf.Text.Body}" TextWrapping="Wrap" />
           <ProgressBar IsIndeterminate="{Binding IsAsking}" Margin="0,10,0,10" AutomationProperties.Name="{x:Static pages:AssistantText.Reading}" />

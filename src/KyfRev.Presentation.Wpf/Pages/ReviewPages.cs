@@ -518,8 +518,9 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
             field = value;
             value?.PropertyChanged += (_, e) =>
             {
-                if (e.PropertyName is nameof(AssistantSheetViewModel.IsOpen) or nameof(AssistantSheetViewModel.IsNarrow))
+                if (e.PropertyName is nameof(AssistantSheetViewModel.IsOpen) or nameof(AssistantSheetViewModel.IsNarrow) or nameof(AssistantSheetViewModel.IsComparing))
                 {
+                    OnPropertyChanged(nameof(ShowsAssistantCompare));
                     OnPropertyChanged(nameof(ShowsAssistantSide));
                     OnPropertyChanged(nameof(ShowsAssistantDrawer));
                 }
@@ -528,10 +529,13 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
     }
 
     /// <summary>Le volet de l'assistant est à droite de la fiche.</summary>
-    public bool ShowsAssistantSide => IsWriting && Assistant is { IsOpen: true, IsNarrow: false };
+    public bool ShowsAssistantSide => IsWriting && Assistant is { IsOpen: true, IsNarrow: false, IsComparing: false };
+
+    /// <summary>La fiche récrite se compare à la place de l'éditeur (rangée 48A).</summary>
+    public bool ShowsAssistantCompare => IsWriting && Assistant is { IsComparing: true };
 
     /// <summary>Le volet de l'assistant est un tiroir sous la fiche.</summary>
-    public bool ShowsAssistantDrawer => IsWriting && Assistant is { IsOpen: true, IsNarrow: true };
+    public bool ShowsAssistantDrawer => IsWriting && Assistant is { IsOpen: true, IsNarrow: true, IsComparing: false };
 
     /// <summary>La fiche est lue, et peut partir.</summary>
     public bool CanShare => Sharing is not null && Reading is not null;
@@ -1326,6 +1330,7 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
         NotifyLayout();
         OnPropertyChanged(nameof(ShowsAssistantSide));
         OnPropertyChanged(nameof(ShowsAssistantDrawer));
+        OnPropertyChanged(nameof(ShowsAssistantCompare));
     }
 
     partial void OnPageWidthChanged(double value) => Assistant?.IsNarrow = value < AssistantMinimum;
