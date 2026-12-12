@@ -123,8 +123,8 @@ describe("agrégats de liens, trunks (D51)", () => {
     expect(dessine?.cercle).toBeDefined();
     expect(dessine?.brins?.length).toBe(2);
     const ports = [...page.etiquettes.values()].flat().map((e) => e.texte);
-    expect(ports).toContain("Trk1 (1/1–2)");
-    expect(ports).toContain("Trk1 (port1,4)");
+    expect(ports).toContain("Trk1 (1/1–2) · 2×1G");
+    expect(ports).toContain("Trk1 (port1,4) · 2×1G");
     // Relu sans perte, puis défait : la configuration VLAN revient au port.
     const relu = lireSchema(ecrireSchema(schema)).schema;
     expect(relu.agregats).toEqual(schema.agregats);

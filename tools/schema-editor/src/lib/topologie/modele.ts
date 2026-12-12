@@ -769,6 +769,19 @@ export const liensDeLInterface = (schema: Schema, equipement: string, interfaceI
 export const interfaceOccupee = (schema: Schema, equipement: string, interfaceId: string): boolean =>
   liensDeLInterface(schema, equipement, interfaceId).length > 0;
 
+/** Le débit en court, pour la pilule d'un port (51B) : « 10G », « 2,5G », « 100M ». */
+export function debitCourt(mbits: number | undefined): string {
+  if (!mbits || mbits <= 0) return "";
+  return mbits >= 1000 ? `${(mbits / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 1 })}G` : `${mbits}M`;
+}
+
+/** Le débit d'un câble, en Mbit/s : celui qu'il documente, sinon le plus lent de ses deux ports qui en ont un. */
+export function debitDuLien(schema: Schema, lien: Lien): number | undefined {
+  if (lien.debit) return lien.debit;
+  const vitesses = [lien.a, lien.b].map((bout) => interfaceDe(schema, bout)?.vitesse).filter((v): v is number => Boolean(v));
+  return vitesses.length > 0 ? Math.min(...vitesses) : undefined;
+}
+
 /** Vitesse lisible : « 1 Gbit/s », « 100 Mbit/s ». */
 export function vitesseEnClair(mbits: number | undefined): string {
   if (!mbits) return "";

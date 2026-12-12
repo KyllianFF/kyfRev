@@ -130,7 +130,7 @@ describe("les interfaces d'un agrégat écrites en plages (44A)", () => {
 describe("un faisceau ne s'étiquette qu'une fois (44A)", () => {
   it("quatre câbles d'un même Port-Channel : un badge par bout et une pilule, sans le nom de l'agrégat", () => {
     const { s, cables } = paire();
-    expect(textes(s)).toEqual(["Po12 (G1/0/1–4)", "Po12 (G1/0/1–4)", "Trunk · U 999 · T 100,101,102"]);
+    expect(textes(s)).toEqual(["Po12 (G1/0/1–4) · 4×10G", "Po12 (G1/0/1–4) · 4×10G", "Trunk · U 999 · T 100,101,102"]);
     // Le premier câble les porte toutes ; les trois autres n'en ont aucune.
     const page = pageDe(s);
     expect(page.etiquettes.get((cables[0] as Lien).id)).toHaveLength(3);
@@ -161,7 +161,7 @@ describe("un faisceau ne s'étiquette qu'une fois (44A)", () => {
     const d1 = equipement(s, "switch-coeur", "D1", 0, 0, "10.0.99.1/24", "G1/0/");
     const a1 = equipement(s, "switch", "A1", 520, 0, "10.0.99.11/24", "F0/");
     relier(s, [d1, g([5, 6])], [a1, ["F0/1", "F0/2"]], ["Po12", "Po1"], "999|100,101");
-    expect(textes(s)).toEqual(["Po1 (F0/1–2)", "Po12 (G1/0/5–6)", "Trunk · U 999 · T 100,101"]);
+    expect(textes(s)).toEqual(["Po1 (F0/1–2) · 2×1G", "Po12 (G1/0/5–6) · 2×1G", "Trunk · U 999 · T 100,101"]);
   });
 
   it("un agrégat d'un seul côté : l'autre bout dit ses interfaces en plage", () => {
@@ -172,7 +172,7 @@ describe("un faisceau ne s'étiquette qu'une fois (44A)", () => {
     const cables = relier(s, [d1, g([1, 2])], [d2, g([3, 4])], ["Po7", "Po7"]);
     // L'agrégat du côté de D2 est défait : ses deux ports restent câblés.
     s.agregats = s.agregats.filter((a) => a.equipement !== d2.id);
-    expect(textes(s)).toEqual(["G1/0/3–4", "Po7 (G1/0/1–2)"]);
+    expect(textes(s)).toEqual(["G1/0/3–4 · 2×10G", "Po7 (G1/0/1–2) · 2×10G"]);
     expect(cablesDuFaisceau(s, s.liens, cables[0] as Lien)).toHaveLength(2);
   });
 
@@ -182,14 +182,14 @@ describe("un faisceau ne s'étiquette qu'une fois (44A)", () => {
     const d1 = equipement(s, "switch-coeur", "D1", 0, 0, "", "G1/0/");
     const d2 = equipement(s, "switch-coeur", "D2", 520, 0, "", "G1/0/");
     relier(s, [d1, g([1, 2])], [d2, g([1, 2])], undefined, "999|100");
-    expect(textes(s)).toEqual(["G1/0/1–2", "G1/0/1–2", "Trunk · U 999 · T 100"]);
+    expect(textes(s)).toEqual(["G1/0/1–2 · 2×10G", "G1/0/1–2 · 2×10G", "Trunk · U 999 · T 100"]);
   });
 
   it("sur un plan dense, chaque Port-Channel n'est écrit qu'une fois par bout", () => {
     const { s } = dense();
     const lus = textes(s);
     for (const badge of ["Po12 (G1/0/1–4)", "Po1 (F0/1–2)", "Po1 (G1/0/5–6)", "Po3 (G1/0/3–4)", "Po3 (G1/0/5–6)"])
-      expect(lus.filter((t) => t === badge).length + [...pageDe(s).auSurvol.values()].flat().filter((e) => e.texte === badge).length).toBe(
+      expect(lus.filter((t) => t.startsWith(`${badge} · `)).length + [...pageDe(s).auSurvol.values()].flat().filter((e) => e.texte.startsWith(`${badge} · `)).length).toBe(
         badge === "Po12 (G1/0/1–4)" ? 2 : 1,
       );
     expect(lus.some((t) => t.includes("…"))).toBe(false);
@@ -257,7 +257,7 @@ describe("trois densités d'étiquettes (44D)", () => {
     const [premier] = cables as [Lien];
     premier.nom = "Dorsale";
     premier.description = "fibre du local B";
-    expect(textes(s)).toEqual(["Po12 (G1/0/1–4)", "Po12 (G1/0/1–4)", "Trunk · U 999 · T 100,101,102"]);
+    expect(textes(s)).toEqual(["Po12 (G1/0/1–4) · 4×10G", "Po12 (G1/0/1–4) · 4×10G", "Trunk · U 999 · T 100,101,102"]);
     // Le réglage propre au câble le montre quand même, sans la note, à la place de ses interfaces.
     premier.libelles = "nom";
     expect(textes(s)).toEqual(["Dorsale", "Trunk · U 999 · T 100,101,102"]);
@@ -274,7 +274,7 @@ describe("trois densités d'étiquettes (44D)", () => {
     expect(textes(s).some((t) => t.startsWith("Dorsale"))).toBe(false);
     s.affichage = { densite: "detaille" };
     const logique = mettreEnPage(s, vue("logique"), new Set());
-    expect([...logique.etiquettes.values()].flat().map((e) => e.texte)).toContain("Po12 (G1/0/1–4)");
+    expect([...logique.etiquettes.values()].flat().map((e) => e.texte)).toContain("Po12 (G1/0/1–4) · 4×10G");
     // Le choix du schéma de masquer les ports reste le plus fort.
     s.affichage = { densite: "detaille", ports: false };
     expect(textes(s).some((t) => t.startsWith("Po12 ("))).toBe(false);
@@ -292,7 +292,7 @@ describe("trois densités d'étiquettes (44D)", () => {
     const { s, poste } = dense("epure");
     const [cable] = poste as [Lien];
     cable.libelles = "ports";
-    expect(textes(s)).toEqual(expect.arrayContaining(["Eth1", "G1/0/10"]));
+    expect(textes(s)).toEqual(expect.arrayContaining(["Eth1 · 1G", "G1/0/10 · 1G"]));
   });
 
   it("un export suit la densité, et dessine toutes ses étiquettes : on ne le survole pas", () => {

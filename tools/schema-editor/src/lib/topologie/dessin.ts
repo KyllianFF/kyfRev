@@ -27,7 +27,7 @@ import type {
   Support,
   Vue,
 } from "./modele";
-import { COURBURE_MAX, densiteDe, interfaceDe, RELATIONS_DE_SERVICE, RELATIONS_SYMETRIQUES, vitesseEnClair } from "./modele";
+import { COURBURE_MAX, debitCourt, debitDuLien, densiteDe, interfaceDe, RELATIONS_DE_SERVICE, RELATIONS_SYMETRIQUES, vitesseEnClair } from "./modele";
 import { badgeCourt } from "./lisibilite";
 import {
   agregatDe,
@@ -1690,12 +1690,22 @@ export function abregerVlans(texte: string, maximum = VLAN_MAX): string {
   return virgule > 0 ? `${debut.slice(0, virgule + 1)}…` : `${debut}…`;
 }
 
+/** Où se pose la pastille d'un port, en part de la longueur du câble depuis son bout : à 22 % et à 78 % (51B). */
+export const PLACE_DU_PORT = 0.22;
+
 /** Ce qu'il faut étiqueter sur un tracé. */
 export type ATaguer = {
   id: string;
   trace: Point[];
   /** Le texte de chaque bout ; plusieurs lignes (séparées d'un retour) pour les ports d'un faisceau écrits en pile. */
   ports?: [string | undefined, string | undefined];
+  /**
+   * Le débit du câble, en court (« 10G ») : il s'écrit dans la pastille de chaque port, « Gi0/1 · 10G » (51B). Partout
+   * où le port se montre, son débit se montre avec lui : jamais l'un sans l'autre faute de place.
+   */
+  debit?: string;
+  /** Sur le badge d'un faisceau écrit en une ligne : le débit de ses câbles, compté (« 4×10G »). */
+  debitGroupe?: string;
   nom?: string;
   /** `prefixe` : les ports que cette configuration concerne (45C), écrits devant elle et jamais coupés. */
   vlan?: { texte: string; couleur?: string; prefixe?: string };
@@ -1769,6 +1779,8 @@ function autourDuTrace(
       for (const [ecart, surcout] of [
         [demiFaisceau + etendue + 3, demiFaisceau ? 0 : 14],
         [demiFaisceau + 3 * etendue + 10, 120],
+        // Plus loin encore, quand un câble court porte déjà ses deux pastilles « port · débit » (51B).
+        [demiFaisceau + 5 * etendue + 16, 220],
       ] as const) {
         candidats.push({
           e: { ...base, x: p.x + n.x * sens * ecart, y: p.y + n.y * sens * ecart },
@@ -1934,12 +1946,16 @@ export function placerEtiquettes(
     for (const [rang, texte] of (el.ports ?? []).entries()) {
       if (!texte) continue;
       // Les ports d'un bout de faisceau écrits en pile (45B) : une ligne par câble, dans l'ordre où on les voit.
-      const lignes = texte.split("\n");
+      // Le débit suit le port, après lui : le nom se coupe s'il le faut, jamais le débit.
+      const enPile = texte.includes("\n");
+      const debit = enPile ? el.debit : (el.debitGroupe ?? el.debit);
+      const suite = debit ? ` · ${debit}` : "";
+      const lignes = texte.split("\n").map((ligne) => ligne + suite);
       const base: Omit<Etiquette, "x" | "y"> =
         lignes.length > 1
           ? { texte: lignes.join(", "), taille: 10, genre: "port", lignes }
           : // Le badge d'un faisceau s'écrit en entier (« Po12 (G1/0/1–4) »), jamais coupé d'un « … ».
-            { texte: el.axe || el.cercle ? texte : abreger(texte, 22), taille: 10, genre: "port" };
+            { texte: (el.axe || el.cercle ? texte : abreger(texte, 22)) + suite, taille: 10, genre: "port" };
       aPlacer.push({
         el,
         cle: rang === 0 ? "port-a" : "port-b",
@@ -1957,9 +1973,12 @@ export function placerEtiquettes(
             const demi = boiteEtiquette({ ...base, x: 0, y: 0 }, 0);
             debut = Math.min(loin, 7 + Math.abs(n.y) * demi.x1 + Math.abs(n.x) * demi.y1);
           }
+          // À 22 % du câble depuis son bout (51B), jamais au milieu, où les mailles se croisent : la place libre la
+          // plus proche de ce point, d'un côté ou de l'autre.
+          const cible = Math.max(debut, Math.min(loin, total * PLACE_DU_PORT));
           for (let d = debut; d <= loin; d += 4)
-            distances.push({ d: rang === 0 ? d : total - d, cout: d + Math.max(0, d - fin) * 2 });
-          return distances;
+            distances.push({ d: rang === 0 ? d : total - d, cout: Math.abs(d - cible) + Math.max(0, d - fin) * 2 });
+          return distances.sort((x, y) => x.cout - y.cout);
         },
       });
     }
@@ -2368,6 +2387,8 @@ export function mettreEnPage(
     const nom = libelles ? libelles === "nom" || libelles === "tout" : detaille && affichage.nomsCables;
     const texteDuNom = [lien.nom, detaille ? lien.description : ""].filter(Boolean).join(" · ");
     const vlan = vlanAffiche(lien, annotationsVlan.get(lien.id));
+    // En révision, la pastille d'un port caché est un champ : elle ne dit que le nom du port.
+    const debit = ports && !options.sansParalleles ? debitCourt(debitDuLien(schema, lien)) : "";
     const element: ATaguer = {
       id: lien.id,
       trace,
@@ -2377,6 +2398,7 @@ export function mettreEnPage(
             ports: [portUnique(lien.a), portUnique(lien.b)] as [string | undefined, string | undefined],
           }
         : {}),
+      ...(debit ? { debit } : {}),
       ...(nom && texteDuNom ? { nom: texteDuNom } : {}),
       ...(vlan?.texte ? { vlan } : {}),
     };
@@ -2431,6 +2453,13 @@ export function mettreEnPage(
               .filter((n): n is string => Boolean(n)),
           );
         if (porteur.ports) porteur.ports = [boutDe(premier.lien.a), boutDe(premier.lien.b)];
+        // Un seul débit pour le badge de l'agrégat : celui de tous ses câbles, ou aucun s'ils diffèrent.
+        if (grappe.some((g) => elements.get(g.lien.id)?.debit !== porteur.debit)) delete porteur.debit;
+      }
+      // Compté : « Po12 (G1/0/1–4) · 4×10G ».
+      const nombre = grappe.reduce((n, g) => n + g.brins, 0);
+      if (porteur.debit && nombre > 1) porteur.debitGroupe = `${nombre}×${porteur.debit}`;
+      if (grappe.length > 1) {
         for (const g of grappe.slice(1)) {
           const membre = elements.get(g.lien.id);
           if (!membre) continue;
@@ -2527,6 +2556,9 @@ export function mettreEnPage(
         const compact = suites[k] === "montante" || (suites[k] === "descendante" && suites[1 - k] !== "montante");
         return (compact ? plages(noms[k] ?? []) : (noms[k] ?? []).join("\n")) || undefined;
       }) as [string | undefined, string | undefined];
+      // Un seul débit pour le badge du faisceau : celui de tous ses câbles, ou aucun s'ils diffèrent.
+      if (membres.some((g) => elements.get(g.lien.id)?.debit !== porteur.debit)) delete porteur.debit;
+      else if (porteur.debit) porteur.debitGroupe = `${membres.length}×${porteur.debit}`;
       for (const g of membres.slice(1)) delete elements.get(g.lien.id)?.ports;
     }
     // Les pilules : une par configuration, dans l'ordre où l'on voit les câbles au milieu du faisceau.
@@ -2666,8 +2698,9 @@ export function etiquettesDuBrin(schema: Schema, caches: Set<string>, page: Mise
       ? vlanDuLien(schema, lien)
       : undefined;
   const presents = schema.equipements.filter((e) => !caches.has(e.id));
+  const debit = ports ? debitCourt(debitDuLien(schema, lien)) : "";
   const etiquettes = placerEtiquettes(
-    [{ id, trace, surLeTrace: true, ...(ports ? { ports } : {}), ...(vlan?.texte ? { vlan } : {}) }],
+    [{ id, trace, surLeTrace: true, ...(ports ? { ports } : {}), ...(debit ? { debit } : {}), ...(vlan?.texte ? { vlan } : {}) }],
     presents.flatMap((e) => occupationDe(e, page.affichage.adresses)),
     { interdits: presents.map((e) => occupationDuBloc(e, page.affichage.adresses)) },
   );
