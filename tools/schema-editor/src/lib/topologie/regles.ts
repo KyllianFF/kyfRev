@@ -99,14 +99,14 @@ function grapheDe(schema: Schema): Graphe {
 }
 
 /** Le plus court chemin de câbles entre deux équipements ; rien s'ils ne sont pas reliés. */
-function cheminDe(graphe: Graphe, de: string, vers: string): Lien[] | null {
+function cheminDe(graphe: Graphe, de: string, vers: string, sauf?: (id: string) => boolean): Lien[] | null {
   const venu = new Map<string, { avant: string; lien: Lien } | null>([[de, null]]);
   const file = [de];
   for (let rang = 0; rang < file.length; rang++) {
     const ici = file[rang] as string;
     if (ici === vers) break;
     for (const { voisin, lien } of graphe.get(ici) ?? []) {
-      if (venu.has(voisin)) continue;
+      if (venu.has(voisin) || (voisin !== vers && sauf?.(voisin))) continue;
       venu.set(voisin, { avant: ici, lien });
       file.push(voisin);
     }
@@ -383,6 +383,68 @@ function hebergesSansHote({ schema }: Contexte): PointDeRevue[] {
   ];
 }
 
+/** Ce qui est hors du site : Internet, un opérateur, un service cloud. */
+const DEHORS = new Set(["internet", "reseau-operateur", "cloud"]);
+/** Un flux d'administration, à son nom : SSH, RDP et leurs cousins. */
+const ADMINISTRATION = /(^|[^a-z0-9])(ssh|rdp|telnet|vnc|winrm|3389)([^a-z0-9]|$)/i;
+
+/**
+ * Un flux venu de l'extérieur vers l'intérieur (52B), suivi le long des câbles. Critique quand un chemin évite tout
+ * pare-feu et que la cible n'est pas dans une zone DMZ : un routeur seul ne filtre pas. Un flux d'administration (SSH,
+ * RDP, ou une relation « Administration ») venu de l'extérieur l'est aussi, pare-feu ou non, tant qu'il ne passe pas par
+ * une passerelle VPN ou n'arrive pas sur un bastion. Sans flux dessiné, la règle ne dit rien.
+ */
+function fluxExposes({ schema, graphe, nom, relations }: Contexte): PointDeRevue[] {
+  const type = (id: string) => equipementDe(schema, id)?.type ?? "";
+  const enDmz = new Set(schema.groupes.filter((g) => /dmz/i.test(g.nom)).flatMap((g) => g.membres));
+  const points: PointDeRevue[] = [];
+  for (const r of relations) {
+    if ((r.genre !== "flux" && r.genre !== "administration") || !DEHORS.has(type(r.de)) || DEHORS.has(type(r.vers))) continue;
+    const admin = r.genre === "administration" || ADMINISTRATION.test(r.nom ?? "");
+    const bastion = /bastion/i.test(nom(r.vers));
+    if (admin ? bastion : enDmz.has(r.vers)) continue;
+    const chemin = cheminDe(graphe, r.de, r.vers, (id) => type(id) === (admin ? "passerelle-vpn" : "pare-feu"));
+    if (!chemin) continue;
+    // Le chemin, équipement par équipement, depuis la source.
+    const etapes = [r.de];
+    for (const l of chemin) etapes.push(l.a.equipement === etapes[etapes.length - 1] ? l.b.equipement : l.a.equipement);
+    const flux = r.nom ? `« ${r.nom} » ` : "";
+    points.push(
+      point({
+        cle: cle(admin ? "admin-expose" : "flux-expose", r.id),
+        famille: "securite",
+        critique: true,
+        titre: admin ? `${nom(r.vers)} s'administre depuis ${nom(r.de)} sans bastion ni VPN` : `${nom(r.vers)} est joignable depuis ${nom(r.de)} sans filtrage`,
+        detail: admin
+          ? `Flux ${flux}de ${nom(r.de)} vers lui : un accès d'administration ouvert sur l'extérieur est la première chose qu'on y cherche. Chemin : ${etapes.map(nom).join(" → ")}.`
+          : `Flux ${flux}de ${nom(r.de)} vers lui : aucun pare-feu sur le chemin, et il n'est pas en DMZ. Le serveur et son réseau sont à un rebond de l'extérieur. Chemin : ${etapes.map(nom).join(" → ")}.`,
+        objets: [r.vers, r.de],
+        chemin: chemin.map((l) => l.id),
+        remedes: admin
+          ? [{ nom: "Passer par un bastion", genres: ["pare-feu", "bastion"] }]
+          : [
+              { nom: "Un pare-feu en tête", genres: ["pare-feu"] },
+              { nom: "Une DMZ derrière le pare-feu", genres: ["pare-feu", "dmz"] },
+            ],
+        cadrer: true,
+      }),
+    );
+  }
+  return points;
+}
+
+/** Les points critiques seuls (52B) : leur pastille reste sur le plan, revue fermée ; sans ceux qu'on a ignorés. */
+export function pointsCritiques(schema: Schema): PointDeRevue[] {
+  const ignores = new Set(schema.revueIgnores ?? []);
+  const contexte: Contexte = {
+    schema,
+    graphe: grapheDe(schema),
+    nom: (id) => equipementDe(schema, id)?.nom ?? "?",
+    relations: schema.relations.filter((r) => actif(r) && equipementDe(schema, r.de) && equipementDe(schema, r.vers)),
+  };
+  return fluxExposes(contexte).filter((p) => !ignores.has(p.cle));
+}
+
 /** Les points que donnent les règles de services, la sécurité d'abord. */
 export function reglesDeServices(schema: Schema): PointDeRevue[] {
   const contexte: Contexte = {
@@ -392,6 +454,7 @@ export function reglesDeServices(schema: Schema): PointDeRevue[] {
     relations: schema.relations.filter((r) => actif(r) && equipementDe(schema, r.de) && equipementDe(schema, r.vers)),
   };
   return [
+    ...fluxExposes(contexte),
     ...serveurDAuthentificationUnique(contexte),
     ...administrationIsolee(contexte),
     ...sauvegardeSurSoi(contexte),

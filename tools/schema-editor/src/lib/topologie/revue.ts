@@ -38,6 +38,12 @@ export type PointDeRevue = {
   membres?: string[][];
   /** Des machines hébergées à rattacher à cet hyperviseur, le seul du schéma (52A). */
   rattacher?: string;
+  /** Critique (52B) : en tête de la revue, dans la couleur d'alerte, et sa pastille reste sur le plan volet fermé. */
+  critique?: true;
+  /** Le chemin de câbles d'un flux exposé, tracé en pointillés d'alerte pendant la revue. */
+  chemin?: string[];
+  /** Les remèdes d'un point critique : chacun ouvre la prévisualisation de « Sécuriser » sur ces seuls ajouts. */
+  remedes?: { nom: string; genres: string[] }[];
   /** Niveau 3 (52C) : l'adresse en cause, par objet, écrite sous l'équipement pendant la revue. */
   adresses?: { objet: string; texte: string }[];
   /** Deux équipements partagent une adresse : peut-être exprès (VRRP, HSRP, cluster), et la carte le propose. */
@@ -377,7 +383,9 @@ export function revueDe(schema: Schema, assistant: readonly ConstatAssistant[] =
     }),
   );
   const ordre: Famille[] = ["securite", "coherence", "lisibilite"];
-  const tous = [...juges, ...pointsCalcules(schema)].sort((a, b) => ordre.indexOf(a.famille) - ordre.indexOf(b.famille));
+  // Le critique d'abord, puis par famille ; le tri garde l'ordre de chaque groupe.
+  const rangDe = (p: PointDeRevue) => (p.critique ? 0 : 10) + ordre.indexOf(p.famille);
+  const tous = [...juges, ...pointsCalcules(schema)].sort((a, b) => rangDe(a) - rangDe(b));
   const ecartes = new Set(schema.revueIgnores ?? []);
   const vus = new Set<string>();
   const points = tous.filter((p) => !ecartes.has(p.cle) && !vus.has(p.cle) && vus.add(p.cle));
@@ -402,11 +410,11 @@ export function retablir(schema: Schema): void {
 }
 
 /** Les numéros à poser sur le plan : un par objet, celui du premier point qui le concerne. */
-export function numerosDuPlan(points: readonly PointDeRevue[]): { objet: string; numero: number; titre: string }[] {
-  const poses = new Map<string, { objet: string; numero: number; titre: string }>();
+export function numerosDuPlan(points: readonly PointDeRevue[]): { objet: string; numero: number; titre: string; critique?: true }[] {
+  const poses = new Map<string, { objet: string; numero: number; titre: string; critique?: true }>();
   points.forEach((p, rang) => {
     const objet = p.objets[0];
-    if (objet && !poses.has(objet)) poses.set(objet, { objet, numero: rang + 1, titre: `${rang + 1} : ${p.titre}` });
+    if (objet && !poses.has(objet)) poses.set(objet, { objet, numero: rang + 1, titre: `${rang + 1} : ${p.titre}`, ...(p.critique ? { critique: true as const } : {}) });
   });
   return [...poses.values()];
 }
@@ -695,12 +703,17 @@ export const texteDeLaDisposition = (nombre: number): string =>
  * Ce que la revue écrit sur le plan pour le niveau 3 (52C) : sous chaque équipement, l'adresse en cause ; et les câbles
  * dont les deux bouts ne sont pas dans le même sous-réseau, à épaissir.
  */
-export function alertesDuPlan(points: readonly PointDeRevue[]): { adresses: Map<string, string>; liens: Set<string> } {
+export function alertesDuPlan(points: readonly PointDeRevue[]): { adresses: Map<string, string>; liens: Set<string>; chemins: Set<string>; cibles: Set<string> } {
   const adresses = new Map<string, string>();
   const liens = new Set<string>();
+  // 52B : le chemin d'un flux exposé en pointillés d'alerte, sa cible entourée.
+  const chemins = new Set<string>();
+  const cibles = new Set<string>();
   for (const p of points) {
     for (const a of p.adresses ?? []) if (!adresses.has(a.objet)) adresses.set(a.objet, a.texte);
     if (p.genre === "sous-reseaux" && p.objets[0]) liens.add(p.objets[0]);
+    for (const l of p.chemin ?? []) chemins.add(l);
+    if (p.critique && p.objets[0]) cibles.add(p.objets[0]);
   }
-  return { adresses, liens };
+  return { adresses, liens, chemins, cibles };
 }

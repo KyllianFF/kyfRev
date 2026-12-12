@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { Equipement, Relation, Schema } from "./modele";
 import { schemaVide } from "./modele";
 import { ajouterInterface, connecter, creerEquipement, relier } from "./operations";
-import { reglesDeServices } from "./regles";
-import { pointsCalcules, proposerDisposition } from "./revue";
+import { pointsCritiques, reglesDeServices } from "./regles";
+import { alertesDuPlan, ignorer, numerosDuPlan, pointsCalcules, proposerDisposition, revueDe } from "./revue";
 import { ajoutsParRegles, annuaireSeul, copieSecurisee } from "./securiser";
 
 // Les règles fixes de la rangée 50C : ce que l'usage des VLAN, la criticité et les relations de services font dire à la
@@ -282,5 +282,128 @@ describe("les machines sans hôte déclaré (52A)", () => {
     poser(schema, "proxmox", "PVE 1");
     expect(cles(schema)).toEqual(["sans-hote"]);
     expect(pointDe(schema, "sans-hote")?.rattacher).toBeUndefined();
+  });
+});
+
+// Rangée 52B : un flux venu de l'extérieur, suivi le long des câbles.
+describe("le flux exposé (52B)", () => {
+  function site(avecPareFeu = false) {
+    const schema = schemaVide("Essai");
+    const net = poser(schema, "internet", "Internet 1");
+    const routeur = poser(schema, "routeur", "RTR-01");
+    const coeur = poser(schema, "switch-coeur", "SwitchTST01");
+    const serveur = poser(schema, "serveur", "Serveur Maquette 1");
+    const liens = [cabler(schema, net, routeur)];
+    if (avecPareFeu) {
+      const fw = poser(schema, "pare-feu", "FW");
+      liens.push(cabler(schema, routeur, fw), cabler(schema, fw, coeur));
+    } else {
+      liens.push(cabler(schema, routeur, coeur));
+    }
+    liens.push(cabler(schema, coeur, serveur));
+    return { schema, net, routeur, coeur, serveur, liens };
+  }
+
+  it("critique : aucun pare-feu sur le chemin, la cible hors DMZ ; un routeur seul ne filtre pas", () => {
+    const { schema, net, serveur, liens } = site();
+    const flux = relier(schema, { genre: "flux", de: net.id, vers: serveur.id, nom: "HTTPS 443" });
+    expect(pointDe(schema, "flux-expose")).toEqual({
+      cle: `calcul:flux-expose:${flux.id}`,
+      famille: "securite",
+      critique: true,
+      titre: "Serveur Maquette 1 est joignable depuis Internet 1 sans filtrage",
+      detail:
+        "Flux « HTTPS 443 » de Internet 1 vers lui : aucun pare-feu sur le chemin, et il n'est pas en DMZ. Le serveur et son réseau sont à un rebond de l'extérieur. Chemin : Internet 1 → RTR-01 → SwitchTST01 → Serveur Maquette 1.",
+      objets: [serveur.id, net.id],
+      chemin: liens.map((l) => l.id),
+      remedes: [
+        { nom: "Un pare-feu en tête", genres: ["pare-feu"] },
+        { nom: "Une DMZ derrière le pare-feu", genres: ["pare-feu", "dmz"] },
+      ],
+      cadrer: true,
+      source: "calcul",
+    });
+    expect(pointsCritiques(schema).map((p) => p.cle)).toEqual([`calcul:flux-expose:${flux.id}`]);
+  });
+
+  it("passe en tête de la revue, donne au plan son chemin et sa cible, et s'ignore pour ce schéma", () => {
+    const { schema, net, serveur, liens } = site();
+    const double = poser(schema, "serveur", "SRV 2", "10.0.0.5/24");
+    poser(schema, "serveur", "SRV 3", "10.0.0.5/24");
+    relier(schema, { genre: "flux", de: net.id, vers: serveur.id });
+    const points = revueDe(schema, [{ famille: "securite", element: double.id, titre: "Vu par l'assistant", detail: "" }]).points;
+    expect(points.map((p) => [p.critique ?? false, p.famille])[0]).toEqual([true, "securite"]);
+    expect(points[0]?.detail.startsWith("Flux de Internet 1 vers lui")).toBe(true);
+    expect(numerosDuPlan(points)[0]).toEqual({ objet: serveur.id, numero: 1, titre: `1 : ${points[0]?.titre}`, critique: true });
+    expect(numerosDuPlan(points)[1]?.critique).toBeUndefined();
+    const alertes = alertesDuPlan(points);
+    expect([[...alertes.chemins], [...alertes.cibles]]).toEqual([liens.map((l) => l.id), [serveur.id]]);
+    ignorer(schema, points[0]?.cle ?? "");
+    expect([pointsCritiques(schema), revueDe(schema).points.some((p) => p.critique)]).toEqual([[], false]);
+  });
+
+  it("ne dit rien derrière un pare-feu, en DMZ, sans chemin de câbles, vers l'extérieur, ou sans flux dessiné", () => {
+    const filtre = site(true);
+    relier(filtre.schema, { genre: "flux", de: filtre.net.id, vers: filtre.serveur.id });
+    expect(cles(filtre.schema)).not.toContain("flux-expose");
+
+    const { schema, net, routeur, serveur } = site();
+    expect(pointsCritiques(schema)).toEqual([]);
+    const flux = relier(schema, { genre: "flux", de: net.id, vers: serveur.id });
+    schema.groupes.push({ id: "g_dmz", nom: "DMZ publique", position: { x: 0, y: 0 }, taille: { largeur: 10, hauteur: 10 }, membres: [serveur.id] } as Schema["groupes"][0]);
+    expect(pointsCritiques(schema)).toEqual([]);
+    schema.groupes = [];
+    const cloud = poser(schema, "cloud", "Cloud");
+    const seul = poser(schema, "serveur", "Sans câble");
+    schema.relations = schema.relations.filter((r) => r.id !== flux.id);
+    relier(schema, { genre: "flux", de: net.id, vers: seul.id });
+    relier(schema, { genre: "flux", de: net.id, vers: cloud.id });
+    relier(schema, { genre: "flux", de: routeur.id, vers: serveur.id });
+    relier(schema, { genre: "dependance", de: net.id, vers: serveur.id });
+    expect(pointsCritiques(schema)).toEqual([]);
+  });
+
+  it("un second chemin qui évite le pare-feu expose quand même", () => {
+    const { schema, net, routeur, coeur, serveur } = site(true);
+    relier(schema, { genre: "flux", de: net.id, vers: serveur.id });
+    const direct = cabler(schema, routeur, coeur);
+    expect(pointDe(schema, "flux-expose")?.chemin).toContain(direct.id);
+  });
+
+  it("SSH ou RDP venus de l'extérieur : critique même derrière un pare-feu, avec le bastion pour remède", () => {
+    const { schema, net, serveur } = site(true);
+    const ssh = relier(schema, { genre: "flux", de: net.id, vers: serveur.id, nom: "SSH 22" });
+    expect(pointDe(schema, "admin-expose")).toMatchObject({
+      cle: `calcul:admin-expose:${ssh.id}`,
+      famille: "securite",
+      critique: true,
+      titre: "Serveur Maquette 1 s'administre depuis Internet 1 sans bastion ni VPN",
+      objets: [serveur.id, net.id],
+      remedes: [{ nom: "Passer par un bastion", genres: ["pare-feu", "bastion"] }],
+    });
+    expect(pointDe(schema, "admin-expose")?.detail).toContain("Chemin : Internet 1 → RTR-01 → FW → SwitchTST01 → Serveur Maquette 1.");
+    expect(cles(schema)).not.toContain("flux-expose");
+    for (const nom of ["RDP", "rdp/3389", "Accès VNC", "telnet"]) {
+      ssh.nom = nom;
+      expect(cles(schema)).toContain("admin-expose");
+    }
+    // « Transfert » contient « rdp » sans le dire : un mot entier seulement.
+    ssh.nom = "Transferdp";
+    expect(cles(schema)).not.toContain("admin-expose");
+  });
+
+  it("une relation « Administration » venue de l'extérieur compte aussi ; un bastion ou une passerelle VPN la font taire", () => {
+    const { schema, net, routeur, coeur, serveur, liens } = site();
+    relier(schema, { genre: "administration", de: net.id, vers: serveur.id });
+    expect(pointDe(schema, "admin-expose")?.detail.startsWith("Flux de Internet 1 vers lui")).toBe(true);
+    serveur.nom = "Bastion d'administration";
+    expect(cles(schema)).not.toContain("admin-expose");
+    serveur.nom = "Serveur Maquette 1";
+    // Le seul chemin passe maintenant par une passerelle VPN.
+    const vpn = poser(schema, "passerelle-vpn", "VPN");
+    schema.liens = schema.liens.filter((l) => l.id !== liens[1]?.id);
+    cabler(schema, routeur, vpn);
+    cabler(schema, vpn, coeur);
+    expect(cles(schema)).not.toContain("admin-expose");
   });
 });

@@ -52,6 +52,15 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   revient quand on repasse « à angle » après un autre tracé. Un équipement verrouillé, rangé dans une zone ou posé dans
   un cadre garde sa place, et le plan rangé s'écarte du cadre. Les machines virtuelles se posent près de leur hyperviseur
   s'il est seul ; sinon la revue conseille de les rattacher.
+- Schémas : flux exposé (rangée 52B). Un flux de données venu d'Internet, d'un opérateur ou d'un service cloud vers
+  l'intérieur est suivi le long des câbles : sans pare-feu sur le chemin et hors d'une zone DMZ, c'est un point
+  critique, en tête de la revue et dans la couleur d'alerte. Un accès d'administration venu de l'extérieur (SSH, RDP,
+  ou une relation « Administration ») l'est aussi, pare-feu ou non, tant qu'il ne passe pas par une passerelle VPN ou
+  n'arrive pas sur un bastion. Sans flux dessiné, la règle ne dit rien.
+- Schémas : pendant la revue, le chemin d'un flux exposé se trace en pointillés d'alerte et sa cible s'entoure. Sa
+  pastille « ! » reste sur le plan revue fermée, et un clic ouvre sa carte. Ses remèdes (« Un pare-feu en tête », « Une
+  DMZ derrière le pare-feu », « Passer par un bastion ») ouvrent la prévisualisation de « Sécuriser », réduite à ces
+  ajouts.
 - Schémas : vérification de niveau 3 (rangée 52C). Cinq règles fixes lisent les adresses IPv4 déjà saisies, sans rien
   demander : adresse en double (comparée nue, dans le même VLAN ou sans VLAN connu), câble dont les deux ports adressés
   ne sont pas dans le même sous-réseau, masque à part, passerelle hors du réseau ou que personne ne porte, adresse du
