@@ -131,6 +131,9 @@ describe("un faisceau ne s'étiquette qu'une fois (44A)", () => {
   it("quatre câbles d'un même Port-Channel : un badge par bout et une pilule, sans le nom de l'agrégat", () => {
     const { s, cables } = paire();
     expect(textes(s)).toEqual(["Po12 (G1/0/1–4)", "Po12 (G1/0/1–4)", "Trunk · U 999 · T 100,101,102"]);
+    // Le débit de l'agrégat, compté, est une option du schéma (51B).
+    const avecDebit = { ...s, affichage: { ...s.affichage, debitFaisceaux: true } };
+    expect(textes(avecDebit).slice(0, 2)).toEqual(["Po12 (G1/0/1–4) · 4×10G", "Po12 (G1/0/1–4) · 4×10G"]);
     // Le premier câble les porte toutes ; les trois autres n'en ont aucune.
     const page = pageDe(s);
     expect(page.etiquettes.get((cables[0] as Lien).id)).toHaveLength(3);
@@ -292,7 +295,7 @@ describe("trois densités d'étiquettes (44D)", () => {
     const { s, poste } = dense("epure");
     const [cable] = poste as [Lien];
     cable.libelles = "ports";
-    expect(textes(s)).toEqual(expect.arrayContaining(["Eth1", "G1/0/10"]));
+    expect(textes(s)).toEqual(expect.arrayContaining(["Eth1 · 1G", "G1/0/10 · 1G"]));
   });
 
   it("un export suit la densité, et dessine toutes ses étiquettes : on ne le survole pas", () => {

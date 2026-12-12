@@ -513,7 +513,7 @@ describe("draw.io : ce que montre kyfRev (schéma d'essai : cœur ×2, pare-feux
         attendues.map((a) => a.e.lignes?.join("\n") ?? a.e.texte).sort(),
       );
       for (const texte of ["Access · U 1234", "Trk1 (1/5, 3/5)", "Trk7 (1/12, 2/12)", "Trunk · U 1 · T 10,20,30", "LAN1", "port3"]) {
-        expect(pastilles.map((c) => c.attributs.label)).toContain(texte);
+        expect(pastilles.some((c) => c.attributs.label === texte || c.attributs.label?.startsWith(`${texte} · `)), texte).toBe(true);
       }
       for (const { pour, e } of attendues) {
         const r = rectDe(dans(xml, `${pour}-${e.cle}`));

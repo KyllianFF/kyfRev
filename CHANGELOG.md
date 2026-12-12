@@ -52,6 +52,12 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   revient quand on repasse « à angle » après un autre tracé. Un équipement verrouillé, rangé dans une zone ou posé dans
   un cadre garde sa place, et le plan rangé s'écarte du cadre. Les machines virtuelles se posent près de leur hyperviseur
   s'il est seul ; sinon la revue conseille de les rattacher.
+- Schémas : la pastille d'un port dit aussi le débit de son câble, « Gi0/1 · 10G » (rangée 51B). Sur un câble seul, là où le port
+  s'écrit, le débit s'écrit avec lui : jamais l'un sans l'autre faute de place, et le nom du port se coupe avant le débit.
+  Le badge d'un faisceau ne dit que ses ports ; « Débit des faisceaux », dans le menu Affichage, y ajoute le débit
+  compté (« Po12 (G1/0/1–4) · 4×10G »), ou rien si les débits de ses câbles diffèrent. L'option est éteinte au départ.
+  Un câble sans débit connu garde sa pastille d'avant. Les pastilles se posent à 22 % et à 78 % du câble, plus au milieu,
+  où les mailles se croisent. En révision, la pastille d'un port caché reste le nom du port seul.
 - Schémas : le répartiteur de charge est parmi les premiers équipements de la palette, et se trouve en cherchant
   « load balancer », « LB » ou « équilibreur ». « firewall », « router », « access point » trouvent aussi leur équipement.
 - Schémas, fenêtre étroite : les trois boutons de criticité s'écrivent en entier, et le menu « Plus » a des titres de

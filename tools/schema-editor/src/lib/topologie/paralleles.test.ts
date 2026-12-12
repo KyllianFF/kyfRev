@@ -368,8 +368,8 @@ describe("ce qui reste hors du faisceau", () => {
     const mise = page(s);
     expect(mise.paralleles.has(liens[1]?.id ?? "")).toBe(false);
     expect((mise.etiquettes.get(liens[1]?.id ?? "") ?? []).map((e) => [e.cle, e.texte])).toEqual([
-      ["port-a", "1/2"],
-      ["port-b", "1/2"],
+      ["port-a", "1/2 · 1G"],
+      ["port-b", "1/2 · 1G"],
       ["vlan", "Access · U 10"],
     ]);
     // Les trois autres forment le faisceau : 1/1, 1/3, 1/4 ne se suivent plus, ils s'écrivent en pile.
@@ -466,8 +466,8 @@ describe("un brin pris seul (45D)", () => {
     const trace = mise.liens.find((l) => l.lien.id === brin.id)?.trace ?? [];
     const siennes = etiquettesDuBrin(s, new Set(), mise, brin.id);
     expect(siennes.map((e) => [e.cle, e.texte, e.id])).toEqual([
-      ["port-a", "1/2", brin.id],
-      ["port-b", "1/3", brin.id],
+      ["port-a", "1/2 · 1G", brin.id],
+      ["port-b", "1/3 · 1G", brin.id],
       ["vlan", "Trunk · U 999 · T 100,101", brin.id],
     ]);
     // Sur le trajet du brin : son premier point, lui, est posé sur l'icône (46A).

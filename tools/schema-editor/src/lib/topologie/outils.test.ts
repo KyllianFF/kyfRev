@@ -176,7 +176,7 @@ describe("lisibilité des schémas (D50)", () => {
     expect(
       toutes.some((e) => e.genre === "vlan" && e.texte === "1/2 ↔ port2 : Access · U 10" && e.couleur === "#167a5a"),
     ).toBe(true);
-    expect(toutes.filter((e) => e.genre === "port").map((e) => e.texte)).toEqual(["LAN1", "1/1", "1/2–3", "port2–3"]);
+    expect(toutes.filter((e) => e.genre === "port").map((e) => e.texte)).toEqual(["LAN1 · 1G", "1/1 · 1G", "1/2–3", "port2–3"]);
     const boites = toutes.map((e) => boiteEtiquette(e));
     const croisent = (a: (typeof boites)[number], b: (typeof boites)[number]) =>
       a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;

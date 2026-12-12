@@ -695,6 +695,8 @@ export type Affichage = {
   zones: boolean;
   /** Les flèches de services et flux (dépendance, flux, administration, authentification). */
   flux: boolean;
+  /** Le débit compté sur le badge d'un faisceau ou d'un agrégat (« 4×10G ») : une option, éteinte au départ. */
+  debitFaisceaux: boolean;
 };
 export const AFFICHAGES: { valeur: keyof Affichage; nom: string }[] = [
   { valeur: "ports", nom: "Noms des ports" },
@@ -704,6 +706,7 @@ export const AFFICHAGES: { valeur: keyof Affichage; nom: string }[] = [
   { valeur: "annotations", nom: "Notes, textes et flèches" },
   { valeur: "zones", nom: "Zones" },
   { valeur: "flux", nom: "Flèches de services et flux" },
+  { valeur: "debitFaisceaux", nom: "Débit des faisceaux (4×10G)" },
 ];
 
 /**
@@ -768,6 +771,19 @@ export const liensDeLInterface = (schema: Schema, equipement: string, interfaceI
 /** Une interface est-elle occupée (un câble y est branché) ? */
 export const interfaceOccupee = (schema: Schema, equipement: string, interfaceId: string): boolean =>
   liensDeLInterface(schema, equipement, interfaceId).length > 0;
+
+/** Le débit en court, pour la pilule d'un port (51B) : « 10G », « 2,5G », « 100M ». */
+export function debitCourt(mbits: number | undefined): string {
+  if (!mbits || mbits <= 0) return "";
+  return mbits >= 1000 ? `${(mbits / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 1 })}G` : `${mbits}M`;
+}
+
+/** Le débit d'un câble, en Mbit/s : celui qu'il documente, sinon le plus lent de ses deux ports qui en ont un. */
+export function debitDuLien(schema: Schema, lien: Lien): number | undefined {
+  if (lien.debit) return lien.debit;
+  const vitesses = [lien.a, lien.b].map((bout) => interfaceDe(schema, bout)?.vitesse).filter((v): v is number => Boolean(v));
+  return vitesses.length > 0 ? Math.min(...vitesses) : undefined;
+}
 
 /** Vitesse lisible : « 1 Gbit/s », « 100 Mbit/s ». */
 export function vitesseEnClair(mbits: number | undefined): string {
