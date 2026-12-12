@@ -19,12 +19,13 @@
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import Workflow from "@lucide/svelte/icons/workflow";
   import Grid3x3 from "@lucide/svelte/icons/grid-3x3";
+  import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import Expand from "@lucide/svelte/icons/expand";
   import Eye from "@lucide/svelte/icons/eye";
   import Hand from "@lucide/svelte/icons/hand";
+  import LayoutDashboard from "@lucide/svelte/icons/layout-dashboard";
   import Search from "@lucide/svelte/icons/search";
   import Shrink from "@lucide/svelte/icons/shrink";
-  import MapIcone from "@lucide/svelte/icons/map";
   import Maximize from "@lucide/svelte/icons/maximize";
   import Redo2 from "@lucide/svelte/icons/redo-2";
   import Undo2 from "@lucide/svelte/icons/undo-2";
@@ -207,7 +208,7 @@
   let exportOuvert = $state(false);
   let impressionOuverte = $state(false);
   /** Le menu ouvert de la barre d'outils, un seul à la fois. */
-  let menu = $state<"cables" | "relations" | "formes" | "affichage" | "plus" | "reorganiser" | null>(null);
+  let menu = $state<"cables" | "relations" | "formes" | "medias" | "affichage" | "plus" | "pilule" | "reorganiser" | null>(null);
   /** Les actions sur les équipements, pour « ⋯ » du volet et le clic droit sur le plan. */
   let actions = $state<ActionsEquipement>();
   /** Le menu d'un clic droit sur un équipement : ses actions, au pointeur. */
@@ -1249,6 +1250,18 @@
     ) {
       evenement.preventDefault();
       connexion = { source: editeur.selection[0] ?? null, destination: null };
+    } else if (!simplifie && !exercice && !comparaison && !ctrl && !evenement.altKey && !evenement.defaultPrevented && !editeur.fige && !canevas?.uneEtiquetteEstChoisie()) {
+      // Les lettres des outils (53C) : V toujours ; C, R, Z et T quand rien n'est choisi, pour garder leur sens d'avant
+      // sur un équipement (la boîte de connexion) ou une étiquette (la tourner).
+      const lettre = evenement.key.toLowerCase();
+      const libre = editeur.selection.length === 0;
+      if (lettre === "v") prendreOutil("choisir");
+      else if (lettre === "c" && libre) prendreCable("auto");
+      else if (lettre === "r" && libre) prendreRelation(genreRelation);
+      else if (lettre === "z" && libre) prendreForme(formeOutil);
+      else if (lettre === "t" && libre) prendreOutil("texte");
+      else return;
+      evenement.preventDefault();
     }
   }
 
@@ -1451,13 +1464,40 @@
   </div>
 {/snippet}
 
+{#snippet segmentsDeTrace(etiquette: string)}
+  <div class="segments" role="group" aria-labelledby={etiquette}>
+    {#each TRACES_CABLES as t (t.valeur)}
+      <button type="button" aria-pressed={traceCablesDe(schema) === t.valeur} data-trace={t.valeur} title="Câbles {t.nom.toLowerCase()}, pour tout le schéma ; un câble peut faire autrement, dans son volet" onclick={() => reglerCables(t.valeur)}>{t.nom}</button>
+    {/each}
+  </div>
+{/snippet}
+
 {#snippet boutonForme(simple: boolean)}
   <span class="ancre ancre-formes">
-    <button type="button" class="outil" aria-pressed={outil === "zone"} aria-expanded={menu === "formes"} aria-haspopup="menu" data-outil="forme" title="Dessiner une forme, une zone, une note ou une flèche" onclick={() => (menu = menu === "formes" ? null : "formes")}>
-      Forme <ChevronDown size={14} aria-hidden="true" />
+    <button
+      type="button"
+      class="outil"
+      aria-pressed={outil === "zone"}
+      aria-expanded={menu === "formes"}
+      aria-haspopup="menu"
+      data-outil="forme"
+      title={simple ? "Dessiner une forme, une zone, une note ou une flèche" : "Dessiner une zone ou une forme autour d'équipements (Z)"}
+      onclick={() => (menu = menu === "formes" ? null : "formes")}
+    >
+      {#if simple}Forme{:else}Zone <kbd class="touche" aria-hidden="true">Z</kbd>{/if} <ChevronDown size={14} aria-hidden="true" />
     </button>
     {#if menu === "formes"}
-      <div class="menu menu-formes" role="menu" aria-label="Forme">
+      <div class="menu menu-formes" role="menu" aria-label={simple ? "Forme" : "Zone"}>
+        {#if !simple}
+          <span class="titre-menu" id="titre-zones">Zones</span>
+          <div class="tuiles" role="group" aria-labelledby="titre-zones">
+            {#each MENU_ZONES.filter((z) => z.valeur !== "note" && z.valeur !== "fleche") as f (f.valeur)}
+              <button type="button" role="menuitemradio" aria-checked={outil === "zone" && formeOutil === f.valeur} data-forme={f.valeur} onclick={() => prendreForme(f.valeur)}>
+                {@render iconeForme(f.valeur)}{f.nom}
+              </button>
+            {/each}
+          </div>
+        {/if}
         <span class="titre-menu" id="titre-formes">Formes</span>
         <div class="tuiles" role="group" aria-labelledby="titre-formes">
           {#each MENU_FORMES as f (f.valeur)}
@@ -1466,14 +1506,16 @@
             </button>
           {/each}
         </div>
-        <span class="titre-menu" id="titre-zones">Zones et annotations, comme avant</span>
-        <div class="tuiles" role="group" aria-labelledby="titre-zones">
-          {#each MENU_ZONES as f (f.valeur)}
-            <button type="button" role="menuitemradio" aria-checked={outil === "zone" && formeOutil === f.valeur} data-forme={f.valeur} onclick={() => prendreForme(f.valeur)}>
-              {@render iconeForme(f.valeur)}{f.nom}
-            </button>
-          {/each}
-        </div>
+        {#if simple}
+          <span class="titre-menu" id="titre-zones">Zones et annotations, comme avant</span>
+          <div class="tuiles" role="group" aria-labelledby="titre-zones">
+            {#each MENU_ZONES as f (f.valeur)}
+              <button type="button" role="menuitemradio" aria-checked={outil === "zone" && formeOutil === f.valeur} data-forme={f.valeur} onclick={() => prendreForme(f.valeur)}>
+                {@render iconeForme(f.valeur)}{f.nom}
+              </button>
+            {/each}
+          </div>
+        {/if}
         <p class="aide-menu">Une forme porte un texte, une couleur et un remplissage ; elle ne prend aucun port.</p>
         {#if simple}
           <hr />
@@ -1617,61 +1659,6 @@
       <button type="button" class="outil cadre large tres-large" aria-pressed={revueOuverte} title="Revue du schéma : les points de vigilance, numérotés sur le plan" data-outil="revue" onclick={() => ouvrirRevue()}>
         Revue
       </button>
-      <span class="ancre large tres-large">
-        <button
-          type="button"
-          class="outil cadre"
-          aria-expanded={menu === "reorganiser"}
-          aria-haspopup="menu"
-          title="Réorganiser cette page : la topologie est reconnue à ses câbles, et la disposition qui lui va est proposée. Un seul geste, que Ctrl+Z annule."
-          data-outil="reorganiser"
-          disabled={editeur.fige}
-          onclick={ouvrirReorganiser}
-        >
-          Réorganiser <ChevronDown size={14} aria-hidden="true" />
-        </button>
-        {#if menu === "reorganiser"}
-          <div class="menu menu-reorganiser" role="menu" aria-label="Réorganiser la page">
-            {#if apercuReorganisation}
-              <span class="titre-menu" aria-hidden="true">Topologie reconnue</span>
-              <p class="reconnue" data-topologie={apercuReorganisation.reconnue?.topologie ?? "aucune"}>
-                {#if apercuReorganisation.reconnue}
-                  <strong>{nomReconnu(apercuReorganisation.reconnue)}</strong>
-                  <span>{apercuReorganisation.reconnue.pourquoi.charAt(0).toUpperCase() + apercuReorganisation.reconnue.pourquoi.slice(1)}.</span>
-                {:else}
-                  <span>Aucun câble sur cette page : rien à reconnaître.</span>
-                {/if}
-              </p>
-              <button type="button" role="menuitem" class="conseillee" data-disposition="conseillee" onclick={() => reorganiserLaPage()}>
-                Ranger en {nomDeLaDisposition(apercuReorganisation.conseillee).toLowerCase()} <span class="note">conseillé</span>
-              </button>
-              <hr />
-              <span class="titre-menu" aria-hidden="true">Autre disposition</span>
-              {#each DISPOSITIONS.filter((d) => d.valeur !== apercuReorganisation.conseillee) as d (d.valeur)}
-                <button type="button" role="menuitem" data-disposition={d.valeur} title={d.aide} onclick={() => reorganiserLaPage(d.valeur)}>{d.nom}</button>
-              {/each}
-              <hr />
-              <span class="titre-menu" aria-hidden="true">Assistant</span>
-              {#if assistantSchema?.disponible}
-                <button type="button" role="menuitem" data-geste="demander-topologie" aria-busy={demandeTopologie} disabled={demandeTopologie} onclick={() => void demanderLaTopologie()}>
-                  {demandeTopologie ? "L'assistant lit le schéma…" : "Demander la topologie à l'assistant"}
-                </button>
-                <p class="aide-menu">Il recommande une des dix topologies et dit pourquoi ; l'application place.</p>
-              {:else}
-                <p class="aide-menu" data-assistant="absent">L'assistant n'est pas activé sur ce poste : la topologie est reconnue par l'application.</p>
-              {/if}
-            {:else}
-              <p class="aide-menu">Rien à réorganiser : il faut au moins deux équipements libres sur cette page.</p>
-            {/if}
-            <hr />
-            <span class="titre-menu" aria-hidden="true">Sans changer la disposition</span>
-            <button type="button" role="menuitem" data-geste="espacer" title="Tout s'écarte du centre de 18 % : les distances changent, pas les tailles. Sur les équipements choisis s'il y en a au moins deux, sinon sur toute la page." disabled={!peutEspacer} onclick={() => espacerLaPage(RAPPORT_ESPACER)}>Espacer</button>
-            <button type="button" role="menuitem" data-geste="resserrer" title="L'inverse exact d'« Espacer ». Grisé quand deux équipements se toucheraient." disabled={!peutSeResserrer} onclick={() => espacerLaPage(1 / RAPPORT_ESPACER)}>Resserrer</button>
-            <hr />
-            <button type="button" role="menuitem" data-geste="decouper-en-pages" title="Propose des pages d'après les rôles des équipements : rien n'est créé avant votre accord" onclick={() => ouvrirDecoupage()}>Découper en pages…</button>
-          </div>
-        {/if}
-      </span>
       <button type="button" class="outil cadre large tres-large" title="Importer : un modèle de kyfRev, un fichier draw.io ou Visio (.vsdx)" onclick={importer}>
         Importer…
       </button>
@@ -1724,15 +1711,29 @@
           {/if}
         {/each}
       {:else}
-        <button type="button" class="outil" aria-pressed={outil === "choisir" && !editeur.cable} data-outil="choisir" title="Choisir, déplacer, régler" onclick={() => prendreOutil("choisir")}>
-          Choisir
+        <button type="button" class="outil" aria-pressed={outil === "choisir" && !editeur.cable} data-outil="choisir" title="Sélection : choisir, déplacer, régler (V)" onclick={() => prendreOutil("choisir")}>
+          Sélection <kbd class="touche" aria-hidden="true">V</kbd>
         </button>
         <span class="ancre">
-          <button type="button" class="outil" aria-pressed={editeur.cable !== null} aria-expanded={menu === "cables"} aria-haspopup="menu" data-outil="cable" title="Prendre un câble en main, puis cliquer les deux équipements et choisir leurs ports" onclick={() => (menu = menu === "cables" ? null : "cables")}>
-            Câble <ChevronDown size={14} aria-hidden="true" />
+          <button type="button" class="outil" aria-pressed={editeur.cable !== null} aria-expanded={menu === "cables"} aria-haspopup="menu" data-outil="cable" title="Connecter : prendre un câble en main, puis cliquer les deux équipements et choisir leurs ports (C, quand rien n'est choisi)" onclick={() => (menu = menu === "cables" ? null : "cables")}>
+            Connecter <kbd class="touche" aria-hidden="true">C</kbd> <ChevronDown size={14} aria-hidden="true" />
           </button>
           {#if menu === "cables"}
-            <div class="menu menu-cables" role="menu" aria-label="Type de câble">
+            <div class="menu menu-cables" role="menu" aria-label="Connecter">
+              <button
+                type="button"
+                role="menuitem"
+                data-geste="connecter-interfaces"
+                title="Choisir les deux interfaces et les propriétés du lien dans une boîte (C sur un équipement choisi)"
+                onclick={() => {
+                  menu = null;
+                  connexion = { source: schema.equipements.find((e) => editeur.selection.includes(e.id))?.id ?? null, destination: null };
+                }}
+              >
+                Connecter des interfaces…
+              </button>
+              <hr />
+              <span class="titre-menu" aria-hidden="true">Tirer un câble</span>
               {#each TYPES_CABLE as t (t.valeur)}
                 {@const trait = traitDuSupport(t.valeur === "auto" ? "cuivre" : t.valeur)}
                 <button type="button" role="menuitem" onclick={() => prendreCable(t.valeur)}>
@@ -1742,24 +1743,12 @@
                   {t.nom}
                 </button>
               {/each}
-              <hr />
-              <button
-                type="button"
-                role="menuitem"
-                title="Choisir les deux interfaces et les propriétés du lien dans une boîte (C sur un équipement choisi)"
-                onclick={() => {
-                  menu = null;
-                  connexion = { source: schema.equipements.find((e) => editeur.selection.includes(e.id))?.id ?? null, destination: null };
-                }}
-              >
-                Boîte de connexion détaillée…
-              </button>
             </div>
           {/if}
         </span>
         <span class="ancre large">
-          <button type="button" class="outil" aria-pressed={outil === "relation"} aria-expanded={menu === "relations"} aria-haspopup="menu" data-outil="relation" title="Tracer une relation logique entre deux équipements (elle n'occupe aucun port)" onclick={() => (menu = menu === "relations" ? null : "relations")}>
-            Relation <ChevronDown size={14} aria-hidden="true" />
+          <button type="button" class="outil" aria-pressed={outil === "relation"} aria-expanded={menu === "relations"} aria-haspopup="menu" data-outil="relation" title="Tracer une relation logique entre deux équipements : elle n'occupe aucun port (R, quand aucune étiquette n'est choisie)" onclick={() => (menu = menu === "relations" ? null : "relations")}>
+            Relation <kbd class="touche" aria-hidden="true">R</kbd> <ChevronDown size={14} aria-hidden="true" />
           </button>
           {#if menu === "relations"}
             <div class="menu menu-relations" role="menu" aria-label="Genre de relation">
@@ -1786,13 +1775,21 @@
             <Workflow size={16} aria-hidden="true" />
           </button>
         {/if}
-        <button type="button" class="outil large" aria-pressed={outil === "texte"} data-outil="texte" title="Écrire un texte libre sur le plan" onclick={() => prendreOutil("texte")}>
-          Texte
-        </button>
         {@render boutonForme(false)}
-        <button type="button" class="outil" data-outil="image" title="Poser une image : un plan d'étage ou une photo, copiés dans le coffre (schemas/images)" onclick={() => void poserUneImage()}>
-          Image…
-        </button>
+        <span class="ancre large">
+          <button type="button" class="outil" aria-pressed={outil === "texte"} aria-expanded={menu === "medias"} aria-haspopup="menu" data-outil="texte" title="Texte, note, flèche ou image (T : un texte libre)" onclick={() => (menu = menu === "medias" ? null : "medias")}>
+            Texte et média <kbd class="touche" aria-hidden="true">T</kbd> <ChevronDown size={14} aria-hidden="true" />
+          </button>
+          {#if menu === "medias"}
+            <div class="menu menu-medias" role="menu" aria-label="Texte et média">
+              <button type="button" role="menuitemradio" aria-checked={outil === "texte"} data-media="texte" title="Écrire un texte libre sur le plan" onclick={() => prendreOutil("texte")}>Texte</button>
+              <button type="button" role="menuitem" data-media="note" onclick={() => prendreForme("note")}>Note</button>
+              <button type="button" role="menuitem" data-media="fleche" onclick={() => prendreForme("fleche")}>Flèche</button>
+              <hr />
+              <button type="button" role="menuitem" data-outil="image" title="Poser une image : un plan d'étage ou une photo, copiés dans le coffre (schemas/images)" onclick={() => { menu = null; void poserUneImage(); }}>Image…</button>
+            </div>
+          {/if}
+        </span>
         <span class="groupe separe large">
           <span class="etiquette large" id="etiquette-vue">Vue</span>
           <div class="segments vues" role="group" aria-labelledby="etiquette-vue">
@@ -1806,18 +1803,10 @@
         </span>
         <button type="button" class="outil large" title="Plan d'adressage IP du schéma" onclick={() => (planIpOuvert = true)}>Plan IP</button>
       {/if}
-      <span class="groupe separe large">
-        <span class="etiquette" id="etiquette-cables">Câbles</span>
-        <div class="segments" role="group" aria-labelledby="etiquette-cables">
-          {#each TRACES_CABLES as t (t.valeur)}
-            <button type="button" aria-pressed={traceCablesDe(schema) === t.valeur} data-trace={t.valeur} title="Câbles {t.nom.toLowerCase()}, pour tout le schéma ; un câble peut faire autrement, dans son volet" onclick={() => reglerCables(t.valeur)}>{t.nom}</button>
-          {/each}
-        </div>
-      </span>
-      {#if !simplifie}
-        <span class="groupe separe densite-barre">
-          <span class="etiquette" id="etiquette-densite">Étiquettes</span>
-          {@render segmentsDeDensite("etiquette-densite")}
+      {#if simplifie}
+        <span class="groupe separe large">
+          <span class="etiquette" id="etiquette-cables">Câbles</span>
+          {@render segmentsDeTrace("etiquette-cables")}
         </span>
       {/if}
       <span class="ressort"></span>
@@ -1833,7 +1822,8 @@
           type="button"
           class="outil large"
           class:alerte={nombreAvertissements > 0}
-          title="Diagnostic du schéma : les points à vérifier, dans le volet"
+          data-outil="diagnostic"
+          title="Diagnostic du schéma : {schema.equipements.length} équipement(s) · {schema.liens.length} lien(s) · {nombreAvertissements} point(s) à vérifier, dans le volet"
           onclick={() => {
             editeur.selection = [];
             voletOuvert = true;
@@ -1860,7 +1850,12 @@
                 <button type="button" role="menuitemcheckbox" aria-checked={voletOuvert} onclick={() => { menu = null; voletOuvert = !voletOuvert; }}>Propriétés</button>
                 <button type="button" role="menuitem" onclick={() => { menu = null; editeur.selection = []; voletOuvert = true; }}>Diagnostic · {nombreAvertissements}</button>
                 <hr />
+                <span class="titre-menu" aria-hidden="true">Texte et média</span>
                 <button type="button" role="menuitemradio" aria-checked={outil === "texte"} onclick={() => prendreOutil("texte")}>Texte</button>
+                <button type="button" role="menuitem" onclick={() => prendreForme("note")}>Note</button>
+                <button type="button" role="menuitem" onclick={() => prendreForme("fleche")}>Flèche</button>
+                <button type="button" role="menuitem" data-menu="image" onclick={() => { menu = null; void poserUneImage(); }}>Image…</button>
+                <hr />
                 {#each GROUPES_RELATION as groupe, rang (groupe.nom)}
                   {#if rang > 0}<hr />{/if}
                   <span class="titre-menu" aria-hidden="true">Relation · {groupe.nom.toLowerCase()}</span>
@@ -1878,25 +1873,16 @@
               <!-- Sous 1000 px, « Revue » quitte l'en-tête pour ce menu. -->
               <button type="button" role="menuitemcheckbox" aria-checked={revueOuverte} data-menu="revue" onclick={() => ouvrirRevue()}>Revue du schéma</button>
               <button type="button" role="menuitem" data-menu="reorganiser" disabled={editeur.fige} onclick={() => { menu = null; reorganiserLaPage(); }}>Réorganiser</button>
-              <button type="button" role="menuitem" data-menu="espacer" disabled={!peutEspacer} onclick={() => espacerLaPage(RAPPORT_ESPACER)}>Espacer</button>
-              <button type="button" role="menuitem" data-menu="resserrer" disabled={!peutSeResserrer} onclick={() => espacerLaPage(1 / RAPPORT_ESPACER)}>Resserrer</button>
               <button type="button" role="menuitem" data-menu="decouper" disabled={editeur.fige} onclick={() => ouvrirDecoupage()}>Découper en pages…</button>
               <hr />
             {/if}
             <!-- Des titres de section (retour du 11/12) : la liste ne se lit plus d'une traite. -->
-            <span class="titre-menu" aria-hidden="true">Câbles</span>
-            {#each TRACES_CABLES as t (t.valeur)}
-              <button type="button" role="menuitemradio" aria-checked={traceCablesDe(schema) === t.valeur} onclick={() => { menu = null; reglerCables(t.valeur); }}>Câbles {t.nom.toLowerCase()}</button>
-            {/each}
-            <hr />
-            {#if !simplifie}
-              <span class="etroit-seulement" data-section="etiquettes">
-                <span class="titre-menu" id="etiquette-densite-plus">Étiquettes</span>
-                <div class="densite-menu">{@render segmentsDeDensite("etiquette-densite-plus")}</div>
-                <hr />
-              </span>
-            {/if}
             {#if simplifie}
+              <span class="titre-menu" aria-hidden="true">Câbles</span>
+              {#each TRACES_CABLES as t (t.valeur)}
+                <button type="button" role="menuitemradio" aria-checked={traceCablesDe(schema) === t.valeur} onclick={() => { menu = null; reglerCables(t.valeur); }}>Câbles {t.nom.toLowerCase()}</button>
+              {/each}
+              <hr />
               <button type="button" role="menuitem" onclick={() => canevas?.zoomer(0.8)}>Réduire</button>
               <button type="button" role="menuitem" onclick={() => canevas?.zoomer(1.25)}>Agrandir</button>
               <button type="button" role="menuitem" onclick={() => { menu = null; canevas?.toutVoir(); }}>Ajuster</button>
@@ -1963,48 +1949,127 @@
         />
         {#if !simplifie}
           <!-- Mode avancé : l'affichage du plan, sur le plan (la barre d'outils garde les outils et les vues). -->
+          <!-- Une seule pilule, au centre (53C) : voir, ranger, afficher. En fenêtre étroite, zoom et Ajuster ; le reste sous « ⋯ ». -->
           <div class="pied">
-          <div class="commandes" role="toolbar" aria-label="Affichage du plan">
-            <button type="button" class="outil carre" aria-label="Chercher dans le schéma" aria-pressed={rechercheOuverte} title="Chercher un équipement, une adresse, un port (Ctrl+F)" onclick={() => (rechercheOuverte = !rechercheOuverte)}><Search size={16} aria-hidden="true" /></button>
-            <button type="button" class="outil carre" aria-pressed={main} aria-label="Déplacer le plan" title="Déplacer le plan : glisser fait défiler (H, ou maintenir Espace)" onclick={() => (main = !main)}><Hand size={16} aria-hidden="true" /></button>
+          <div class="commandes pilule" role="toolbar" aria-label="Affichage du plan">
+            <button type="button" class="outil carre pilule-large" aria-label="Chercher dans le schéma" aria-pressed={rechercheOuverte} title="Chercher un équipement, une adresse, un port (Ctrl+F)" onclick={() => (rechercheOuverte = !rechercheOuverte)}><Search size={16} aria-hidden="true" /></button>
+            <button type="button" class="outil carre pilule-large" aria-pressed={main} aria-label="Déplacer le plan" title="Déplacer le plan : glisser fait défiler (H, ou maintenir Espace)" onclick={() => (main = !main)}><Hand size={16} aria-hidden="true" /></button>
+            <span class="filet pilule-large" aria-hidden="true"></span>
             <button type="button" class="outil carre" aria-label="Zoom arrière" title="Zoom arrière (−, Ctrl+molette ou pincer)" onclick={() => canevas?.zoomer(0.8)}><ZoomOut size={16} aria-hidden="true" /></button>
             <button type="button" class="outil niveau" aria-label="Zoom {Math.round(zoom * 100)} % : revenir à la taille réelle" title="Taille réelle (1)" onclick={() => canevas?.tailleReelle()}>{Math.round(zoom * 100)} %</button>
             <button type="button" class="outil carre" aria-label="Zoom avant" title="Zoom avant (+, Ctrl+molette ou pincer)" onclick={() => canevas?.zoomer(1.25)}><ZoomIn size={16} aria-hidden="true" /></button>
-            <button type="button" class="outil carre" aria-label="Tout voir" title="Tout voir (0)" onclick={() => canevas?.toutVoir()}><Maximize size={16} aria-hidden="true" /></button>
-            <button type="button" class="outil carre" data-geste="espacer" aria-label="Espacer" title="Espacer : tout s'écarte du centre de 18 %, sans changer les tailles (les équipements choisis, sinon toute la page)" disabled={!peutEspacer} onclick={() => espacerLaPage(RAPPORT_ESPACER)}><Expand size={16} aria-hidden="true" /></button>
-            <button type="button" class="outil carre" data-geste="resserrer" aria-label="Resserrer" title="Resserrer : l'inverse exact d'« Espacer »" disabled={!peutSeResserrer} onclick={() => espacerLaPage(1 / RAPPORT_ESPACER)}><Shrink size={16} aria-hidden="true" /></button>
-            <span class="ancre">
-              <button type="button" class="outil carre" aria-expanded={menu === "affichage"} aria-haspopup="true" aria-label="Affichage" title="Ce qui est affiché : ports, VLAN, adresses, noms, annotations, zones" onclick={() => (menu = menu === "affichage" ? null : "affichage")}>
-                <Eye size={16} aria-hidden="true" />
+            <button type="button" class="outil" aria-label="Tout voir" title="Ajuster : tout voir (0)" onclick={() => canevas?.toutVoir()}><Maximize size={16} aria-hidden="true" /><span class="nom-pilule">Ajuster</span></button>
+            <span class="filet pilule-large" aria-hidden="true"></span>
+            <button type="button" class="outil pilule-large" data-geste="espacer" aria-label="Espacer" title="Espacer : tout s'écarte du centre de 18 %, sans changer les tailles (les équipements choisis, sinon toute la page)" disabled={!peutEspacer} onclick={() => espacerLaPage(RAPPORT_ESPACER)}><Expand size={16} aria-hidden="true" /><span class="nom-pilule">Espacer</span></button>
+            <button type="button" class="outil pilule-large" data-geste="resserrer" aria-label="Resserrer" title="Resserrer : l'inverse exact d'« Espacer »" disabled={!peutSeResserrer} onclick={() => espacerLaPage(1 / RAPPORT_ESPACER)}><Shrink size={16} aria-hidden="true" /><span class="nom-pilule">Resserrer</span></button>
+            <span class="filet pilule-large" aria-hidden="true"></span>
+            {#if !exercice && !memoire}
+            <span class="ancre pilule-large">
+              <button
+                type="button"
+                class="outil"
+                aria-expanded={menu === "reorganiser"}
+                aria-haspopup="menu"
+                title="Réorganiser cette page : la topologie est reconnue à ses câbles, et la disposition qui lui va est proposée. Un seul geste, que Ctrl+Z annule."
+                data-outil="reorganiser"
+                disabled={editeur.fige}
+                onclick={ouvrirReorganiser}
+              >
+                <LayoutDashboard size={16} aria-hidden="true" /><span class="nom-pilule">Réorganiser</span> <ChevronDown size={14} aria-hidden="true" />
               </button>
-              {#if menu === "affichage"}
-                {@const actuel = affichageDe(schema, vueDe(schema.vue))}
-                <div class="menu menu-affichage" role="group" aria-label="Affichage">
-                  <span class="titre-menu" id="etiquette-densite-menu">Étiquettes</span>
-                  <div class="densite-menu">{@render segmentsDeDensite("etiquette-densite-menu")}</div>
-                  <hr />
-                  {#each AFFICHAGES as a (a.valeur)}
-                    <label>
-                      <input type="checkbox" checked={actuel[a.valeur]} onchange={(ev) => basculerAffichage(a.valeur, ev.currentTarget.checked)} />
-                      {a.nom}
-                    </label>
-                  {/each}
-                  {#if AFFICHAGES.some((a) => schema.affichage?.[a.valeur] !== undefined)}
+              {#if menu === "reorganiser"}
+                <div class="menu menu-reorganiser" role="menu" aria-label="Réorganiser la page">
+                  {#if apercuReorganisation}
+                    <span class="titre-menu" aria-hidden="true">Topologie reconnue</span>
+                    <p class="reconnue" data-topologie={apercuReorganisation.reconnue?.topologie ?? "aucune"}>
+                      {#if apercuReorganisation.reconnue}
+                        <strong>{nomReconnu(apercuReorganisation.reconnue)}</strong>
+                        <span>{apercuReorganisation.reconnue.pourquoi.charAt(0).toUpperCase() + apercuReorganisation.reconnue.pourquoi.slice(1)}.</span>
+                      {:else}
+                        <span>Aucun câble sur cette page : rien à reconnaître.</span>
+                      {/if}
+                    </p>
+                    <button type="button" role="menuitem" class="conseillee" data-disposition="conseillee" onclick={() => reorganiserLaPage()}>
+                      Ranger en {nomDeLaDisposition(apercuReorganisation.conseillee).toLowerCase()} <span class="note">conseillé</span>
+                    </button>
                     <hr />
-                    <button type="button" onclick={affichageSelonLaVue}>Selon la vue</button>
+                    <span class="titre-menu" aria-hidden="true">Autre disposition</span>
+                    {#each DISPOSITIONS.filter((d) => d.valeur !== apercuReorganisation.conseillee) as d (d.valeur)}
+                      <button type="button" role="menuitem" data-disposition={d.valeur} title={d.aide} onclick={() => reorganiserLaPage(d.valeur)}>{d.nom}</button>
+                    {/each}
+                    <hr />
+                    <span class="titre-menu" aria-hidden="true">Assistant</span>
+                    {#if assistantSchema?.disponible}
+                      <button type="button" role="menuitem" data-geste="demander-topologie" aria-busy={demandeTopologie} disabled={demandeTopologie} onclick={() => void demanderLaTopologie()}>
+                        {demandeTopologie ? "L'assistant lit le schéma…" : "Demander la topologie à l'assistant"}
+                      </button>
+                      <p class="aide-menu">Il recommande une des dix topologies et dit pourquoi ; l'application place.</p>
+                    {:else}
+                      <p class="aide-menu" data-assistant="absent">L'assistant n'est pas activé sur ce poste : la topologie est reconnue par l'application.</p>
+                    {/if}
+                  {:else}
+                    <p class="aide-menu">Rien à réorganiser : il faut au moins deux équipements libres sur cette page.</p>
                   {/if}
+                  <hr />
+                  <span class="titre-menu" aria-hidden="true">Sans changer la disposition</span>
+                  <button type="button" role="menuitem" data-geste="espacer" title="Tout s'écarte du centre de 18 % : les distances changent, pas les tailles. Sur les équipements choisis s'il y en a au moins deux, sinon sur toute la page." disabled={!peutEspacer} onclick={() => espacerLaPage(RAPPORT_ESPACER)}>Espacer</button>
+                  <button type="button" role="menuitem" data-geste="resserrer" title="L'inverse exact d'« Espacer ». Grisé quand deux équipements se toucheraient." disabled={!peutSeResserrer} onclick={() => espacerLaPage(1 / RAPPORT_ESPACER)}>Resserrer</button>
+                  <hr />
+                  <button type="button" role="menuitem" data-geste="decouper-en-pages" title="Propose des pages d'après les rôles des équipements : rien n'est créé avant votre accord" onclick={() => ouvrirDecoupage()}>Découper en pages…</button>
                 </div>
               {/if}
             </span>
-            <button type="button" class="outil carre" aria-pressed={miniCarte} aria-label="Mini-carte" title="Mini-carte" onclick={() => (miniCarte = !miniCarte)}><MapIcone size={16} aria-hidden="true" /></button>
-            <button type="button" class="outil carre" aria-pressed={grille} title="Grille et aimantation (Alt maintenu pendant un déplacement : au pixel près, sans grille ni aimantation)" aria-label="Grille et aimantation" onclick={() => (grille = !grille)}><Grid3x3 size={16} aria-hidden="true" /></button>
+            {/if}
+            <button type="button" class="outil pilule-large" aria-expanded={menu === "affichage"} aria-haspopup="true" aria-label="Affichage" title="Ce qui est affiché : étiquettes, ports, VLAN, adresses, zones, style des câbles, mini-carte" onclick={() => (menu = menu === "affichage" ? null : "affichage")}>
+              <Eye size={16} aria-hidden="true" /><span class="nom-pilule">Affichage</span> <ChevronDown size={14} aria-hidden="true" />
+            </button>
+            <button type="button" class="outil pilule-large" aria-pressed={grille} title="Grille et aimantation (Alt maintenu pendant un déplacement : au pixel près, sans grille ni aimantation)" aria-label="Grille et aimantation" onclick={() => (grille = !grille)}><Grid3x3 size={16} aria-hidden="true" /><span class="nom-pilule">Grille</span></button>
+            <span class="filet pilule-etroite" aria-hidden="true"></span>
+            <button type="button" class="outil carre pilule-etroite" aria-expanded={menu === "pilule"} aria-haspopup="menu" aria-label="Autres commandes du plan" title="Chercher, espacer, réorganiser, affichage, grille" data-geste="pilule-plus" onclick={() => (menu = menu === "pilule" ? null : "pilule")}><Ellipsis size={16} aria-hidden="true" /></button>
+            {#if menu === "pilule"}
+              <div class="menu menu-pilule" role="menu" aria-label="Autres commandes du plan">
+                <button type="button" role="menuitemcheckbox" aria-checked={rechercheOuverte} onclick={() => { menu = null; rechercheOuverte = !rechercheOuverte; }}>Chercher</button>
+                <button type="button" role="menuitemcheckbox" aria-checked={main} onclick={() => { menu = null; main = !main; }}>Déplacer le plan</button>
+                <hr />
+                <button type="button" role="menuitem" data-menu="espacer" disabled={!peutEspacer} onclick={() => espacerLaPage(RAPPORT_ESPACER)}>Espacer</button>
+                <button type="button" role="menuitem" data-menu="resserrer" disabled={!peutSeResserrer} onclick={() => espacerLaPage(1 / RAPPORT_ESPACER)}>Resserrer</button>
+                {#if !exercice && !memoire}
+                  <button type="button" role="menuitem" disabled={editeur.fige} onclick={() => { menu = null; reorganiserLaPage(); }}>Réorganiser</button>
+                {/if}
+                <hr />
+                <button type="button" role="menuitem" data-menu="affichage" onclick={() => (menu = "affichage")}>Affichage…</button>
+                <button type="button" role="menuitemcheckbox" aria-checked={grille} onclick={() => { menu = null; grille = !grille; }}>Grille et aimantation</button>
+              </div>
+            {/if}
+            {#if menu === "affichage"}
+              {@const actuel = affichageDe(schema, vueDe(schema.vue))}
+              <!-- Le seul endroit des étiquettes, du style des câbles et de la mini-carte. -->
+              <div class="menu menu-affichage" role="group" aria-label="Affichage">
+                <span class="titre-menu" id="etiquette-densite-menu">Étiquettes</span>
+                <div class="densite-menu">{@render segmentsDeDensite("etiquette-densite-menu")}</div>
+                <hr />
+                {#each AFFICHAGES as a (a.valeur)}
+                  <label>
+                    <input type="checkbox" checked={actuel[a.valeur]} onchange={(ev) => basculerAffichage(a.valeur, ev.currentTarget.checked)} />
+                    {a.nom}
+                  </label>
+                {/each}
+                {#if AFFICHAGES.some((a) => schema.affichage?.[a.valeur] !== undefined)}
+                  <hr />
+                  <button type="button" onclick={affichageSelonLaVue}>Selon la vue</button>
+                {/if}
+                <hr />
+                <span class="titre-menu" id="etiquette-cables-menu">Câbles</span>
+                <div class="densite-menu">{@render segmentsDeTrace("etiquette-cables-menu")}</div>
+                <hr />
+                <span class="titre-menu" aria-hidden="true">Plan</span>
+                <label>
+                  <input type="checkbox" data-option="mini-carte" checked={miniCarte} onchange={(ev) => (miniCarte = ev.currentTarget.checked)} />
+                  Mini-carte
+                </label>
+              </div>
+            {/if}
           </div>
-          {#if !exercice && !memoire}
-          <p class="etat-diagnostic">
-            {schema.equipements.length} équipement(s) · {schema.liens.length} lien(s)
-            {#if nombreAvertissements > 0}· <button type="button" class="lien-texte" onclick={() => { editeur.selection = []; voletOuvert = true; }}>{nombreAvertissements} point(s) à vérifier</button>{/if}
-          </p>
-          {/if}
           </div>
         {/if}
         {#if detailMontre && branchement}
@@ -2899,7 +2964,7 @@
 
   /* Les commandes du plan passent au-dessus de la barre, le temps qu'elle est là. */
   .plan .pied {
-    transform: translateY(calc(-1 * var(--leve, 0px)));
+    transform: translate(-50%, calc(-1 * var(--leve, 0px)));
     transition: transform var(--duree);
   }
 
@@ -2943,11 +3008,30 @@
     }
   }
 
-  /* Mode avancé : l'affichage du plan et l'état du schéma, en bas à gauche du plan. */
+  /* La lettre d'un outil, à côté de son nom. */
+  .touche {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 4px;
+    border: 1px solid var(--bordure);
+    border-radius: 5px;
+    color: var(--texte-secondaire);
+    font: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+  }
+
+  /* Mode avancé : la pilule du plan, au centre, au-dessus du plateau. */
   .pied {
     position: absolute;
     bottom: 8px;
-    left: 8px;
+    left: 50%;
+    justify-content: center;
+    width: max-content;
     z-index: 3;
     display: flex;
     flex-wrap: wrap-reverse;
@@ -2975,6 +3059,51 @@
   .commandes .menu {
     top: auto;
     bottom: calc(100% + 6px);
+    max-height: min(calc(100vh - 230px), 520px);
+  }
+
+  .pilule {
+    position: relative;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 2px;
+    border-radius: 999px;
+    padding: 3px 6px;
+  }
+
+  .pilule .outil {
+    gap: 6px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+
+  .pilule .filet {
+    align-self: stretch;
+    width: 1px;
+    margin: 6px 4px;
+    background: var(--bordure);
+  }
+
+  /* « Affichage » et « ⋯ » : leur menu s'accroche au bord droit de la pilule. */
+  .pilule > .menu {
+    right: 0;
+    left: auto;
+  }
+
+  .pilule-etroite {
+    display: none;
+  }
+
+  /* La mini-carte se pose au-dessus de la pilule, qui prend le bas du plan. */
+  .corps.avance .plan :global(.mini-carte) {
+    bottom: 58px;
+  }
+
+  /* Fenêtre moyenne : les noms s'en vont, les icônes restent. */
+  @media (max-width: 1599px) {
+    .pilule .nom-pilule {
+      display: none;
+    }
   }
 
   .commandes .outil {
@@ -2995,15 +3124,6 @@
     color: var(--texte-secondaire);
     text-align: center;
     pointer-events: none;
-  }
-
-  .etat-diagnostic {
-    margin: 0;
-    padding: 2px 8px;
-    border-radius: var(--rayon);
-    background: var(--surface);
-    color: var(--texte-secondaire);
-    font-size: 12px;
   }
 
   .lien-texte {
@@ -3083,25 +3203,6 @@
   .annuler-annonce:focus-visible {
     outline: 2px solid var(--surface);
     outline-offset: 1px;
-  }
-
-  /* Fenêtre étroite : le menu de l'affichage s'ouvre vers la gauche de son bouton, pour tenir dans le plan. */
-  @media (max-width: 620px) {
-    .commandes .menu-affichage {
-      right: 0;
-      left: auto;
-    }
-  }
-
-  /* La densité des étiquettes : dans la barre d'une fenêtre très large ; sinon, en tête du menu « Affichage ». */
-  .densite-barre {
-    display: none;
-  }
-
-  @media (min-width: 1700px) {
-    .densite-barre {
-      display: inline-flex;
-    }
   }
 
   /* Les cinq vues tiennent côte à côte dans une fenêtre large ; sinon, une liste. */
@@ -3217,8 +3318,19 @@
       display: none;
     }
 
-    .large {
+    .large,
+    .touche,
+    .pilule-large {
       display: none;
+    }
+
+    .pilule-etroite {
+      display: inline-flex;
+    }
+
+    /* Le plan est bas : les menus de la pilule ne montent pas plus haut que lui. */
+    .commandes .menu {
+      max-height: calc(100vh - 330px);
     }
 
     .ancre.plus {

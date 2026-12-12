@@ -87,18 +87,17 @@ public sealed partial class SchemasPageTests
         scene.Picture($"schemas-espacer-menu-{suffix}");
         scene.Script("document.querySelector('[data-outil=reorganiser]').click()");
 
-        // Fenêtre étroite : les deux boutons tiennent au bas du plan, et « Plus » a les deux entrées.
+        // Fenêtre étroite : les deux gestes sont sous « ⋯ », dans la pilule du bas.
         scene.Page.Width = 470;
         scene.Page.Height = 540;
         TestShell.Flush();
         scene.WaitFor("document.documentElement.clientWidth <= 480");
         Settle(scene);
         Assert.AreEqual("0", scene.Script("document.documentElement.scrollWidth - document.documentElement.clientWidth"), "Pas de défilement de côté.");
-        Assert.AreEqual("true", scene.Script("(() => { const b = document.querySelector('" + TightenButton + "').getBoundingClientRect(); return b.width > 0 && b.right <= document.documentElement.clientWidth; })()"));
         scene.Picture($"schemas-espacer-etroit-{suffix}");
-        scene.Script("document.querySelector('.ancre.plus > button').click()");
-        scene.WaitFor("document.querySelector('.ancre.plus .menu [data-menu=espacer]') !== null");
-        Assert.AreEqual(1, Count(scene, ".ancre.plus .menu [data-menu=resserrer]"));
+        scene.Script("document.querySelector('.pied [data-geste=pilule-plus]').click()");
+        scene.WaitFor("document.querySelector('.menu-pilule [data-menu=espacer]') !== null");
+        Assert.AreEqual(1, Count(scene, ".menu-pilule [data-menu=resserrer]"));
     }
 
     private static Dictionary<string, (double X, double Y)> Places(string saved) =>

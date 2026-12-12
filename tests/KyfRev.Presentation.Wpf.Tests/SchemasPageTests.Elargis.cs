@@ -167,16 +167,19 @@ public sealed partial class SchemasPageTests
         OpenEditor(scene);
         var id = scene.Schemas.Schemas().Value.Single().Id;
 
-        // La barre : Choisir, Câble, Forme et Image… restent, à 470 pixels comme en grand ; « Zone » n'y est plus.
-        foreach (var outil in new[] { "choisir", "cable", "forme", "image" })
+        // La barre (53C) : Sélection, Connecter et Zone restent, à 470 pixels comme en grand.
+        foreach (var outil in new[] { "choisir", "cable", "forme" })
         {
             Assert.AreEqual("true", scene.Script($"(() => {{ const b = document.querySelector('nav.outils [data-outil=\"{outil}\"]'); return b !== null && b.getBoundingClientRect().width > 0; }})()"), outil);
         }
         Assert.AreEqual(0, Count(scene, "nav.outils [data-outil=zone]"));
-        Assert.AreEqual(width < 600 ? "false" : "true", scene.Script("document.querySelector('nav.outils [data-outil=texte]').getBoundingClientRect().width > 0"), "Texte passe dans « Plus » à 470 pixels.");
+        Assert.AreEqual(width < 600 ? "false" : "true", scene.Script("document.querySelector('nav.outils [data-outil=texte]').getBoundingClientRect().width > 0"), "« Texte et média » passe dans « Plus » à 470 pixels.");
 
         // « Image… » : le plan entre dans le coffre et se pose en fond, à 50 %, sous tout ; son volet s'ouvre.
-        scene.Script("document.querySelector('nav.outils [data-outil=image]').click()");
+        // « Image… » est sous « Texte et média ▾ », et sous « Plus » en fenêtre étroite.
+        scene.Script(width < 600 ? "document.querySelector('.ancre.plus > button').click()" : "document.querySelector('nav.outils [data-outil=texte]').click()");
+        scene.WaitFor("document.querySelector('nav.outils [data-outil=image], nav.outils [data-menu=image]') !== null");
+        scene.Script("document.querySelector(" + (width < 600 ? "'nav.outils [data-menu=image]'" : "'nav.outils [data-outil=image]'") + ").click()");
         scene.WaitFor("document.querySelector('svg.canevas g.image-fond image') !== null");
         Assert.IsTrue(File.Exists(Path.Combine(scene.Outside("Coffre"), "schemas", "images", "batiment-b-rdc.svg")));
         StringAssert.Contains(TextOf(scene, "document.querySelector('.editeur-topologie .annonce').textContent"), "Image posée en fond, à 50 %", StringComparison.Ordinal);
@@ -227,7 +230,7 @@ public sealed partial class SchemasPageTests
         // « Forme ▾ » : les formes, puis les zones et annotations d'avant ; un nuage se pose d'un clic sur le plan.
         scene.Script("document.querySelector('nav.outils [data-outil=forme]').click()");
         scene.WaitFor("document.querySelector('.menu-formes') !== null");
-        Assert.AreEqual("Rectangle|Ellipse|Nuage|Cylindre|Zone|Zone ronde|Note|Flèche", TextOf(scene, "[...document.querySelectorAll('.menu-formes .tuiles button')].map((b) => b.textContent.trim()).join('|')"));
+        Assert.AreEqual("Zone|Zone ronde|Rectangle|Ellipse|Nuage|Cylindre", TextOf(scene, "[...document.querySelectorAll('.menu-formes .tuiles button')].map((b) => b.textContent.trim()).join('|')"));
         Assert.AreEqual("true", scene.Script("(() => { const m = document.querySelector('.menu-formes').getBoundingClientRect(); return m.left >= 0 && m.right <= innerWidth; })()"), "Le menu tient dans la fenêtre.");
         Settle(scene);
         scene.Picture($"schemas-elargis-forme-{suffix}");

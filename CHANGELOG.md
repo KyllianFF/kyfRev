@@ -403,6 +403,15 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   qui est mis de côté va dans `.suivi/corbeille/conflits/`.
 
 ### Modifié
+- Schémas, barres du mode avancé (planche 53C). En haut, cinq outils, chacun avec sa lettre : « Sélection » (V),
+  « Connecter ▾ » (C), « Relation ▾ » (R), « Zone ▾ » (Z, zones puis formes) et « Texte et média ▾ » (T : texte, note,
+  flèche, image). « Connecter des interfaces… » est en tête du menu « Connecter ». C et R gardent leur sens d'avant
+  quand un équipement ou une étiquette est choisi. En bas, une seule pilule au centre du plan : chercher, main, zoom,
+  « Ajuster », « Espacer », « Resserrer », « Réorganiser ▾ » (qui quitte l'en-tête), « Affichage ▾ » et la grille.
+  « Affichage ▾ » devient le seul endroit de la densité des étiquettes, du style des câbles et de la mini-carte, qui se
+  pose au-dessus de la pilule. Le compte des équipements et des liens passe dans l'infobulle de « Diagnostic ». En
+  fenêtre moyenne la pilule ne garde que ses icônes ; en fenêtre étroite, le zoom, « Ajuster » et « ⋯ » pour le reste.
+  Le mode simplifié ne change pas.
 - Schémas, équipement choisi ou survolé (planche 53G, variante G1) : plus de cadre ni de pavé gris. Un liseré net de la
   couleur d'accent suit le contour de l'icône, la même forme pleine est décalée en bas à droite, et l'icône monte (4 px
   choisie, 2 px survolée, en 120 ms ; d'un coup en animations réduites). La marque change donc avec chaque équipement,

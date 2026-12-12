@@ -9,7 +9,7 @@ namespace KyfRev.Presentation.Wpf.Tests;
 /// </summary>
 public sealed partial class SchemasPageTests
 {
-    private static readonly string[] MoreMenuSections = ["Vues", "Câbles", "Étiquettes", "Édition", "Fichier"];
+    private static readonly string[] MoreMenuSections = ["Texte et média", "Vues", "Édition", "Fichier"];
     private static readonly string[] FluxEnds = ["esxi", "sp2"];
     private static readonly (string Device, string Address)[] RoutedAddresses = [("rout", "10.0.20.1"), ("c1", "10.0.20.2"), ("c2", "10.0.20.3")];
 
@@ -206,13 +206,10 @@ public sealed partial class SchemasPageTests
             StringAssert.Contains(titles, title, StringComparison.Ordinal);
         }
 
-        Assert.IsLessThan(titles.IndexOf("Câbles", StringComparison.Ordinal), titles.IndexOf("Vues", StringComparison.Ordinal));
-        Assert.IsLessThan(titles.IndexOf("Édition", StringComparison.Ordinal), titles.IndexOf("Étiquettes", StringComparison.Ordinal));
-        Assert.AreEqual("3", scene.Script("document.querySelectorAll('.ancre.plus .menu [data-section=etiquettes] [data-densite]').length"));
-        scene.Script("document.querySelector('.ancre.plus .menu [data-section=etiquettes]').scrollIntoView({ block: 'center' })");
+        Assert.IsLessThan(titles.IndexOf("Édition", StringComparison.Ordinal), titles.IndexOf("Vues", StringComparison.Ordinal));
+        // Le style des câbles et la densité des étiquettes n'y sont plus : « Affichage », dans la pilule du bas, est leur seul endroit (53C).
+        Assert.AreEqual("0", scene.Script("document.querySelectorAll('.ancre.plus .menu [data-densite], .ancre.plus .menu [data-trace]').length"));
         scene.WaitFor("document.getAnimations().length === 0");
         scene.Picture($"schemas-menu-plus-470-{suffix}");
-        scene.Script("document.querySelector('.ancre.plus .menu [data-densite=epure]').click()");
-        scene.WaitFor("document.querySelector('.ancre.plus .menu [data-densite=epure]')?.getAttribute('aria-pressed') === 'true'");
     }
 }
