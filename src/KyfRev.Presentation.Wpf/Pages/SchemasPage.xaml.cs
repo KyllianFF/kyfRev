@@ -63,6 +63,7 @@ internal sealed partial class SchemasPage : UserControl
         island.Failed += OnFailed;
         page.PropertyChanged += OnPageChanged;
         page.Print.PropertyChanged += OnPrintChanged;
+        page.Assistant?.PropertyChanged += OnAssistantChanged;
         _page = page;
         if (kept)
         {
@@ -103,6 +104,7 @@ internal sealed partial class SchemasPage : UserControl
     {
         _page?.PropertyChanged -= OnPageChanged;
         _page?.Print.PropertyChanged -= OnPrintChanged;
+        _page?.Assistant?.PropertyChanged -= OnAssistantChanged;
         _page = null;
         if (Island is { } island)
         {
@@ -127,6 +129,18 @@ internal sealed partial class SchemasPage : UserControl
         }
     }
 
+    private void OnAssistantChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SchemaAssistantViewModel.IsConfirming))
+        {
+            UpdateShell();
+        }
+    }
+
+    /// <summary>« Envoyer » confie le schéma à l'assistant ; tout autre choix n'envoie rien.</summary>
+    private void OnAssistantConfirmClosed(object sender, DialogClosedEventArgs e) =>
+        (DataContext as SchemasPageViewModel)?.Assistant?.AnswerConfirm(e.Choice == DialogChoice.Primary);
+
     /// <summary>« Imprimer » : le travail part ; s'il est refusé, la fenêtre reste ouverte et dit pourquoi.</summary>
     private void OnPrintClosed(object sender, DialogClosedEventArgs e)
     {
@@ -142,14 +156,14 @@ internal sealed partial class SchemasPage : UserControl
         print.Close();
     }
 
-    /// <summary>L'îlot est recouvert de son image quand la palette, l'aide ou la fenêtre « Imprimer » sont ouvertes.</summary>
+    /// <summary>L'îlot est recouvert de son image quand la palette, l'aide, la fenêtre « Imprimer » ou celle d'avant l'envoi à l'assistant sont ouvertes.</summary>
     private void UpdateShell()
     {
         if (Island is not { } island)
         {
             return;
         }
-        _ = island.SetCoveredAsync(_shell is { IsPaletteOpen: true } or { IsHelpOpen: true } || _page?.Print.IsOpen == true);
+        _ = island.SetCoveredAsync(_shell is { IsPaletteOpen: true } or { IsHelpOpen: true } || _page?.Print.IsOpen == true || _page?.Assistant?.IsConfirming == true);
         if (_shell is { } shell)
         {
             island.SetZoom(shell.Zoom);

@@ -651,6 +651,7 @@ export function lireSchema(source: string | unknown): Lecture {
     etiquettes: lireEtiquettes(brut.etiquettes),
     epingle: booleen(brut.epingle),
     marquage: lireMarquage(brut.marquage),
+    revueIgnores: lireIgnores(brut.revueIgnores),
   });
   rangerPages(schema);
   ranger(schema);
@@ -682,6 +683,23 @@ export function lireEtiquettes(valeur: unknown): string[] | undefined {
     if (etiquettes.length === ETIQUETTES_MAX) break;
   }
   return etiquettes.length > 0 ? etiquettes : undefined;
+}
+
+/** Points ignorés gardés avec un schéma, au plus, et la longueur d'une clé. */
+export const IGNORES_REVUE_MAX = 200;
+export const CLE_REVUE_MAX = 200;
+
+/** Les clés des points ignorés (47C), bornées et sans doublon. Aucune : rien, et la clé ne s'écrit pas. */
+export function lireIgnores(valeur: unknown): string[] | undefined {
+  if (!Array.isArray(valeur)) return undefined;
+  const cles = new Set<string>();
+  for (const brute of valeur) {
+    if (typeof brute !== "string") continue;
+    const cle = brute.trim();
+    if (cle && cle.length <= CLE_REVUE_MAX) cles.add(cle);
+    if (cles.size === IGNORES_REVUE_MAX) break;
+  }
+  return cles.size > 0 ? [...cles] : undefined;
 }
 
 /** Pages d'un schéma, au plus : bien plus qu'il n'en faut pour les étages d'un bâtiment. */

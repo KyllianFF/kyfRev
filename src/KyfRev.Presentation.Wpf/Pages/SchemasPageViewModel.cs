@@ -107,6 +107,7 @@ public sealed partial class SchemasPageViewModel : ObservableObject, ILeaving, I
     public void Dispose()
     {
         _disposed = true;
+        Assistant?.Dispose();
         Print.Close();
         CloseIsland();
     }
@@ -167,7 +168,11 @@ public sealed partial class SchemasPageViewModel : ObservableObject, ILeaving, I
         MemoryOutcome = recall => _memoryRecall = recall,
         OpenSheetAt = (sheet, start, end) => _opener.OpenSheetAt(sheet, start, end),
         PickImage = () => PickImageFile(),
+        Assistant = Assistant,
     };
+
+    /// <summary>L'assistant de la revue d'un schéma (rangée 47C) ; rien : la revue ne montre que ce que l'éditeur calcule.</summary>
+    public SchemaAssistantViewModel? Assistant { get; init; }
 
     /// <summary>Les fiches du coffre, pour « Fiches qui en parlent » (34D) ; rien : la liste reste vide.</summary>
     public SheetUseCases? Sheets { get; init; }

@@ -40,6 +40,16 @@ internal sealed partial class SchemaBridge(SchemaUseCases schemas, IFolderPicker
     /// </summary>
     internal Action<KyfRev.Domain.Reviews.ReviewRecall>? MemoryOutcome { get; init; }
 
+    /// <summary>
+    /// L'assistant (rangée 47C) : « assistantSchema » dit s'il peut servir dans ce coffre et qui répond ; « revueSchema » lui
+    /// confie la description d'un schéma (titre, texte, identifiants de ses éléments) et rend ses constats ; « arreterRevueSchema »
+    /// arrête la demande. Rien : l'îlot n'offre que ce qu'il calcule lui-même.
+    /// </summary>
+    internal KyfRev.Presentation.Wpf.Pages.SchemaAssistantViewModel? Assistant { get; init; }
+
+    /// <summary>Un schéma a au plus ce nombre d'éléments nommés à l'assistant : au-delà, l'appel est refusé.</summary>
+    internal const int ReviewedElementsLimit = 5000;
+
     /// <summary>Ouvre une fiche sur un morceau de son texte (là où un équipement est cité) ; rien : elle s'ouvre au début.</summary>
     internal Action<string, int, int>? OpenSheetAt { get; init; }
 
@@ -266,6 +276,18 @@ internal sealed partial class SchemaBridge(SchemaUseCases schemas, IFolderPicker
             case "exporterSchema":
                 var (folder, name, content) = (Argument(args, 0), Argument(args, 1), Convert.FromBase64String(Argument(args, 2)));
                 return Answer(await Task.Run(() => schemas.Export(folder, name, content)).ConfigureAwait(true), path => path);
+            case "assistantSchema":
+                return (Assistant?.State() ?? new JsonObject { ["disponible"] = false, ["moteur"] = string.Empty }, null);
+            case "revueSchema":
+                var (reviewed, described) = (Argument(args, 0), Argument(args, 1));
+                if (Assistant is null || args.Count < 3 || args[2] is not JsonArray named || named.Count > ReviewedElementsLimit || named.Any(name => Text(name) is null))
+                {
+                    throw new ArgumentException(SchemaText.BadCall);
+                }
+                return (await Assistant.ReviewAsync(reviewed, described, named.Select(name => Text(name)!).ToHashSet(StringComparer.Ordinal)).ConfigureAwait(true), null);
+            case "arreterRevueSchema":
+                Assistant?.Stop();
+                return (null, null);
             case "coffreChiffre":
                 return (JsonValue.Create(isEncrypted?.Invoke() ?? false), null);
             case "copierImageSchema":

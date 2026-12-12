@@ -1487,7 +1487,7 @@ public sealed partial class SchemasPageTests
         private readonly TestVaults _vaults = new(AppMode.Development);
         private readonly Window _window;
 
-        public IslandScene(string? schema = null, bool waitsForTheIsland = true, ThemeKind theme = ThemeKind.Light, bool encrypted = false)
+        public IslandScene(string? schema = null, bool waitsForTheIsland = true, ThemeKind theme = ThemeKind.Light, bool encrypted = false, KyfRev.Presentation.Wpf.Pages.SchemaAssistantViewModel? assistant = null)
         {
             _vaults.App.Vaults.Create(_vaults.PathOf("Coffre"));
             Schemas = new SchemaUseCases(_vaults.App.Host);
@@ -1497,7 +1497,7 @@ public sealed partial class SchemasPageTests
             }
             Test = new TestShell();
             Test.Design.Theme = theme;
-            Page = new SchemasPage { DataContext = new SchemasPageViewModel(Schemas, _vaults.Picker, new FakeOpener(), FakeEnvironment.WebData) { CopyImage = Copied.Add, IsEncrypted = () => encrypted }, Width = 1300, Height = 860 };
+            Page = new SchemasPage { DataContext = new SchemasPageViewModel(Schemas, _vaults.Picker, new FakeOpener(), FakeEnvironment.WebData) { CopyImage = Copied.Add, IsEncrypted = () => encrypted, Assistant = assistant }, Width = 1300, Height = 860 };
             _window = new Window { Content = new Canvas { Children = { Page } }, Left = -10000, Top = -10000, Width = 800, Height = 600, ShowActivated = false, ShowInTaskbar = false };
             _window.Resources.MergedDictionaries.Add(Test.Design.Dictionary);
             _window.Show();

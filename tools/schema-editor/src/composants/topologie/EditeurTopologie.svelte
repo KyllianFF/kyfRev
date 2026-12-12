@@ -92,6 +92,7 @@
   import DialogueMarquage from "./DialogueMarquage.svelte";
   import Plateau from "./Plateau.svelte";
   import RechercheSchema from "./RechercheSchema.svelte";
+  import PanneauRevue from "./PanneauRevue.svelte";
   import PanneauProprietes from "./PanneauProprietes.svelte";
   import ActionsEquipement from "./ActionsEquipement.svelte";
   import MenuEquipement from "./MenuEquipement.svelte";
@@ -600,6 +601,15 @@
       ? new Set(chercherDansSchema(editeur.schema, texteRecherche, 500).map((t) => t.id))
       : null,
   );
+
+  /** La revue du schéma (47C) : son volet prend la place des propriétés, et ses numéros se posent sur le plan. */
+  let revueOuverte = $state(false);
+  let reperesRevue = $state<Repere[]>([]);
+  function ouvrirRevue(ouverte = !revueOuverte) {
+    menu = null;
+    revueOuverte = ouverte;
+    if (ouverte) voletOuvert = true;
+  }
 
   /** Choisit un objet et l'amène au centre du plan. */
   function montrer(id: string) {
@@ -1375,6 +1385,9 @@
       <span class="icone-etroite"><Redo2 size={16} aria-hidden="true" /></span><span class="nom-large">Rétablir</span>
     </button>
     {#if !simplifie}
+      <button type="button" class="outil cadre large tres-large" aria-pressed={revueOuverte} title="Revue du schéma : les points de vigilance, numérotés sur le plan" data-outil="revue" onclick={() => ouvrirRevue()}>
+        Revue
+      </button>
       <button type="button" class="outil cadre large tres-large" title="Importer : un modèle de kyfRev, un fichier draw.io ou Visio (.vsdx)" onclick={importer}>
         Importer…
       </button>
@@ -1558,6 +1571,9 @@
                 {/each}
                 <hr />
               </span>
+              <!-- Sous 1000 px, « Revue » quitte l'en-tête pour ce menu. -->
+              <button type="button" role="menuitemcheckbox" aria-checked={revueOuverte} data-menu="revue" onclick={() => ouvrirRevue()}>Revue du schéma</button>
+              <hr />
             {/if}
             {#each TRACES_CABLES as t (t.valeur)}
               <button type="button" role="menuitemradio" aria-checked={traceCablesDe(schema) === t.valeur} onclick={() => { menu = null; reglerCables(t.valeur); }}>Câbles {t.nom.toLowerCase()}</button>
@@ -1607,7 +1623,7 @@
           {formeOutil}
           {trouves}
           {editeur}
-          reperes={memoire ? reperesMemoire : reperes}
+          reperes={memoire ? reperesMemoire : revueOuverte && !exercice ? reperesRevue : reperes}
           ecarts={ecartsDuPlan}
           {recouvrement}
           onretirer={retirerSelection}
@@ -1731,6 +1747,18 @@
             />
           {:else if exercice}
             <PanneauPanne {editeur} {designations} corrige={correction !== null} ondesigner={designer} />
+          {:else if revueOuverte}
+            <PanneauRevue
+              {editeur}
+              onmontrer={montrer}
+              oncorriger={(objet) => {
+                ouvrirRevue(false);
+                montrer(objet);
+                voletOuvert = true;
+              }}
+              onnumeros={(numeros) => (reperesRevue = numeros.map((n): Repere => ({ ...n, ton: "ecart" })))}
+              onfermer={() => ouvrirRevue(false)}
+            />
           {:else}
             <PanneauProprietes {editeur} bind:large={voletLarge} onaction={agirSurEquipements} onmontrer={(x) => canevas?.montrer(x)} />
           {/if}
