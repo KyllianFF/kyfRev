@@ -146,6 +146,33 @@ public sealed class SheetNarrowTests
     }
 
     [STATestMethod]
+    public void A_place_narrower_than_the_editor_bar_stops_at_the_smallest_fit()
+    {
+        using var ui = new UiThread();
+        using var scene = new SheetOpeningTests.Scene(Body(), ThemeKind.Light, 470, 540, paged: true);
+        var page = scene.Page;
+        var view = scene.View;
+        scene.Load();
+        Assert.IsTrue(page.IsFitted);
+
+        // Presque plus de place (un volet ouvert dans une fenêtre minuscule) : l'échelle calculée serait négative. La
+        // feuille s'arrête à son minimum, et la mesure se termine.
+        view.SheetArea.Width = SheetPage.EditorBarRoom / 2;
+        TestShell.Flush();
+        view.UpdateLayout();
+        view.FitSheet();
+        Assert.AreEqual(SheetPageViewModel.MinimumFitZoom, page.FitZoom);
+        Assert.AreEqual(SheetPageViewModel.MinimumFitZoom, page.ShownSheetZoom);
+
+        // La place revenue, la feuille s'ajuste de nouveau.
+        view.SheetArea.ClearValue(FrameworkElement.WidthProperty);
+        TestShell.Flush();
+        view.UpdateLayout();
+        view.FitSheet();
+        Assert.IsGreaterThan(SheetPageViewModel.MinimumFitZoom, page.FitZoom);
+    }
+
+    [STATestMethod]
     public void The_fit_has_bounds_and_an_endless_sheet_has_none()
     {
         using var ui = new UiThread();

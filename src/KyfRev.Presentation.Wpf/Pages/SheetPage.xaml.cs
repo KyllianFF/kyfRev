@@ -616,7 +616,10 @@ internal sealed partial class SheetPage : UserControl
         // garde sa barre de défilement à sa taille, quel que soit le zoom : sa place se retire de la largeur.
         var reading = SheetArea.ActualWidth / sheet;
         var writing = (SheetArea.ActualWidth - EditorBarRoom) / page.PageSetup!.Layout.WidthPixels;
-        page.FitZoom = Math.Min(1, Math.Floor(Math.Min(reading, writing) * 1000) / 1000);
+        var fit = Math.Min(1, Math.Floor(Math.Min(reading, writing) * 1000) / 1000);
+        // Une place plus étroite que la barre de l'éditeur donne une échelle nulle ou négative, que le modèle ramène à son
+        // minimum. La lui redonner telle quelle à chaque mesure tournerait sans fin : il prévient, la page remesure.
+        page.FitZoom = fit > 0 ? fit : SheetPageViewModel.MinimumFitZoom;
     }
 
     /// <summary>La place de la barre de défilement de l'éditeur, que son zoom ne réduit pas, et un peu de jeu.</summary>

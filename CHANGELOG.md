@@ -241,6 +241,8 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   type : importée dans kyfRev, elle est reconnue. Le fichier .drawio d'un schéma ne change pas.
 
 ### Corrigé
+- Fiche en pages : quand il ne restait presque plus de place à la feuille (un volet ouvert dans une fenêtre minuscule),
+  son ajustement à la largeur tournait sans fin et l'application se fermait. La feuille s'arrête à sa plus petite échelle.
 - Schémas réseau, faisceau plus large que l'icône (planche 46A) : des câbles parallèles sont écartés de 16 px, et le côté de
   l'icône d'un switch n'en fait que 29. À partir de trois câbles, ceux du bord passaient à côté de l'icône, filaient
   jusqu'à la hauteur de son centre, et celui du bas barrait le nom de l'équipement. Les câbles se posent maintenant en

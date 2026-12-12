@@ -120,7 +120,9 @@ public sealed class ClaudeCodeTests
     [TestMethod]
     public async Task A_real_program_receives_the_input_and_gives_back_its_output_and_its_code()
     {
-        var run = await ClaudeCode.RunAsync(Redirected("findstr.exe", "prêt"), "kyfRev est prêt\r\n", CancellationToken.None);
+        // Le mot cherché est sans accent : findstr lit son argument dans la page de codes du poste, pas en UTF-8, et ne
+        // trouverait pas « prêt » sur une machine réglée autrement. La ligne rendue, elle, garde ses accents.
+        var run = await ClaudeCode.RunAsync(Redirected("findstr.exe", "kyfRev"), "kyfRev est prêt\r\n", CancellationToken.None);
 
         Assert.AreEqual(0, run.Code);
         StringAssert.Contains(run.Output, "kyfRev est prêt", StringComparison.Ordinal);
