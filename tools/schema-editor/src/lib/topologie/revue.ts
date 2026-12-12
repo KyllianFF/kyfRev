@@ -10,7 +10,8 @@ import { CLE_REVUE_MAX as CLE_MAX, lireIgnores } from "./format";
 import type { Equipement, Lien, Point, Schema } from "./modele";
 import { equipementDe, interfaceDe, nomDuGenreDeRelation, RELATIONS_DE_SERVICE, TAILLES_EQUIPEMENT, vitesseEnClair } from "./modele";
 import { criticiteDe, nomDeLUsage, usageDe, HEBERGES } from "./usages";
-import { pageDeLObjet } from "./pages";
+import { proposerDecoupage, SEUIL_DE_DECOUPAGE, seulsSurLaPage } from "./decoupage";
+import { pageDeLObjet, pagesDe as lesPages } from "./pages";
 import { reglesDeServices } from "./regles";
 import { champsDe, configDuBout } from "./vlans";
 
@@ -52,6 +53,8 @@ export type PointDeRevue = {
   virtuelle?: [string, string];
   /** Des câbles se croisent : « Corriger » propose une disposition (49B). */
   ranger?: true;
+  /** Une page trop chargée (52F) : « Découper en pages… » ouvre la proposition pour cette page. */
+  decouper?: string;
   /** Le remède est un ajout : « Sécuriser… » ouvre « Sécuriser ce schéma » (50C). */
   securiser?: true | "renforce";
   /** « Montrer » cadre tous les objets du point, pas seulement le premier (50C). */
@@ -315,9 +318,29 @@ export function genesDe(schema: Schema, page?: string, places?: ReadonlyMap<stri
   return { croisements, survols, redondants };
 }
 
-/** La lisibilité qui se calcule : des équipements l'un sur l'autre, des câbles qui se croisent sur la même page. */
+/**
+ * La lisibilité qui se calcule : une page trop chargée, des équipements l'un sur l'autre, des câbles qui se croisent sur
+ * la même page.
+ */
 function lisibilite(schema: Schema): PointDeRevue[] {
   const points: PointDeRevue[] = [];
+  // Une page qui porte à elle seule vingt équipements : la découper est proposé, jamais fait tout seul (52F). Ceux qui
+  // sont déjà dessinés sur une autre page ne comptent pas : une vue d'ensemble n'est pas à redécouper.
+  for (const page of lesPages(schema)) {
+    const n = seulsSurLaPage(schema, page.id);
+    if (n < SEUIL_DE_DECOUPAGE) continue;
+    const proposees = proposerDecoupage(schema, page.id).pages.length;
+    if (proposees === 0) continue;
+    points.push({
+      cle: cleDe("calcul", "page-chargee", page.id),
+      famille: "lisibilite",
+      titre: `La page « ${page.nom} » porte ${n} équipements`,
+      detail: `Au-delà de ${SEUIL_DE_DECOUPAGE} équipements, un plan ne se lit plus d'un regard. Elle peut se découper en ${proposees} pages par rôle : celle-ci reste, en vue d'ensemble.`,
+      objets: [],
+      decouper: page.id,
+      source: "calcul",
+    });
+  }
   const pages = pagesDe(schema);
   for (const [rang, a] of schema.equipements.entries()) {
     for (const b of schema.equipements.slice(rang + 1)) {

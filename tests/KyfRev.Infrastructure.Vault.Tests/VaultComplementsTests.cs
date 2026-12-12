@@ -192,9 +192,16 @@ public abstract class VaultComplementsTests(StorageKind storage)
             """;
         var created = vault.CreateSchema(pages);
         Assert.Contains("\"pages\"", vault.ReadSchema(created.Id).Text, "les pages sont gardées telles quelles");
-        var summary = vault.Schemas().Single();
+        var summary = vault.Schemas().Single(schema => schema.Id == created.Id);
         Assert.AreEqual(3, summary.Devices, "le compte des équipements vaut pour toutes les pages");
-        Assert.Contains("lit jusqu'au format 3", Refused(() => vault.CreateSchema("{\"format\": 4}")));
+        const string shared = """
+            {"format": 4, "titre": "Salle", "pages": [{"id": "p_1", "nom": "Vue d'ensemble"}, {"id": "p_2", "nom": "Serveurs"}],
+             "equipements": [{"id": "d_1", "page": "p_1", "ailleurs": [{"page": "p_2", "position": {"x": 0, "y": 0}}]}, {"id": "d_2", "page": "p_1"}]}
+            """;
+        var cut = vault.CreateSchema(shared);
+        Assert.Contains("\"ailleurs\"", vault.ReadSchema(cut.Id).Text, "un équipement dessiné sur deux pages est gardé tel quel");
+        Assert.AreEqual(2, vault.Schemas().Single(schema => schema.Id == cut.Id).Devices, "il ne compte qu'une fois");
+        Assert.Contains("lit jusqu'au format 4", Refused(() => vault.CreateSchema("{\"format\": 5}")));
         Assert.IsEmpty(VaultInspector.Inspect(folder.Root, folder.Storage).Findings.Where(finding => finding.Code == "schema-illisible"), "la vue Santé lit le format 3");
     }
 

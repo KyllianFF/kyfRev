@@ -56,6 +56,7 @@
     onrange,
     oncopie,
     onsimuler,
+    ondecouper,
     onfermer,
   }: {
     editeur: EditeurSchema;
@@ -81,6 +82,8 @@
     oncopie: (copie: Schema) => void;
     /** Ouvre la simulation de panne (52D), sur ces éléments déjà en panne. */
     onsimuler: (pannes: string[]) => void;
+    /** Une page trop chargée (52F) : ouvre la proposition de découpage pour elle. */
+    ondecouper: (page: string) => void;
     onfermer: () => void;
   } = $props();
 
@@ -611,6 +614,9 @@
                   {#each point.remedes ?? [] as remede, k (remede.nom)}
                     <button type="button" class="bouton petit" class:principal={k === 0} data-geste="remede" title="Montre l'ajout sur le plan, en prévisualisation : rien n'est écrit avant « Appliquer »" onclick={() => ouvrirRemede(remede.genres)}>{remede.nom}</button>
                   {/each}
+                {/if}
+                {#if point.decouper !== undefined && !editeur.fige}
+                  <button type="button" class="bouton petit principal" data-geste="decouper-point" title="Propose des pages d'après les rôles : rien n'est créé avant votre accord" onclick={() => ondecouper(point.decouper ?? "")}>Découper en pages…</button>
                 {/if}
                 {#if point.objets[0]}
                   <button

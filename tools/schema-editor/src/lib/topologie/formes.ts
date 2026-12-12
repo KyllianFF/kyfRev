@@ -13,7 +13,7 @@ import {
   type Point,
   type Schema,
 } from "./modele";
-import { pageDeLElement } from "./pages";
+import { pageDeLElement, placeSurLaPage } from "./pages";
 
 /** Ce que l'outil « Forme » dessine : une zone (rectangulaire ou ronde) ou une forme. */
 export type FormeOutil = "rectangle" | "ellipse" | FormeLibre;
@@ -74,9 +74,11 @@ function cadreDuContenu(schema: Schema, page: string, sauf: string): { x: number
   const xs: number[] = [];
   const ys: number[] = [];
   for (const e of schema.equipements) {
-    if (pageDeLElement(schema, e) !== page) continue;
-    xs.push(e.position.x - 60, e.position.x + 60);
-    ys.push(e.position.y - 50, e.position.y + 70);
+    // Un équipement dessiné sur plusieurs pages compte sur chacune, à sa place de cette page.
+    const place = placeSurLaPage(schema, e, page);
+    if (!place) continue;
+    xs.push(place.x - 60, place.x + 60);
+    ys.push(place.y - 50, place.y + 70);
   }
   for (const g of schema.groupes) {
     if (pageDeLElement(schema, g) !== page) continue;

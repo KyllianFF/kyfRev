@@ -11,7 +11,7 @@ import { adresseAffichee } from "./dessin";
 import { diagnostiquer } from "./diagnostic";
 import { chargerImages } from "./images";
 import { type Equipement, equipementDe, type Interface, liensDeLInterface, type Schema, STATUTS, type Vue } from "./modele";
-import { nomDeLaPage, pageDeLElement } from "./pages";
+import { nomDeLaPage, pagesDeLEquipement } from "./pages";
 import { dimensionsSvg, echelleImpression, enPng, feuillesAImprimer, svgAutonome } from "./sorties";
 import { champsDe } from "./vlans";
 
@@ -208,7 +208,7 @@ function adressage(schema: Schema): Bloc[] {
     blocs.push({
       genre: "tableau",
       entetes: ["Équipement", "Type", "Adresse", "Page du schéma"],
-      lignes: administrables.map((e) => [e.nom, definition(e.type).nom, adresseAffichee(e) || "—", nomDeLaPage(schema, pageDeLElement(schema, e))]),
+      lignes: administrables.map((e) => [e.nom, definition(e.type).nom, adresseAffichee(e) || "—", pagesDeLEquipement(schema, e).map((p) => nomDeLaPage(schema, p)).join(", ")]),
     });
   }
   // Les passerelles : les sous-interfaces (un routeur sur un bâton) et les interfaces VLAN adressées, équipement par équipement.

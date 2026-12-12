@@ -276,8 +276,8 @@
     if (renvoiTire) return;
     aMontrer = r.versEquipement;
     editeur.montrerPage(r.page.id);
-    editeur.selection = [r.versEquipement];
-    editeur.annonce = `${r.page.nom} : ${r.nomEquipement}${r.port ? `, port ${r.port}` : ""}.`;
+    editeur.selection = [...r.versEquipements];
+    editeur.annonce = r.liens.length > 1 ? `${r.page.nom} : ${r.detail}.` : `${r.page.nom} : ${r.nomEquipement}${r.port ? `, port ${r.port}` : ""}.`;
   }
 
   type Geste =
@@ -2828,17 +2828,17 @@
     <!-- svelte-ignore a11y_click_events_have_key_events -->
     <g
       class="renvoi"
-      class:choisi={choisis.has(r.lien.id)}
+      class:choisi={r.liens.some((id) => choisis.has(id))}
       class:tire={geste?.genre === "renvoi" && geste.bouge && geste.cible.id === r.lien.id}
       data-renvoi={r.lien.id}
       role="link"
       tabindex="0"
-      aria-label="Câble vers la page « {r.page.nom} » : {r.nomEquipement}{r.port ? `, port ${r.port}` : ''}. Entrée : y aller ; flèches : déplacer la pastille"
+      aria-label="{r.liens.length > 1 ? `${r.liens.length} câbles` : 'Câble'} vers la page « {r.page.nom} » : {r.liens.length > 1 ? r.detail : `${r.nomEquipement}${r.port ? `, port ${r.port}` : ''}`}. Entrée : y aller ; flèches : déplacer la pastille"
       onpointerdown={(ev) => appuiSurRenvoi(ev, r)}
       onclick={() => suivreRenvoi(r)}
       onkeydown={(ev) => toucheSurRenvoi(ev, r)}
     >
-      <title>Aller à la page « {r.page.nom} », sur {r.nomEquipement} ; glisser pour déplacer la pastille</title>
+      <title>Aller à la page « {r.page.nom} », sur {r.liens.length > 1 ? r.detail : r.nomEquipement} ; glisser pour déplacer la pastille</title>
       {@html dessinerRenvoi(r)}
     </g>
   {/each}

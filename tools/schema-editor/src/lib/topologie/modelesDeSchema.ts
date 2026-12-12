@@ -17,7 +17,7 @@ import {
   type Support,
 } from "./modele";
 import { changerProfil, connecter, creerEquipement, relier } from "./operations";
-import { pageValide, pagesDe, surLaPage } from "./pages";
+import { oublierLesPresences, pageValide, pagesDe, renommerLesPagesDesPresences, surLaPage } from "./pages";
 
 /** Un modèle proposé à la création : intégré à kyfRev, ou enregistré par l'utilisateur dans son coffre. */
 export type ModeleDeSchema = {
@@ -93,6 +93,7 @@ export function avecIdentifiantsNeufs(source: Schema): Schema {
     g.membres = g.membres.map(ref);
   }
   for (const n of s.annotations) if (n.page) n.page = ref(n.page);
+  renommerLesPagesDesPresences(s, ref);
   for (const e of s.ensembles ?? []) {
     e.id = nouvelId("e");
     e.membres = e.membres.map(ref);
@@ -124,6 +125,7 @@ export function modeleDepuisSchema(schema: Schema, nom: string, description: str
   if (unePage) {
     delete modele.pages;
     for (const element of [...modele.equipements, ...modele.groupes, ...modele.annotations]) delete element.page;
+    oublierLesPresences(modele);
     // Un câble vers une autre page n'est pas venu : la place de ses renvois ne sert plus.
     for (const l of modele.liens) {
       delete l.poses?.["renvoi-a"];

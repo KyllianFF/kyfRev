@@ -13,7 +13,12 @@ export const FORMAT = 2;
  * rangement. Un schéma d'une page reste au format 2, octet pour octet.
  */
 export const FORMAT_PAGES = 3;
-export type NumeroFormat = typeof FORMAT | typeof FORMAT_PAGES;
+/**
+ * Format d'un schéma dont un équipement est sur plusieurs pages (52F). Seul un tel schéma s'écrit ainsi : une version
+ * qui ne connaît pas ces présences le refuse, au lieu de le relire avec des pages vidées et de les perdre.
+ */
+export const FORMAT_PRESENCES = 4;
+export type NumeroFormat = typeof FORMAT | typeof FORMAT_PAGES | typeof FORMAT_PRESENCES;
 
 export type Point = { x: number; y: number };
 
@@ -246,7 +251,16 @@ export type Equipement = {
   verrou?: boolean;
   /** Hôte replié : ce qu'il héberge est masqué. */
   replie?: boolean;
+  /**
+   * Les autres pages où il est dessiné (52F), avec sa place sur chacune : c'est le même équipement, modifié partout à
+   * la fois. `page` et `position` sont sa présence sur la page que l'éditeur montre ; dans le fichier, sur la
+   * première de ses pages.
+   */
+  ailleurs?: Presence[];
 };
+
+/** Un équipement sur une autre de ses pages : la page, et sa place sur elle. */
+export type Presence = { page: string; position: Point };
 
 // --- Liens physiques et relations logiques ---------------------------------------
 
@@ -340,6 +354,21 @@ export type Lien = {
   /** Étiquettes du câble placées ou tournées à la main ; les autres gardent leur place calculée. */
   poses?: PosesDuLien;
   notes?: string;
+  /** La page du tracé ci-dessus, pour un câble dessiné sur plusieurs pages (52F) ; ses autres tracés sont dans `ailleurs`. */
+  pageDuTrace?: string;
+  ailleurs?: TraceAilleurs[];
+};
+
+/**
+ * Le tracé d'un câble ou d'une relation sur une autre page (52F) : ses bouts n'y sont pas aux mêmes places, il y a donc
+ * ses propres points de passage, sa courbure, son palier et ses étiquettes.
+ */
+export type TraceAilleurs = {
+  page: string;
+  courbure?: number;
+  points: Point[];
+  palier?: { axe: "x" | "y"; position: number };
+  poses?: Partial<Record<CleEtiquette, PoseEtiquette>>;
 };
 
 /**
@@ -438,6 +467,9 @@ export type Relation = {
   points: Point[];
   /** Son nom, placé ou tourné à la main. */
   poses?: Pick<PosesDuLien, "nom">;
+  /** Comme pour un câble : la page du tracé ci-dessus, et ses tracés sur ses autres pages. */
+  pageDuTrace?: string;
+  ailleurs?: TraceAilleurs[];
 };
 
 // --- VLAN, agrégats, groupes, annotations, vues ----------------------------------

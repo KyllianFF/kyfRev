@@ -24,6 +24,7 @@ import {
   interfaceIndisponible,
   rebrancher,
   Refus,
+  quittentLeSchema,
   retirerEquipements,
   supportPropose,
 } from "./operations";
@@ -301,8 +302,10 @@ function remettreEnAcces(cible: { vlan?: ConfigVlan }): void {
  */
 export function effacer(schema: Schema, ids: Set<string>): void {
   const equipements = new Set(schema.equipements.filter((e) => ids.has(e.id) && !e.verrou).map((e) => e.id));
+  // Un équipement dessiné aussi sur une autre page ne quitte que celle-ci : ses câbles restent.
+  const partis = quittentLeSchema(schema, equipements);
   const cables = schema.liens.filter(
-    (l) => ids.has(l.id) || equipements.has(l.a.equipement) || equipements.has(l.b.equipement),
+    (l) => ids.has(l.id) || partis.has(l.a.equipement) || partis.has(l.b.equipement),
   );
   for (const cable of cables) retirerCable(schema, cable.id);
   retirerEquipements(schema, equipements);

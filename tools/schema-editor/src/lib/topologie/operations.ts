@@ -213,8 +213,32 @@ export function connecter(schema: Schema, a: Extremite, b: Extremite, proprietes
   return lien;
 }
 
-/** Retire des équipements avec tout ce qui en dépend (liens, relations, agrégats, appartenances). */
-export function retirerEquipements(schema: Schema, ids: Set<string>): void {
+/** Parmi ces équipements, ceux qu'un retrait ferait quitter le schéma : les autres sont dessinés sur une autre page, et y restent. */
+export const quittentLeSchema = (schema: Schema, ids: Set<string>): Set<string> =>
+  new Set(schema.equipements.filter((e) => ids.has(e.id) && !e.ailleurs?.length).map((e) => e.id));
+
+/**
+ * Retire des équipements avec tout ce qui en dépend (liens, relations, agrégats, appartenances).
+ *
+ * Un équipement dessiné sur d'autres pages (52F) ne quitte que la page où il est pris : il reste dans le schéma, avec
+ * ses câbles, sur ses autres pages. `partout` le retire du schéma quelles que soient ses pages.
+ */
+export function retirerEquipements(schema: Schema, voulus: Set<string>, partout = false): void {
+  const restent = new Set<string>();
+  if (!partout) {
+    for (const e of schema.equipements) {
+      const [suivante, ...autres] = e.ailleurs ?? [];
+      if (!voulus.has(e.id) || !suivante) continue;
+      const quittee = e.page;
+      e.page = suivante.page;
+      e.position = suivante.position;
+      if (autres.length > 0) e.ailleurs = autres;
+      else delete e.ailleurs;
+      for (const groupe of schema.groupes) if (groupe.page === quittee) groupe.membres = groupe.membres.filter((m) => m !== e.id);
+      restent.add(e.id);
+    }
+  }
+  const ids = restent.size === 0 ? voulus : new Set([...voulus].filter((id) => !restent.has(id)));
   schema.equipements = schema.equipements.filter((e) => !ids.has(e.id));
   schema.liens = schema.liens.filter((l) => !ids.has(l.a.equipement) && !ids.has(l.b.equipement));
   schema.relations = schema.relations.filter((r) => !ids.has(r.de) && !ids.has(r.vers));
@@ -279,8 +303,9 @@ export function collerEquipements(
     );
     copie.position = { x: source.position.x + decalage.x, y: source.position.y + decalage.y };
     delete copie.verrou;
-    // La copie arrive sur la page montrée, pas sur celle d'où elle vient (l'éditeur la range).
+    // La copie arrive sur la page montrée, pas sur celle d'où elle vient (l'éditeur la range) ; elle n'est que là.
     delete copie.page;
+    delete copie.ailleurs;
     correspondance.set(source.id, copie.id);
     copie.interfaces = copie.interfaces.map((i) => {
       const nouvelle = nouvelId("i");
@@ -310,8 +335,9 @@ export function collerEquipements(
     const a = extremite(lien.a);
     const b = extremite(lien.b);
     if (a && b) {
+      const { pageDuTrace: _page, ailleurs: _ailleurs, ...seul } = cloner(lien);
       schema.liens.push({
-        ...cloner(lien),
+        ...seul,
         id: nouvelId("l"),
         a,
         b,
@@ -332,7 +358,8 @@ export function collerEquipements(
     const de = correspondance.get(r.de);
     const vers = correspondance.get(r.vers);
     if (!de || !vers) continue;
-    const copie: Relation = { ...cloner(r), id: nouvelId("r"), de, vers, points: r.points.map(decale) };
+    const { pageDuTrace: _page, ailleurs: _ailleurs, ...seule } = cloner(r);
+    const copie: Relation = { ...seule, id: nouvelId("r"), de, vers, points: r.points.map(decale) };
     if (r.deInterface) copie.deInterface = correspondance.get(`${r.de}/${r.deInterface}`);
     if (r.versInterface) copie.versInterface = correspondance.get(`${r.vers}/${r.versInterface}`);
     if (!copie.deInterface) delete copie.deInterface;

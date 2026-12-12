@@ -25,6 +25,7 @@ import {
   type Extremite,
   FORMAT,
   FORMAT_PAGES,
+  FORMAT_PRESENCES,
   FORMES_CONNUES,
   COURBURE_MAX,
   OPACITE_MIN,
@@ -45,15 +46,18 @@ import {
   type Page,
   type Point,
   type PoseEtiquette,
+  type Presence,
   type Relation,
   ROLES_INTERFACE,
   type Schema,
   STATUTS,
   STATUTS_LIEN,
   SUPPORTS,
+  type TraceAilleurs,
   type Valeur,
   type Vlan,
 } from "./modele";
+import { aDesPresences, pagesDeLEquipement, rangerLesPresences } from "./pages";
 import { MEMBRES_MAX, PORTS_MAX } from "./ports";
 
 const TEXTE_MAX = 300;
@@ -251,6 +255,7 @@ function lireEquipement(e: Brut): Equipement {
     pose: lirePose(e.pose, false),
     verrou: booleen(e.verrou),
     replie: booleen(e.replie),
+    ailleurs: lirePresences(e.ailleurs),
   });
 }
 
@@ -350,7 +355,40 @@ function lireLien(l: Brut): Lien {
     palier: lirePalier(l.palier),
     poses: lirePoses<CleEtiquette | CleRenvoi>(l.poses, CLES_ETIQUETTE, CLES_RENVOI),
     notes: facultatif(l.notes, LONG_MAX),
+    pageDuTrace: identifiant(l.pageDuTrace) || undefined,
+    ailleurs: lireTraces(l.ailleurs, CLES_ETIQUETTE, true),
   });
+}
+
+/** Les tracés d'un câble ou d'une relation sur ses autres pages (52F) : un par page ; rien s'il n'y en a pas. */
+function lireTraces(valeur: unknown, cles: readonly CleEtiquette[], palier: boolean): TraceAilleurs[] | undefined {
+  if (!Array.isArray(valeur)) return undefined;
+  const vues = new Set<string>();
+  const traces = objets(valeur)
+    .slice(0, PAGES_MAX)
+    .map(
+      (t): TraceAilleurs =>
+        propre({
+          page: identifiant(t.page),
+          courbure: lireCourbure(t.courbure),
+          points: points(t.points),
+          palier: palier ? lirePalier(t.palier) : undefined,
+          poses: lirePoses<CleEtiquette>(t.poses, cles),
+        }),
+    )
+    .filter((t) => t.page && !vues.has(t.page) && Boolean(vues.add(t.page)));
+  return traces.length > 0 ? traces : undefined;
+}
+
+/** Les autres pages d'un équipement (52F), avec sa place sur chacune : une par page ; rien s'il n'y en a pas. */
+function lirePresences(valeur: unknown): Presence[] | undefined {
+  if (!Array.isArray(valeur)) return undefined;
+  const vues = new Set<string>();
+  const presences = objets(valeur)
+    .slice(0, PAGES_MAX)
+    .map((p): Presence => ({ page: identifiant(p.page), position: point(p.position) }))
+    .filter((p) => p.page && !vues.has(p.page) && Boolean(vues.add(p.page)));
+  return presences.length > 0 ? presences : undefined;
 }
 
 /** Le tracé d'un câble ou d'une relation : droit, à angle ou courbe ; autre chose : celui du schéma. */
@@ -395,6 +433,8 @@ const lireRelation = (r: Brut): Relation =>
     courbure: lireCourbure(r.courbure),
     points: points(r.points),
     poses: lirePoses(r.poses, ["nom"] as const),
+    pageDuTrace: identifiant(r.pageDuTrace) || undefined,
+    ailleurs: lireTraces(r.ailleurs, ["nom"], false),
   });
 
 const lireVlan = (v: Brut): Vlan =>
@@ -628,10 +668,10 @@ export function lireSchema(source: string | unknown): Lecture {
     const schema = migrerFormat1(brut);
     return { schema, erreurs: erreursStructurelles(schema), migre: true };
   }
-  if (brut.format !== FORMAT && brut.format !== FORMAT_PAGES) {
+  if (brut.format !== FORMAT && brut.format !== FORMAT_PAGES && brut.format !== FORMAT_PRESENCES) {
     throw new Error(
-      typeof brut.format === "number" && brut.format > FORMAT_PAGES
-        ? `format ${brut.format} plus récent que cette version de kyfRev (format ${FORMAT_PAGES})`
+      typeof brut.format === "number" && brut.format > FORMAT_PRESENCES
+        ? `format ${brut.format} plus récent que cette version de kyfRev (format ${FORMAT_PRESENCES})`
         : "ce n'est pas un schéma réseau de kyfRev (numéro de format absent)",
     );
   }
@@ -729,6 +769,9 @@ function lirePages(valeur: unknown): Page[] | undefined {
  * (la première, si la sienne n'existe pas), un cadre ne garde que les membres de sa page et un ensemble
  * groupé que ceux de la page de son premier membre ; le schéma s'écrit au format 3. Avec une page ou aucune,
  * rien ne porte de page et le schéma reste au format 2 : une page seule ne garde que son nom.
+ *
+ * Un équipement dessiné sur plusieurs pages (52F) est écrit tourné vers la première d'entre elles, et le schéma
+ * passe au format 4.
  */
 function rangerPages(schema: Schema): void {
   const pages = schema.pages ?? [];
@@ -736,22 +779,29 @@ function rangerPages(schema: Schema): void {
   if (pages.length < 2) {
     for (const element of elements) delete element.page;
     for (const lien of schema.liens) oublierRenvois(lien);
+    rangerLesPresences(schema);
     schema.format = FORMAT;
     return;
   }
-  schema.format = FORMAT_PAGES;
   const connues = new Set(pages.map((p) => p.id));
   const premiere = pages[0]?.id ?? "";
   for (const element of elements) if (!element.page || !connues.has(element.page)) element.page = premiere;
-  const pageDe = new Map<string, string>(elements.map((e) => [e.id, e.page ?? premiere]));
-  for (const g of schema.groupes) g.membres = g.membres.filter((m) => pageDe.get(m) === g.page);
+  rangerLesPresences(schema);
+  schema.format = aDesPresences(schema) ? FORMAT_PRESENCES : FORMAT_PAGES;
+  const pagesDe = new Map<string, string[]>([
+    ...schema.equipements.map((e): [string, string[]] => [e.id, pagesDeLEquipement(schema, e)]),
+    ...[...schema.groupes, ...schema.annotations].map((x): [string, string[]] => [x.id, [x.page ?? premiere]]),
+  ]);
+  const surLaPage = (id: string, page: string | undefined) => pagesDe.get(id)?.includes(page ?? "") === true;
+  for (const g of schema.groupes) g.membres = g.membres.filter((m) => surLaPage(m, g.page));
   for (const e of schema.ensembles ?? []) {
-    const page = pageDe.get(e.membres[0] ?? "");
-    e.membres = e.membres.filter((m) => pageDe.get(m) === page);
+    const page = pagesDe.get(e.membres[0] ?? "")?.[0];
+    e.membres = e.membres.filter((m) => surLaPage(m, page));
   }
-  // Un câble dont les deux bouts sont sur la même page n'a pas de renvoi : la place de ses pastilles ne sert plus.
+  // Un câble dont les deux bouts sont sur les mêmes pages n'a pas de renvoi : la place de ses pastilles ne sert plus.
+  const memes = (a: string, b: string) => [...(pagesDe.get(a) ?? [])].sort().join("|") === [...(pagesDe.get(b) ?? [])].sort().join("|");
   for (const lien of schema.liens) {
-    if (pageDe.get(lien.a.equipement) === pageDe.get(lien.b.equipement)) oublierRenvois(lien);
+    if (memes(lien.a.equipement, lien.b.equipement)) oublierRenvois(lien);
   }
 }
 
