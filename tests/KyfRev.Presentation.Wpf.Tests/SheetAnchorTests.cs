@@ -154,15 +154,25 @@ public sealed class SheetAnchorTests
                 if (scene.Page.ShowsOutline)
                 {
                     Assert.IsInstanceOfType<TranslateTransform>(page.OutlinePane.RenderTransform, "le plan, à côté, glisse avec la barre au lieu de sauter");
+                    var start = ((TranslateTransform)page.OutlinePane.RenderTransform).Y;
+                    Assert.IsLessThan(0, start, "il part de plus haut, là où il était");
+                    Assert.IsFalse(page.BodyClip.ClipToBounds, "le corps de la page n'est plus rogné à son bord haut pendant le trajet");
+                    var open = Assert.IsInstanceOfType<RectangleGeometry>(page.BodyClip.Clip);
+                    Assert.IsLessThanOrEqualTo(start + 0.5, open.Rect.Y, "sa découpe s'ouvre d'autant vers le haut : le plan reste entier sous la barre qui paraît");
+                    Assert.AreEqual(page.BodyClip.ActualHeight, open.Rect.Bottom, 0.5, "et reste à son bord bas");
                 }
                 scene.Capture($"bascule-reviser-{width}-{theme}");
                 UiThread.Until(() => !page.IsCovered);
+                UiThread.Until(() => page.BodyClip.ClipToBounds);
+                Assert.IsNull(page.BodyClip.Clip, "le trajet fini, le corps est de nouveau rogné à ses bords");
                 Assert.AreEqual(before, scene.WindowTopOf(anchor), 1);
 
                 scene.Page.IsReadOn = true;
                 Assert.IsTrue(page.IsCovered);
                 TestShell.Flush();
                 Assert.AreEqual(before, scene.WindowTopOf(anchor), 1, "de retour en lecture, non plus");
+                Assert.IsTrue(page.BodyClip.ClipToBounds, "la barre partie, le plan remonte : rien à découvrir au-dessus");
+                Assert.IsNull(page.BodyClip.Clip);
                 UiThread.Until(() => !page.IsCovered);
                 Assert.AreEqual(before, scene.WindowTopOf(anchor), 1);
                 scene.Capture($"bascule-lire-{width}-{theme}");

@@ -173,6 +173,62 @@ public sealed class TurnsAndTripsTests
     }
 
     [STATestMethod]
+    public void A_clipped_host_opens_above_while_what_it_holds_glides_down_then_clips_to_its_edges_again()
+    {
+        var design = new DesignResources(ThemeKind.Light, reducedMotion: false);
+        var pane = new Border { Width = 200, Height = 300 };
+        var body = new Grid { ClipToBounds = true, Children = { pane } };
+        var host = Host.Of(design, body);
+        using var source = new HwndSource(new HwndSourceParameters("kyfRev essai") { Width = 480, Height = 320 }) { RootVisual = host };
+        Host.Layout(host);
+        Host.Flush();
+
+        // Rien à découvrir : ce qui remonte, ou ne bouge pas, reste rogné aux bords.
+        Assert.IsFalse(Transitions.OpenAboveOnceShown(body, 40));
+        Assert.IsFalse(Transitions.OpenAboveOnceShown(body, 0));
+        Assert.IsTrue(body.ClipToBounds);
+        Assert.IsNull(body.Clip);
+        Assert.IsFalse(Transitions.IsOpenAbove(body));
+
+        // Poussé vers le bas : la découpe part d'autant plus haut, à ses autres bords, puis se referme.
+        Assert.IsTrue(Transitions.FollowOnceShown(pane, -84));
+        Assert.IsTrue(Transitions.OpenAboveOnceShown(body, -84));
+        Assert.IsTrue(Transitions.IsOpenAbove(body));
+        var open = Assert.IsInstanceOfType<RectangleGeometry>(body.Clip);
+        Assert.AreEqual(new Rect(0, -84, body.ActualWidth, body.ActualHeight + 84), open.Rect);
+        Wait(() => open.HasAnimatedProperties);
+        Assert.IsTrue(open.HasAnimatedProperties, "elle se referme en glissant, du même pas que le volet");
+        Wait(() => body.ClipToBounds);
+        Assert.IsTrue(body.ClipToBounds, "le trajet fini, le conteneur est rogné à ses bords");
+        Assert.IsNull(body.Clip);
+
+        // Une seconde ouverture en route prend le relais ; la première ne referme rien.
+        Assert.IsTrue(Transitions.OpenAboveOnceShown(body, -84));
+        var first = body.Clip;
+        Assert.IsTrue(Transitions.OpenAboveOnceShown(body, -40));
+        Assert.AreNotSame(first, body.Clip);
+        Assert.AreEqual(-40, ((RectangleGeometry)body.Clip).Rect.Y);
+        Wait(() => body.ClipToBounds);
+        Assert.IsNull(body.Clip);
+
+        // Remis à ses bords en route.
+        Assert.IsTrue(Transitions.OpenAboveOnceShown(body, -84));
+        Transitions.CloseAbove(body);
+        Assert.IsTrue(body.ClipToBounds);
+        Assert.IsNull(body.Clip);
+        Host.Flush();
+        Assert.IsNull(body.Clip, "le départ resté en attente ne rouvre rien");
+
+        // Animations réduites, ou conteneur jamais mis en page : d'un coup, rogné à ses bords.
+        var still = new Grid { ClipToBounds = true };
+        Host.Of(new DesignResources(ThemeKind.Light, reducedMotion: true), still);
+        Assert.IsFalse(Transitions.OpenAboveOnceShown(still, -84));
+        Assert.IsTrue(still.ClipToBounds);
+        Assert.IsFalse(Transitions.OpenAboveOnceShown(new Grid(), -84));
+        Assert.ThrowsExactly<ArgumentNullException>(() => Transitions.OpenAboveOnceShown(null!, -84));
+    }
+
+    [STATestMethod]
     public void A_trip_relaunched_keeps_the_picture_until_the_last_one_and_a_huge_block_is_never_cached()
     {
         var block = new Border { Width = 100, Height = 100 };

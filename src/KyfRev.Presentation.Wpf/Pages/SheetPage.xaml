@@ -563,7 +563,7 @@
            il le découvre peu à peu, au lieu de le laisser voir d'avance dans ses vides, à gauche et à droite de la fiche. Ses
            marges sont à l'intérieur, pour que rien du ruban ne dépasse sur ses bords. -->
       <Grid x:Name="Body" Grid.Row="2" Background="{DynamicResource Kyf.Brush.Background}">
-      <Grid Margin="16,0,6,0" ClipToBounds="True">
+      <Grid x:Name="BodyClip" Margin="16,0,6,0" ClipToBounds="True">
         <DockPanel>
           <ContentControl x:Name="OutlinePane" DockPanel.Dock="Left" Width="{x:Static pages:SheetPageViewModel.OutlineWidth}" Margin="0,0,16,12" Focusable="False" IsTabStop="False"
                           Content="{Binding}" ContentTemplate="{StaticResource OutlinePanel}" kyf:Transitions.Shown="{Binding ShowsOutline}" kyf:Transitions.ShownFrom="Left" />
