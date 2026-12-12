@@ -8,10 +8,16 @@
     AVIS_EXPORT_EN_CLAIR,
     cheminCourt,
     coffreChiffre,
+    estImage,
     exporterBibliothequeDrawio,
+    type Feuille,
+    FEUILLE_IMAGE,
     FORMATS_EXPORT,
     type FormatExport,
+    lireEtabliPar,
+    retenirEtabliPar,
   } from "../../lib/topologie/sorties";
+  import OptionsDeFeuille from "./OptionsDeFeuille.svelte";
 
   // « Exporter le schéma » : le format d'abord ; le dossier se choisit ensuite, dans la fenêtre de l'application.
   let {
@@ -27,14 +33,16 @@
     vide?: boolean;
     /** Plusieurs schémas choisis sur l'accueil (31B) : un fichier par schéma, dans le même dossier. */
     nombre?: number;
-    /** Le format choisi ; pour draw.io, les icônes aussi. */
-    onvalider: (format: FormatExport, icones: IconesDrawio) => void;
+    /** Le format choisi ; pour draw.io, les icônes aussi ; pour une image, ce que la feuille porte (52E). */
+    onvalider: (format: FormatExport, icones: IconesDrawio, feuille: Feuille) => void;
     onfermer: () => void;
   } = $props();
 
   let dialogue: HTMLDialogElement;
   let format = $state<FormatExport>(untrack(() => (vide ? "json" : "png")));
   let icones = $state<IconesDrawio>("kyfrev");
+  /** Cartouche et légende d'une image (52E) : la légende comme toujours, le cartouche à la demande. */
+  let feuille = $state<Feuille>({ ...FEUILLE_IMAGE, etabliPar: lireEtabliPar() });
   let valide = false;
   /** Le coffre ouvert est chiffré : l'export, lui, sort en clair, et la fenêtre le dit avant le choix du dossier. */
   let chiffre = $state(false);
@@ -77,7 +85,10 @@
   aria-labelledby="titre-export"
   aria-describedby="schema-export"
   onclose={() => {
-    if (valide) onvalider(format, icones);
+    if (valide) {
+      if (estImage(format) && feuille.cartouche) retenirEtabliPar(feuille.etabliPar);
+      onvalider(format, icones, $state.snapshot(feuille));
+    }
     onfermer();
   }}
 >
@@ -137,6 +148,7 @@
         {/if}
       {/each}
     </fieldset>
+    {#if estImage(format)}<OptionsDeFeuille bind:feuille groupe="export" />{/if}
     {#if vide}<p class="note">Ce schéma est vide : il n'a pas d'image, seul son modèle s'exporte.</p>{/if}
     {#if chiffre}<p class="en-clair" role="note">{AVIS_EXPORT_EN_CLAIR}</p>{/if}
     <div class="actions">

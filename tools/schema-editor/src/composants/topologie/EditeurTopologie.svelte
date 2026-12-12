@@ -77,7 +77,7 @@
   import { type Branchement, texteDuBranchement } from "../../lib/topologie/lisibilite";
   import { type CompteRendu, type ImageImportee, type Importe } from "../../lib/topologie/importation";
   import { appliquerLesChoix, lireFichierChoisi, rangerImages, renommerImages } from "../../lib/topologie/garder";
-  import { avisEnClair, coffreChiffre, estImage, estVide, exporterSchema, type FormatExport, imprimerSchema } from "../../lib/topologie/sorties";
+  import { avisEnClair, coffreChiffre, estImage, estVide, exporterSchema, type Feuille, type FormatExport, imprimerSchema } from "../../lib/topologie/sorties";
   import { VUES, vue as vueDe } from "../../lib/topologie/vues";
   import Canevas from "./Canevas.svelte";
   import { GABARITS } from "../../lib/topologie/gabarits";
@@ -85,6 +85,7 @@
   import DialogueConnexion from "./DialogueConnexion.svelte";
   import CompteRenduImport from "./CompteRenduImport.svelte";
   import DialogueExport from "./DialogueExport.svelte";
+  import DialogueImpression from "./DialogueImpression.svelte";
   import DialogueImport from "./DialogueImport.svelte";
   import DialogueEnregistrerModele from "./DialogueEnregistrerModele.svelte";
   import DialogueModeles from "./DialogueModeles.svelte";
@@ -199,6 +200,7 @@
   let pret = $state(false);
   let connexion = $state<{ source: string | null; destination: string | null } | null>(null);
   let exportOuvert = $state(false);
+  let impressionOuverte = $state(false);
   /** Le menu ouvert de la barre d'outils, un seul à la fois. */
   let menu = $state<"cables" | "relations" | "formes" | "affichage" | "plus" | "reorganiser" | null>(null);
   /** Les actions sur les équipements, pour « ⋯ » du volet et le clic droit sur le plan. */
@@ -1190,18 +1192,28 @@
   }
 
   /** Exporte le schéma tel qu'il est à l'écran (SVG et PNG : couleurs claires, légende). */
-  async function exporter(format: FormatExport, icones: IconesDrawio) {
+  async function exporter(format: FormatExport, icones: IconesDrawio, feuille: Feuille) {
     try {
       // Le fichier draw.io porte le modèle entier, toutes ses pages, comme le JSON : il ne sort pas épuré.
       const { schema: aExporter, vue, page } = sortie(estImage(format));
-      const chemin = await exporterSchema(aExporter, format, vue, icones, page);
+      const chemin = await exporterSchema(aExporter, format, vue, icones, page, feuille);
       if (chemin) editeur.annonce = `Exporté : ${chemin}`;
     } catch (e) {
       editeur.annonce = `Export impossible : ${messageErreur(e)}`;
     }
   }
 
-  async function imprimer() {
+  /** « Imprimer… » : d'abord ce que la feuille porte (52E), puis la fenêtre « Imprimer » de l'application. */
+  function demanderImpression() {
+    menu = null;
+    if (estVide(schema)) {
+      editeur.annonce = "Ce schéma est vide : rien à imprimer.";
+      return;
+    }
+    impressionOuverte = true;
+  }
+
+  async function imprimer(feuille: Feuille) {
     menu = null;
     // Toutes les pages s'impriment, une par feuille : seul un schéma sans aucun équipement n'a rien à imprimer.
     if (estVide(schema)) {
@@ -1210,7 +1222,7 @@
     }
     try {
       const { schema: aImprimer, vue, page } = sortie(true);
-      const parti = await imprimerSchema(aImprimer, vue, page);
+      const parti = await imprimerSchema(aImprimer, vue, page, feuille);
       if (parti) editeur.annonce = parti;
     } catch (e) {
       editeur.annonce = `Impression impossible : ${messageErreur(e)}`;
@@ -1418,7 +1430,7 @@
       else reposer();
       return;
     }
-    if (connexion || importOuvert || compteRendu || exportOuvert || correctionOuverte || commandesOuvertes || avantDeGarder) return;
+    if (connexion || importOuvert || compteRendu || exportOuvert || impressionOuverte || correctionOuverte || commandesOuvertes || avantDeGarder) return;
     void fermer();
   }}
   onclose={onfermer}
@@ -1588,7 +1600,7 @@
     <button type="button" class="outil cadre large" title="Exporter : image PNG ou SVG, ou modèle complet" onclick={() => (exportOuvert = true)}>
       Exporter…
     </button>
-    <button type="button" class="outil cadre large" title="Imprimer le schéma seul : chaque page sur sa feuille, ajustée à elle" onclick={imprimer}>
+    <button type="button" class="outil cadre large" title="Imprimer le schéma seul : chaque page sur sa feuille, ajustée à elle" onclick={demanderImpression}>
       Imprimer…
     </button>
   </header>
@@ -1820,7 +1832,7 @@
               <button type="button" role="menuitem" onclick={() => { menu = null; reunirOuvert = true; }}>Réunir avec d'autres schémas…</button>
             {/if}
             <button type="button" role="menuitem" onclick={() => { menu = null; exportOuvert = true; }}>Exporter…</button>
-            <button type="button" role="menuitem" onclick={imprimer}>Imprimer…</button>
+            <button type="button" role="menuitem" onclick={demanderImpression}>Imprimer…</button>
             <button type="button" role="menuitem" onclick={() => { menu = null; marquageOuvert = true; }}>Marquer dans les fiches…</button>
             <hr />
             <button type="button" role="menuitem" onclick={() => void enregistrerCommeModele()}>Enregistrer comme modèle…</button>
@@ -2120,9 +2132,13 @@
   <DialogueExport
     titre={schema.titre}
     vide={estVide(editeur.vuePage)}
-    onvalider={(format, icones) => void exporter(format, icones)}
+    onvalider={(format, icones, feuille) => void exporter(format, icones, feuille)}
     onfermer={() => (exportOuvert = false)}
   />
+{/if}
+
+{#if impressionOuverte}
+  <DialogueImpression titre={schema.titre} onvalider={(feuille) => void imprimer(feuille)} onfermer={() => (impressionOuverte = false)} />
 {/if}
 
 <DialogueReunir

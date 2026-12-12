@@ -140,3 +140,34 @@ describe("copie à refaire de mémoire (34C)", () => {
     expect([editeur.peutAnnuler, editeur.peutRetablir]).toEqual([false, false]);
   });
 });
+
+describe("la révision (52E)", () => {
+  it("chaque enregistrement en compte une, même après un Ctrl+Z ; un refus n'en compte pas", async () => {
+    enregistrerSchema.mockResolvedValue(ENREGISTRE);
+    const editeur = ouvert();
+    const revisionEcrite = () => (JSON.parse(enregistrerSchema.mock.calls.at(-1)?.[1] ?? "{}") as { revision?: number }).revision;
+    editeur.agir((s) => void (s.titre = "Lycée"));
+    await editeur.finir();
+    expect([revisionEcrite(), editeur.schema.revision]).toEqual([1, 1]);
+    editeur.agir((s) => void (s.titre = "Collège"));
+    await editeur.finir();
+    expect(revisionEcrite()).toBe(2);
+    // Ctrl+Z ramène le schéma d'avant, avec son ancien numéro : le compte, lui, ne redescend pas.
+    editeur.annuler();
+    await editeur.finir();
+    expect([revisionEcrite(), editeur.schema.revision]).toEqual([3, 3]);
+    enregistrerSchema.mockRejectedValueOnce(new Error("disque plein"));
+    editeur.agir((s) => void (s.titre = "École"));
+    await editeur.enregistrer();
+    expect([editeur.sauvegarde, editeur.schema.revision]).toEqual(["erreur", 3]);
+  });
+
+  it("un schéma déjà révisé repart de son numéro", async () => {
+    enregistrerSchema.mockResolvedValue(ENREGISTRE);
+    const editeur = ouvert();
+    editeur.schema.revision = 41;
+    editeur.agir((s) => void (s.titre = "Lycée"));
+    await editeur.finir();
+    expect(editeur.schema.revision).toBe(42);
+  });
+});

@@ -659,6 +659,7 @@ export function lireSchema(source: string | unknown): Lecture {
     epingle: booleen(brut.epingle),
     marquage: lireMarquage(brut.marquage),
     revueIgnores: lireIgnores(brut.revueIgnores),
+    revision: entier(brut.revision, 1, 999_999),
   });
   rangerPages(schema);
   ranger(schema);
