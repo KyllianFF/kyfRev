@@ -346,4 +346,5 @@ export function texteDeLaLigne(schema: Schema, ligne: LigneCorrection): string {
  * Un repère numéroté sur le plan : une faute désignée (pendant l'exercice), trouvée ou manquée (après la correction) ; un écart
  * d'un schéma refait de mémoire (34C).
  */
-export type Repere = { objet: string; numero: number; ton: "designe" | "trouvee" | "manquee" | "ecart"; titre: string };
+/** `critique` : un point critique de la revue (52B), « ! » tant que le volet est fermé. */
+export type Repere = { objet: string; numero: number | "!"; ton: "designe" | "trouvee" | "manquee" | "ecart" | "critique"; titre: string };

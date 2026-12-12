@@ -65,11 +65,11 @@
     /** Ouvre les propriétés d'un objet, pour le corriger à la main. */
     oncorriger: (objet: string) => void;
     /** Les numéros à poser sur le plan. */
-    onnumeros: (numeros: { objet: string; numero: number; titre: string; ton?: "trouvee" }[]) => void;
+    onnumeros: (numeros: { objet: string; numero: number; titre: string; ton?: "trouvee" | "critique" }[]) => void;
     /** Ce que la carte survolée, ou qui a le focus, concerne : à entourer sur le plan. Rien : plus de halo. */
     onhalo: (objets: readonly string[] | null) => void;
     /** Niveau 3 (52C) : les adresses en cause à écrire sous les équipements, les câbles à épaissir. Rien : plus d'alerte. */
-    onalertes: (alertes: { adresses: Map<string, string>; liens: Set<string> } | null) => void;
+    onalertes: (alertes: { adresses: Map<string, string>; liens: Set<string>; chemins: Set<string>; cibles: Set<string> } | null) => void;
     /** Fenêtre étroite : la carte du tiroir change, le plan se cadre sur ce dont elle parle, sans rien choisir. */
     onvoir: (objets: string[]) => void;
     /** Les places proposées, à montrer en tirets sur le plan ; rien : plus d'aperçu. */
@@ -140,7 +140,7 @@
     onnumeros(
       securiser
         ? cartes.flatMap((c) => (c.numero && c.ancre ? [{ objet: c.ancre, numero: c.numero, titre: c.titre, ton: "trouvee" as const }] : []))
-        : numerosDuPlan(revue.points),
+        : numerosDuPlan(revue.points).map((n) => ({ objet: n.objet, numero: n.numero, titre: n.titre, ...(n.critique ? { ton: "critique" as const } : {}) })),
     ),
   );
   // Le plan se montre en entier quand le calque paraît, change de profil ou s'en va : il a pu descendre d'un rang.
@@ -358,6 +358,12 @@
   }
 
   /** Ouvre « Sécuriser » ; depuis un point de la revue, au profil qui porte son remède. */
+  /** Le remède d'un point critique (52B) : la prévisualisation du profil Standard, réduite à ces ajouts-là. */
+  function ouvrirRemede(genres: readonly string[]) {
+    ouvrirSecuriser("standard");
+    ignores = ajoutsParRegles(editeur.schema, "standard", []).map((a) => a.genre).filter((g) => !genres.includes(g));
+  }
+
   function ouvrirSecuriser(profil?: NiveauDeSecurite) {
     fermerCorrection();
     editeur.selection = [];
@@ -524,6 +530,7 @@
           data-point={point.famille}
           data-cle={point.cle}
           class:vif={survol === point.cle}
+          class:critique={point.critique}
           onpointerenter={() => (survol = point.cle)}
           onpointerleave={() => {
             if (survol === point.cle) survol = null;
@@ -535,7 +542,7 @@
         >
           <span class="numero" aria-hidden="true">{numero}</span>
           <div class="textes">
-            <span class="famille">{nomFamille(point.famille)}{point.source === "assistant" ? " · assistant" : ""}</span>
+            <span class="famille">{point.critique ? "Critique · " : ""}{nomFamille(point.famille)}{point.source === "assistant" ? " · assistant" : ""}</span>
             <span class="texte">{point.titre}</span>
             {#if point.detail}<span class="detail">{point.detail}</span>{/if}
             {#if ouvert === point.cle && corrections.has(point.cle)}
@@ -595,6 +602,11 @@
                 {#if !editeur.fige && corrections.has(point.cle)}
                   {@const correction = corrections.get(point.cle)}
                   <button type="button" class="bouton petit principal" data-geste="corriger-direct" title="{correction?.raison} Ctrl+Z défait." onclick={() => corrigerDUnGeste(point)}>{correction?.geste}</button>
+                {/if}
+                {#if !editeur.fige}
+                  {#each point.remedes ?? [] as remede, k (remede.nom)}
+                    <button type="button" class="bouton petit" class:principal={k === 0} data-geste="remede" title="Montre l'ajout sur le plan, en prévisualisation : rien n'est écrit avant « Appliquer »" onclick={() => ouvrirRemede(remede.genres)}>{remede.nom}</button>
+                  {/each}
                 {/if}
                 {#if point.objets[0]}
                   <button
@@ -799,6 +811,16 @@
 
   .numero.fait {
     background: var(--succes);
+  }
+
+  /* Un point critique (52B) : son numéro dans la couleur d'alerte, comme sa pastille sur le plan. */
+  .points li.critique .numero {
+    background: var(--retard);
+  }
+
+  .points li.critique .famille {
+    color: var(--retard);
+    font-weight: 700;
   }
 
   /* Les numéros de la prévisualisation, de la couleur du calque sur le plan. */

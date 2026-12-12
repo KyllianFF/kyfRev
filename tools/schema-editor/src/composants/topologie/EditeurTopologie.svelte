@@ -9,6 +9,7 @@
 
 <script lang="ts">
   import { appliquerReorganisation, reorganiser, texteDeLaReorganisation } from "../../lib/topologie/reorganiser";
+  import { pointsCritiques } from "../../lib/topologie/regles";
   import { decrireSchema } from "../../lib/topologie/revue";
   import { type Disposition, DISPOSITIONS, dispositionDe, nomDeLaDisposition, nomDeLaTopologie, nomReconnu, type Topologie, TOPOLOGIES } from "../../lib/topologie/topologies";
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
@@ -663,7 +664,19 @@
   let haloRevue = $state<readonly string[] | null>(null);
   let panneauRevue = $state<{ ouvrirLePoint: (objet: string) => void }>();
   /** Niveau 3 (52C) : les adresses en cause, écrites sous les équipements pendant la revue, et les câbles fautifs. */
-  let alertesRevue = $state.raw<{ adresses: Map<string, string>; liens: Set<string> } | null>(null);
+  let alertesRevue = $state.raw<{ adresses: Map<string, string>; liens: Set<string>; chemins: Set<string>; cibles: Set<string> } | null>(null);
+  /** Un point critique garde sa pastille « ! » sur le plan, revue fermée (52B, choix B1) : un clic ouvre sa carte. */
+  const reperesCritiques = $derived<Repere[]>(
+    revueOuverte || exercice || memoire ? [] : pointsCritiques(editeur.schema).flatMap((p) => (p.objets[0] ? [{ objet: p.objets[0], numero: "!" as const, ton: "critique" as const, titre: p.titre }] : [])),
+  );
+  function ouvrirLaCarte(objet: string) {
+    if (revueOuverte) {
+      panneauRevue?.ouvrirLePoint(objet);
+      return;
+    }
+    ouvrirRevue(true);
+    void tick().then(() => panneauRevue?.ouvrirLePoint(objet));
+  }
   let placesProposees = $state<ReadonlyMap<string, { x: number; y: number }> | null>(null);
   function ouvrirRevue(ouverte = !revueOuverte) {
     menu = null;
@@ -1781,10 +1794,10 @@
           {formeOutil}
           {trouves}
           {editeur}
-          reperes={memoire ? reperesMemoire : revueOuverte && !exercice ? reperesRevue : reperes}
+          reperes={memoire ? reperesMemoire : revueOuverte && !exercice ? reperesRevue : exercice ? reperes : reperesCritiques}
           halo={revueOuverte && !exercice && !memoire ? haloRevue : null}
           alertes={revueOuverte && !exercice && !memoire ? alertesRevue : null}
-          onrepere={revueOuverte && !exercice && !memoire ? (objet) => panneauRevue?.ouvrirLePoint(objet) : undefined}
+          onrepere={!exercice && !memoire ? ouvrirLaCarte : undefined}
           ecarts={ecartsDuPlan}
           deplaces={revueOuverte && !exercice && !memoire ? placesProposees : null}
           {recouvrement}

@@ -268,6 +268,6 @@ describe("masque, et ce que la revue écrit sur le plan", () => {
       [c1.id, "10.3.1.2/24"],
     ]);
     expect([...alertes.liens]).toEqual([lien.id]);
-    expect(alertesDuPlan([])).toEqual({ adresses: new Map(), liens: new Set() });
+    expect(alertesDuPlan([])).toEqual({ adresses: new Map(), liens: new Set(), chemins: new Set(), cibles: new Set() });
   });
 });

@@ -184,7 +184,7 @@
     /** Ce que la carte survolée de la revue concerne (52A) : équipements entourés, câbles accentués. */
     halo?: readonly string[] | null;
     /** Niveau 3 de la revue (52C) : l'adresse en cause sous chaque équipement, les câbles fautifs épaissis. */
-    alertes?: { adresses: ReadonlyMap<string, string>; liens: ReadonlySet<string> } | null;
+    alertes?: { adresses: ReadonlyMap<string, string>; liens: ReadonlySet<string>; chemins?: ReadonlySet<string>; cibles?: ReadonlySet<string> } | null;
     /** Un repère du plan vient d'être désigné : la revue ouvre sa carte. */
     onrepere?: ((objet: string) => void) | undefined;
     /** Les places proposées par la revue (49B) : chaque équipement déplacé se voit en tirets là où il irait. */
@@ -2621,6 +2621,7 @@
       class:apercu-rebranche={marques?.get(t.lien.id) === "rebranche"}
       class:halo={aura?.has(t.lien.id)}
       class:alerte={alertes?.liens.has(t.lien.id)}
+      class:chemin-critique={alertes?.chemins?.has(t.lien.id)}
       class:ecart-manquant={ecarts?.get(t.lien.id) === "manquant"}
       class:ecart-faux={ecarts?.get(t.lien.id) === "faux"}
       class:relie={survole !== null && (t.lien.a.equipement === survole || t.lien.b.equipement === survole)}
@@ -2820,6 +2821,14 @@
     </g>
   {/each}
 
+  {#if alertes?.cibles && alertes.cibles.size > 0}
+    {#each visibles as e (e.id)}
+      {#if alertes.cibles.has(e.id)}
+        {@const b = boiteDe(e, 0)}
+        <rect class="cible-critique" data-cible={e.id} x={b.x0 - 9} y={b.y0 - 9} width={b.x1 - b.x0 + 18} height={b.y1 - b.y0 + 18} rx="10" />
+      {/if}
+    {/each}
+  {/if}
   {#if aura}
     {#each visibles as e (e.id)}
       {#if aura.has(e.id)}
@@ -4256,6 +4265,21 @@
     opacity: 1;
   }
 
+  /* Un flux exposé (52B) : son chemin en pointillés d'alerte, sa cible entourée. */
+  .lien.chemin-critique > .trait {
+    stroke: var(--retard);
+    stroke-width: calc(var(--epaisseur) + 1.2px);
+    stroke-dasharray: 9 6;
+    opacity: 1;
+  }
+
+  .cible-critique {
+    fill: none;
+    stroke: var(--retard);
+    stroke-width: 2.5;
+    pointer-events: none;
+  }
+
   .lien.halo > .trait {
     stroke: var(--principale);
     stroke-width: calc(var(--epaisseur) + 1.2px);
@@ -4279,6 +4303,14 @@
     font-size: 11px;
     font-weight: 700;
     pointer-events: none;
+  }
+
+  .repere.critique circle {
+    fill: var(--retard);
+  }
+
+  .repere.critique text {
+    fill: var(--surface);
   }
 
   .repere.trouvee circle {
