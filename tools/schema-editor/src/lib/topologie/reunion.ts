@@ -12,6 +12,7 @@ import {
   type Equipement,
   FORMAT,
   FORMAT_PAGES,
+  FORMAT_PRESENCES,
   type Interface,
   type ModeleMateriel,
   nouvelId,
@@ -21,7 +22,7 @@ import {
   schemaVide,
   type Vlan,
 } from "./modele";
-import { NOM_PAGE_MAX, NOM_PREMIERE_PAGE, pageDeLElement, pagesDe } from "./pages";
+import { aDesPresences, NOM_PAGE_MAX, NOM_PREMIERE_PAGE, pageDeLElement, pagesDe, projeter, rangerLesPresences, renommerLesPagesDesPresences } from "./pages";
 
 const cloner = <T>(valeur: T): T => JSON.parse(JSON.stringify(valeur)) as T;
 
@@ -91,6 +92,7 @@ export function renumeroter(source: Schema): Schema {
     a.membres = a.membres.map((m) => iface(a.equipement, m) ?? m);
     a.equipement = ids.get(a.equipement) ?? a.equipement;
   }
+  renommerLesPagesDesPresences(schema, (id) => page(id) ?? id);
   const cadres = new Map(schema.groupes.map((g) => [g.id, nouvelId("g")]));
   for (const g of schema.groupes) {
     g.id = cadres.get(g.id) ?? g.id;
@@ -156,7 +158,15 @@ function vlansCites(morceau: Schema, vlans: Vlan[]): Vlan[] {
  * qu'ils citent ; les VLAN : tous pour le schéma entier, ceux dont ces pages se servent sinon. Les pages gardent leur
  * nom ; celle d'un schéma qui n'en déclare pas prend `nomPageUnique` (ou « Page 1 »).
  */
-export function extrairePages(source: Schema, ids?: string[], nomPageUnique?: string): Extrait {
+export function extrairePages(origine: Schema, ids?: string[], nomPageUnique?: string): Extrait {
+  // Un équipement dessiné sur plusieurs pages (52F) vient avec celles de ses pages qui sont prises : le schéma est lu
+  // tourné vers elles, la première d'abord.
+  let source = origine;
+  if (ids && aDesPresences(origine)) {
+    source = cloner(origine);
+    const prises = new Set(ids);
+    for (const p of [...pagesDe(source)].reverse()) if (prises.has(p.id)) projeter(source, p.id);
+  }
   const toutes = pagesDe(source);
   const voulues = new Set(ids ?? toutes.map((p) => p.id));
   const pages = toutes
@@ -433,13 +443,15 @@ export function rangerLesPages(schema: Schema): void {
   const elements = [...schema.equipements, ...schema.groupes, ...schema.annotations];
   if (pages.length < 2) {
     for (const x of elements) delete x.page;
+    rangerLesPresences(schema);
     schema.format = FORMAT;
     return;
   }
   const connues = new Set(pages.map((p) => p.id));
   const premiere = pages[0]?.id ?? "";
   for (const x of elements) if (!x.page || !connues.has(x.page)) x.page = premiere;
-  schema.format = FORMAT_PAGES;
+  rangerLesPresences(schema);
+  schema.format = aDesPresences(schema) ? FORMAT_PRESENCES : FORMAT_PAGES;
 }
 
 // --- Réunir ----------------------------------------------------------------------------------------------------

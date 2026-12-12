@@ -30,9 +30,10 @@ public sealed partial class VaultSession
 
     /// <summary>
     /// Dernier format de schéma connu de cette version : le 3 est celui d'un schéma à plusieurs pages (un schéma d'une page reste
-    /// au format 2), qu'une version qui ne connaît pas les pages refuse au lieu de le relire en une seule.
+    /// au format 2), qu'une version qui ne connaît pas les pages refuse au lieu de le relire en une seule. Le 4 est celui d'un
+    /// schéma dont un équipement est dessiné sur plusieurs pages : une version qui l'ignore le montrerait sur une seule.
     /// </summary>
-    public const int SchemaFormat = 3;
+    public const int SchemaFormat = 4;
 
     private const int MaxSchemaExportBytes = 4 * MaxSchemaBytes;
     private const string DefaultSchemaFileName = "Schéma réseau";

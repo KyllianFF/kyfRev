@@ -7,9 +7,19 @@
 // Un schéma sans pages en a une, implicite, d'identifiant vide : il ne change pas d'un octet tant qu'on n'en
 // ajoute pas une deuxième. Les vues (Physique, Logique…) valent pour la page montrée ; le plan IP et le
 // diagnostic regardent tout le schéma.
+//
+// Un équipement peut être dessiné sur plusieurs pages (52F) : une vue d'ensemble et la page de son rôle, ou les
+// deux pages qu'il relie. C'est le même équipement, il n'existe qu'une fois ; seules sa place et le tracé de ses
+// câbles changent d'une page à l'autre. `page` et `position` disent sa présence sur une page, `ailleurs` les
+// autres. L'éditeur garde le schéma « tourné » vers la page qu'il montre (`projeter`) : tout ce qui lit ou écrit
+// `position` travaille alors sur la bonne page sans rien savoir des présences. Le fichier, lui, est toujours
+// tourné vers la première page de chacun : il ne dépend pas de la page regardée en dernier.
 
 import {
+  CLES_ETIQUETTE,
+  CLES_RENVOI,
   type CleRenvoi,
+  type Equipement,
   equipementDe,
   FORMAT,
   FORMAT_PAGES,
@@ -19,7 +29,10 @@ import {
   nouvelId,
   type Page,
   type Point,
+  type PosesDuLien,
+  type Presence,
   type Schema,
+  type TraceAilleurs,
 } from "./modele";
 import { collerEquipements, copierEquipements, Refus, retirerEquipements } from "./operations";
 
@@ -60,9 +73,199 @@ export function pageDeLObjet(schema: Schema, id: string): string | undefined {
   const lien = schema.liens.find((l) => l.id === id);
   const relation = schema.relations.find((r) => r.id === id);
   const bout = lien?.a.equipement ?? relation?.de;
+  const autre = lien?.b.equipement ?? relation?.vers;
   const equipement = bout ? equipementDe(schema, bout) : undefined;
-  return equipement ? pageDeLElement(schema, equipement) : undefined;
+  if (!equipement) return undefined;
+  // Un trait se montre là où il est dessiné : sur une page de ses deux bouts, celle du premier si elle en est.
+  const sienne = pageDeLElement(schema, equipement);
+  const dessine = pagesCommunes(schema, equipement, autre ? equipementDe(schema, autre) : undefined);
+  return dessine.length === 0 || dessine.includes(sienne) ? sienne : dessine[0];
 }
+
+// --- Présences : un équipement sur plusieurs pages (52F) ---------------------------------------------------
+
+/** Les pages où un équipement est dessiné : la sienne d'abord, puis ses autres présences. */
+export function pagesDeLEquipement(schema: Pick<Schema, "pages">, equipement: SurUnePage & { ailleurs?: Presence[] }): string[] {
+  const sienne = pageDeLElement(schema, equipement);
+  if (!equipement.ailleurs?.length || !aPlusieursPages(schema)) return [sienne];
+  const connues = new Set(pagesDe(schema).map((p) => p.id));
+  const pages = [sienne];
+  for (const p of equipement.ailleurs) if (connues.has(p.page) && !pages.includes(p.page)) pages.push(p.page);
+  return pages;
+}
+
+/** L'équipement est-il dessiné sur cette page ? */
+export const estSurLaPage = (schema: Pick<Schema, "pages">, equipement: SurUnePage & { ailleurs?: Presence[] }, page: string): boolean =>
+  pagesDeLEquipement(schema, equipement).includes(page);
+
+/** Sa place sur une de ses pages ; rien s'il n'y est pas. */
+export function placeSurLaPage(schema: Pick<Schema, "pages">, equipement: Equipement, page: string): Point | undefined {
+  if (pageDeLElement(schema, equipement) === page) return equipement.position;
+  return aPlusieursPages(schema) ? equipement.ailleurs?.find((p) => p.page === page)?.position : undefined;
+}
+
+/** Les pages où deux équipements sont tous les deux : celles où leur câble se dessine en entier, dans l'ordre des onglets. */
+function pagesCommunes(schema: Pick<Schema, "pages">, a: Equipement | undefined, b: Equipement | undefined): string[] {
+  if (!a || !b) return [];
+  const [pa, pb] = [pagesDeLEquipement(schema, a), pagesDeLEquipement(schema, b)];
+  if (pa.length === 1 && pb.length === 1) return pa[0] === pb[0] ? pa : [];
+  return pagesDe(schema)
+    .map((p) => p.id)
+    .filter((p) => pa.includes(p) && pb.includes(p));
+}
+
+/** Un câble ou une relation, pour ce qui est de son tracé. */
+type Trait = {
+  pageDuTrace?: string;
+  ailleurs?: TraceAilleurs[];
+  courbure?: number;
+  points: Point[];
+  palier?: Lien["palier"];
+  poses?: PosesDuLien;
+};
+
+/** Le tracé qu'un trait porte, à ranger sous le nom de sa page. La place de ses renvois n'en fait pas partie. */
+function traceDe(trait: Trait, page: string): TraceAilleurs {
+  const poses: NonNullable<TraceAilleurs["poses"]> = {};
+  for (const cle of CLES_ETIQUETTE) {
+    const pose = trait.poses?.[cle];
+    if (pose) poses[cle] = pose;
+  }
+  return {
+    page,
+    ...(trait.courbure === undefined ? {} : { courbure: trait.courbure }),
+    points: trait.points,
+    ...(trait.palier ? { palier: trait.palier } : {}),
+    ...(Object.keys(poses).length > 0 ? { poses } : {}),
+  };
+}
+
+/** Un tracé sans rien de réglé (ni point de passage, ni courbure, ni palier, ni étiquette placée) : il ne se garde pas. */
+const sansReglage = (trace: TraceAilleurs): boolean => trace.points.length === 0 && trace.courbure === undefined && !trace.palier && !trace.poses;
+
+/** Donne à un trait le tracé d'une page (ou le tracé par défaut, sans rien de réglé) ; ses renvois gardent leur place. */
+function poserTrace(trait: Trait, trace: TraceAilleurs | undefined): void {
+  trait.points = trace?.points ?? [];
+  if (trace?.courbure === undefined) delete trait.courbure;
+  else trait.courbure = trace.courbure;
+  if (trace?.palier) trait.palier = trace.palier;
+  else delete trait.palier;
+  const poses: PosesDuLien = { ...(trace?.poses ?? {}) };
+  for (const cle of CLES_RENVOI) {
+    const pose = trait.poses?.[cle];
+    if (pose) poses[cle] = pose;
+  }
+  if (Object.keys(poses).length > 0) trait.poses = poses;
+  else delete trait.poses;
+}
+
+/** Les traits du schéma, avec leurs deux bouts. */
+const traitsDe = (schema: Schema): [Trait, string, string][] => [
+  ...schema.liens.map((l): [Trait, string, string] => [l, l.a.equipement, l.b.equipement]),
+  ...schema.relations.map((r): [Trait, string, string] => [r as Trait, r.de, r.vers]),
+];
+
+/** Un schéma d'une seule page n'a ni présences ni tracés par page. */
+export function oublierLesPresences(schema: Schema): void {
+  for (const e of schema.equipements) if (e.ailleurs) delete e.ailleurs;
+  for (const [t] of traitsDe(schema)) {
+    if (t.pageDuTrace !== undefined) delete t.pageDuTrace;
+    if (t.ailleurs) delete t.ailleurs;
+  }
+}
+
+/**
+ * Tourne le schéma vers une page : chaque équipement qui y est dessiné y prend sa place (`page`, `position`), sa
+ * présence d'avant passe dans `ailleurs` ; de même le tracé de chaque câble et relation dessinés sur cette page.
+ * Rien d'autre ne change, et tourner deux fois vers la même page ne fait rien. Au passage, ce qui ne tient plus (une
+ * présence sur une page disparue, le tracé d'une page où le câble ne se dessine plus) est oublié. `auteur` : la
+ * page où viennent d'être tracés les câbles qui n'en disent encore aucune.
+ */
+export function projeter(schema: Schema, page?: string, auteur?: string): void {
+  if (!aPlusieursPages(schema)) {
+    oublierLesPresences(schema);
+    return;
+  }
+  const ici = pageValide(schema, page);
+  const ordre = pagesDe(schema).map((p) => p.id);
+  const rang = (p: string) => ordre.indexOf(p);
+  let partages = false;
+  for (const e of schema.equipements) {
+    if (!e.ailleurs) continue;
+    const sienne = pageDeLElement(schema, e);
+    const vues = new Set([sienne]);
+    const gardees = e.ailleurs.filter((p) => rang(p.page) >= 0 && !vues.has(p.page) && Boolean(vues.add(p.page)));
+    const la = gardees.findIndex((p) => p.page === ici);
+    if (la >= 0) {
+      const [presence] = gardees.splice(la, 1) as [Presence];
+      gardees.push({ page: sienne, position: e.position });
+      e.page = ici;
+      e.position = presence.position;
+    }
+    if (gardees.length === 0) delete e.ailleurs;
+    else if (la >= 0 || gardees.length !== e.ailleurs.length) e.ailleurs = gardees.sort((x, y) => rang(x.page) - rang(y.page));
+    partages ||= gardees.length > 0;
+  }
+  const parId = new Map(schema.equipements.map((e) => [e.id, e]));
+  for (const [t, a, b] of traitsDe(schema)) {
+    if (!partages && t.pageDuTrace === undefined && !t.ailleurs) continue;
+    const communes = pagesCommunes(schema, parId.get(a), parId.get(b));
+    if (communes.length < 2) {
+      // Dessiné sur une seule page (ou en renvoi) : un seul tracé, celui de cette page.
+      const seule = communes[0];
+      if (seule !== undefined && t.pageDuTrace !== undefined && t.pageDuTrace !== seule) poserTrace(t, t.ailleurs?.find((x) => x.page === seule));
+      if (t.pageDuTrace !== undefined) delete t.pageDuTrace;
+      if (t.ailleurs) delete t.ailleurs;
+      continue;
+    }
+    let sienne = t.pageDuTrace;
+    if (sienne === undefined) sienne = auteur !== undefined && communes.includes(auteur) ? auteur : (communes[0] as string);
+    else if (!communes.includes(sienne)) {
+      sienne = communes[0] as string;
+      poserTrace(t, t.ailleurs?.find((x) => x.page === sienne));
+    }
+    const vues = new Set([sienne]);
+    let autres = (t.ailleurs ?? []).filter((x) => communes.includes(x.page) && !vues.has(x.page) && Boolean(vues.add(x.page)) && !sansReglage(x));
+    const change = communes.includes(ici) && sienne !== ici;
+    if (change) {
+      const la = autres.find((x) => x.page === ici);
+      autres = autres.filter((x) => x.page !== ici);
+      const quittee = traceDe(t, sienne);
+      if (!sansReglage(quittee)) autres.push(quittee);
+      poserTrace(t, la);
+      sienne = ici;
+    }
+    if (t.pageDuTrace !== sienne) t.pageDuTrace = sienne;
+    if (autres.length === 0) {
+      if (t.ailleurs) delete t.ailleurs;
+    } else if (change || autres.length !== (t.ailleurs?.length ?? 0)) t.ailleurs = autres.sort((x, y) => rang(x.page) - rang(y.page));
+  }
+}
+
+/**
+ * Le schéma tel qu'il s'écrit : chaque équipement tourné vers la première de ses pages, chaque trait vers la première
+ * où il se dessine. Le fichier ne dépend donc pas de la page que l'éditeur montrait.
+ */
+export function rangerLesPresences(schema: Schema): void {
+  if (!aPlusieursPages(schema)) {
+    oublierLesPresences(schema);
+    return;
+  }
+  if (!schema.equipements.some((e) => e.ailleurs) && !traitsDe(schema).some(([t]) => t.pageDuTrace !== undefined || t.ailleurs)) return;
+  for (const p of [...pagesDe(schema)].reverse()) projeter(schema, p.id);
+}
+
+/** Les identifiants de pages cités par les présences et les tracés, passés par `ref` (des identifiants refaits). */
+export function renommerLesPagesDesPresences(schema: Schema, ref: (page: string) => string): void {
+  for (const e of schema.equipements) for (const p of e.ailleurs ?? []) p.page = ref(p.page);
+  for (const [t] of traitsDe(schema)) {
+    if (t.pageDuTrace !== undefined) t.pageDuTrace = ref(t.pageDuTrace);
+    for (const x of t.ailleurs ?? []) x.page = ref(x.page);
+  }
+}
+
+/** Le schéma a-t-il un équipement dessiné sur plusieurs pages (il s'écrit alors au format 4) ? */
+export const aDesPresences = (schema: Schema): boolean => aPlusieursPages(schema) && schema.equipements.some((e) => (e.ailleurs?.length ?? 0) > 0);
 
 /** Le nom d'une page. */
 export const nomDeLaPage = (schema: Pick<Schema, "pages">, id: string): string =>
@@ -72,8 +275,7 @@ export const nomDeLaPage = (schema: Pick<Schema, "pages">, id: string): string =
 export function equipementsParPage(schema: Schema): Map<string, number> {
   const compte = new Map(pagesDe(schema).map((p) => [p.id, 0]));
   for (const e of schema.equipements) {
-    const page = pageDeLElement(schema, e);
-    compte.set(page, (compte.get(page) ?? 0) + 1);
+    for (const page of pagesDeLEquipement(schema, e)) compte.set(page, (compte.get(page) ?? 0) + 1);
   }
   return compte;
 }
@@ -82,13 +284,38 @@ export function equipementsParPage(schema: Schema): Map<string, number> {
  * Le schéma vu d'une page : ses équipements, cadres et annotations, les câbles et relations entre eux, leurs
  * agrégats. Les objets sont ceux du schéma (pas des copies) : les déplacer déplace ceux du schéma. Un schéma
  * d'une seule page est rendu tel quel.
+ *
+ * Un équipement qui est aussi sur cette page sans que le schéma soit tourné vers elle (52F) est rendu en copie, à sa
+ * place d'ici, et ses câbles avec leur tracé d'ici : de quoi dessiner n'importe quelle page. La page que l'éditeur
+ * montre, vers laquelle il a tourné le schéma, n'a que les objets du schéma.
  */
 export function surLaPage(schema: Schema, page?: string): Schema {
   if (!aPlusieursPages(schema)) return schema;
   const ici = pageValide(schema, page);
   const surCettePage = (element: SurUnePage) => pageDeLElement(schema, element) === ici;
-  const equipements = schema.equipements.filter(surCettePage);
+  const equipements: Equipement[] = [];
+  let copies = false;
+  for (const e of schema.equipements) {
+    if (surCettePage(e)) equipements.push(e);
+    else {
+      const presence = e.ailleurs?.find((p) => p.page === ici);
+      if (presence) {
+        copies = true;
+        equipements.push({ ...e, page: ici, position: presence.position });
+      }
+    }
+  }
   const ids = new Set(equipements.map((e) => e.id));
+  const parId = new Map(schema.equipements.map((e) => [e.id, e]));
+  // Le tracé d'ici : celui que le trait porte si c'est sa page, sinon celui qu'il garde pour elle (ou aucun réglage).
+  const dIci = <T extends Trait>(trait: T, a: string, b: string): T => {
+    if (!copies && trait.pageDuTrace === undefined) return trait;
+    const communes = pagesCommunes(schema, parId.get(a), parId.get(b));
+    if (communes.length < 2 || (trait.pageDuTrace ?? communes[0]) === ici) return trait;
+    const copie = { ...trait };
+    poserTrace(copie, trait.ailleurs?.find((x) => x.page === ici));
+    return copie;
+  };
   const groupes = schema.groupes.filter(surCettePage);
   const annotations = schema.annotations.filter(surCettePage);
   const presents = new Set([...ids, ...groupes.map((g) => g.id), ...annotations.map((n) => n.id)]);
@@ -96,8 +323,8 @@ export function surLaPage(schema: Schema, page?: string): Schema {
   return {
     ...schema,
     equipements,
-    liens: schema.liens.filter((l) => ids.has(l.a.equipement) && ids.has(l.b.equipement)),
-    relations: schema.relations.filter((r) => ids.has(r.de) && ids.has(r.vers)),
+    liens: schema.liens.filter((l) => ids.has(l.a.equipement) && ids.has(l.b.equipement)).map((l) => dIci(l, l.a.equipement, l.b.equipement)),
+    relations: schema.relations.filter((r) => ids.has(r.de) && ids.has(r.vers)).map((r) => dIci(r, r.de, r.vers)),
     agregats: schema.agregats.filter((a) => ids.has(a.equipement)),
     groupes,
     annotations,
@@ -148,10 +375,14 @@ export function renvoisDeLaPage(schema: Schema, page?: string, caches: Set<strin
   if (!aPlusieursPages(schema)) return [];
   const ici = pageValide(schema, page);
   const parId = new Map(schema.equipements.map((e) => [e.id, e]));
-  const surCettePage = schema.equipements.filter((e) => pageDeLElement(schema, e) === ici);
-  if (surCettePage.length === 0) return [];
-  const milieuX =
-    surCettePage.reduce((somme, e) => somme + e.position.x, 0) / surCettePage.length;
+  const places = new Map<string, Point>();
+  for (const e of schema.equipements) {
+    const place = placeSurLaPage(schema, e, ici);
+    if (place) places.set(e.id, place);
+  }
+  if (places.size === 0) return [];
+  const milieuX = [...places.values()].reduce((somme, p) => somme + p.x, 0) / places.size;
+  const charges = equipementsParPage(schema);
   const rangs = new Map<string, number>();
   const renvois: Renvoi[] = [];
   for (const lien of schema.liens) {
@@ -162,19 +393,25 @@ export function renvoisDeLaPage(schema: Schema, page?: string, caches: Set<strin
       const local = parId.get(bout.equipement);
       const distant = parId.get(autre.equipement);
       if (!local || !distant || caches.has(local.id)) continue;
-      const pageLocale = pageDeLElement(schema, local);
-      const pageDistante = pageDeLElement(schema, distant);
-      if (pageLocale !== ici || pageDistante === ici) continue;
+      const position = places.get(local.id);
+      if (!position || places.has(distant.id)) continue;
+      // L'autre bout peut être sur plusieurs pages : le renvoi mène à celle où ce bout-ci n'est pas, sinon à la moins
+      // chargée (la page de son rôle plutôt que la vue d'ensemble).
+      const siennes = pagesDeLEquipement(schema, local);
+      const lesSiennes = pagesDeLEquipement(schema, distant);
+      const pageDistante =
+        lesSiennes.find((p) => !siennes.includes(p)) ??
+        lesSiennes.reduce((choisie, p) => ((charges.get(p) ?? 0) < (charges.get(choisie) ?? 0) ? p : choisie), lesSiennes[0] as string);
       const port = interfaceDe(schema, autre)?.nom ?? "";
       const nomPage = nomDeLaPage(schema, pageDistante);
       const texte = `→ ${[nomPage, distant.nom, port].filter(Boolean).join(" · ")}`;
       const largeur = largeurDuRenvoi(texte);
       const rang = rangs.get(local.id) ?? 0;
       rangs.set(local.id, rang + 1);
-      const cote = surCettePage.length > 1 && local.position.x < milieuX ? -1 : 1;
+      const cote = places.size > 1 && position.x < milieuX ? -1 : 1;
       const base = {
-        x: local.position.x + cote * (DEMI_COTE + 44 + largeur / 2),
-        y: local.position.y - 20 + rang * ECART_RENVOIS,
+        x: position.x + cote * (DEMI_COTE + 44 + largeur / 2),
+        y: position.y - 20 + rang * ECART_RENVOIS,
       };
       const place = lien.poses?.[cle]?.place;
       renvois.push({
@@ -186,7 +423,7 @@ export function renvoisDeLaPage(schema: Schema, page?: string, caches: Set<strin
         nomEquipement: distant.nom,
         port,
         texte,
-        depart: { ...local.position },
+        depart: { ...position },
         centre: place ? { x: base.x + place.x, y: base.y + place.y } : base,
         base,
         largeur,
@@ -271,6 +508,8 @@ export function dupliquerPage(schema: Schema, id: string): Page {
   const pages = declarerPages(schema);
   const source = pages.find((p) => p.id === id) ?? (id === "" ? pages[0] : undefined);
   if (!source) throw new Refus("Cette page n'existe plus.");
+  // Ce qui est aussi sur d'autres pages se copie à sa place d'ici, avec ses tracés d'ici.
+  projeter(schema, source.id);
   const vue = surLaPage(schema, source.id);
   const equipements = aPlusieursPages(schema) ? vue.equipements : schema.equipements;
   const annotations = aPlusieursPages(schema) ? vue.annotations : schema.annotations;
@@ -321,10 +560,13 @@ export function supprimerPage(schema: Schema, id: string): void {
   const pages = schema.pages ?? [];
   if (pages.length < 2) throw new Refus("Un schéma garde au moins une page.");
   if (!pages.some((p) => p.id === id)) throw new Refus("Cette page n'existe plus.");
+  // Un équipement qui est aussi sur une autre page (52F) ne quitte que celle-ci : il reste dans le schéma, avec ses câbles.
+  projeter(schema, id);
   const ici = (element: SurUnePage) => pageDeLElement(schema, element) === id;
-  const equipements = new Set(schema.equipements.filter(ici).map((e) => e.id));
+  const dessines = schema.equipements.filter(ici);
+  const equipements = new Set(dessines.filter((e) => !e.ailleurs?.length).map((e) => e.id));
   const autres = new Set([...schema.groupes.filter(ici).map((g) => g.id), ...schema.annotations.filter(ici).map((n) => n.id)]);
-  retirerEquipements(schema, equipements);
+  retirerEquipements(schema, new Set(dessines.map((e) => e.id)));
   schema.groupes = schema.groupes.filter((g) => !autres.has(g.id));
   for (const g of schema.groupes) if (g.parent && autres.has(g.parent)) delete g.parent;
   schema.annotations = schema.annotations.filter((n) => !autres.has(n.id));
@@ -336,6 +578,7 @@ export function supprimerPage(schema: Schema, id: string): void {
   schema.pages = pages.filter((p) => p.id !== id);
   if (schema.pages.length < 2) {
     for (const element of [...schema.equipements, ...schema.groupes, ...schema.annotations]) delete element.page;
+    oublierLesPresences(schema);
     schema.format = FORMAT;
     // La page qui reste n'a que le nom par défaut : le schéma redevient celui d'avant les pages.
     if (schema.pages[0]?.nom === NOM_PREMIERE_PAGE) delete schema.pages;

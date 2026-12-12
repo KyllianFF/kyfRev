@@ -10,7 +10,8 @@
   import type { EditeurSchema } from "../../lib/topologie/etat.svelte";
   import type { ActionEquipement } from "../../lib/topologie/menuEquipement";
   import type { Equipement, Schema } from "../../lib/topologie/modele";
-  import { dupliquerEquipements, retirerEquipements } from "../../lib/topologie/operations";
+  import { dupliquerEquipements, quittentLeSchema, retirerEquipements } from "../../lib/topologie/operations";
+  import { nomDeLaPage, pagesDeLEquipement } from "../../lib/topologie/pages";
   import { retirerCable } from "../../lib/topologie/simplifie";
   import { configurationCopiee } from "../../lib/topologie/volet.svelte";
 
@@ -181,11 +182,15 @@
   // --- « Retirer… » ---------------------------------------------------------------------------------------------------
 
   const retires = $derived(aRetirer ? editeur.schema.equipements.filter((e) => aRetirer?.ids.includes(e.id)) : []);
-  const cablesRetires = $derived(
-    aRetirer
-      ? editeur.schema.liens.filter((l) => aRetirer?.ids.includes(l.a.equipement) || aRetirer?.ids.includes(l.b.equipement)).length
-      : 0,
-  );
+  // Un équipement dessiné aussi sur une autre page (52F) ne quitte que celle-ci : il garde ses câbles.
+  const partis = $derived(quittentLeSchema(editeur.schema, new Set(aRetirer?.ids ?? [])));
+  const restent = $derived(retires.filter((e) => !partis.has(e.id)));
+  const autresPages = (e: (typeof retires)[number]) =>
+    pagesDeLEquipement(editeur.schema, e)
+      .slice(1)
+      .map((p) => `« ${nomDeLaPage(editeur.schema, p)} »`)
+      .join(", ");
+  const cablesRetires = $derived(editeur.schema.liens.filter((l) => partis.has(l.a.equipement) || partis.has(l.b.equipement)).length);
 
   // Une fenêtre fermée rend la main à ce qui avait ouvert le menu. L'origine se lit avant d'effacer l'état qui la porte.
   function finirRetrait() {
@@ -204,7 +209,8 @@
 
   function retirer(s: Schema, ids: Set<string>) {
     // Mode simplifié : un port libéré ne garde pas le trunk posé pour son câble.
-    if (simplifie) for (const l of s.liens.filter((x) => ids.has(x.a.equipement) || ids.has(x.b.equipement))) retirerCable(s, l.id);
+    const quittent = quittentLeSchema(s, ids);
+    if (simplifie) for (const l of s.liens.filter((x) => quittent.has(x.a.equipement) || quittent.has(x.b.equipement))) retirerCable(s, l.id);
     retirerEquipements(s, ids);
   }
 </script>
@@ -225,9 +231,11 @@
         const dialogue = e.currentTarget.closest("dialog");
         editeur.agir(
           (s) => retirer(s, ids),
-          ids.size === 1
-            ? "Équipement retiré, avec ses liens : Ctrl+Z pour annuler."
-            : `${ids.size} équipements retirés, avec leurs liens : Ctrl+Z pour annuler.`,
+          partis.size === 0
+            ? "Retiré de cette page : Ctrl+Z pour annuler."
+            : ids.size === 1
+              ? "Équipement retiré, avec ses liens : Ctrl+Z pour annuler."
+              : `${ids.size} équipements retirés, avec leurs liens : Ctrl+Z pour annuler.`,
         );
         editeur.selection = [];
         dialogue?.close();
@@ -237,14 +245,21 @@
     >
       <h2 id="titre-retirer">{seul ? `Retirer « ${seul.nom} » ?` : `Retirer ${retires.length} équipements ?`}</h2>
       <p class="aide">
-        {#if seul}
+        {#if seul && restent.length === 1}
+          <span data-reste>L'équipement quitte cette page seulement : il reste sur {autresPages(seul)}, avec ses câbles.</span>
+        {:else if seul}
           {cablesRetires === 0
             ? "L'équipement quitte le schéma."
             : `L'équipement quitte le schéma avec ${cablesRetires === 1 ? "son câble" : `ses ${cablesRetires} câbles`}.`}
+        {:else if restent.length === retires.length}
+          <span data-reste>Ils quittent cette page seulement : ils restent sur leurs autres pages, avec leurs câbles.</span>
         {:else}
           {cablesRetires === 0
             ? "Ils quittent le schéma."
             : `Ils quittent le schéma avec ${cablesRetires === 1 ? "leur câble" : `leurs ${cablesRetires} câbles`}.`}
+          {#if restent.length > 0}
+            <span data-reste>{restent.length === 1 ? `« ${restent[0]?.nom} » ne quitte que cette page : il reste` : `${restent.length} d'entre eux ne quittent que cette page : ils restent`} sur {restent.length === 1 && restent[0] ? autresPages(restent[0]) : "leurs autres pages"}.</span>
+          {/if}
         {/if}
         Ctrl+Z annule.
       </p>

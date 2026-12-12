@@ -11,6 +11,7 @@
   import { appliquerReorganisation, reorganiser, texteDeLaReorganisation } from "../../lib/topologie/reorganiser";
   import { pointsCritiques } from "../../lib/topologie/regles";
   import { decrireSchema } from "../../lib/topologie/revue";
+  import { type ChoixDeDecoupage, decouper } from "../../lib/topologie/decouper";
   import { resumeDeLaPanne, simuler } from "../../lib/topologie/simulation";
   import { type Disposition, DISPOSITIONS, dispositionDe, nomDeLaDisposition, nomDeLaTopologie, nomReconnu, type Topologie, TOPOLOGIES } from "../../lib/topologie/topologies";
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
@@ -102,6 +103,7 @@
   import Plateau from "./Plateau.svelte";
   import RechercheSchema from "./RechercheSchema.svelte";
   import PanneauRevue from "./PanneauRevue.svelte";
+  import PanneauDecoupage from "./PanneauDecoupage.svelte";
   import PanneauSimulation from "./PanneauSimulation.svelte";
   import PanneauProprietes from "./PanneauProprietes.svelte";
   import ActionsEquipement from "./ActionsEquipement.svelte";
@@ -691,7 +693,26 @@
       ? { pannes: new Set(simulation.pannes), coupes: new Set(simulation.coupes), cables: new Set(simulation.cables), resume: resumeDeLaPanne(editeur.schema, simulation) }
       : null,
   );
+  // --- Découper en pages (52F) : une proposition dans le volet ; rien n'est écrit avant « Créer » ---
+
+  let decoupageOuvert = $state(false);
+  /** Ouvre la proposition pour une page : celle montrée, ou celle que désigne une carte de la revue. */
+  function ouvrirDecoupage(page = editeur.pageMontree) {
+    menu = null;
+    if (page !== editeur.pageMontree) editeur.montrerPage(page);
+    editeur.selection = [];
+    decoupageOuvert = true;
+    voletOuvert = true;
+  }
+  function creerLesPages(choix: ChoixDeDecoupage) {
+    const n = choix.pages.length;
+    if (!editeur.agir((s) => void decouper(s, editeur.pageMontree, choix), `${n} page${n > 1 ? "s créées" : " créée"} d'après les rôles : Ctrl+Z ${n > 1 ? "les" : "la"} retire.`)) return;
+    decoupageOuvert = false;
+    requestAnimationFrame(() => canevas?.toutVoir());
+  }
+
   function ouvrirSimulation(ids: string[]) {
+    decoupageOuvert = false;
     if (pannes === null) {
       retourALaRevue = revueOuverte;
       figeAvantLaSimulation = editeur.fige;
@@ -729,6 +750,7 @@
   function ouvrirRevue(ouverte = !revueOuverte) {
     menu = null;
     revueOuverte = ouverte;
+    decoupageOuvert = false;
     if (ouverte) voletOuvert = true;
   }
 
@@ -1066,6 +1088,12 @@
         evenement.preventDefault();
         quitterSimulation();
       }
+      return;
+    }
+    // La proposition de découpage se ferme d'un Échap, comme un menu.
+    if (decoupageOuvert && !saisie && evenement.key === "Escape" && !menu && !menuEquipement && editeur.selection.length === 0) {
+      evenement.preventDefault();
+      decoupageOuvert = false;
       return;
     }
     // L'exercice, et un schéma refait une fois comparé, se regardent : seuls Échap (rien de choisi) et la recherche servent.
@@ -1590,6 +1618,8 @@
             {:else}
               <p class="aide-menu">Rien à réorganiser : il faut au moins deux équipements libres sur cette page.</p>
             {/if}
+            <hr />
+            <button type="button" role="menuitem" data-geste="decouper-en-pages" title="Propose des pages d'après les rôles des équipements : rien n'est créé avant votre accord" onclick={() => ouvrirDecoupage()}>Découper en pages…</button>
           </div>
         {/if}
       </span>
@@ -1799,6 +1829,7 @@
               <!-- Sous 1000 px, « Revue » quitte l'en-tête pour ce menu. -->
               <button type="button" role="menuitemcheckbox" aria-checked={revueOuverte} data-menu="revue" onclick={() => ouvrirRevue()}>Revue du schéma</button>
               <button type="button" role="menuitem" data-menu="reorganiser" disabled={editeur.fige} onclick={() => { menu = null; reorganiserLaPage(); }}>Réorganiser</button>
+              <button type="button" role="menuitem" data-menu="decouper" disabled={editeur.fige} onclick={() => ouvrirDecoupage()}>Découper en pages…</button>
               <hr />
             {/if}
             <!-- Des titres de section (retour du 11/12) : la liste ne se lit plus d'une traite. -->
@@ -1999,6 +2030,8 @@
               oncadrer={(objets) => canevas?.cadrer(objets)}
               onquitter={quitterSimulation}
             />
+          {:else if decoupageOuvert}
+            <PanneauDecoupage schema={editeur.schema} page={editeur.pageMontree} fige={editeur.fige} oncreer={creerLesPages} onfermer={() => (decoupageOuvert = false)} />
           {:else if revueOuverte}
             <PanneauRevue
               bind:this={panneauRevue}
@@ -2021,6 +2054,7 @@
               onrange={() => requestAnimationFrame(() => canevas?.toutVoir())}
               oncopie={(copie) => void ouvrirCopieSecurisee(copie)}
               onsimuler={ouvrirSimulation}
+              ondecouper={ouvrirDecoupage}
               onfermer={() => ouvrirRevue(false)}
             />
           {:else}

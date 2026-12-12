@@ -86,10 +86,10 @@ describe("pages : le format", () => {
     expect(ecrireSchema(relu.schema)).toBe(texte);
   });
 
-  it("une version qui ne connaît que le format 2 refuserait le format 3 ; le format 4 est refusé ici", () => {
+  it("une version qui ne connaît que le format 2 refuserait le format 3 ; le format 5 est refusé ici", () => {
     const { schema } = deuxPages();
     const brut = JSON.parse(ecrireSchema(schema));
-    expect(() => lireSchema({ ...brut, format: 4 })).toThrow("format 4 plus récent que cette version de kyfRev (format 3)");
+    expect(() => lireSchema({ ...brut, format: 5 })).toThrow("format 5 plus récent que cette version de kyfRev (format 4)");
   });
 
   it("une page inconnue renvoie à la première ; un cadre ne garde que les membres de sa page ; les pages en double partent", () => {

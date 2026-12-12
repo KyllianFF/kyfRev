@@ -548,6 +548,15 @@ première page, et un petit sélecteur, juste au-dessus, à droite, en choisit u
 flèches) : elle reste choisie, et s'imprime, jusqu'à la fermeture de kyfRev. Un schéma à plusieurs pages s'écrit au
 format 3 : une version de kyfRev qui ne connaît pas les pages refuse de l'ouvrir plutôt que de le relire en une seule.
 
+Une page trop chargée se découpe : dans l'éditeur, « Réorganiser » puis « Découper en pages… » propose une page par
+rôle (cœur et accès, serveurs et stockage, virtualisation, postes et périphériques). Cochez, renommez, puis « Créer » :
+la page d'aujourd'hui reste telle quelle, en « Vue d'ensemble », et les autres la suivent, déjà rangées. Un équipement
+qui relie deux rôles (un hyperviseur, le switch des postes) est dessiné sur les deux pages : c'est le même, et ce qu'on
+y change vaut partout ; seule sa place, et le tracé de ses câbles, sont propres à chaque page. Le supprimer d'une page
+le laisse sur les autres. Un seul Ctrl+Z retire les pages créées. À partir de vingt équipements sur une page, la revue
+du schéma le propose ; rien ne se découpe tout seul. Un tel schéma s'écrit au format 4, qu'une version plus ancienne
+refuse d'ouvrir.
+
 Un schéma inséré dans une fiche peut cacher, en révision, ce qu'on veut retrouver : adresses et masques, VLAN des ports,
 noms d'interfaces, noms d'équipements. Le réglage se fait en écriture : le curseur dans le schéma (ou « Voir le code »),
 l'onglet « Schéma » du ruban apparaît, comme l'onglet « Image », avec ses quatre cases ; « Modifier… » ouvre l'éditeur.

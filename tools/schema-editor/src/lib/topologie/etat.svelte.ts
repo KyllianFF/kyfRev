@@ -22,6 +22,7 @@ import {
   pageDeLObjet,
   pagesDe,
   pageValide,
+  projeter,
   rattacherALaPage,
   renommerPage,
   renvoisDeLaPage,
@@ -46,7 +47,18 @@ const DELAI_SAUVEGARDE = 700;
 const ESSAIS_FIN = 3;
 
 export class EditeurSchema {
-  schema = $state<Schema>(schemaVide());
+  #schema = $state<Schema>(schemaVide());
+  /**
+   * Le schéma ouvert. Il est toujours tourné vers la page montrée (52F) : un équipement dessiné sur plusieurs pages a
+   * ici la place de cette page, que tout ce qui dessine et déplace lit et écrit sans rien savoir des autres.
+   */
+  get schema(): Schema {
+    return this.#schema;
+  }
+  set schema(valeur: Schema) {
+    this.#schema = valeur;
+    projeter(this.#schema, this.#page);
+  }
   id = $state("");
   empreinte = "";
   sauvegarde = $state<EtatSauvegarde>("enregistre");
@@ -106,8 +118,15 @@ export class EditeurSchema {
 
   // --- Pages (30A) : le plan montre une page ; le diagnostic et le plan IP, tout le schéma. ---
 
+  #page = $state("");
   /** La page voulue ; une page disparue (annulée, supprimée) laisse place à la première. */
-  page = $state("");
+  get page(): string {
+    return this.#page;
+  }
+  set page(valeur: string) {
+    this.#page = valeur;
+    projeter(this.#schema, valeur);
+  }
   readonly pages = $derived(pagesDe(this.schema));
   readonly pageMontree = $derived(pageValide(this.schema, this.page));
   /** Le schéma vu de la page montrée : ce que le plan dessine et ce que ses gestes touchent. */
@@ -265,10 +284,13 @@ export class EditeurSchema {
   #operer(operation: (schema: Schema) => void, annonce?: string): boolean {
     const avant = this.#instantane();
     const connus = elementsDuSchema(this.schema);
+    const montree = this.pageMontree;
     try {
       operation(this.schema);
       // Ce qui vient d'apparaître (posé, collé, inséré d'un modèle) va sur la page montrée.
-      rattacherALaPage(this.schema, this.pageMontree, connus);
+      rattacherALaPage(this.schema, montree, connus);
+      // Le schéma reste tourné vers la page montrée ; un câble tiré à l'instant a son tracé sur celle où il l'a été.
+      projeter(this.schema, this.#page, montree);
     } catch (erreur) {
       this.schema = JSON.parse(avant);
       if (erreur instanceof Refus) {

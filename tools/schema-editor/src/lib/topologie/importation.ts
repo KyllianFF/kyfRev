@@ -687,7 +687,7 @@ function reprendreLeModele(
     const nom = premiereLigne(c);
     if (nom) e.nom = nom.slice(0, 120);
   }
-  retirerEquipements(schema, retires);
+  retirerEquipements(schema, retires, true);
 
   const memesBouts = (c: Cellule, de: string, vers: string) =>
     (c.source === de && c.cible === vers) || (c.source === vers && c.cible === de);

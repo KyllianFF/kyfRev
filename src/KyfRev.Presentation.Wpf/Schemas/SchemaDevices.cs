@@ -43,7 +43,7 @@ public sealed record SchemaDevices(string Id, string Title, IReadOnlyDictionary<
     /// <summary>Le nom d'une page, s'il y en a plusieurs ; rien sinon.</summary>
     public string? PageName(string? page) => page is not null && Pages.TryGetValue(page, out var name) ? name : null;
 
-    /// <summary>Lit un schéma ; rien s'il n'est pas du format 2 ou 3, ou ne se lit pas.</summary>
+    /// <summary>Lit un schéma ; rien s'il n'est pas du format 2, 3 ou 4, ou ne se lit pas.</summary>
     public static SchemaDevices? Read(string id, string text)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -56,7 +56,7 @@ public sealed record SchemaDevices(string Id, string Title, IReadOnlyDictionary<
         {
             return null;
         }
-        if (root is null || Number(root["format"]) is not (2 or 3))
+        if (root is null || Number(root["format"]) is not (2 or 3 or 4))
         {
             return null;
         }
