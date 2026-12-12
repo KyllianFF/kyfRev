@@ -729,6 +729,184 @@ public sealed class AssistantSheetTests
         Assert.ThrowsExactly<ArgumentNullException>(() => AssistantText.FolderLabel(null!, false));
     }
 
+    private const string First = "Le routage inter-VLAN c'est quand on fait passer le trafic.";
+
+    private const string Second = "On utilise l'encapsulation 802.1Q et des SVI.";
+
+    private static AssistantAnswer Says(string text) => AssistantAnswer.Of(System.Text.Json.JsonSerializer.Serialize(new { texte = text }));
+
+    [TestMethod]
+    public void An_answer_on_a_passage_waits_under_the_text_and_is_written_only_on_demand()
+    {
+        using var scene = new Scene();
+        var model = scene.Model;
+        var passage = AssistantSelection.Of("c'est quand on fait passer le trafic", First)!;
+
+        _ = model.AskOnPassageAsync(AssistantSelectionAction.Rephrase, passage);
+
+        Assert.IsTrue(model.IsAskingPassage && model.IsOnPassage && model.StopPassageCommand.CanExecute(null));
+        Assert.AreEqual((false, AssistantPhase.Idle, false), (model.IsOpen, model.Phase, model.IsConfirming), "le volet n'a rien à voir avec la carte");
+        Assert.AreEqual(AssistantSelection.Request(scene.Machine.Current.AssistantTexts, AssistantSelectionAction.Rephrase, passage), scene.Engine.Asked.Single());
+        _ = model.AskOnPassageAsync(AssistantSelectionAction.Simplify, passage);
+        Assert.HasCount(1, scene.Engine.Asked, "une demande à la fois");
+        model.ReplacePassageCommand.Execute(null);
+        model.AnotherVersionCommand.Execute(null);
+        model.SendFreeCommand.Execute(null);
+        Assert.HasCount(1, scene.Engine.Asked);
+
+        scene.Engine.Answers(Says("fait passer le trafic"));
+        Assert.IsTrue(model.IsPassageAnswered && model.CanInsertBelow && !model.StopPassageCommand.CanExecute(null));
+        Assert.AreEqual(("Reformuler", AssistantText.Replace, "fait passer le trafic"), (model.PassageTitle, model.PassageAcceptLabel, model.PassageAnswer));
+        Assert.AreEqual(Sheet, scene.Text, "rien n'est écrit sans « Remplacer »");
+
+        model.AnotherVersionCommand.Execute(null);
+        Assert.IsTrue(model.IsAskingPassage);
+        scene.Engine.Answers(Says("achemine le trafic"));
+        model.ReplacePassageCommand.Execute(null);
+        Assert.AreEqual((AssistantPassagePhase.None, false), (model.PassagePhase, model.IsOnPassage));
+        Assert.AreEqual(Sheet.Replace("c'est quand on fait passer le trafic", "achemine le trafic", StringComparison.Ordinal), scene.Text);
+
+        var whole = AssistantSelection.Of(null, Second)!;
+        _ = model.AskOnPassageAsync(AssistantSelectionAction.Expand, whole);
+        scene.Engine.Answers(Says("Une SVI est une interface virtuelle."));
+        model.IsNarrow = true;
+        Assert.IsFalse(model.CanInsertBelow, "en fenêtre étroite : Remplacer, Autre version, Annuler");
+        model.InsertBelowCommand.Execute(null);
+        Assert.IsTrue(model.IsPassageAnswered);
+        model.IsNarrow = false;
+        model.InsertBelowCommand.Execute(null);
+        StringAssert.Contains(scene.Text, Second + "\n\nUne SVI est une interface virtuelle.", StringComparison.Ordinal);
+        Assert.IsFalse(model.IsOnPassage);
+
+        _ = model.AskOnPassageAsync(AssistantSelectionAction.Correct, whole);
+        scene.Engine.Answers(Says("On utilise l'encapsulation 802.1Q."));
+        scene.Text = "# Autre chose\n";
+        model.ReplacePassageCommand.Execute(null);
+        Assert.AreEqual((true, AssistantText.Gone), (model.IsPassageFailed, model.PassageProblem));
+        model.InsertBelowCommand.Execute(null);
+        model.AnotherVersionCommand.Execute(null);
+        Assert.IsTrue(model.IsAskingPassage);
+        model.StopPassageCommand.Execute(null);
+        Assert.IsTrue(scene.Engine.Token.IsCancellationRequested);
+        scene.Engine.Answers(AssistantAnswer.Failed(AssistantFailure.Stopped));
+        Assert.AreEqual(AssistantPassagePhase.None, model.PassagePhase);
+
+        _ = model.AskOnPassageAsync(AssistantSelectionAction.Mask, whole);
+        model.CancelPassageCommand.Execute(null);
+        var closed = scene.Engine.Next;
+        scene.Engine.Next = new();
+        _ = model.AskOnPassageAsync(AssistantSelectionAction.Simplify, whole);
+        closed.SetResult(Says("Une réponse à la demande fermée."));
+        Assert.IsTrue(model.IsAskingPassage);
+        scene.Engine.Answers(Says("Plus simple."));
+        Assert.AreEqual(("Simplifier", "Plus simple."), (model.PassageTitle, model.PassageAnswer), "la réponse d'une demande fermée ne sert plus");
+        model.CancelPassageCommand.Execute(null);
+        Assert.IsFalse(model.IsOnPassage);
+        model.InsertBelowCommand.Execute(null);
+        model.AnotherVersionCommand.Execute(null);
+        Assert.IsFalse(model.IsOnPassage);
+        Assert.ThrowsExactlyAsync<ArgumentNullException>(() => model.AskOnPassageAsync(AssistantSelectionAction.Mask, null!)).GetAwaiter().GetResult();
+    }
+
+    [TestMethod]
+    public void A_defined_word_goes_to_the_lexicon_and_a_free_request_is_written_first()
+    {
+        using var scene = new Scene();
+        var model = scene.Model;
+        var word = AssistantSelection.Of("SVI", Second)!;
+
+        _ = model.AskOnPassageAsync(AssistantSelectionAction.Define, word);
+        scene.Engine.Answers(Says("Interface virtuelle d'un switch de niveau 3."));
+        Assert.AreEqual((AssistantText.AcceptOf(AssistantProposalKind.Define), false, "Définir ce mot"), (model.PassageAcceptLabel, model.CanInsertBelow, model.PassageTitle));
+        model.ReplacePassageCommand.Execute(null);
+        Assert.AreEqual(AssistantProposals.Apply(Sheet, new AssistantProposal(AssistantProposalKind.Define, "SVI", "Interface virtuelle d'un switch de niveau 3.", string.Empty)), scene.Text);
+        Assert.IsFalse(model.IsOnPassage);
+
+        _ = model.AskOnPassageAsync(AssistantSelectionAction.Define, word);
+        scene.Engine.Answers(Says("Une définition."));
+        scene.Text = null;
+        model.ReplacePassageCommand.Execute(null);
+        Assert.AreEqual((true, AssistantText.Gone), (model.IsPassageFailed, model.PassageProblem), "le texte ne se lit plus : rien n'est écrit");
+        model.CancelPassageCommand.Execute(null);
+        scene.Text = Sheet;
+
+        var asked = scene.Engine.Asked.Count;
+        var passage = AssistantSelection.Of(null, First)!;
+        _ = model.AskOnPassageAsync(AssistantSelectionAction.Free, passage);
+        Assert.IsTrue(model.IsWritingPassage && model.IsOnPassage && !model.SendFreeCommand.CanExecute(null));
+        Assert.HasCount(asked, scene.Engine.Asked, "la demande libre s'écrit d'abord");
+        model.PassageFree = "En une phrase";
+        Assert.IsTrue(model.SendFreeCommand.CanExecute(null));
+        model.SendFreeCommand.Execute(null);
+        Assert.AreEqual(AssistantSelection.Request(scene.Machine.Current.AssistantTexts, AssistantSelectionAction.Free, passage, "En une phrase"), scene.Engine.Asked[^1]);
+
+        scene.Engine.Answers(AssistantAnswer.Failed(AssistantFailure.Offline));
+        Assert.AreEqual((true, AssistantText.FailureTitle(AssistantFailure.Offline), AssistantText.FailureHelp(AssistantFailure.Offline)), (model.IsPassageFailed, model.PassageProblem, model.PassageProblemHelp));
+        model.AnotherVersionCommand.Execute(null);
+        StringAssert.Contains(scene.Engine.Asked[^1].Content, "<demande>\nEn une phrase\n</demande>", StringComparison.Ordinal);
+        scene.Engine.Answers(AssistantAnswer.Of("du texte"));
+        Assert.AreEqual(AssistantText.FailureTitle(AssistantFailure.Unreadable), model.PassageProblem);
+        model.CancelPassageCommand.Execute(null);
+        Assert.AreEqual(string.Empty, model.PassageFree);
+
+        asked = scene.Engine.Asked.Count;
+        _ = model.AskOnPassageAsync(AssistantSelectionAction.Rephrase, new AssistantPassage("x", new string('x', AssistantSelection.MaximumLength + 1)));
+        Assert.AreEqual((true, AssistantText.PassageTooLong), (model.IsPassageFailed, model.PassageProblem));
+        model.AnotherVersionCommand.Execute(null);
+        Assert.HasCount(asked, scene.Engine.Asked);
+    }
+
+    [TestMethod]
+    public void The_first_sending_of_a_passage_shows_what_leaves_and_leaving_writing_closes_the_card()
+    {
+        using var scene = new Scene(silent: false);
+        var model = scene.Model;
+        var passage = AssistantSelection.Of("c'est quand on fait passer le trafic", First)!;
+
+        _ = model.AskOnPassageAsync(AssistantSelectionAction.Rephrase, passage);
+        Assert.AreEqual((true, false, AssistantPassagePhase.Confirming), (model.IsConfirming, model.IsOnPassage, model.PassagePhase));
+        Assert.AreEqual((AssistantText.ConfirmPassage("Routage"), AssistantText.WordCount(10), false), (model.ConfirmSheet, model.ConfirmSheetWords, model.ConfirmHasFolders));
+        StringAssert.Contains(model.ConfirmExact, "<passage>\nc'est quand on fait passer le trafic\n</passage>", StringComparison.Ordinal);
+        Assert.IsFalse(model.ConfirmExact.Contains("802.1Q", StringComparison.Ordinal), "le reste de la fiche ne part pas");
+        _ = model.AskOnPassageAsync(AssistantSelectionAction.Simplify, passage);
+        model.IsOpen = true;
+        model.ProposeCommand.Execute(null);
+        Assert.IsEmpty(scene.Engine.Asked);
+        model.AnswerConfirmCommand.Execute(false);
+        Assert.AreEqual((false, AssistantPassagePhase.None, 0), (model.IsConfirming, model.PassagePhase, scene.Engine.Asked.Count));
+
+        model.IsNarrow = true;
+        model.IsOpen = true;
+        _ = model.AskOnPassageAsync(AssistantSelectionAction.Rephrase, passage);
+        Assert.IsFalse(model.IsOpen, "le tiroir et la carte ne tiennent pas ensemble");
+        model.Silence = true;
+        model.AnswerConfirmCommand.Execute(true);
+        Assert.IsTrue(model.IsAskingPassage);
+        Assert.AreEqual(AssistantAccess.Silent, scene.Store.Stored.AssistantVaults.Of(Root));
+
+        model.Leave();
+        Assert.AreEqual(AssistantPassagePhase.None, model.PassagePhase);
+        Assert.IsTrue(scene.Engine.Token.IsCancellationRequested);
+        scene.Engine.Answers(Says("trop tard"));
+        Assert.IsFalse(model.IsOnPassage);
+
+        _ = model.AskOnPassageAsync(AssistantSelectionAction.Rephrase, passage);
+        scene.Engine.Answers(Says("une réponse"));
+        scene.Machine.Update(p => p with { AssistantEnabled = false });
+        Assert.IsFalse(model.IsOnPassage, "l'assistant coupé : la carte s'en va");
+        var asked = scene.Engine.Asked.Count;
+        _ = model.AskOnPassageAsync(AssistantSelectionAction.Rephrase, passage);
+        Assert.HasCount(asked, scene.Engine.Asked);
+    }
+
+    [TestMethod]
+    public void The_words_of_a_passage_name_each_action()
+    {
+        string[] actions = ["Reformuler", "Simplifier", "Développer", "Corriger l'orthographe", "Masquer l'essentiel", "Définir ce mot", "Demander autre chose…"];
+        CollectionAssert.AreEqual(actions, AssistantSelection.All.Select(AssistantText.ActionOf).ToArray());
+        Assert.AreEqual("Un passage de la fiche « Mitose », et son paragraphe", AssistantText.ConfirmPassage("Mitose"));
+    }
+
     [TestMethod]
     public void The_words_of_the_comparison_follow_the_counts()
     {

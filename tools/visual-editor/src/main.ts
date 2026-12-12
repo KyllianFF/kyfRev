@@ -157,6 +157,7 @@ const editeur: EditeurVisuel = new EditeurVisuel(parent, {
     envoyer({
       kind: "menu",
       ...editeur.contexteDuMenu(),
+      ...(vise || image || marque || exercice != null ? { selection: null, paragraph: null } : editeur.passageVise()),
       inCode: !vise && etat.inCode,
       inTable: !vise && etat.table,
       onLink: !vise && etat.link,
@@ -176,6 +177,7 @@ const editeur: EditeurVisuel = new EditeurVisuel(parent, {
       exercisePosition: exercice ?? null,
     });
   },
+  onassistant: () => envoyer({ kind: "assistant", ...editeur.passageVise() }),
   onreglerexercice: () => envoyer({ kind: "exerciseSettings" }),
   dessin: demanderDessin,
   ondessin: (language, code, position) => envoyer({ kind: "editDiagram", language, code, position }),

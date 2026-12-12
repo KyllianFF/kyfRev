@@ -512,6 +512,9 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
     /// <summary>La hauteur du tiroir quand il montre les fiches à créer (rangée 48B) : il lui faut une carte entière.</summary>
     public const double AssistantSplitDrawerHeight = 340;
 
+    /// <summary>La carte d'un passage confié à l'assistant est sous le texte (rangée 47B).</summary>
+    public bool ShowsAssistantPassage => IsWriting && Assistant is { IsOnPassage: true, IsComparing: false };
+
     /// <summary>La hauteur du tiroir de l'assistant.</summary>
     public double AssistantDrawerSize => Assistant is { IsSplitting: true } ? AssistantSplitDrawerHeight : AssistantDrawerHeight;
 
@@ -524,8 +527,9 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
             field = value;
             value?.PropertyChanged += (_, e) =>
             {
-                if (e.PropertyName is nameof(AssistantSheetViewModel.IsOpen) or nameof(AssistantSheetViewModel.IsNarrow) or nameof(AssistantSheetViewModel.IsComparing) or nameof(AssistantSheetViewModel.IsSplitting))
+                if (e.PropertyName is nameof(AssistantSheetViewModel.IsOpen) or nameof(AssistantSheetViewModel.IsNarrow) or nameof(AssistantSheetViewModel.IsComparing) or nameof(AssistantSheetViewModel.IsSplitting) or nameof(AssistantSheetViewModel.IsOnPassage))
                 {
+                    OnPropertyChanged(nameof(ShowsAssistantPassage));
                     OnPropertyChanged(nameof(AssistantDrawerSize));
                     OnPropertyChanged(nameof(ShowsAssistantCompare));
                     OnPropertyChanged(nameof(ShowsAssistantSide));
@@ -1338,6 +1342,7 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
         OnPropertyChanged(nameof(ShowsAssistantSide));
         OnPropertyChanged(nameof(ShowsAssistantDrawer));
         OnPropertyChanged(nameof(ShowsAssistantCompare));
+        OnPropertyChanged(nameof(ShowsAssistantPassage));
     }
 
     partial void OnPageWidthChanged(double value) => Assistant?.IsNarrow = value < AssistantMinimum;

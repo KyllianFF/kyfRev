@@ -416,6 +416,150 @@ public sealed class AssistantSheetPageTests
         StringAssert.Contains(scene.Vault.App.Sheets.Open(scene.Page.SheetId).Value.Path, "/Réseau/", StringComparison.Ordinal);
     }
 
+    private const string Routing =
+        "# Routage\n\nLe routage inter-VLAN c'est quand on fait passer le trafic d'un VLAN à un autre VLAN, vu que sinon les VLAN peuvent pas se parler entre eux.\n\n"
+        + "Avec la méthode router-on-a-stick, un seul port du routeur est relié au switch en trunk,\net on crée une sous-interface par VLAN.\n\n```\nshow vlan\n```\n";
+
+    private const string Chosen = "un seul port du routeur est relié au switch en trunk";
+
+    private static readonly string?[] PassageMenu = ["Reformuler", "Simplifier", "Développer", "Corriger l'orthographe", "Masquer l'essentiel", null, "Demander autre chose…"];
+
+    private static void Click(Control item) => item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+
+    [STATestMethod]
+    [DataRow(1280, ThemeKind.Light)]
+    [DataRow(1280, ThemeKind.Dark)]
+    [DataRow(470, ThemeKind.Light)]
+    [DataRow(470, ThemeKind.Dark)]
+    public void The_answer_on_a_chosen_passage_sits_under_the_text_until_it_is_taken(int width, ThemeKind theme)
+    {
+        using var scene = new Scene(width, theme, sheet: Routing);
+        var name = "assistant-passage-" + width + "-" + (theme == ThemeKind.Dark ? "sombre" : "clair");
+        var source = scene.SheetPage.EditorView.Source;
+        var card = scene.SheetPage.AssistantPassage;
+        Assert.AreSame(scene.Assistant, source.Assistant);
+        Assert.IsFalse(card.IsVisible);
+
+        source.Select(Routing.IndexOf(Chosen, StringComparison.Ordinal), Chosen.Length);
+        var menu = source.MenuItemsAt(source.SelectionStart + 4);
+        var entry = (MenuItem)menu[^1];
+        Assert.IsInstanceOfType<Separator>(menu[^2]);
+        Assert.AreEqual((AssistantText.MenuEntry, AssistantText.MenuKey), (entry.Header, entry.InputGestureText));
+        CollectionAssert.AreEqual(PassageMenu, entry.Items.Cast<Control>().Select(item => (item as MenuItem)?.Header as string).ToArray());
+
+        Click((Control)entry.Items[0]!);
+        UiThread.Until(() => scene.Engine.Asked.Count == 1);
+        TestShell.Flush();
+        StringAssert.Contains(scene.Engine.Asked.Single().Content, "<passage>\n" + Chosen + "\n</passage>\n\n<paragraphe>\nAvec la méthode router-on-a-stick, " + Chosen + ",\net on crée une sous-interface par VLAN.\n</paragraphe>", StringComparison.Ordinal);
+        Assert.IsFalse(scene.Engine.Asked.Single().Content.Contains("inter-VLAN", StringComparison.Ordinal), "le reste de la fiche ne part pas");
+        Assert.IsTrue(card.IsVisible && card.AskingPanel.IsVisible && card.StopButton.IsVisible && !card.AnswerPanel.IsVisible);
+        Assert.AreEqual("Reformuler", card.TitleLine.Text);
+        scene.Capture(name + "-demande");
+
+        scene.Engine.Answers(AssistantAnswer.Of("{\"texte\":\"un seul port du routeur rejoint le switch en **trunk**\"}"));
+        TestShell.Flush();
+        Assert.IsTrue(card.AnswerPanel.IsVisible && card.ReplaceButton.IsVisible && card.AnotherButton.IsVisible && card.CancelButton.IsVisible && !card.AskingPanel.IsVisible);
+        Assert.AreEqual((AssistantText.Replace, width >= 880), (card.ReplaceButton.Content, card.InsertBelowButton.IsVisible));
+        Assert.IsTrue(card.ActualWidth <= scene.SheetPage.ActualWidth && card.ActualHeight < 300, "la carte laisse le texte visible au-dessus");
+        Assert.AreEqual(Routing, scene.Text, "rien n'est écrit sans « Remplacer »");
+        scene.Capture(name);
+
+        card.ReplaceButton.Command.Execute(null);
+        UiThread.Until(() => !scene.Assistant.IsOnPassage);
+        TestShell.Flush();
+        Assert.AreEqual(Routing.Replace(Chosen, "un seul port du routeur rejoint le switch en **trunk**", StringComparison.Ordinal), scene.Text);
+        Assert.IsFalse(scene.Page.ShowsAssistantPassage);
+        source.Undo();
+        Assert.AreEqual(Routing, scene.Text, "Annuler rend le passage");
+    }
+
+    [STATestMethod]
+    public void The_passage_is_the_selection_or_the_paragraph_of_the_caret_and_never_code()
+    {
+        using var scene = new Scene(1280, ThemeKind.Light, sheet: Routing);
+        var source = scene.SheetPage.EditorView.Source;
+        var card = scene.SheetPage.AssistantPassage;
+        var inSecond = Routing.IndexOf("router-on-a-stick", StringComparison.Ordinal);
+
+        Assert.AreEqual((null, "Avec la méthode router-on-a-stick, " + Chosen + ",\net on crée une sous-interface par VLAN."), source.PassageAt(inSecond));
+        Assert.AreEqual((null, (string?)null), source.PassageAt(Routing.IndexOf("show vlan", StringComparison.Ordinal)));
+        Assert.IsEmpty(source.AssistantItemsAt(Routing.IndexOf("show vlan", StringComparison.Ordinal)));
+        Assert.IsNull(source.OpenAssistantMenu() is { } none && none.Items.Count == 0 ? none : null);
+
+        // Une sélection à cheval sur deux paragraphes : les deux partent, entiers.
+        var from = Routing.IndexOf("entre eux", StringComparison.Ordinal);
+        source.Select(from, inSecond - from);
+        var both = source.PassageAt(from + 2);
+        StringAssert.StartsWith(both.Paragraph, "Le routage inter-VLAN", StringComparison.Ordinal);
+        StringAssert.EndsWith(both.Paragraph, "par VLAN.", StringComparison.Ordinal);
+        // Hors de la sélection, c'est l'endroit visé qui compte.
+        Assert.IsNull(source.PassageAt(2).Selection);
+        Assert.AreEqual("# Routage", source.PassageAt(2).Paragraph);
+
+        // Un mot : « Définir ce mot » paraît. Ctrl+Espace ouvre les mêmes actions, en menu.
+        source.Select(inSecond, "router-on-a-stick".Length);
+        source.TextArea.Caret.Offset = inSecond + 3;
+        var opened = source.OpenAssistantMenu()!;
+        var define = opened.Items.OfType<MenuItem>().Single(item => item.Header as string == "Définir ce mot");
+        Assert.HasCount(8, opened.Items);
+        Click(define);
+        opened.IsOpen = false;
+        UiThread.Until(() => scene.Engine.Asked.Count == 1);
+        scene.Engine.Answers(AssistantAnswer.Of("{\"texte\":\"Routage entre VLAN par un seul lien.\"}"));
+        TestShell.Flush();
+        Assert.AreEqual((AssistantText.AcceptOf(AssistantProposalKind.Define), false, "Définir ce mot"), (card.ReplaceButton.Content, card.InsertBelowButton.IsVisible, card.TitleLine.Text));
+        scene.Capture("assistant-passage-definir-1280-clair");
+        card.ReplaceButton.Command.Execute(null);
+        UiThread.Until(() => !scene.Assistant.IsOnPassage);
+        StringAssert.Contains(scene.Text, "router-on-a-stick** : Routage entre VLAN par un seul lien.", StringComparison.Ordinal);
+
+        // « Demander autre chose… » : la demande s'écrit dans la carte ; Échap la ferme.
+        source.Select(0, 0);
+        Click(source.AssistantItemsAt(inSecond)[^1]);
+        TestShell.Flush();
+        Assert.IsTrue(card.FreePanel.IsVisible && card.FreeBox.IsVisible && !card.FreeSendButton.IsEnabled);
+        card.FreeBox.Text = "En deux phrases";
+        TestShell.Flush();
+        Assert.IsTrue(card.FreeSendButton.IsEnabled);
+        scene.Capture("assistant-passage-libre-1280-clair");
+        card.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, PresentationSource.FromVisual(card)!, 0, System.Windows.Input.Key.Escape) { RoutedEvent = System.Windows.Input.Keyboard.PreviewKeyDownEvent });
+        Assert.IsFalse(scene.Assistant.IsOnPassage);
+        card.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, PresentationSource.FromVisual(card)!, 0, System.Windows.Input.Key.Escape) { RoutedEvent = System.Windows.Input.Keyboard.PreviewKeyDownEvent });
+
+        // Une panne se dit dans la carte, avec « Réessayer ».
+        Click(source.AssistantItemsAt(inSecond)[0]);
+        UiThread.Until(() => scene.Engine.Asked.Count == 2);
+        scene.Engine.Answers(AssistantAnswer.Failed(AssistantFailure.Offline));
+        TestShell.Flush();
+        Assert.IsTrue(card.FailedPanel.IsVisible && card.RetryButton.IsVisible && card.FailedCancelButton.IsVisible);
+        Assert.AreEqual(AssistantText.FailureTitle(AssistantFailure.Offline), card.ProblemLine.Text);
+        scene.Capture("assistant-passage-panne-1280-clair");
+
+        // Quitter l'écriture referme la carte.
+        scene.Page.ToggleWritingCommand.Execute(null);
+        UiThread.Until(() => !scene.Page.IsWriting);
+        Assert.IsFalse(scene.Assistant.IsOnPassage || scene.Page.ShowsAssistantPassage);
+    }
+
+    [STATestMethod]
+    public void The_first_sending_of_a_passage_goes_through_the_same_window()
+    {
+        using var scene = new Scene(1280, ThemeKind.Light, silent: false, sheet: Routing);
+        var source = scene.SheetPage.EditorView.Source;
+
+        Click(source.AssistantItemsAt(Routing.IndexOf("router-on-a-stick", StringComparison.Ordinal))[1]);
+        UiThread.Until(() => scene.Assistant.IsConfirming);
+        TestShell.Flush();
+        Assert.IsFalse(scene.SheetPage.AssistantPassage.IsVisible || scene.SheetPage.ConfirmFoldersRow.IsVisible);
+        Assert.AreEqual(AssistantText.ConfirmPassage(scene.Page.Reading!.Title), scene.Assistant.ConfirmSheet);
+        scene.Capture("assistant-passage-premier-envoi-1280-clair");
+        scene.SheetPage.AssistantConfirm.Close(DialogChoice.Primary);
+        UiThread.Until(() => scene.Engine.Asked.Count == 1);
+        TestShell.Flush();
+        Assert.IsTrue(scene.SheetPage.AssistantPassage.IsVisible && scene.Assistant.IsAskingPassage);
+        StringAssert.StartsWith(scene.Engine.Asked.Single().Content, "Action : simplifier le passage", StringComparison.Ordinal);
+    }
+
     [STATestMethod]
     public void The_code_editor_replaces_an_excerpt_as_one_typing()
     {

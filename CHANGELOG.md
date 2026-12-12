@@ -33,6 +33,14 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   défait), « Annuler » ne touche à rien. Schémas, blocs de code, tableaux, images et lexique ne sont jamais récrits, même
   si l'assistant y a touché. Un bloc auquel tient un passage est gardé au départ, avec un avertissement. En fenêtre
   étroite, une carte par bloc avec « Avant / Après ». Ses consignes se règlent dans les Paramètres (« Réécrire la fiche »).
+- Assistant, sur un passage choisi (rangée 47B) : en Écrire, le clic droit du texte gagne une entrée « Assistant », et
+  Ctrl+Espace ouvre les mêmes actions : reformuler, simplifier, développer, corriger l'orthographe, masquer l'essentiel,
+  définir ce mot (pour un à trois mots) et une demande libre. Sans sélection, l'action vise le paragraphe du curseur.
+  Seuls le passage et son paragraphe partent, jamais la fiche entière ; la première fois dans un coffre, la fenêtre
+  d'avant l'envoi le montre. La réponse se pose dans une carte sous le texte, qui reste visible au-dessus :
+  « Remplacer » écrit à la place (Ctrl+Z l'annule), « Insérer dessous » garde les deux, « Autre version » redemande,
+  « Annuler » ou Échap ferme. Une définition va au lexique de la fiche. Pendant l'attente : « Arrêter ». Rien dans un
+  bloc de code. Les deux éditeurs (mis en forme et Markdown) l'offrent.
 - Assistant, découper et ranger (rangée 48B) : un troisième choix dans le volet. L'assistant lit la fiche, la liste de
   ses parties et les noms des dossiers du coffre (jamais les titres ni le texte des autres fiches ; la fenêtre du premier
   envoi le dit, avec leur nombre), et propose des fiches faites de parties entières, chacune avec un titre et un dossier.

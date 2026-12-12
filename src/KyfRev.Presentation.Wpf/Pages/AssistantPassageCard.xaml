@@ -1,0 +1,56 @@
+<UserControl x:Class="KyfRev.Presentation.Wpf.Pages.AssistantPassageCard"
+             x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:kyf="clr-namespace:KyfRev.DesignSystem.Controls;assembly=KyfRev.DesignSystem"
+             xmlns:pages="clr-namespace:KyfRev.Presentation.Wpf.Pages"
+             Focusable="False" AutomationProperties.Name="{x:Static pages:AssistantText.PassageCard}">
+  <UserControl.Resources>
+    <BooleanToVisibilityConverter x:Key="Visible" />
+  </UserControl.Resources>
+  <!-- La réponse de l'assistant sur un passage choisi (rangée 47B) : sous le texte, qui reste visible au-dessus pour comparer. -->
+  <Border Background="{DynamicResource Kyf.Brush.SurfaceAlt}" BorderBrush="{DynamicResource Kyf.Brush.Divider}" BorderThickness="1" CornerRadius="{DynamicResource Kyf.Radius.Card}" Padding="14,10,14,12">
+    <DockPanel>
+      <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+        <TextBlock Text="{x:Static kyf:Icons.Assistant}" FontFamily="{DynamicResource Kyf.Font.Icons}" Foreground="{DynamicResource Kyf.Brush.Primary}" VerticalAlignment="Center" Margin="0,0,8,0" />
+        <TextBlock x:Name="TitleLine" Text="{Binding PassageTitle}" Style="{DynamicResource Kyf.Text.BodyStrong}" VerticalAlignment="Center" />
+      </StackPanel>
+      <!-- « Demander autre chose… » : la demande s'écrit ici, Entrée l'envoie. -->
+      <DockPanel x:Name="FreePanel" Visibility="{Binding IsWritingPassage, Converter={StaticResource Visible}}">
+        <WrapPanel DockPanel.Dock="Bottom" Margin="0,10,0,-6">
+          <Button x:Name="FreeSendButton" Content="{x:Static pages:AssistantText.Send}" Style="{DynamicResource Kyf.Button.Primary}" Command="{Binding SendFreeCommand}" IsDefault="True" Margin="0,0,8,6" />
+          <Button x:Name="FreeCancelButton" Content="{x:Static pages:AssistantText.CancelPassage}" Command="{Binding CancelPassageCommand}" Margin="0,0,0,6" />
+        </WrapPanel>
+        <TextBox x:Name="FreeBox" HorizontalAlignment="Stretch" Text="{Binding PassageFree, UpdateSourceTrigger=PropertyChanged}" MaxLength="500" TextWrapping="Wrap" VerticalContentAlignment="Top" MinHeight="40" MaxHeight="90"
+                 VerticalScrollBarVisibility="Auto" AutomationProperties.Name="{x:Static pages:AssistantText.FreeBox}" kyf:Field.Placeholder="{x:Static pages:AssistantText.FreeBox}" />
+      </DockPanel>
+      <StackPanel x:Name="AskingPanel" Visibility="{Binding IsAskingPassage, Converter={StaticResource Visible}}">
+        <TextBlock Text="{x:Static pages:AssistantText.PassageAsking}" Style="{DynamicResource Kyf.Text.Body}" TextWrapping="Wrap" />
+        <ProgressBar IsIndeterminate="{Binding IsAskingPassage}" Margin="0,10,0,10" AutomationProperties.Name="{x:Static pages:AssistantText.PassageAsking}" />
+        <Button x:Name="StopButton" Content="{x:Static pages:AssistantText.Stop}" Command="{Binding StopPassageCommand}" HorizontalAlignment="Left" />
+      </StackPanel>
+      <DockPanel x:Name="FailedPanel" Visibility="{Binding IsPassageFailed, Converter={StaticResource Visible}}">
+        <WrapPanel DockPanel.Dock="Bottom" Margin="0,10,0,-6">
+          <Button x:Name="RetryButton" Content="{x:Static pages:AssistantText.Retry}" Command="{Binding AnotherVersionCommand}" Margin="0,0,8,6" />
+          <Button x:Name="FailedCancelButton" Content="{x:Static pages:AssistantText.CancelPassage}" Command="{Binding CancelPassageCommand}" Margin="0,0,0,6" />
+        </WrapPanel>
+        <StackPanel>
+          <TextBlock x:Name="ProblemLine" Text="{Binding PassageProblem}" Style="{DynamicResource Kyf.Text.BodyStrong}" TextWrapping="Wrap" />
+          <TextBlock Text="{Binding PassageProblemHelp}" Style="{DynamicResource Kyf.Text.Secondary}" TextWrapping="Wrap" Margin="0,4,0,0" />
+        </StackPanel>
+      </DockPanel>
+      <DockPanel x:Name="AnswerPanel" Visibility="{Binding IsPassageAnswered, Converter={StaticResource Visible}}">
+        <WrapPanel DockPanel.Dock="Bottom" Margin="0,10,0,-6">
+          <Button x:Name="ReplaceButton" Content="{Binding PassageAcceptLabel}" Style="{DynamicResource Kyf.Button.Primary}" Command="{Binding ReplacePassageCommand}" Margin="0,0,8,6" />
+          <Button x:Name="InsertBelowButton" Content="{x:Static pages:AssistantText.InsertBelow}" Command="{Binding InsertBelowCommand}" Margin="0,0,8,6"
+                  Visibility="{Binding CanInsertBelow, Converter={StaticResource Visible}}" />
+          <Button x:Name="AnotherButton" Content="{x:Static pages:AssistantText.AnotherVersion}" Command="{Binding AnotherVersionCommand}" Margin="0,0,8,6" />
+          <Button x:Name="CancelButton" Content="{x:Static pages:AssistantText.CancelPassage}" Style="{DynamicResource Kyf.Button.Subtle}" Command="{Binding CancelPassageCommand}" Margin="0,0,0,6" />
+        </WrapPanel>
+        <ScrollViewer x:Name="AnswerScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" MaxHeight="150">
+          <TextBlock x:Name="AnswerLine" pages:AssistantPane.Marked="{Binding PassageAnswer}" FontSize="{DynamicResource Kyf.FontSize.Body}" Foreground="{DynamicResource Kyf.Brush.Text}" TextWrapping="Wrap" />
+        </ScrollViewer>
+      </DockPanel>
+    </DockPanel>
+  </Border>
+</UserControl>

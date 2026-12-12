@@ -85,7 +85,7 @@ import {
   VueExercice,
 } from "./carte-exercice";
 import { motAutour } from "./correcteur";
-import { echangeDExtrait } from "./extrait";
+import { echangeDExtrait, passageDe } from "./extrait";
 import { depuisMarkdown, type Origine, trancheBrute, trancheCollee, versMarkdown } from "./markdown";
 import { type ApparenceImage, changerTitre, lireTitre } from "./image";
 import { ecritCadre, type Proportions, PROPORTIONS, RognageEnCours } from "./rognage";
@@ -186,6 +186,8 @@ export type Reactions = {
   clavierlien: (touche: string) => boolean;
   /** Clic droit : le menu est natif. Il vise un dessin, une image, la marque d'un saut de page, un exercice, ou le texte. */
   onmenu: (dessin: DessinVise | null, image: ImageVisee | null, marque: MarqueVisee | null, exercice?: number | null) => void;
+  /** Ctrl+Espace : les actions de l'assistant sur la sélection, ou sur le paragraphe du curseur. */
+  onassistant: () => void;
   /** Entrée sur l'exercice choisi : ouvrir ses réglages (l'onglet Exercice). */
   onreglerexercice: () => void;
   /** Le dessin d'un bloc : un SVG, ou une image ; ni l'un ni l'autre : il ne se dessine pas. */
@@ -1091,6 +1093,10 @@ export class EditeurVisuel {
           ArrowDown: caseVoisine(1),
           "Shift-Enter": sautDeLigne,
           "Mod-Enter": sautDeLigne,
+          "Mod-Space": () => {
+            r.onassistant();
+            return true;
+          },
           Tab: chainCommands(retraitDuCode(1), tabulation(1)),
           "Shift-Tab": chainCommands(retraitDuCode(-1), tabulation(-1)),
           // Comme dans Word : la casse suivante (minuscules, CAPITALES…).
@@ -1864,6 +1870,14 @@ export class EditeurVisuel {
     const ou = Math.min(echange.de + 1, tr.doc.content.size);
     this.vue.dispatch(tr.setSelection(Selection.near(tr.doc.resolve(ou))).scrollIntoView());
     return true;
+  }
+
+  /**
+   * Le passage visé, pour l'assistant : le Markdown de la sélection quand elle tient dans un seul bloc de texte, et celui
+   * des blocs de premier niveau qu'elle touche, tels que la fiche les écrit. Rien dans du code, un dessin ou une image.
+   */
+  passageVise(): { selection: string | null; paragraph: string | null } {
+    return passageDe(this.vue.state.doc, this.origine, this.vue.state.selection.from, this.vue.state.selection.to);
   }
 
   /** Le mot sous le curseur, pour le correcteur, et où se trouve le curseur. */
