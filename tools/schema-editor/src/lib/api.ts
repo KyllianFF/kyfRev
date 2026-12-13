@@ -199,6 +199,11 @@ export const api = {
   /** « Joindre un fichier… » : la fenêtre de Windows, puis le fichier joint ; rien s'il n'est pas choisi. */
   joindreFichierConfig: (schema: string, equipement: string) => appeler<ConfigJointe | null>("joindreFichierConfig", schema, equipement),
   lireConfig: (schema: string, equipement: string, nom: string) => appeler<string>("lireConfig", schema, equipement, nom),
+  /**
+   * Le mode présentation (53B) : la fenêtre de l'application passe en plein écran, sans barre de titre ni menu, puis
+   * revient comme elle était. Sans réponse de l'application, le plan se présente dans la fenêtre telle qu'elle est.
+   */
+  presenterSchema: (presente: boolean) => appeler<null>("presenterSchema", presente),
   /** Les fiches du coffre qui citent ce schéma, avec leur texte, pour l'annexe d'un dossier technique (35A). */
   fichesDuSchema: (schema: string) => appeler<{ titre: string; corps: string }[]>("fichesDuSchema", schema),
   /**

@@ -3,7 +3,8 @@
 
   // Ce qu'une feuille sortie porte en plus du plan (52E) : le cartouche et la légende, deux cases ; et « Établi par », vide
   // tant qu'on ne l'a pas saisi. La même rangée sert à « Exporter… » et à « Imprimer… ».
-  let { feuille = $bindable(), groupe }: { feuille: Feuille; groupe: string } = $props();
+  // « Fond clair » (53B) ne se propose que pour une image : une feuille imprimée est toujours claire.
+  let { feuille = $bindable(), groupe, couleurs = false }: { feuille: Feuille; groupe: string; couleurs?: boolean } = $props();
 </script>
 
 <fieldset class="feuille" data-feuille>
@@ -26,6 +27,16 @@
     </label>
   {/if}
 </fieldset>
+{#if couleurs}
+  <fieldset class="feuille" data-couleurs>
+    <legend>Couleurs</legend>
+    <label class="case">
+      <input type="checkbox" name="{groupe}-fond-clair" checked={feuille.clair !== false} onchange={(e) => (feuille.clair = e.currentTarget.checked)} />
+      <span class="nom">Fond clair, pour l'impression</span>
+      <span class="aide">Décoché : l'image sort dans le thème à l'écran.</span>
+    </label>
+  </fieldset>
+{/if}
 
 <style>
   .feuille {

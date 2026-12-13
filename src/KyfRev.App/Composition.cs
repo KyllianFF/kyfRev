@@ -418,6 +418,7 @@ internal static class Composition
                 provider.GetRequiredService<KyfRev.Presentation.Wpf.Printing.IPrintService>())
             {
                 IsEncrypted = () => provider.GetRequiredService<VaultUseCases>().State().Encrypted,
+                Present = shell.Present,
                 LinkedSheets = id => SchemasPageViewModel.SheetsCiting(schemas, provider.GetRequiredService<SheetUseCases>(), id),
                 Sheets = provider.GetRequiredService<SheetUseCases>(),
                 Assistant = new SchemaAssistantViewModel(

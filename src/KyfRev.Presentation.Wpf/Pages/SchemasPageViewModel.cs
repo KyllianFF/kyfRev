@@ -99,6 +99,8 @@ public sealed partial class SchemasPageViewModel : ObservableObject, ILeaving, I
     /// <summary>Ferme l'îlot : le moteur web s'est arrêté, ou la vue n'en a plus besoin. La vue en ouvrira un autre.</summary>
     internal void CloseIsland()
     {
+        // Un îlot fermé en pleine présentation ne dira plus de la quitter : la fenêtre revient d'elle-même.
+        Present?.Invoke(false);
         Island?.Dispose();
         Island = null;
     }
@@ -168,6 +170,7 @@ public sealed partial class SchemasPageViewModel : ObservableObject, ILeaving, I
         MemoryOutcome = recall => _memoryRecall = recall,
         OpenSheetAt = (sheet, start, end) => _opener.OpenSheetAt(sheet, start, end),
         PickImage = () => PickImageFile(),
+        Present = Present,
         Assistant = Assistant,
     };
 
@@ -189,6 +192,12 @@ public sealed partial class SchemasPageViewModel : ObservableObject, ILeaving, I
 
     /// <summary>Ce qui copie l'image d'un schéma : le presse-papiers de Windows, sauf dans les essais.</summary>
     internal Action<byte[]> CopyImage { get; init; } = ToClipboard;
+
+    /// <summary>
+    /// Le mode présentation d'un schéma (53B) : la fenêtre passe en plein écran, sans barre de titre ni menu, puis revient comme
+    /// elle était. Rien : le schéma se présente dans la fenêtre telle qu'elle est.
+    /// </summary>
+    public Action<bool>? Present { get; init; }
 
     /// <summary>Dit si le coffre ouvert est chiffré : l'îlot prévient alors que ce qui sort d'un schéma est en clair. Rien : il ne prévient pas.</summary>
     public Func<bool>? IsEncrypted { get; init; }
@@ -235,6 +244,7 @@ public sealed partial class SchemasPageViewModel : ObservableObject, ILeaving, I
     /// <summary>L'éditeur fermé : retour à la vue d'où il a été ouvert, puis l'issue d'une reconstruction, s'il y en a une.</summary>
     private void EditorClosed()
     {
+        Present?.Invoke(false);
         var (back, outcome, recall) = (_back, _memoryOutcome, _memoryRecall);
         (_back, _memoryOutcome, _memoryRecall) = (null, null, null);
         back?.Invoke();

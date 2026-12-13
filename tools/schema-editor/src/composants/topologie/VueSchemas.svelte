@@ -53,6 +53,7 @@
     coffreChiffre,
     dureeAnnonce,
     estImage,
+    estPdf,
     estVide,
     exporterSchema,
     exporterSchemas,
@@ -635,6 +636,8 @@
     sortir(async () => {
       const schema = await schemaDuCoffre(s.id);
       if (estImage(format) && estVide(schema)) return "Ce schéma est vide : rien à exporter en image.";
+      // Le PDF (53B) passe par la fenêtre « Imprimer » : on y choisit l'imprimante PDF de Windows.
+      if (estPdf(format)) return imprimerSchema(schema, vueDeSortie(s), pageDeSortie(s), { ...feuille, clair: true });
       const chemin = await exporterSchema(schema, format, vueDeSortie(s), icones, pageDeSortie(s), feuille);
       return chemin ? `Schéma exporté vers ${chemin}` : null;
     }, "Export impossible : ");

@@ -8,6 +8,19 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 ## [Non publié]
 
 ### Ajouté
+- Schémas, mode présentation (planche 53B) : « Présenter » dans l'en-tête (sous « Plus » en fenêtre étroite), ou la touche
+  F. Le plan reste seul à l'écran, la fenêtre de kyfRev passe en plein écran sans barre de titre ni menu ; Échap ou F
+  ramène tout. Rien ne se modifie : glisser et la molette déplacent la vue, ← et → changent de page, un clic sur un
+  équipement dit son nom, son adresse et son rôle, le clic droit propose « Simuler une panne ». Le cartouche de l'export
+  se pose en haut à droite, la légende se montre avec L, les câbles font 2 px au moins et les noms sont un cran plus
+  gros. Une pilule en bas change de vue : Physique, Logique et VLAN, et « Sécurité », la vue physique avec les pastilles
+  de la revue (un clic sur une pastille dit le point en une phrase). La vue du schéma, elle, ne change pas. En fenêtre
+  étroite, les vues deviennent une liste. En mode simplifié, la pilule ne propose pas de changer de vue.
+  Quand le schéma a plusieurs pages, la pilule commence par une bascule : page précédente, le nom de la page et son
+  rang, page suivante ; au bout, la flèche s'éteint. En fenêtre étroite, il n'en reste que les flèches et le rang.
+- Schémas, « Exporter… » (planche 53B) : une case « Fond clair, pour l'impression », cochée au départ ; décochée, l'image
+  PNG ou SVG sort dans le thème à l'écran, sur son fond. Et un format PDF, qui ouvre la fenêtre « Imprimer » : on y
+  choisit l'imprimante PDF de Windows, une page par feuille (un schéma à la fois).
 - Schémas, « Espacer » et « Resserrer » (planche 53D) : deux boutons au bas du plan, deux entrées du menu « Réorganiser »
   (et de « Plus » en fenêtre étroite). Tout s'écarte du centre de 18 % : les distances changent, pas les tailles, et les
   alignements sont gardés. Sur les équipements choisis s'il y en a au moins deux, sinon sur toute la page. Les zones

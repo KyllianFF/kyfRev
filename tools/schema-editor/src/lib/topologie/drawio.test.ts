@@ -139,8 +139,8 @@ describe("draw.io : la table des formes", () => {
 });
 
 describe("draw.io : l'export", () => {
-  it("est un format à part, entre l'image SVG et le modèle complet, qui n'est pas une image", () => {
-    expect(FORMATS_EXPORT.map((f) => f.valeur)).toEqual(["png", "svg", "drawio", "json"]);
+  it("est un format à part, entre les images et le modèle complet, qui n'est pas une image", () => {
+    expect(FORMATS_EXPORT.map((f) => f.valeur)).toEqual(["png", "svg", "pdf", "drawio", "json"]);
     expect(estImage("drawio")).toBe(false);
     expect(estImage("svg")).toBe(true);
   });

@@ -632,7 +632,7 @@ public sealed partial class SchemasPageTests
         RightClickUntilMenu(scene, "li.carte", 60, 60);
         scene.Script("[...document.querySelectorAll('.menu [role=menuitem]')].find((entree) => entree.textContent.includes('Exporter')).click()");
         scene.WaitFor("document.querySelector('dialog[open] input[type=radio]') !== null");
-        Assert.AreEqual("4", scene.Script("document.querySelectorAll('dialog[open] input[type=radio]').length"));
+        Assert.AreEqual("5", scene.Script("document.querySelectorAll('dialog[open] input[type=radio]').length"));
         Assert.AreEqual("true", scene.Script("document.querySelector('dialog[open] .en-clair') === null"), "un coffre en clair : rien à dire de l'export");
         scene.Script("(() => { const svg = [...document.querySelectorAll('dialog[open] input[type=radio]')].find((choix) => choix.value === 'svg'); svg.click(); document.querySelector('dialog[open] form').requestSubmit(); })()");
         UiThread.Until(() => Directory.Exists(folder) && Directory.GetFiles(folder, "*.svg").Length == 1, TimeSpan.FromSeconds(30));

@@ -1,6 +1,6 @@
 // Sorties d'un schéma réseau (D40, D39) : export (PNG, SVG, draw.io, JSON), partage (l'image va dans le
 // presse-papiers) et impression. L'éditeur, la liste des schémas et le détail d'un schéma s'en servent.
-// Ce qui sort est toujours clair, avec sa légende, quel que soit le thème de l'écran.
+// Ce qui sort est clair, avec sa légende, quel que soit le thème de l'écran ; une image peut aussi sortir dans ce thème (53B).
 
 import { api } from "../api";
 import { type Cartouche, dessinerSchema } from "./dessin";
@@ -11,15 +11,19 @@ import type { Schema, Vue } from "./modele";
 import { aPlusieursPages, equipementsParPage, nomDeLaPage, pagesDe, pageValide } from "./pages";
 import { vue as vueDe } from "./vues";
 
-export type FormatExport = "png" | "svg" | "drawio" | "json";
+export type FormatExport = "png" | "svg" | "pdf" | "drawio" | "json";
 
 /** Les formats proposés à l'export ; une image demande un schéma qui a au moins un équipement. */
 export const FORMATS_EXPORT: { valeur: FormatExport; nom: string; aide: string; image: boolean }[] = [
   { valeur: "png", nom: "Image PNG", aide: "Pour un message, un document ou une fiche.", image: true },
   { valeur: "svg", nom: "Image SVG", aide: "Vectorielle : nette à toute taille.", image: true },
+  { valeur: "pdf", nom: "PDF", aide: "Par la fenêtre « Imprimer » : choisissez-y l'imprimante PDF de Windows. Une page par feuille.", image: true },
   { valeur: "drawio", nom: "draw.io", aide: "À retoucher dans draw.io, ou dans Visio en passant par draw.io.", image: false },
   { valeur: "json", nom: "Modèle complet", aide: "JSON, à réimporter dans kyfRev.", image: false },
 ];
+
+/** Le PDF (53B) ne s'écrit pas ici : il passe par la fenêtre « Imprimer » de l'application, comme le dossier technique. */
+export const estPdf = (format: FormatExport): boolean => format === "pdf";
 
 /** Un format d'image : il demande un schéma qui a au moins un équipement, et sort tel qu'on le voit. */
 export const estImage = (format: FormatExport): boolean => FORMATS_EXPORT.some((f) => f.valeur === format && f.image);
@@ -89,16 +93,43 @@ export function echellePng(largeur: number, hauteur: number): number {
 /** Les couleurs du thème remplacées par leur valeur claire par défaut : le SVG ne dépend plus de la page. */
 export const couleursClaires = (svg: string): string => svg.replace(/var\(--[\w-]+,\s*([^)]+)\)/g, "$1");
 
+/** La valeur d'une couleur du thème à l'écran ; vide si la page ne la définit pas. */
+export type LireCouleur = (nom: string) => string;
+const couleurALEcran: LireCouleur = (nom) => {
+  const racine = globalThis.document?.documentElement;
+  return racine ? globalThis.getComputedStyle(racine).getPropertyValue(nom).trim() : "";
+};
+
+/**
+ * Les couleurs du thème remplacées par celles de l'écran (53B, « Fond clair » décoché) : l'image sort telle qu'on la voit,
+ * sur le fond du thème. Une couleur que la page ne définit pas garde sa valeur claire.
+ */
+export function couleursDuTheme(svg: string, lire: LireCouleur = couleurALEcran): string {
+  const peint = svg.replace(/var\((--[\w-]+),\s*([^)]+)\)/g, (_tout, nom: string, defaut: string) => lire(nom) || defaut);
+  const fond = lire("--fond") || "#ffffff";
+  return peint.replace(
+    /^(<svg\b[^>]*\sviewBox="(-?[\d.]+) (-?[\d.]+) ([\d.]+) ([\d.]+)"[^>]*>)/,
+    (_tout, balise: string, x: string, y: string, largeur: string, hauteur: string) =>
+      `${balise}<rect data-fond="" x="${x}" y="${y}" width="${largeur}" height="${hauteur}" fill="${fond}"/>`,
+  );
+}
+
 /**
  * Ce qu'une feuille sortie porte en plus du plan (52E) : son cartouche, sa légende. Ni l'un ni l'autre n'est un objet du
  * plan : ils se posent dans la bande du bas au moment de l'export ou de l'impression. « Établi par » est vide tant qu'on
  * ne l'a pas saisi : aucun nom n'est écrit sans son auteur.
  */
-export type Feuille = { cartouche: boolean; legende: boolean; etabliPar: string };
+export type Feuille = {
+  cartouche: boolean;
+  legende: boolean;
+  etabliPar: string;
+  /** « Fond clair, pour l'impression » (53B) : coché sans qu'on le dise ; décoché, l'image sort dans le thème à l'écran. */
+  clair?: boolean;
+};
 /** Une image exportée : sa légende, comme toujours ; le cartouche se demande. */
-export const FEUILLE_IMAGE: Feuille = { cartouche: false, legende: true, etabliPar: "" };
+export const FEUILLE_IMAGE: Feuille = { cartouche: false, legende: true, etabliPar: "", clair: true };
 /** Une feuille imprimée : cartouche et légende. */
-export const FEUILLE_IMPRESSION: Feuille = { cartouche: true, legende: true, etabliPar: "" };
+export const FEUILLE_IMPRESSION: Feuille = { cartouche: true, legende: true, etabliPar: "", clair: true };
 
 const CLE_ETABLI_PAR = "kyfrev.schemas.etabli-par";
 export const ETABLI_PAR_MAX = 60;
@@ -140,11 +171,12 @@ export function cartoucheDe(schema: Schema, vue: Vue | undefined, page: string |
 }
 
 /**
- * SVG autonome d'un schéma : couleurs claires, et ce que `feuille` demande (la légende, sans plus de précision). Sans
- * `vue`, celle du schéma ; sans `page`, sa première page.
+ * SVG autonome d'un schéma : couleurs claires (ou celles de l'écran, « Fond clair » décoché), et ce que `feuille` demande
+ * (la légende, sans plus de précision). Sans `vue`, celle du schéma ; sans `page`, sa première page.
  */
-export function svgAutonome(schema: Schema, vue?: Vue, page?: string, feuille: Feuille = FEUILLE_IMAGE, jour?: Date): string {
-  return couleursClaires(
+export function svgAutonome(schema: Schema, vue?: Vue, page?: string, feuille: Feuille = FEUILLE_IMAGE, jour?: Date, lire?: LireCouleur): string {
+  const peindre = feuille.clair === false ? (svg: string) => couleursDuTheme(svg, lire) : couleursClaires;
+  return peindre(
     dessinerSchema(schema, {
       ...(vue ? { vue } : {}),
       legende: feuille.legende,
@@ -223,6 +255,7 @@ export async function exporterSchema(
   page?: string,
   feuille?: Feuille,
 ): Promise<string | null> {
+  if (estPdf(format)) throw new Error("Le PDF passe par la fenêtre « Imprimer ».");
   const dossier = await api.choisirDossier("Dossier où enregistrer l'export du schéma");
   if (!dossier) return null;
   const titre = estImage(format) ? titreDeLaSortie(schema, page) : schema.titre;
@@ -261,6 +294,7 @@ export async function exporterSchemas(
   icones?: IconesDrawio,
   feuille?: Feuille,
 ): Promise<{ dossier: string; ecrits: number; sautes: number } | null> {
+  if (estPdf(format)) throw new Error("Le PDF se fait un schéma à la fois.");
   const dossier = await api.choisirDossier("Dossier où enregistrer l'export des schémas");
   if (!dossier) return null;
   let ecrits = 0;
