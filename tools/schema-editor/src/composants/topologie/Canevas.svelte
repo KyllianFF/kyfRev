@@ -742,6 +742,14 @@
     };
   }
 
+  /** Cadre le schéma entier, seulement si une partie du dessin est sortie de la vue (après « Espacer », 53D). */
+  export function voirSiDeborde(): void {
+    if (schema.equipements.length === 0 || largeur <= 0 || hauteur <= 0) return;
+    const dessin = cadreDuSchema(schema);
+    const [droite, bas] = [camera.x + largeur / camera.zoom, camera.y + hauteur / camera.zoom];
+    if (dessin.x < camera.x || dessin.y < camera.y || dessin.x + dessin.largeur > droite || dessin.y + dessin.hauteur > bas) toutVoir();
+  }
+
   /** Cadre le schéma entier. */
   export function toutVoir(): void {
     if (schema.equipements.length + schema.groupes.length + schema.annotations.length === 0) {

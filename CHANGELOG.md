@@ -8,6 +8,14 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 ## [Non publié]
 
 ### Ajouté
+- Schémas, « Espacer » et « Resserrer » (planche 53D) : deux boutons au bas du plan, deux entrées du menu « Réorganiser »
+  (et de « Plus » en fenêtre étroite). Tout s'écarte du centre de 18 % : les distances changent, pas les tailles, et les
+  alignements sont gardés. Sur les équipements choisis s'il y en a au moins deux, sinon sur toute la page. Les zones
+  suivent, place et taille ; les notes et les textes suivent leur place ; les coudes et la courbure des câbles réglés à
+  la main suivent le même écart. Un équipement verrouillé reste en place, et la consigne le dit. « Resserrer » est
+  l'inverse exact : Espacer puis Resserrer rend le plan ; il se grise quand deux équipements se toucheraient. Le plan
+  glisse en 220 ms (d'un coup en animations réduites) et se recadre s'il sort de la vue ; un seul Ctrl+Z défait le
+  geste. Les places gardent désormais leurs décimales dans le fichier du schéma.
 - Assistant, socle (rangée 47D) : un onglet « Assistant » dans les Paramètres. Éteint au départ ; tant qu'il l'est, kyfRev
   n'envoie jamais rien. Il répond par le programme Claude Code installé sur ce poste, avec le compte auquel vous vous y
   êtes connecté vous-même : kyfRev ne voit ni compte ni mot de passe, et le lance sans aucun outil (il ne lit aucun

@@ -93,11 +93,16 @@ const entier = (valeur: unknown, min: number, max: number): number | undefined =
 const parmi = <T extends string>(valeur: unknown, permis: { valeur: T }[]): T | undefined =>
   permis.find((p) => p.valeur === valeur)?.valeur;
 const booleen = (valeur: unknown): true | undefined => (valeur === true ? true : undefined);
+/**
+ * Une place, au millionième : « Espacer » (53D) garde les décimales, pour que les alignements restent parfaits et que
+ * « Resserrer » rende le plan. Une place posée à la souris est entière, et le reste.
+ */
+const millionieme = (n: number) => Math.round(n * 1e6) / 1e6;
 const point = (valeur: unknown): Point => {
   const brut = (typeof valeur === "object" && valeur !== null ? valeur : {}) as Brut;
   return {
-    x: Math.round(nombre(brut.x, -COORDONNEE_MAX, COORDONNEE_MAX) ?? 0),
-    y: Math.round(nombre(brut.y, -COORDONNEE_MAX, COORDONNEE_MAX) ?? 0),
+    x: millionieme(nombre(brut.x, -COORDONNEE_MAX, COORDONNEE_MAX) ?? 0),
+    y: millionieme(nombre(brut.y, -COORDONNEE_MAX, COORDONNEE_MAX) ?? 0),
   };
 };
 const points = (valeur: unknown): Point[] => (Array.isArray(valeur) ? valeur.slice(0, 64).map(point) : []);

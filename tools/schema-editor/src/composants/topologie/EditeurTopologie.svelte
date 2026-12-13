@@ -8,6 +8,7 @@
 </script>
 
 <script lang="ts">
+  import { appliquerEspacement, espacement, peutResserrer, RAPPORT_ESPACER, texteDeLEspacement } from "../../lib/topologie/espacer";
   import { appliquerReorganisation, reorganiser, texteDeLaReorganisation } from "../../lib/topologie/reorganiser";
   import { pointsCritiques } from "../../lib/topologie/regles";
   import { decrireSchema } from "../../lib/topologie/revue";
@@ -18,9 +19,11 @@
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import Workflow from "@lucide/svelte/icons/workflow";
   import Grid3x3 from "@lucide/svelte/icons/grid-3x3";
+  import Expand from "@lucide/svelte/icons/expand";
   import Eye from "@lucide/svelte/icons/eye";
   import Hand from "@lucide/svelte/icons/hand";
   import Search from "@lucide/svelte/icons/search";
+  import Shrink from "@lucide/svelte/icons/shrink";
   import MapIcone from "@lucide/svelte/icons/map";
   import Maximize from "@lucide/svelte/icons/maximize";
   import Redo2 from "@lucide/svelte/icons/redo-2";
@@ -495,6 +498,48 @@
     }
     editeur.agir((s) => appliquerReorganisation(s, reorganisation), dit + texteDeLaReorganisation(reorganisation));
     requestAnimationFrame(() => canevas?.toutVoir());
+  }
+
+  // --- Espacer, resserrer (53D) : tout s'écarte du centre de 18 %, ou y revient ; les tailles ne changent pas. ---
+  const DUREE_ESPACEMENT = 220;
+  const peutEspacer = $derived(!editeur.fige && espacement(editeur.schema, editeur.pageMontree, editeur.selection, RAPPORT_ESPACER) !== null);
+  const peutSeResserrer = $derived(!editeur.fige && peutResserrer(editeur.schema, editeur.pageMontree, editeur.selection));
+  let glissementDEspacement = 0;
+
+  function espacerLaPage(rapport: number) {
+    menu = null;
+    const page = editeur.pageMontree;
+    const plan = espacement(editeur.schema, page, editeur.selection, rapport);
+    if (!plan || (rapport < 1 && !peutSeResserrer)) {
+      editeur.annonce = plan ? "Resserrer ferait se toucher deux équipements : rien n'a bougé." : "Rien à espacer : il faut au moins deux équipements non verrouillés sur cette page.";
+      return;
+    }
+    const depart = $state.snapshot(editeur.schema) as Schema;
+    const annonce = texteDeLEspacement(plan);
+    if (!editeur.agir((s) => appliquerEspacement(s, page, plan), annonce)) return;
+    editeur.annulable = annonce;
+    const reduit = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduit) {
+      requestAnimationFrame(() => canevas?.voirSiDeborde());
+      return;
+    }
+    // Le geste est écrit ; le plan le montre en glissant, par un calque qui part de l'état d'avant.
+    cancelAnimationFrame(glissementDEspacement);
+    const debut = performance.now();
+    const pas = (maintenant: number) => {
+      const t = Math.min(1, (maintenant - debut) / DUREE_ESPACEMENT);
+      if (t >= 1) {
+        editeur.apercu = null;
+        canevas?.voirSiDeborde();
+        return;
+      }
+      const etape = structuredClone(depart);
+      // Départ rapide, arrivée douce.
+      appliquerEspacement(etape, page, plan, 1 + (plan.rapport - 1) * (1 - (1 - t) ** 3));
+      editeur.apercu = { schema: etape, marques: new Map() };
+      glissementDEspacement = requestAnimationFrame(pas);
+    };
+    glissementDEspacement = requestAnimationFrame(pas);
   }
 
   function ouvrirReorganiser() {
@@ -1619,6 +1664,10 @@
               <p class="aide-menu">Rien à réorganiser : il faut au moins deux équipements libres sur cette page.</p>
             {/if}
             <hr />
+            <span class="titre-menu" aria-hidden="true">Sans changer la disposition</span>
+            <button type="button" role="menuitem" data-geste="espacer" title="Tout s'écarte du centre de 18 % : les distances changent, pas les tailles. Sur les équipements choisis s'il y en a au moins deux, sinon sur toute la page." disabled={!peutEspacer} onclick={() => espacerLaPage(RAPPORT_ESPACER)}>Espacer</button>
+            <button type="button" role="menuitem" data-geste="resserrer" title="L'inverse exact d'« Espacer ». Grisé quand deux équipements se toucheraient." disabled={!peutSeResserrer} onclick={() => espacerLaPage(1 / RAPPORT_ESPACER)}>Resserrer</button>
+            <hr />
             <button type="button" role="menuitem" data-geste="decouper-en-pages" title="Propose des pages d'après les rôles des équipements : rien n'est créé avant votre accord" onclick={() => ouvrirDecoupage()}>Découper en pages…</button>
           </div>
         {/if}
@@ -1829,6 +1878,8 @@
               <!-- Sous 1000 px, « Revue » quitte l'en-tête pour ce menu. -->
               <button type="button" role="menuitemcheckbox" aria-checked={revueOuverte} data-menu="revue" onclick={() => ouvrirRevue()}>Revue du schéma</button>
               <button type="button" role="menuitem" data-menu="reorganiser" disabled={editeur.fige} onclick={() => { menu = null; reorganiserLaPage(); }}>Réorganiser</button>
+              <button type="button" role="menuitem" data-menu="espacer" disabled={!peutEspacer} onclick={() => espacerLaPage(RAPPORT_ESPACER)}>Espacer</button>
+              <button type="button" role="menuitem" data-menu="resserrer" disabled={!peutSeResserrer} onclick={() => espacerLaPage(1 / RAPPORT_ESPACER)}>Resserrer</button>
               <button type="button" role="menuitem" data-menu="decouper" disabled={editeur.fige} onclick={() => ouvrirDecoupage()}>Découper en pages…</button>
               <hr />
             {/if}
@@ -1920,6 +1971,8 @@
             <button type="button" class="outil niveau" aria-label="Zoom {Math.round(zoom * 100)} % : revenir à la taille réelle" title="Taille réelle (1)" onclick={() => canevas?.tailleReelle()}>{Math.round(zoom * 100)} %</button>
             <button type="button" class="outil carre" aria-label="Zoom avant" title="Zoom avant (+, Ctrl+molette ou pincer)" onclick={() => canevas?.zoomer(1.25)}><ZoomIn size={16} aria-hidden="true" /></button>
             <button type="button" class="outil carre" aria-label="Tout voir" title="Tout voir (0)" onclick={() => canevas?.toutVoir()}><Maximize size={16} aria-hidden="true" /></button>
+            <button type="button" class="outil carre" data-geste="espacer" aria-label="Espacer" title="Espacer : tout s'écarte du centre de 18 %, sans changer les tailles (les équipements choisis, sinon toute la page)" disabled={!peutEspacer} onclick={() => espacerLaPage(RAPPORT_ESPACER)}><Expand size={16} aria-hidden="true" /></button>
+            <button type="button" class="outil carre" data-geste="resserrer" aria-label="Resserrer" title="Resserrer : l'inverse exact d'« Espacer »" disabled={!peutSeResserrer} onclick={() => espacerLaPage(1 / RAPPORT_ESPACER)}><Shrink size={16} aria-hidden="true" /></button>
             <span class="ancre">
               <button type="button" class="outil carre" aria-expanded={menu === "affichage"} aria-haspopup="true" aria-label="Affichage" title="Ce qui est affiché : ports, VLAN, adresses, noms, annotations, zones" onclick={() => (menu = menu === "affichage" ? null : "affichage")}>
                 <Eye size={16} aria-hidden="true" />
