@@ -119,15 +119,14 @@ public sealed partial class SchemasPageTests
             TestShell.Flush();
         }
         OpenEditor(scene);
+        OpenPages(scene);
         // Les choix retenus vivent sur le poste (le stockage du moteur) : un essai d'avant n'en laisse aucun.
         scene.Script("localStorage.removeItem('kyfrev.schemas.choix-visio')");
         var fits = "(() => { const d = document.querySelector('dialog[open]'); const r = d.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && d.scrollWidth <= d.clientWidth; })()";
         void Import()
         {
-            // À 470 pixels, « Importer… » est sous « Plus ».
-            scene.Script("(() => { const b = [...document.querySelectorAll('dialog.editeur-topologie button')].find((b) => b.textContent.trim() === 'Importer…' && b.getBoundingClientRect().width > 0); if (b) { b.click(); return; } [...document.querySelectorAll('dialog.editeur-topologie button')].find((b) => b.textContent.trim() === 'Plus').click(); })()");
-            scene.WaitFor("document.querySelector('dialog.dialogue-import[open]') !== null || [...document.querySelectorAll('.menu[role=menu] button')].some((b) => b.textContent.trim() === 'Importer…')");
-            scene.Script("[...document.querySelectorAll('.menu[role=menu] button')].find((b) => b.textContent.trim() === 'Importer…')?.click()");
+            // « Importer… » est sous « ⋯ », à toutes les largeurs.
+            ChooseInMore(scene, "Importer…");
             scene.WaitFor("document.querySelector('dialog.dialogue-import[open]') !== null");
         }
 

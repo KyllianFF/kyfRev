@@ -118,6 +118,7 @@ public sealed partial class SchemasPageTests
         JsonNode Saved() => JsonNode.Parse(scene.Schemas.Read(id).Value.Text)!;
         string Hint() => JsonSerializer.Deserialize<string>(scene.Script("document.querySelector('.consigne-cable span')?.textContent ?? ''"))!;
         OpenEditor(scene);
+        OpenPages(scene);
 
         // Le cœur choisi au clavier, « Brancher un câble » dans sa petite barre : ses ports sont pris, un port de plus.
         scene.Script("(() => { const e = document.querySelector('svg.canevas g.equipement[data-id=\"d_coeur\"]'); e.focus(); e.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); })()");
@@ -162,8 +163,7 @@ public sealed partial class SchemasPageTests
         scene.WaitFor("document.querySelector('.consigne-cable') === null");
 
         // Mode simplifié, outil Câble : commencé sur une page, il se termine sur une autre.
-        scene.Script("document.querySelector('.segments.mode button[data-mode=\"simplifie\"]').click()");
-        scene.WaitFor("document.querySelector('.segments.mode button[data-mode=\"simplifie\"]').getAttribute('aria-pressed') === 'true'");
+        SchemaMode(scene, "simplifie");
         scene.Script("document.querySelector('button.outil[data-outil=\"cable\"]').click()");
         scene.Script("(() => { const e = document.querySelector('svg.canevas g.equipement[data-id=\"d_sw2\"]'); e.focus(); e.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); })()");
         scene.Script("document.querySelectorAll('.pages .onglet')[2].click()");
@@ -172,8 +172,7 @@ public sealed partial class SchemasPageTests
         UiThread.Until(() => Saved()["liens"]!.AsArray().Any(link => link!["a"]!["equipement"]!.GetValue<string>() == "d_sw2" && link["b"]!["equipement"]!.GetValue<string>() == "d_nas"), TimeSpan.FromSeconds(20));
         StringAssert.Contains(scene.Script("document.querySelector('.annonce')?.textContent ?? ''"), "Câble tiré entre SW-Étage2 et NAS.", StringComparison.Ordinal);
         scene.Script("document.querySelector('button.outil[data-outil=\"choisir\"]').click()");
-        scene.Script("document.querySelector('.segments.mode button[data-mode=\"avance\"]').click()");
-        scene.WaitFor("document.querySelector('.segments.mode button[data-mode=\"avance\"]').getAttribute('aria-pressed') === 'true'");
+        SchemaMode(scene, "avance");
         scene.Script("document.querySelectorAll('.pages .onglet')[1].click()");
         scene.WaitFor("document.querySelector('.pages .onglet[aria-selected=true] .nom').textContent === 'Étage 2'");
 
@@ -212,6 +211,7 @@ public sealed partial class SchemasPageTests
         int Count(string selector) => int.Parse(scene.Script($"document.querySelectorAll('{selector}').length"), CultureInfo.InvariantCulture);
         const string badge = "svg.canevas g.renvoi[data-renvoi=\"l_montee\"]";
         OpenEditor(scene);
+        OpenPages(scene);
         // Le plan se cadre à sa première image, que cette fenêtre hors de l'écran ne dessine qu'au premier mouvement.
         scene.Mouse("mouseMoved", 4, 4);
         scene.WaitFor("document.querySelector('svg.canevas').getAttribute('viewBox') !== '-400 -300 800 600'");
@@ -223,6 +223,7 @@ public sealed partial class SchemasPageTests
         Assert.IsGreaterThan(40d, Pose("renvoi-a")!["place"]!["y"]!.GetValue<double>());
         Assert.IsNull(Pose("renvoi-b"), "l'autre bout, sur l'autre page, n'a pas bougé");
         Assert.AreEqual(3, Saved()["format"]!.GetValue<int>());
+        OpenPages(scene);
         Assert.AreEqual("Étage 1", JsonSerializer.Deserialize<string>(scene.Script("document.querySelector('.pages .onglet[aria-selected=true] .nom').textContent")), "tirer n'est pas suivre");
         Assert.AreEqual(1, Count(".barre-etiquette button[data-action=\"remettre\"]:not([disabled])"));
         Assert.AreEqual(0, Count(".poignee-rotation"));
@@ -232,12 +233,13 @@ public sealed partial class SchemasPageTests
         // Un simple clic mène toujours à l'autre page ; la pastille d'en face est à sa place calculée.
         grip = Grip(scene, badge);
         scene.Click(grip[0], grip[1]);
-        scene.WaitFor("document.querySelector('.pages .onglet[aria-selected=true] .nom').textContent === 'Étage 2'");
+        scene.WaitFor("document.querySelector('[data-outil=pages] .nom-page').textContent === 'Étage 2'");
         scene.WaitFor("document.querySelector('svg.canevas g.equipement.choisi')?.dataset.id === 'd_sw2'");
 
         // De retour : au clavier, une flèche choisit la pastille et la déplace (Maj : 10 pixels).
+        OpenPages(scene);
         scene.Script("document.querySelectorAll('.pages .onglet')[0].click()");
-        scene.WaitFor("document.querySelector('.pages .onglet[aria-selected=true] .nom').textContent === 'Étage 1'");
+        scene.WaitFor("document.querySelector('[data-outil=pages] .nom-page').textContent === 'Étage 1'");
         var before = Pose("renvoi-a")!["place"]!["x"]!.GetValue<double>();
         scene.Script($"document.querySelector('{badge}').focus()");
         KeyOn(scene, "ArrowRight", shift: true);

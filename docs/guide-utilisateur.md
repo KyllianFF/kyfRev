@@ -400,15 +400,33 @@ Les deux se retrouvent sous la liste et se restaurent : rien n'est effacé. Dans
 (Maj ou Ctrl + clic, ou un cadre tracé à la souris) se groupent avec Ctrl+G et se manipulent alors ensemble ; un second clic
 sur l'un d'eux le choisit seul, et Ctrl+Maj+G les dégroupe.
 
-L'éditeur d'un schéma a deux modes, à choisir dans son en-tête. « Simplifié » va vite : on glisse un équipement depuis le
-plateau du bas, on tire un câble d'un équipement à un autre sans choisir de port, on donne un nom et, si l'on veut, une
+Dans l'éditeur, le plan prend toute la fenêtre, et le menu de l'application se replie pour lui laisser la place (il revient
+à la fermeture ; son bouton le rouvre). Trois choses flottent au-dessus du plan. En haut à gauche : le retour, le titre,
+l'enregistrement, Annuler et Rétablir, et la page montrée (son nom ouvre les pages : en changer, en ajouter, les renommer).
+En haut à droite : la vue, « Revue », « Présenter », « Exporter… », et « ⋯ » pour le reste (le mode, les propriétés du
+schéma, chercher, importer, imprimer, le plan IP). En bas, une seule barre : Sélection (V), la main (H), « Ajouter » (A),
+Connecter (C), Relation (R), Zone (Z), Texte (T), « Réorganiser ▾ » (avec Espacer et Resserrer), le zoom, « Ajuster » et
+« Affichage ▾ » (étiquettes, câbles, grille, mini-carte). Quand la fenêtre rétrécit, la barre perd ses noms, puis une
+partie de ses boutons, qui passent sous son « ⋯ ».
+
+« Ajouter » ouvre le catalogue des équipements : on tape quelques lettres, on clique une tuile, puis on clique sur le plan
+(ou on la glisse) ; le catalogue se referme. Maj+clic pose tout de suite et le garde ouvert, pour en poser plusieurs. Plus
+vite encore : « / » sur le plan ouvre une ligne sous le pointeur ; quelques lettres, Entrée, l'équipement est posé là. S
+pose un switch et F un pare-feu sous le pointeur, quand rien n'est choisi.
+
+Choisir un équipement ou un câble ouvre aussitôt son tiroir, à droite, par-dessus le plan ; le double-clic reste le
+renommage sur le plan. Échap, ou la croix, referme le tiroir sans lâcher ce qui est choisi ; un second Échap le lâche. La
+revue, le découpage en pages et la panne simulée s'ouvrent dans ce même tiroir. En fenêtre étroite, il monte du bas.
+
+L'éditeur d'un schéma a deux modes, à choisir sous « ⋯ ». « Simplifié » va vite : on prend un équipement dans
+« Ajouter », on tire un câble d'un équipement à un autre sans choisir de port, on donne un nom et, si l'on veut, une
 adresse IP à un équipement, un type et un nombre de câbles à une liaison, et l'on pose du texte où l'on veut. « Avancé »
 règle le reste : interfaces, VLAN, vues, diagnostic. C'est le même schéma dans les deux. Sur une liaison, « Agrégat de
 liens » regroupe plusieurs câbles (ils se voient tous, sous un cercle) et « Trunk » demande ses VLAN, non tagué et tagués,
 écrits sur le câble (« Trunk · U 1 · T 10,20,30 ») ; les deux se cumulent. Les câbles d'un même agrégat ne s'étiquettent
 qu'une fois : un badge par bout, en entier (« Po12 (G1/0/1–4) »), et une pilule contre le cercle. En mode avancé, le câble
 ou l'équipement survolé (ou choisi) ressort et le reste du plan s'estompe ; pour un câble, une barre au bas du plan dit son
-branchement en clair, source, destination, mode et VLAN. Dans « Affichage ▾ » (dans la pilule, au bas du plan),
+branchement en clair, source, destination, mode et VLAN. Dans « Affichage ▾ » (dans la barre du bas),
 « Étiquettes » règle leur densité pour ce schéma : « Épuré » ne garde qu'un badge court par agrégat ou trunk (les
 interfaces paraissent au survol), « Équilibré » montre les interfaces aux bouts et la pilule du mode, « Détaillé » ajoute
 le nom et la note de chaque câble et montre les étiquettes qui manquaient de place. Le nom d'un câble ne s'écrit donc sur
@@ -436,10 +454,10 @@ type, et kyfRev la reconnaît à l'import.
 Pendant le tracé d'une relation, l'équipement survolé prend un halo et le fil s'accroche à son bord : on voit où la
 flèche finira avant de cliquer. Au clavier, Tab passe d'une cible à l'autre (Maj+Tab revient), Entrée pose.
 
-« Présenter » (ou la touche F) montre le schéma seul, en plein écran et en lecture : glisser et la molette déplacent la
+« Présenter » (ou la touche P) montre le schéma seul, en plein écran et en lecture : glisser et la molette déplacent la
 vue, ← et → changent de page (comme la bascule au début de la pilule, quand le schéma en a plusieurs), un clic sur un
 équipement dit son nom, son adresse et son rôle, le clic droit propose « Simuler une panne », L montre la légende. La pilule du bas change de vue (Physique, Logique et VLAN, et « Sécurité » :
-la vue physique avec les pastilles de la revue) sans rien changer au schéma. Échap, ou F, en sort.
+la vue physique avec les pastilles de la revue) sans rien changer au schéma. Échap, ou P, en sort.
 
 Un plan d'étage ou une photo de baie se pose sur le plan : « Image… » (sous « Texte et média ▾ » en mode avancé, et sous « Forme ▾ »
 en mode simplifié) choisit un PNG, un JPEG ou un SVG, qui est copié dans le dossier schemas/images/ du coffre. La première

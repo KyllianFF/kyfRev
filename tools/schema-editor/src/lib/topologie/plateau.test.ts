@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CATEGORIES, TYPES } from "./catalogue";
 import { GABARITS } from "./gabarits";
-import { famillesDuPlateau, nomCourt, tuilesDuPlateau } from "./plateau";
+import { famillesDuPlateau, nomCourt, trouverPourInserer, tuilesDuPlateau } from "./plateau";
 
 describe("plateau d'équipements : familles", () => {
   it("« Tous », puis chaque catégorie du catalogue, sous un nom court", () => {
@@ -105,5 +105,33 @@ describe("plateau d'équipements : tuiles", () => {
     expect(partout[0]).toBe("switch");
     expect(tuilesDuPlateau("stockage", "switch").map((t) => t.type?.type)).toEqual(["switch-stockage"]);
     expect(tuilesDuPlateau("contexte", "switch")).toEqual([]);
+  });
+});
+
+describe("insertion rapide (54C)", () => {
+  it("sans saisie, les six équipements les plus posés, dans leur ordre", () => {
+    expect(trouverPourInserer("").map((t) => t.genre)).toEqual([
+      "type:switch",
+      "type:switch-coeur",
+      "type:routeur",
+      "type:pare-feu",
+      "type:repartiteur",
+      "type:point-acces",
+    ]);
+  });
+
+  it("quelques lettres suffisent, sans casse ni accents, et le plus posé vient d'abord", () => {
+    expect(trouverPourInserer("SW")[0]?.genre).toBe("type:switch");
+    expect(trouverPourInserer("pare")[0]?.genre).toBe("type:pare-feu");
+    expect(trouverPourInserer("zzz")).toEqual([]);
+  });
+
+  it("un modèle de topologie se trouve par son nom, après les équipements", () => {
+    const modele = GABARITS[0];
+    if (!modele) throw new Error("aucun modèle");
+    const trouves = trouverPourInserer(modele.nom, 50);
+    expect(trouves.map((t) => t.genre)).toContain(`gabarit:${modele.id}`);
+    const rang = trouves.findIndex((t) => t.genre.startsWith("gabarit:"));
+    expect(trouves.slice(rang).every((t) => t.genre.startsWith("gabarit:"))).toBe(true);
   });
 });

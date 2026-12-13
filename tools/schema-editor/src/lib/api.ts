@@ -204,6 +204,11 @@ export const api = {
    * revient comme elle était. Sans réponse de l'application, le plan se présente dans la fenêtre telle qu'elle est.
    */
   presenterSchema: (presente: boolean) => appeler<null>("presenterSchema", presente),
+  /**
+   * L'éditeur s'ouvre (vrai) ou se ferme (faux) : l'application replie son menu pendant qu'un schéma se modifie (rangée 54),
+   * puis le rend. Sans réponse, la fenêtre reste telle qu'elle est.
+   */
+  editerSchema: (ouvert: boolean) => appeler<null>("editerSchema", ouvert),
   /** Les fiches du coffre qui citent ce schéma, avec leur texte, pour l'annexe d'un dossier technique (35A). */
   fichesDuSchema: (schema: string) => appeler<{ titre: string; corps: string }[]>("fichesDuSchema", schema),
   /**

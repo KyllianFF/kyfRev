@@ -23,7 +23,7 @@ public sealed partial class SchemasPageTests
         scene.Script("document.querySelector('dialog.editeur-topologie').dispatchEvent(new KeyboardEvent('keydown', { key: '" + key + "', bubbles: true, cancelable: true }))");
 
     private static string Hidden(IslandScene scene) =>
-        TextOf(scene, "['header.entete', 'nav.outils', '.volet', '.plan .pied', '.pages', 'footer.plateau', '.mini-carte'].filter((s) => (document.querySelector(s)?.getBoundingClientRect().width ?? 0) > 0).join('|')");
+        TextOf(scene, "['header.entete', 'nav.outils', '.socle', '.volet', '.plan .pied', '.pages', '.fenetre-pages', '.catalogue', '.mini-carte'].filter((s) => (document.querySelector(s)?.getBoundingClientRect().width ?? 0) > 0).join('|')");
 
     /// <summary>Le thème « Ardoise » (53A) : l'éditeur n'a pas de couleur à lui, il prend celles de l'application.</summary>
     [EngineTest]
@@ -159,10 +159,16 @@ public sealed partial class SchemasPageTests
         Assert.AreEqual(before, scene.Schemas.Read(id).Value.Text);
         Assert.AreEqual("physique", JsonNode.Parse(scene.Schemas.Read(id).Value.Text)!["vue"]?.GetValue<string>() ?? "physique");
 
-        // F présente, F quitte ; en fenêtre étroite, « Présenter » est sous « Plus ».
-        PressInEditor(scene, "f");
+        // P présente (F pose un pare-feu depuis la rangée 54) ; P ou F quitte ; en fenêtre étroite, « Présenter » est sous « Plus ».
+        var devices = Count(scene, "svg.canevas g.equipement");
+        PressInEditor(scene, "p");
         scene.WaitFor(Presenting);
         PressInEditor(scene, "f");
+        scene.WaitFor("!" + Presenting);
+        Assert.AreEqual(devices, Count(scene, "svg.canevas g.equipement"), "F, en présentation, la quitte sans rien poser");
+        PressInEditor(scene, "p");
+        scene.WaitFor(Presenting);
+        PressInEditor(scene, "p");
         scene.WaitFor("!" + Presenting);
         scene.Script("document.querySelector('.ancre.plus > button').click()");
         scene.WaitFor("document.querySelector('.ancre.plus .menu [data-menu=presenter]') !== null");
@@ -227,6 +233,28 @@ public sealed partial class SchemasPageTests
         var bridge = new SchemaBridge(new SchemaUseCases(scene.Vaults.App.Host), scene.Picker, () => null, _ => { }) { Present = asked.Add };
         static async Task<JsonNode> SayAsync(SchemaBridge to, object arg) =>
             JsonNode.Parse((await to.ReceiveAsync(JsonSerializer.Serialize(new { kind = "call", id = 1, method = "presenterSchema", args = new[] { arg } })))!)!;
+
+        Assert.IsTrue((await SayAsync(bridge, true))["ok"]!.GetValue<bool>());
+        Assert.IsTrue((await SayAsync(bridge, false))["ok"]!.GetValue<bool>());
+        CollectionAssert.AreEqual(OnThenOff, asked);
+
+        // Autre chose qu'un oui ou un non : un appel mal formé. Sans fenêtre à prévenir, l'appel est accepté.
+        var refused = await SayAsync(bridge, "oui");
+        Assert.IsFalse(refused["ok"]!.GetValue<bool>());
+        Assert.AreEqual(SchemaText.BadCall, refused["error"]!.GetValue<string>());
+        var bare = new SchemaBridge(new SchemaUseCases(scene.Vaults.App.Host), scene.Picker, () => null, _ => { });
+        Assert.IsTrue((await SayAsync(bare, true))["ok"]!.GetValue<bool>());
+        CollectionAssert.AreEqual(OnThenOff, asked);
+    }
+
+    [TestMethod]
+    public async Task The_bridge_tells_the_window_that_a_schema_is_being_edited()
+    {
+        using var scene = new BridgeScene();
+        var asked = new List<bool>();
+        var bridge = new SchemaBridge(new SchemaUseCases(scene.Vaults.App.Host), scene.Picker, () => null, _ => { }) { Editing = asked.Add };
+        static async Task<JsonNode> SayAsync(SchemaBridge to, object arg) =>
+            JsonNode.Parse((await to.ReceiveAsync(JsonSerializer.Serialize(new { kind = "call", id = 1, method = "editerSchema", args = new[] { arg } })))!)!;
 
         Assert.IsTrue((await SayAsync(bridge, true))["ok"]!.GetValue<bool>());
         Assert.IsTrue((await SayAsync(bridge, false))["ok"]!.GetValue<bool>());

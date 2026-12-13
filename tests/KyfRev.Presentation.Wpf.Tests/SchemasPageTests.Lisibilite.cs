@@ -107,9 +107,9 @@ public sealed partial class SchemasPageTests
         Settle(scene);
         Assert.AreEqual("0.25", TextOf(scene, "getComputedStyle(document.querySelector('svg.canevas g.lien[data-id=l_17]')).opacity"));
         Assert.AreEqual("1", TextOf(scene, "getComputedStyle(document.querySelector('svg.canevas g.lien[data-id=l_1]')).opacity"));
-        // La barre tient dans le plan, sans défilement de côté ; les commandes du plan passent au-dessus d'elle.
-        Assert.AreEqual("true", scene.Script("(() => { const b = document.querySelector('.detail-branchement').getBoundingClientRect(); const p = document.querySelector('.plan').getBoundingClientRect(); return b.left >= p.left && b.right <= p.right + 0.5 && Math.abs(b.bottom - p.bottom) < 1; })()"));
-        Assert.AreEqual("true", scene.Script("document.querySelector('.pied').getBoundingClientRect().bottom <= document.querySelector('.detail-branchement').getBoundingClientRect().top + 0.5"));
+        // La barre tient dans le plan, sans défilement de côté ; elle passe au-dessus de la barre d'outils.
+        Assert.AreEqual("true", scene.Script("(() => { const b = document.querySelector('.detail-branchement').getBoundingClientRect(); const p = document.querySelector('.plan').getBoundingClientRect(); return b.left >= p.left && b.right <= p.right + 0.5 && b.bottom <= p.bottom; })()"));
+        Assert.AreEqual("true", scene.Script("document.querySelector('.detail-branchement').getBoundingClientRect().bottom <= document.querySelector('nav.outils').getBoundingClientRect().top + 0.5"));
         Assert.AreEqual("0", scene.Script("document.documentElement.scrollWidth - document.documentElement.clientWidth"), "Pas de défilement de côté.");
         scene.Picture($"schemas-lisibilite-cable-{suffix}");
 
@@ -128,7 +128,7 @@ public sealed partial class SchemasPageTests
         scene.WaitFor("!document.querySelector('svg.canevas').classList.contains('foyer')");
 
         // « Étiquettes », en tête du menu de l'affichage : Épuré ne garde qu'un badge court par agrégat ou trunk.
-        scene.Script("document.querySelector('.pied button[aria-label=Affichage]').click()");
+        scene.Script("document.querySelector('nav.outils button[aria-label=Affichage]').click()");
         scene.WaitFor("document.querySelector('.menu-affichage [data-densite=equilibre]')?.getAttribute('aria-pressed') === 'true'");
         Assert.AreEqual("Épuré|Équilibré|Détaillé", TextOf(scene, "[...document.querySelectorAll('.menu-affichage [data-densite]')].map((b) => b.textContent.trim()).join('|')"));
         Assert.AreEqual("dedans", TextOf(scene, "(() => { const m = document.querySelector('.menu-affichage').getBoundingClientRect(); const p = document.querySelector('.plan').getBoundingClientRect(); return m.left >= p.left && m.right <= p.right && m.top >= p.top && m.bottom <= p.bottom ? 'dedans' : JSON.stringify([m.left, m.top, m.right, m.bottom, p.left, p.top, p.right, p.bottom].map(Math.round)); })()"), "Le menu tient dans le plan.");
@@ -137,7 +137,7 @@ public sealed partial class SchemasPageTests
         scene.Script("document.querySelector('.menu-affichage [data-densite=epure]').click()");
         scene.WaitFor(Montrees + ".length === 7");
         Assert.AreEqual("Po1 · Trunk|Po12 · Trunk|Po2 · Trunk|Po3 · Trunk|Po4 · Trunk|Trunk|Trunk", TextOf(scene, Montrees + ".sort().join('|')"));
-        scene.Script("document.querySelector('.pied button[aria-label=Affichage]').click()");
+        scene.Script("document.querySelector('nav.outils button[aria-label=Affichage]').click()");
         scene.WaitFor("document.querySelector('.menu-affichage') === null");
         Settle(scene);
         scene.Picture($"schemas-lisibilite-epure-{suffix}");
@@ -154,18 +154,18 @@ public sealed partial class SchemasPageTests
         scene.WaitFor("!document.querySelector('svg.canevas').classList.contains('foyer')");
 
         // « Détaillé » : tout est montré ; la densité s'enregistre avec le schéma, « Équilibré » ne s'écrit pas.
-        scene.Script("document.querySelector('.pied button[aria-label=Affichage]').click()");
+        scene.Script("document.querySelector('nav.outils button[aria-label=Affichage]').click()");
         scene.WaitFor("document.querySelector('.menu-affichage [data-densite=detaille]') !== null");
         scene.Script("document.querySelector('.menu-affichage [data-densite=detaille]').click()");
         scene.WaitFor(Montrees + ".filter((t) => t === 'Po12 (G1/0/1–4)').length === 2");
-        scene.Script("document.querySelector('.pied button[aria-label=Affichage]').click()");
+        scene.Script("document.querySelector('nav.outils button[aria-label=Affichage]').click()");
         scene.WaitFor("document.querySelector('.menu-affichage') === null");
         Settle(scene);
         scene.Picture($"schemas-lisibilite-detaille-{suffix}");
         scene.Script("document.querySelector('.editeur-topologie').dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true }))");
         UiThread.Until(() => scene.Schemas.Read(id).Value.Text.Contains("densite", StringComparison.Ordinal), TimeSpan.FromSeconds(20));
         Assert.AreEqual("detaille", JsonNode.Parse(scene.Schemas.Read(id).Value.Text)!["affichage"]!["densite"]!.GetValue<string>());
-        scene.Script("document.querySelector('.pied button[aria-label=Affichage]').click()");
+        scene.Script("document.querySelector('nav.outils button[aria-label=Affichage]').click()");
         scene.WaitFor("document.querySelector('.menu-affichage [data-densite=equilibre]') !== null");
         scene.Script("document.querySelector('.menu-affichage [data-densite=equilibre]').click()");
         scene.Script("document.querySelector('.editeur-topologie').dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true }))");

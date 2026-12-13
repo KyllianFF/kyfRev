@@ -43,6 +43,7 @@ public sealed partial class SchemasPageTests
         using var scene = new IslandScene(Lycee, theme: theme);
         var suffix = theme == ThemeKind.Dark ? "sombre" : "clair";
         OpenEditor(scene);
+        OpenPages(scene);
 
         // Clic droit sur l'onglet « Étage 2 » : la page, et elle seule, devient un modèle ; son nom est proposé.
         TabMenu(scene, 1);
@@ -141,10 +142,13 @@ public sealed partial class SchemasPageTests
         var suffix = theme == ThemeKind.Dark ? "sombre" : "clair";
         scene.Schemas.Create(Norvil).Value.ToString();
         OpenEditor(scene);
+        OpenPages(scene);
         string Rows() => TextOf(scene, "[...document.querySelectorAll('.recherche-globale button.trouve')].map((b) => b.querySelector('.nom').textContent + (b.querySelector('.meme') ? '!' : '') + ' @ ' + b.querySelector('.ou').textContent.replace(', page ', '').trim()).join('|')");
 
-        // Ctrl+F, puis « Tous les schémas » : la même recherche, dans tout le coffre.
-        scene.Script("document.querySelector('button[aria-label=\"Chercher dans le schéma\"]').click()");
+        // « ⋯ » › « Chercher dans le schéma » (ou Ctrl+F), puis « Tous les schémas » : la même recherche, dans tout le coffre.
+        scene.Script("document.querySelector('.ancre.plus > button').click()");
+        scene.WaitFor("document.querySelector('.ancre.plus .menu [data-menu=chercher]') !== null");
+        scene.Script("document.querySelector('.ancre.plus .menu [data-menu=chercher]').click()");
         scene.WaitFor("document.querySelector('.recherche-schema .portee') !== null");
         Type(scene, ".recherche-schema input", "10.0.0.1");
         scene.Script("[...document.querySelectorAll('.recherche-schema .portee button')].find((b) => b.textContent === 'Tous les schémas').click()");
@@ -176,11 +180,13 @@ public sealed partial class SchemasPageTests
         Type(scene, ".recherche-schema input", "PC-Salle");
         scene.WaitFor("document.querySelectorAll('.recherche-globale button.trouve').length === 1");
         Press(scene, ".recherche-globale button.trouve");
-        scene.WaitFor("document.querySelector('.pages .onglet[aria-selected=true] .nom')?.textContent === 'Étage 2'");
+        scene.WaitFor("document.querySelector('[data-outil=pages] .nom-page')?.textContent === 'Étage 2'");
         scene.WaitFor("document.querySelector('.proprietes .tete .nom')?.textContent === 'PC-Salle 201'");
 
         // Un résultat d'un autre schéma : il s'ouvre à la place de celui-ci, l'équipement choisi.
-        scene.Script("document.querySelector('button[aria-label=\"Chercher dans le schéma\"]').click()");
+        scene.Script("document.querySelector('.ancre.plus > button').click()");
+        scene.WaitFor("document.querySelector('.ancre.plus .menu [data-menu=chercher]') !== null");
+        scene.Script("document.querySelector('.ancre.plus .menu [data-menu=chercher]').click()");
         scene.WaitFor("document.querySelector('.recherche-schema .portee') !== null");
         scene.Script("[...document.querySelectorAll('.recherche-schema .portee button')].find((b) => b.textContent === 'Tous les schémas').click()");
         Type(scene, ".recherche-schema input", "loremtel");
@@ -193,7 +199,9 @@ public sealed partial class SchemasPageTests
         // Fenêtre étroite : le schéma et la page passent sous le nom ; rien ne déborde.
         scene.Script("document.querySelector('svg.canevas').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))");
         Narrow(scene);
-        scene.Script("document.querySelector('button[aria-label=\"Chercher dans le schéma\"]').click()");
+        scene.Script("document.querySelector('.ancre.plus > button').click()");
+        scene.WaitFor("document.querySelector('.ancre.plus .menu [data-menu=chercher]') !== null");
+        scene.Script("document.querySelector('.ancre.plus .menu [data-menu=chercher]').click()");
         scene.WaitFor("document.querySelector('.recherche-schema .portee') !== null");
         scene.Script("[...document.querySelectorAll('.recherche-schema .portee button')].find((b) => b.textContent === 'Tous les schémas').click()");
         Type(scene, ".recherche-schema input", "10.0.");

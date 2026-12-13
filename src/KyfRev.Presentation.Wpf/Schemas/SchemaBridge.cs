@@ -47,6 +47,12 @@ internal sealed partial class SchemaBridge(SchemaUseCases schemas, IFolderPicker
     internal Action<bool>? Present { get; init; }
 
     /// <summary>
+    /// L'éditeur de schémas ouvert ou fermé (rangée 54, N1) : « editerSchema » demande à la fenêtre de replier son menu (vrai),
+    /// puis de le rendre (faux). Rien : l'appel est accepté, et la fenêtre ne change pas.
+    /// </summary>
+    internal Action<bool>? Editing { get; init; }
+
+    /// <summary>
     /// L'assistant (rangée 47C) : « assistantSchema » dit s'il peut servir dans ce coffre et qui répond ; « revueSchema » lui
     /// confie la description d'un schéma (titre, texte, identifiants de ses éléments) et rend ses constats ; « arreterRevueSchema »
     /// arrête la demande ; « securiserSchema » (rangée 49C) lui demande, sur la même description, les ajouts de chaque niveau de
@@ -310,6 +316,11 @@ internal sealed partial class SchemaBridge(SchemaUseCases schemas, IFolderPicker
             case "presenterSchema":
                 Present?.Invoke(args.Count > 0 && args[0] is JsonValue presentFlag && presentFlag.TryGetValue<bool>(out var presenting)
                     ? presenting
+                    : throw new ArgumentException(SchemaText.BadCall));
+                return (null, null);
+            case "editerSchema":
+                Editing?.Invoke(args.Count > 0 && args[0] is JsonValue editFlag && editFlag.TryGetValue<bool>(out var editing)
+                    ? editing
                     : throw new ArgumentException(SchemaText.BadCall));
                 return (null, null);
             case "coffreChiffre":

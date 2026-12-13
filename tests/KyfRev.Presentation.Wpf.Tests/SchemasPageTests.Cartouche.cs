@@ -84,7 +84,7 @@ public sealed partial class SchemasPageTests
         Assert.IsLessThan(first.Length, bare.Length);
 
         // « Imprimer… » : la boîte d'abord, cartouche et légende cochés, le nom gardé ; « Annuler » n'ouvre rien.
-        scene.Script("document.querySelector('button.outil[title^=Imprimer]').click()");
+        ChooseInMore(scene, "Imprimer…");
         scene.WaitFor("document.querySelector('dialog[data-impression][open]') !== null");
         Assert.AreEqual("true|true", TextOf(scene, checks));
         Assert.AreEqual("Service réseau", TextOf(scene, "document.querySelector('" + box + " input[type=text]').value"));
@@ -110,13 +110,13 @@ public sealed partial class SchemasPageTests
         Wide(scene);
 
         // « Continuer… » : la fenêtre « Imprimer » de l'application, sur la feuille avec son cartouche, plus haute que sans.
-        scene.Script("document.querySelector('button.outil[title^=Imprimer]').click()");
+        ChooseInMore(scene, "Imprimer…");
         ContinuePrint(scene);
         UiThread.Until(() => model.Print.IsOpen, TimeSpan.FromSeconds(30));
         var with = (double)model.Print.Picture!.PixelHeight / model.Print.Picture.PixelWidth;
         model.Print.Close();
         UiThread.Until(() => !scene.Page.Island!.IsCovered, TimeSpan.FromSeconds(10));
-        scene.Script("document.querySelector('button.outil[title^=Imprimer]').click()");
+        ChooseInMore(scene, "Imprimer…");
         scene.WaitFor("document.querySelector('dialog[data-impression][open]') !== null");
         scene.Script("document.querySelectorAll('" + box + " input[type=checkbox]').forEach((c) => c.click())");
         ContinuePrint(scene);

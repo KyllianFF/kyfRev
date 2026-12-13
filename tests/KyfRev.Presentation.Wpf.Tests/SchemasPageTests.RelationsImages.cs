@@ -116,9 +116,9 @@ public sealed partial class SchemasPageTests
         var id = scene.Schemas.Schemas().Value.Single().Id;
 
         // Un plan foncé mangerait les câbles à 85 % : il se pose à 50 %.
-        scene.Script(width < 600 ? "document.querySelector('.ancre.plus > button').click()" : "document.querySelector('nav.outils [data-outil=texte]').click()");
-        scene.WaitFor("document.querySelector('nav.outils [data-outil=image], nav.outils [data-menu=image]') !== null");
-        scene.Script("document.querySelector(" + (width < 600 ? "'nav.outils [data-menu=image]'" : "'nav.outils [data-outil=image]'") + ").click()");
+        scene.Script("document.querySelector('nav.outils [data-outil=texte]').click()");
+        scene.WaitFor("document.querySelector('nav.outils [data-outil=image]') !== null");
+        scene.Script("document.querySelector('nav.outils [data-outil=image]').click()");
         scene.WaitFor("document.querySelector('svg.canevas g.image-fond image') !== null");
         StringAssert.Contains(TextOf(scene, "document.querySelector('.editeur-topologie .annonce').textContent"), "Image posée en fond, à 50 % : sous tout, verrouillée (Alt+clic la choisit, le volet la déverrouille).", StringComparison.Ordinal);
         Assert.AreEqual("0.5", TextOf(scene, "document.querySelector('svg.canevas g.image-fond image').getAttribute('opacity')"));
