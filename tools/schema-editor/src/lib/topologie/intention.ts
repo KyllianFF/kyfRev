@@ -205,6 +205,48 @@ function placeLibre(schema: Schema, voulue: Point, page: string | undefined): Po
   return voulue;
 }
 
+/** La distance d'un point à un segment. */
+function distanceAuSegment(p: Point, a: Point, b: Point): number {
+  const [dx, dy] = [b.x - a.x, b.y - a.y];
+  const t = dx === 0 && dy === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy)));
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+
+/** Le tracé d'un câble : ses deux bouts et ses points de passage. */
+const traceDe = (schema: Schema, l: Lien): Point[] => [eq(schema, l.a.equipement).position, ...l.points, eq(schema, l.b.equipement).position];
+
+/** Un équipement posé là serait sur un câble de la page. */
+function surUnCable(schema: Schema, p: Point, page: string | undefined): boolean {
+  return schema.liens.some((l) => {
+    if (eq(schema, l.a.equipement).page !== page || eq(schema, l.b.equipement).page !== page) return false;
+    const trace = traceDe(schema, l);
+    return trace.slice(1).some((b, k) => distanceAuSegment(p, trace[k] as Point, b) < 45);
+  });
+}
+
+/** Un équipement posé là serait dans le cadre d'une zone, sans en être. */
+const dansUneZone = (schema: Schema, p: Point, page: string | undefined) =>
+  schema.groupes.some((g) => g.page === page && p.x > g.position.x - 30 && p.x < g.position.x + g.taille.largeur + 30 && p.y > g.position.y - 30 && p.y < g.position.y + g.taille.hauteur + 30);
+
+/** Entre deux places d'un même rang, quelqu'un est posé : un câble tiré de l'une à l'autre lui passerait dessus. */
+const enjambe = (schema: Schema, a: Point, b: Point, page: string | undefined) =>
+  a.y === b.y && surLaPage(schema, page).some((e) => Math.abs(e.position.y - a.y) < 50 && e.position.x > Math.min(a.x, b.x) + 30 && e.position.x < Math.max(a.x, b.x) - 30);
+
+/**
+ * La place d'un ajout « à côté » de son appui : sur son rang, dans le sens voulu, si rien n'y est et si son câble n'y
+ * enjambe personne ; sinon en biais, au-dessus puis au-dessous, puis de l'autre côté. Jamais sur un câble ni dans le
+ * cadre d'une zone. En dernier recours seulement, plus loin sur le rang.
+ */
+function aCoteDe(schema: Schema, depuis: Point, sens: -1 | 1, pas: number, page: string | undefined): Point {
+  const cotes: (-1 | 1)[] = [sens, sens > 0 ? -1 : 1];
+  const essais = cotes.flatMap((c) => [[c * pas, 0], [c * pas, -1], [c * pas, 1], ...(pas > 1 ? [[c, -1], [c, 1]] : [])] as [number, number][]);
+  for (const [kx, ky] of essais) {
+    const p = { x: Math.round(depuis.x + kx * ECART), y: Math.round(depuis.y + ky * ECART) };
+    if (prisPar(schema, p, page).length === 0 && !dansUneZone(schema, p, page) && !surUnCable(schema, p, page) && !enjambe(schema, depuis, p, page)) return p;
+  }
+  return surLeRang(schema, depuis, sens, pas, page);
+}
+
 /** Sur le rang de `depuis`, la première place libre en s'éloignant dans un sens, à partir de `pas` écarts. */
 function surLeRang(schema: Schema, depuis: Point, sens: -1 | 1, pas: number, page: string | undefined): Point {
   for (let k = pas; k < pas + 12; k++) {
@@ -247,6 +289,39 @@ export function faireLaPlace(schema: Schema, seuil: number, dy: number, page: st
   for (const l of schema.liens) if (sur.has(l.a.equipement)) l.points.forEach(descendre);
   for (const x of schema.relations) if (sur.has(x.de)) x.points.forEach(descendre);
 }
+
+/**
+ * Fait de la place à droite de `seuil` sur une page : tout ce qui est plus à droite s'écarte de `dx` (équipements,
+ * zones, notes, points de passage des câbles). Une zone ne s'élargit que si elle tient des équipements des deux côtés.
+ */
+export function faireLaPlaceDeCote(schema: Schema, seuil: number, dx: number, page: string | undefined): void {
+  const ici = (x: { page?: string }) => x.page === page;
+  const pousser = (p: Point) => {
+    if (p.x >= seuil) p.x += dx;
+  };
+  for (const g of schema.groupes.filter(ici)) {
+    if (g.position.x >= seuil) g.position.x += dx;
+    else if (g.position.x + g.taille.largeur > seuil) {
+      const dedans = dansLeCadre(schema, g);
+      const [avant, apres] = [dedans.some((e) => e.position.x < seuil), dedans.some((e) => e.position.x >= seuil)];
+      if (avant && apres) g.taille.largeur += dx;
+      else if (apres) g.position.x += dx;
+    }
+  }
+  const sur = new Set(schema.equipements.filter(ici).map((e) => e.id));
+  for (const e of schema.equipements.filter(ici)) if (!e.verrou) pousser(e.position);
+  for (const n of schema.annotations.filter(ici)) {
+    pousser(n.position);
+    if (n.vers) pousser(n.vers);
+  }
+  for (const l of schema.liens) if (sur.has(l.a.equipement)) l.points.forEach(pousser);
+  for (const x of schema.relations) if (sur.has(x.de)) x.points.forEach(pousser);
+}
+
+/** La largeur d'un nom sous son icône, à peu près : de quoi écarter deux voisins pour que leurs noms ne se touchent pas. */
+const largeurDuNom = (nom: string) => nom.length * 8;
+/** L'écart entre deux voisins de rang : celui de la grille, ou plus si leurs noms sont longs. */
+export const ecartPour = (a: string, b: string) => Math.max(ECART, Math.ceil(((largeurDuNom(a) + largeurDuNom(b)) / 2 + 30) / 10) * 10);
 
 /** Écarte de `dx` des équipements et ce qui va avec eux : la zone dont tout le contenu bouge, les points de leurs câbles. */
 function ecarter(schema: Schema, ids: ReadonlySet<string>, dx: number): void {
@@ -293,6 +368,14 @@ export type Chantier = { nouveaux: Set<string> };
  * faisant descendre le dessous s'il n'y en a pas. Sans dessus ni dessous (un plan dessiné de côté) : le milieu des deux.
  */
 function enCoupure(schema: Schema, haut: Equipement, bas: Equipement): Point {
+  if (Math.abs(bas.position.y - haut.position.y) < 70 && bas.page === haut.page) {
+    // Un plan dessiné de côté : les deux sont sur un rang. La colonne s'ouvre entre eux, ce qui est plus à droite s'écarte.
+    const [gauche, droite] = haut.position.x <= bas.position.x ? [haut, bas] : [bas, haut];
+    const manque = 2 * ECART - (droite.position.x - gauche.position.x);
+    if (manque > 0) faireLaPlaceDeCote(schema, droite.position.x - 1, manque, haut.page);
+    const milieu = { x: Math.round((gauche.position.x + droite.position.x) / 2), y: Math.round((gauche.position.y + droite.position.y) / 2) };
+    return prisPar(schema, milieu, haut.page).length === 0 ? milieu : placeLibre(schema, milieu, haut.page);
+  }
   const dessous = [bas, ...liensDe(schema, haut.id).map((l) => eq(schema, voisinDe(l, haut.id)))].filter((e) => !estExterieur(e) && e.page === haut.page && e.position.y > haut.position.y + 40);
   if (bas.position.y <= haut.position.y + 40 || dessous.length === 0) {
     return placeLibre(schema, { x: (haut.position.x + bas.position.x) / 2, y: (haut.position.y + bas.position.y) / 2 }, haut.page);
@@ -310,22 +393,61 @@ function enCoupure(schema: Schema, haut: Equipement, bas: Equipement): Point {
   return voulue;
 }
 
+/** Les voisins câblés d'un équipement qui sont sur son rang, d'un côté. */
+const voisinsDeRang = (schema: Schema, e: Equipement, sens: -1 | 1) =>
+  liensDe(schema, e.id)
+    .map((l) => eq(schema, voisinDe(l, e.id)))
+    .filter((v) => v.page === e.page && Math.abs(v.position.y - e.position.y) < 70 && (v.position.x - e.position.x) * sens > 0);
+
 /**
- * La place d'un double : à côté de l'original, sur son rang. Si l'original vient d'être posé par cette même suite
- * d'opérations, la paire se recentre sur sa place ; sinon il ne bouge pas. Ce qui occupait la place s'écarte.
+ * La place d'un double : à côté de l'original, sur son rang, à l'écart de son nom. À droite, sauf si un câble de
+ * l'original court sur le rang de ce côté-là seulement : le double se poserait dessus. Si l'original vient d'être posé
+ * par cette même suite d'opérations, la paire se recentre sur sa place ; sinon il ne bouge pas. Ce qui occupait la
+ * place s'écarte.
  */
-function aCoteDeLOriginal(schema: Schema, original: Equipement, chantier: Chantier, recentrer: boolean): Point {
+function aCoteDeLOriginal(schema: Schema, original: Equipement, chantier: Chantier, recentrer: boolean, nom: string): Point {
   const page = original.page;
-  if (recentrer && chantier.nouveaux.has(original.id) && prisPar(schema, { x: original.position.x - ECART / 2, y: original.position.y }, page).every((e) => e.id === original.id)) {
-    original.position.x -= ECART / 2;
+  const ecart = ecartPour(original.nom, `${nom} (prévu)`);
+  const sens: -1 | 1 = voisinsDeRang(schema, original, 1).length > 0 && voisinsDeRang(schema, original, -1).length === 0 ? -1 : 1;
+  if (recentrer && chantier.nouveaux.has(original.id) && prisPar(schema, { x: original.position.x - (sens * ecart) / 2, y: original.position.y }, page).every((e) => e.id === original.id)) {
+    original.position.x -= (sens * ecart) / 2;
   }
-  const voulue = { x: original.position.x + ECART, y: original.position.y };
-  const genants = prisPar(schema, voulue, page).filter((e) => e.id !== original.id && !e.verrou);
+  const voulue = { x: original.position.x + sens * ecart, y: original.position.y };
+  const genants = prisPar(schema, voulue, page, ecart - 30).filter((e) => e.id !== original.id && !e.verrou);
   if (genants.length > 0) {
-    const pres = Math.min(...genants.map((e) => e.position.x));
-    ecarter(schema, avecEux(schema, genants, 1, page), voulue.x + ECART - pres);
+    const pres = sens > 0 ? Math.min(...genants.map((e) => e.position.x)) : Math.max(...genants.map((e) => e.position.x));
+    ecarter(schema, avecEux(schema, genants, sens, page), voulue.x + sens * ECART - pres);
   }
   return prisPar(schema, voulue, page).some((e) => e.id !== original.id) ? placeLibre(schema, voulue, page) : voulue;
+}
+
+/**
+ * Le câble d'un double vers un voisin de l'original ne lui passe pas dessus : il reprend le tracé du câble d'origine,
+ * décalé d'un rien. Sans tracé à reprendre, « cabler » lui a déjà fait contourner ce qui est sur son rang.
+ */
+function detourner(schema: Schema, lien: Lien, original: Equipement, second: Equipement, voisin: Equipement): void {
+  const modele = lienEntre(schema, original.id, voisin.id);
+  if (modele && modele.points.length > 0) {
+    const decalage = second.position.x < original.position.x ? -16 : 16;
+    const points = modele.points.map((p) => ({ x: p.x + decalage, y: p.y + 16 }));
+    lien.points = modele.a.equipement === original.id ? points : points.reverse();
+    return;
+  }
+}
+
+/** Les zones dont un membre vient d'être posé ou déplacé s'agrandissent pour le contenir ; aucune ne rétrécit. */
+function contenir(schema: Schema, touches: ReadonlySet<string>): void {
+  for (const g of schema.groupes) {
+    if (!g.membres.some((id) => touches.has(id))) continue;
+    // Un membre qui tient déjà dans le cadre n'y change rien : seuls ceux qui en sortent le font grandir.
+    const dedans = (p: Point) => p.x > g.position.x + 30 && p.x < g.position.x + g.taille.largeur - 30 && p.y > g.position.y + 20 && p.y < g.position.y + g.taille.hauteur - 20;
+    const places = g.membres.flatMap((id) => (equipementDe(schema, id) ? [eq(schema, id).position] : [])).filter((p) => !dedans(p));
+    if (places.length === 0) continue;
+    const [x0, y0] = [Math.min(g.position.x, ...places.map((p) => p.x - 90)), Math.min(g.position.y, ...places.map((p) => p.y - 70))];
+    const [x1, y1] = [Math.max(g.position.x + g.taille.largeur, ...places.map((p) => p.x + 90)), Math.max(g.position.y + g.taille.hauteur, ...places.map((p) => p.y + 80))];
+    g.position = { x: x0, y: y0 };
+    g.taille = { largeur: x1 - x0, hauteur: y1 - y0 };
+  }
 }
 
 /** Le rang d'un équipement d'après son seul type : ce que « Réorganiser » en ferait. */
@@ -400,8 +522,22 @@ function port(schema: Schema, e: Equipement): Extremite {
   return { equipement: e.id, interface: (libre ?? ajouterInterface(schema, e.id)).id };
 }
 
+/**
+ * Tire un câble prévu. S'il devait passer tout droit sur un autre équipement (ils sont trois sur un rang, ou dans une
+ * colonne), il le contourne : par le dessus sur un rang, par la droite dans une colonne.
+ */
 function cabler(schema: Schema, a: Equipement, b: Equipement, description: string): Lien {
-  return connecter(schema, port(schema, a), port(schema, b), { statut: "prevu", ...(description ? { description } : {}) });
+  const lien = connecter(schema, port(schema, a), port(schema, b), { statut: "prevu", ...(description ? { description } : {}) });
+  const dessous = surLaPage(schema, a.page).filter((e) => e.id !== a.id && e.id !== b.id && b.page === a.page && distanceAuSegment(e.position, a.position, b.position) < 40);
+  if (dessous.length === 0) return lien;
+  const deRang = Math.abs(a.position.y - b.position.y) < 70;
+  if (!deRang && Math.abs(a.position.x - b.position.x) >= 70) return lien;
+  const long = (e: Equipement) => (deRang ? (e.position.x - a.position.x) * Math.sign(b.position.x - a.position.x) : (e.position.y - a.position.y) * Math.sign(b.position.y - a.position.y));
+  const tries = dessous.sort((x, y) => long(x) - long(y));
+  const [premier, dernier] = [tries[0] as Equipement, tries[tries.length - 1] as Equipement];
+  const detour = (e: Equipement) => (deRang ? { x: e.position.x, y: e.position.y - 70 } : { x: e.position.x + 80, y: e.position.y });
+  lien.points = premier.id === dernier.id ? [detour(premier)] : [detour(premier), detour(dernier)];
+  return lien;
 }
 
 function vlanLibre(schema: Schema, voulu: number): number {
@@ -416,13 +552,24 @@ function declarer(schema: Schema, relations: readonly RelationVoulue[] | undefin
 
 /** Écrit une opération vérifiée sur le schéma : ce qu'elle ajoute est « prévu », sans adresse, et placé ici. */
 export function executer(schema: Schema, o: Operation, chantier: Chantier): void {
+  const avant = new Map(schema.equipements.map((e) => [e.id, `${e.position.x},${e.position.y}`]));
+  ecrire(schema, o, chantier);
+  contenir(schema, new Set(schema.equipements.filter((e) => avant.get(e.id) !== `${e.position.x},${e.position.y}`).map((e) => e.id)));
+}
+
+/** Le double rejoint la zone de son original. */
+function avecLOriginal(schema: Schema, original: Equipement, second: Equipement): void {
+  schema.groupes.find((g) => g.membres.includes(original.id))?.membres.push(second.id);
+}
+
+function ecrire(schema: Schema, o: Operation, chantier: Chantier): void {
   switch (o.op) {
     case "ajouter": {
       const appuis = o.relieA.map((id) => eq(schema, id));
       const appui = appuis[0] as Equipement;
       const zone = schema.groupes.find((g) => g.membres.includes(appui.id));
       let place: Point;
-      if (o.indice?.genre === "cote") place = surLeRang(schema, appui.position, o.indice.sens, o.indice.pas, appui.page);
+      if (o.indice?.genre === "cote") place = aCoteDe(schema, appui.position, o.indice.sens, o.indice.pas, appui.page);
       else if (o.indice?.genre === "dessus") place = placeLibre(schema, { x: appui.position.x, y: appui.position.y - ECART }, appui.page);
       else if (zone) {
         // Relié à un équipement d'une zone : il y entre, au-dessus de lui, et la zone grandit vers le haut.
@@ -453,18 +600,26 @@ export function executer(schema: Schema, o: Operation, chantier: Chantier): void
             return o.type === "pare-feu" ? true : v.id !== aval.id && strateDe(v) === strateDe(aval) && !enZone(schema, v.id);
           });
       const nouveau = prevu(schema, chantier, o.type, o.nom, enCoupure(schema, amont, aval), amont, o.role);
-      rebrancher(schema, lien.id, lien.a.equipement === aval.id ? "a" : "b", port(schema, nouveau));
-      cabler(schema, nouveau, aval, o.description);
+      // Entre deux équipements d'une même zone, il en est aussi.
+      schema.groupes.find((g) => g.membres.includes(amont.id) && g.membres.includes(aval.id))?.membres.push(nouveau.id);
+      // Les câbles tirés en parallèle entre les deux (un agrégat) passent tous par lui : aucun ne le contourne.
+      const paralleles = o.sansContournement ? liensDe(schema, amont.id).filter((l) => l.id !== lien.id && voisinDe(l, amont.id) === aval.id) : [];
+      for (const l of [lien, ...paralleles]) {
+        rebrancher(schema, l.id, l.a.equipement === aval.id ? "a" : "b", port(schema, nouveau));
+        l.points = [];
+        cabler(schema, nouveau, aval, o.description);
+      }
       for (const l of autres) rebrancher(schema, l.id, l.a.equipement === amont.id ? "a" : "b", port(schema, nouveau));
       return;
     }
     case "doubler": {
       const original = eq(schema, o.quoi);
       const voisins = o.voisins ?? [...new Set(liensDe(schema, original.id).map((l) => voisinDe(l, original.id)))];
-      const second = prevu(schema, chantier, original.type, o.nom, aCoteDeLOriginal(schema, original, chantier, o.paire), original, o.role);
+      const second = prevu(schema, chantier, original.type, o.nom, aCoteDeLOriginal(schema, original, chantier, o.paire, o.nom), original, o.role);
+      avecLOriginal(schema, original, second);
       if (o.paire) relier(schema, { genre: "haute-disponibilite", de: original.id, vers: second.id, statut: "prevu", ...(o.mode ? { nom: o.mode } : {}) });
       if (o.entreEux) cabler(schema, original, second, o.entreEux);
-      for (const id of voisins) cabler(schema, second, eq(schema, id), "Lien doublé");
+      for (const id of voisins) detourner(schema, cabler(schema, second, eq(schema, id), "Lien doublé"), original, second, eq(schema, id));
       declarer(schema, o.relations, second.id);
       return;
     }
@@ -476,7 +631,7 @@ export function executer(schema: Schema, o: Operation, chantier: Chantier): void
       }
       // Un second accès : un autre opérateur, à côté du premier, relié au même équipement.
       const [acces, sortie] = estExterieur(a) ? [a, b] : [b, a];
-      const second = prevu(schema, chantier, acces.type, o.nom || "Second accès WAN", aCoteDeLOriginal(schema, acces, chantier, false), acces, o.role || "Second opérateur");
+      const second = prevu(schema, chantier, acces.type, o.nom || "Second accès WAN", aCoteDeLOriginal(schema, acces, chantier, false, o.nom || "Second accès WAN"), acces, o.role || "Second opérateur");
       cabler(schema, second, sortie, o.description || "Second lien WAN, par un autre opérateur");
       return;
     }

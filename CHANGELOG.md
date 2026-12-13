@@ -16,7 +16,12 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   équipement introuvable, doublon) est rangé sous « Non retenu », avec la raison.
 - Schémas, placement des ajouts (planche 55B) : seuls le rang et la colonne qui gênent s'écartent ; les places données
   à la main restent. Pendant la prévisualisation, chaque équipement déplacé garde un contour pointillé à son ancienne
-  place. « Réorganiser toute la page » est proposé dans le pied du volet, jamais fait d'office.
+  place. « Réorganiser toute la page » est proposé dans le pied du volet, jamais fait d'office. Sur un plan dessiné de
+  côté, avec des zones : une colonne s'ouvre pour ce qui se met en coupure et la zone s'élargit ; un double se pose du
+  côté où aucun câble de son original ne court, à l'écart de son nom, et entre dans sa zone ; un ajout « à côté » ne se
+  pose ni sur un câble ni dans le cadre d'une zone, et son câble n'enjambe personne ; un câble prévu contourne
+  l'équipement qu'il aurait traversé, ou reprend le tracé du câble qu'il double. Les câbles tirés en parallèle entre
+  le pare-feu et le cœur passent tous par la prévention d'intrusion.
 - Schémas, volet « Sécuriser » (planche 55C) : chaque carte se garde ou s'écarte (« Gardé », ou Espace sur la carte), le
   plan se replace aussitôt ; une carte qui s'appuie sur un ajout écarté le dit. « Montrer » cadre l'ajout et ses
   voisins. Le pied dit ce qu'« Appliquer » fera (ajouts, équipements déplacés, « rien n'est écrit »). Entrée applique,

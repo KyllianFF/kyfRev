@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { diagnostiquer } from "./diagnostic";
 import { ecrireSchema } from "./format";
 import { type Equipement, type Schema, schemaVide } from "./modele";
-import { connecter, creerEquipement, relier } from "./operations";
+import { ajouterInterface, connecter, creerEquipement, interfaceIndisponible, relier } from "./operations";
 import { ajoutsChoisis, ajoutsDeLAssistant, ajoutsParRegles, apercuDe, appliquerAjouts, coeurDe, copieSecurisee, type GenreAjout, NIVEAUX, nomDuNiveau } from "./securiser";
 
 // « Sécuriser ce schéma » (rangées 49C et 51C) : ce que chaque profil ajoute, vérifié et dessiné par l'application ; montré
@@ -137,7 +137,7 @@ describe("la copie sécurisée", () => {
     // Rien ne contourne la prévention : ni l'un ni l'autre pare-feu ne va droit au cœur.
     expect([relies(copie, "FW", "CŒUR"), relies(copie, "FW-2", "CŒUR")]).toEqual([0, 0]);
     // Le second accès, par un autre opérateur, arrive sur le même routeur.
-    expect(nomme(copie, "Second accès WAN")).toMatchObject({ type: "internet", statut: "prevu", role: "Second opérateur", position: { x: 550, y: 0 } });
+    expect(nomme(copie, "Second accès WAN")).toMatchObject({ type: "internet", statut: "prevu", role: "Second opérateur", position: { x: 560, y: 0 } });
     expect(relies(copie, "Second accès WAN", "R1")).toBe(1);
     for (const voisin of ["SW1", "SW2", "CŒUR", "IPS"]) expect(relies(copie, "CŒUR-2", voisin)).toBe(1);
     expect(relies(copie, "CŒUR-2", "PC1")).toBe(0);
@@ -309,7 +309,7 @@ describe("l'intention de l'assistant (55A)", () => {
     expect(dmz?.taille.hauteur).toBe(270);
     expect(nomme(copie, "Journal").position).toEqual({ x: nomme(copie, "SW-DMZ").position.x, y: nomme(copie, "SW-DMZ").position.y - 100 });
     expect(copie.vlans.map((v) => [v.numero, v.nom, v.description])).toEqual([[100, "Caméras (prévu)", "Vidéoprotection"], [90, "Invités (prévu)", undefined]]);
-    expect(nomme(copie, "Second accès WAN")).toMatchObject({ type: "internet", position: { x: 550, y: 0 } });
+    expect(nomme(copie, "Second accès WAN")).toMatchObject({ type: "internet", position: { x: 560, y: 0 } });
     expect(copie.equipements.filter((e) => e.statut === "prevu")).toHaveLength(5);
     expect(diagnostiquer(copie).filter((c) => c.niveau === "erreur")).toEqual([]);
   });
@@ -491,5 +491,127 @@ describe("le placement (55B)", () => {
     appliquerAjouts(schema, ajouts, { ranger: true });
     expect(sw1.position).not.toEqual({ x: 1500, y: 40 });
     expect(libres(schema)).toBe(true);
+  });
+});
+
+describe("le placement sur un plan dessiné de côté, avec des zones (55B, retours d'essai)", () => {
+  /** Câble deux équipements, sur leur premier port libre ou sur un port de plus. */
+  const cable = (schema: Schema, a: Equipement, b: Equipement) => {
+    const libre = (e: Equipement) => ({ equipement: e.id, interface: (e.interfaces.find((p) => interfaceIndisponible(schema, { equipement: e.id, interface: p.id }) === null) ?? ajouterInterface(schema, e.id)).id });
+    return connecter(schema, libre(a), libre(b));
+  };
+
+  /** Deux baies côte à côte : le cœur et le pare-feu sur un même rang dans une zone, le secours et l'accès dans une autre. */
+  function deCote() {
+    const schema = schemaVide("Deux baies");
+    const nuage = equipement(schema, "internet", "Opérateur", 700, 0);
+    const cpe1 = equipement(schema, "routeur", "CPE 1", 300, 200);
+    const cpe2 = equipement(schema, "routeur", "CPE 2", 1100, 200);
+    const coeur = equipement(schema, "switch-coeur", "SWITCH-DE-LA-BAIE-A", 300, 450);
+    const fw1 = equipement(schema, "pare-feu", "FW_Pilote1", 750, 450);
+    const fw2 = equipement(schema, "pare-feu", "FW_Reserve", 1100, 450);
+    const acces = equipement(schema, "switch", "SWITCH-DE-LA-BAIE-B", 1100, 650);
+    cable(schema, nuage, cpe1);
+    cable(schema, nuage, cpe2);
+    cable(schema, cpe1, coeur);
+    cable(schema, coeur, fw1);
+    cable(schema, coeur, fw1);
+    cable(schema, cpe2, fw2);
+    cable(schema, fw2, acces);
+    const bas = cable(schema, coeur, acces);
+    bas.points = [{ x: 300, y: 700 }, { x: 1100, y: 700 }];
+    relier(schema, { genre: "haute-disponibilite", de: fw1.id, vers: fw2.id });
+    const zone = (nom: string, membres: Equipement[], x: number, y: number, largeur: number, hauteur: number) =>
+      schema.groupes.push({ id: `g_${nom}`, nom, genre: "zone", membres: membres.map((m) => m.id), position: { x, y }, taille: { largeur, hauteur } });
+    zone("Baie A", [coeur, fw1], 200, 380, 650, 160);
+    zone("Baie B", [cpe2, fw2, acces], 1010, 130, 180, 600);
+    return { schema, coeur, fw1, fw2, acces, cpe1 };
+  }
+
+  const distance = (p: { x: number; y: number }, a: { x: number; y: number }, b: { x: number; y: number }) => {
+    const [dx, dy] = [b.x - a.x, b.y - a.y];
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+  };
+  const place = (schema: Schema, id: string) => (schema.equipements.find((e) => e.id === id) as Equipement).position;
+  const trace = (schema: Schema, l: Schema["liens"][number]) => [place(schema, l.a.equipement), ...l.points, place(schema, l.b.equipement)];
+  /** Les équipements sur lesquels passe un câble qui n'est pas le leur. */
+  const traverses = (schema: Schema) =>
+    schema.liens.flatMap((l) => {
+      const t = trace(schema, l);
+      return schema.equipements
+        .filter((e) => e.id !== l.a.equipement && e.id !== l.b.equipement && t.slice(1).some((b, k) => distance(e.position, t[k] as { x: number; y: number }, b) < 40))
+        .map((e) => `${nomme(schema, (schema.equipements.find((x) => x.id === l.a.equipement) as Equipement).nom).nom} ↔ ${(schema.equipements.find((x) => x.id === l.b.equipement) as Equipement).nom} sur ${e.nom}`);
+    });
+  /** Les équipements posés dans le cadre d'une zone sans en être. */
+  const intrus = (schema: Schema) =>
+    schema.groupes.flatMap((g) =>
+      schema.equipements
+        .filter((e) => !g.membres.includes(e.id) && e.position.x > g.position.x && e.position.x < g.position.x + g.taille.largeur && e.position.y > g.position.y && e.position.y < g.position.y + g.taille.hauteur)
+        .map((e) => `${e.nom} dans ${g.nom}`),
+    );
+  /** Les voisins de rang dont les noms se toucheraient. */
+  const serres = (schema: Schema) =>
+    schema.equipements.flatMap((a, i) =>
+      schema.equipements
+        .slice(i + 1)
+        .filter((b) => Math.abs(a.position.y - b.position.y) < 60 && Math.abs(a.position.x - b.position.x) < Math.max(120, (a.nom.length + b.nom.length) * 4))
+        .map((b) => `${a.nom} / ${b.nom}`),
+    );
+
+  it("ouvre une colonne pour la prévention entre le pare-feu et le cœur, et la zone s'élargit", () => {
+    const { schema, coeur, fw1, fw2, acces } = deCote();
+    const copie = apercuDe(schema, ajoutsChoisis(schema, ["ips"])).schema;
+    const ips = nomme(copie, "IPS").position;
+    // Le cœur ne bouge pas ; la prévention est sur le rang, à un écart au moins de chacun ; tout ce qui est à droite s'écarte du même pas.
+    expect(place(copie, coeur.id)).toEqual({ x: 300, y: 450 });
+    expect(ips.y).toBe(450);
+    expect(ips.x - 300).toBeGreaterThanOrEqual(150);
+    expect(place(copie, fw1.id).x - ips.x).toBeGreaterThanOrEqual(150);
+    const pas = place(copie, fw1.id).x - 750;
+    expect([place(copie, fw2.id).x, place(copie, acces.id).x]).toEqual([1100 + pas, 1100 + pas]);
+    expect(copie.groupes.map((g) => [g.position.x, g.taille.largeur])).toEqual([[200, 650 + pas], [1010 + pas, 180]]);
+    expect(traverses(copie)).toEqual([]);
+  });
+
+  it("pose le double du cœur du côté où aucun câble ne court, à l'écart de son nom, dans sa zone", () => {
+    const { schema, coeur, fw1, acces } = deCote();
+    const copie = apercuDe(schema, ajoutsChoisis(schema, ["coeur-double"])).schema;
+    const second = nomme(copie, "SWITCH-DE-LA-BAIE-A-2");
+    // À gauche : à droite, les deux câbles vers le pare-feu courent sur le rang. Les deux noms tiennent côte à côte.
+    expect(second.position.y).toBe(450);
+    expect(300 - second.position.x).toBeGreaterThanOrEqual(190);
+    expect(place(copie, coeur.id)).toEqual({ x: 300, y: 450 });
+    // Il entre dans la baie de son original, qui grandit vers lui.
+    const baie = copie.groupes[0] as Schema["groupes"][number];
+    expect(baie.membres).toContain(second.id);
+    expect(baie.position.x).toBeLessThanOrEqual(second.position.x - 90);
+    expect(baie.position.x + baie.taille.largeur).toBe(850);
+    // Son câble vers le pare-feu passe au-dessus du cœur ; celui vers l'accès reprend le tracé du câble d'origine.
+    const vers = (id: string) => copie.liens.find((l) => [l.a.equipement, l.b.equipement].includes(second.id) && [l.a.equipement, l.b.equipement].includes(id)) as Schema["liens"][number];
+    expect(vers(fw1.id).points).toEqual([{ x: 300, y: 380 }]);
+    expect(vers(acces.id).points).toEqual([{ x: 284, y: 716 }, { x: 1084, y: 716 }]);
+    expect(traverses(copie)).toEqual([]);
+    expect(serres(copie)).toEqual([]);
+  });
+
+  it.each(["standard", "renforce"] as const)("au profil %s, rien n'est posé sur un câble, dans une zone étrangère ni sur un nom", (niveau) => {
+    const { schema } = deCote();
+    const copie = apercuDe(schema, ajoutsParRegles(schema, niveau)).schema;
+    expect(traverses(copie)).toEqual([]);
+    expect(intrus(copie)).toEqual([]);
+    expect(serres(copie)).toEqual([]);
+  });
+
+  it("ne pose pas le double d'un switch sur le câble qui le relie à son voisin de rang", () => {
+    const schema = schemaVide("Trunk");
+    const sw1 = equipement(schema, "switch", "SW1", 300, 300);
+    const sw2 = equipement(schema, "switch", "SW2", 620, 300);
+    const postes = [100, 300, 500, 700].map((x, k) => equipement(schema, "pc", `PC${k + 1}`, x + 60, 500));
+    cable(schema, sw1, sw2);
+    postes.forEach((pc, k) => cable(schema, k < 2 ? sw1 : sw2, pc));
+    const copie = apercuDe(schema, ajoutsParRegles(schema, "renforce")).schema;
+    expect(traverses(copie)).toEqual([]);
+    expect(serres(copie)).toEqual([]);
   });
 });
