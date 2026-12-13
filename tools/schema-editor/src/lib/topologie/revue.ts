@@ -452,17 +452,20 @@ const une = (texte: string | undefined) => (texte ?? "").replace(/\s+/g, " ").tr
  * La description d'un schéma pour l'assistant : les noms, les types, les adresses, les VLAN et les liens, chaque élément
  * sous son identifiant entre crochets. Ni les notes, ni l'inventaire, ni les numéros de série, ni les configurations.
  */
-export function decrireSchema(schema: Schema): { texte: string; elements: string[] } {
+export function decrireSchema(schema: Schema, facon: { nomsSeuls?: boolean } = {}): { texte: string; elements: string[] } {
+  // « Sécuriser » (55A) : l'assistant désigne les équipements par leur nom et ne place rien. Ni identifiant, ni adresse,
+  // ni passerelle, ni sous-réseau ne partent alors du poste.
+  const nomsSeuls = facon.nomsSeuls === true;
   const lignes: string[] = [];
   if (schema.equipements.length > 0) lignes.push("Équipements :");
   for (const e of schema.equipements) {
     const adresses = new Set<string>();
     if (e.gestion?.adresse) adresses.add(une(e.gestion.adresse));
     for (const i of e.interfaces) for (const a of i.adresses) adresses.add(a.prefixe === undefined ? une(a.adresse) : `${une(a.adresse)}/${a.prefixe}`);
-    const morceaux = [`- [${e.id}] ${une(e.nom)} (${definition(e.type).nom.toLowerCase()})`];
+    const morceaux = [`- ${nomsSeuls ? "" : `[${e.id}] `}${une(e.nom)} (${definition(e.type).nom.toLowerCase()})`];
     if (une(e.role)) morceaux.push(`rôle : ${une(e.role)}`);
-    if (adresses.size > 0) morceaux.push(`adresses : ${[...adresses].join(", ")}`);
-    if (une(e.passerelle)) morceaux.push(`passerelle : ${une(e.passerelle)}`);
+    if (adresses.size > 0 && !nomsSeuls) morceaux.push(`adresses : ${[...adresses].join(", ")}`);
+    if (une(e.passerelle) && !nomsSeuls) morceaux.push(`passerelle : ${une(e.passerelle)}`);
     const { criticite, deduit } = criticiteDe(e);
     if (criticite !== "normale") morceaux.push(`criticité : ${criticite}${deduit ? " (déduit)" : ""}`);
     lignes.push(morceaux.join(" ; "));
@@ -471,7 +474,7 @@ export function decrireSchema(schema: Schema): { texte: string; elements: string
   for (const v of schema.vlans) {
     const usage = usageDe(v);
     const dit = usage ? ` ; usage : ${nomDeLUsage(usage.usage).toLowerCase()}${usage.deduit ? " (déduit)" : ""}` : "";
-    lignes.push(`- VLAN ${v.numero} ${une(v.nom)}${v.sousReseaux.length > 0 ? ` : ${v.sousReseaux.map(une).join(", ")}` : ""}${dit}`);
+    lignes.push(`- VLAN ${v.numero} ${une(v.nom)}${v.sousReseaux.length > 0 && !nomsSeuls ? ` : ${v.sousReseaux.map(une).join(", ")}` : ""}${dit}`);
   }
   if (schema.liens.length > 0) lignes.push("", "Liens :");
   for (const l of schema.liens) {
@@ -480,7 +483,7 @@ export function decrireSchema(schema: Schema): { texte: string; elements: string
       const vlan = [nonTague !== undefined ? `VLAN ${nonTague}` : "", tagues ? `tagués ${tagues}` : ""].filter(Boolean).join(", ");
       return `${une(equipementDe(schema, x.equipement)?.nom) || "?"} ${une(interfaceDe(schema, x)?.nom)}${vlan ? ` (${vlan})` : ""}`.trim();
     };
-    lignes.push(`- [${l.id}] ${bout(l.a)} ↔ ${bout(l.b)} ; ${l.support.replaceAll("-", " ")}`);
+    lignes.push(`- ${nomsSeuls ? "" : `[${l.id}] `}${bout(l.a)} ↔ ${bout(l.b)} ; ${l.support.replaceAll("-", " ")}`);
   }
   // Services et flux (50B) : qui parle à qui, une relation par ligne.
   const services = schema.relations.filter((r) => RELATIONS_DE_SERVICE.has(r.genre) && equipementDe(schema, r.de) && equipementDe(schema, r.vers));

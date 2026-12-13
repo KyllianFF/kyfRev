@@ -214,6 +214,8 @@
   const schema = $derived(editeur.vuePage);
   /** La prévisualisation de « Sécuriser » (51C) : ce qui est ajouté se montre en pointillés verts, ce qui est rebranché en gris. */
   const marques = $derived(editeur.apercu?.marques ?? null);
+  /** Ce que la prévisualisation de « Sécuriser » déplace, avec l'ancienne place : un contour y reste (55B, M1). */
+  const anciennesPlaces = $derived(editeur.apercu?.deplaces ?? null);
   // Le mode simplifié dessine la vue simplifiée, sans changer la vue du schéma.
   const v = $derived(vueDe(simplifie ? "simplifiee" : schema.vue));
   const dessine = $derived(simplifie ? epurer(schema) : schema);
@@ -3017,6 +3019,24 @@
       {/if}
     {/each}
   {/if}
+  {#if anciennesPlaces}
+    {#each visibles as e (e.id)}
+      {@const ancienne = anciennesPlaces.get(e.id)}
+      {#if ancienne}
+        {@const b = boiteDe(e, 0)}
+        <rect
+          class="ancienne-place"
+          data-ancienne-place={e.id}
+          x={b.x0 - 6 + ancienne.x - e.position.x}
+          y={b.y0 - 6 + ancienne.y - e.position.y}
+          width={b.x1 - b.x0 + 12}
+          height={b.y1 - b.y0 + 12}
+          rx="8"
+          pointer-events="none"
+        />
+      {/if}
+    {/each}
+  {/if}
   {#each visibles as e (e.id)}
     {@const def = definition(e.type)}
     {@const couleur = couleurDe(e)}
@@ -4300,6 +4320,14 @@
     stroke-dasharray: 6 4;
     fill: var(--succes-fond);
     fill-opacity: 0.6;
+  }
+
+  .ancienne-place {
+    fill: none;
+    stroke: var(--texte-secondaire);
+    stroke-width: 1.5;
+    stroke-dasharray: 3 4;
+    opacity: 0.75;
   }
 
   .lien.apercu-ajout .trait {

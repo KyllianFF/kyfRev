@@ -118,38 +118,41 @@ public sealed class SchemaAssistantTests
     }
 
     [TestMethod]
-    public void Hardening_returns_the_additions_of_each_level_as_data()
+    public void Hardening_returns_the_operations_of_each_level_as_data()
     {
         using var scene = new Scene();
         var model = scene.Model;
 
-        var asking = model.HardenAsync("Siège", Description);
-        Assert.AreEqual(AssistantSchemaHardening.Request(NamedValues.None, "Siège", Description), scene.Engine.Asked.Single());
+        string[] types = ["pare-feu (Pare-feu)", "serveur (Serveur physique)"];
+        var asking = model.HardenAsync("Siège", Description, types);
+        Assert.AreEqual(AssistantSchemaHardening.Request(NamedValues.None, "Siège", Description, types), scene.Engine.Asked.Single());
         Assert.AreEqual("annule", (string)model.ReviewAsync("Siège", Description, Elements).Result["etat"]!, "une demande à la fois, revue comprise");
-        scene.Engine.Answers(AssistantAnswer.Of("""{"niveaux":[{"niveau":"standard","ajouts":[{"genre":"ids","raison":"Le cœur porte tout."},{"genre":"honeypot","raison":"Hors liste."}]},{"niveau":"essentiel","ajouts":[{"genre":"pare-feu","raison":"R1 est exposé."}]}]}"""));
+        scene.Engine.Answers(AssistantAnswer.Of("""{"niveaux":[{"niveau":"standard","operations":[{"op":"ajouter","type":"serveur","nom":"Journal","relie_a":["SW1"],"position":{"x":1,"y":2},"raison":"Le cœur porte tout."},{"op":"teleporter","raison":"Hors liste."}]},{"niveau":"essentiel","operations":[{"op":"vlan","nom":"Invités","raison":"R1 est exposé."}]}]}"""));
         var done = asking.Result;
         Assert.AreEqual(
-            """{"etat":"ok","niveaux":{"essentiel":[{"genre":"pare-feu","raison":"R1 est exposé."}],"standard":[{"genre":"ids","raison":"Le cœur porte tout."}],"renforce":[]}}""",
+            """{"etat":"ok","niveaux":{"essentiel":[{"op":"vlan","nom":"Invités","raison":"R1 est exposé."}],"standard":[{"op":"ajouter","type":"serveur","nom":"Journal","relie_a":["SW1"],"raison":"Le cœur porte tout."}],"renforce":[]}}""",
             done.ToJsonString(new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
 
-        asking = model.HardenAsync("Siège", Description);
+        asking = model.HardenAsync("Siège", Description, types);
         scene.Engine.Answers(AssistantAnswer.Of("du texte"));
         Assert.AreEqual(("panne", AssistantText.FailureTitle(AssistantFailure.Unreadable)), ((string)asking.Result["etat"]!, (string)asking.Result["titre"]!));
 
-        asking = model.HardenAsync("Siège", Description);
+        asking = model.HardenAsync("Siège", Description, types);
         scene.Engine.Answers(AssistantAnswer.Failed(AssistantFailure.Offline));
         Assert.AreEqual("panne", (string)asking.Result["etat"]!);
 
         var asked = scene.Engine.Asked.Count;
-        Assert.AreEqual(("panne", asked), ((string)model.HardenAsync("Siège", new string('x', AssistantSchemaReview.MaximumLength + 1)).Result["etat"]!, scene.Engine.Asked.Count));
-        Assert.ThrowsExactlyAsync<ArgumentNullException>(() => model.HardenAsync(null!, Description)).GetAwaiter().GetResult();
-        Assert.ThrowsExactlyAsync<ArgumentNullException>(() => model.HardenAsync("x", null!)).GetAwaiter().GetResult();
+        Assert.AreEqual(("panne", asked), ((string)model.HardenAsync("Siège", new string('x', AssistantSchemaReview.MaximumLength + 1), types).Result["etat"]!, scene.Engine.Asked.Count));
+        Assert.ThrowsExactlyAsync<ArgumentNullException>(() => model.HardenAsync(null!, Description, types)).GetAwaiter().GetResult();
+        Assert.ThrowsExactlyAsync<ArgumentNullException>(() => model.HardenAsync("x", null!, types)).GetAwaiter().GetResult();
+        Assert.ThrowsExactly<ArgumentNullException>(() => model.HardenAsync("x", Description, null!));
 
         // La première fois dans un coffre, la même fenêtre montre ce qui part.
         using var first = new Scene(silent: false);
-        asking = first.Model.HardenAsync("Siège", Description);
+        asking = first.Model.HardenAsync("Siège", Description, types);
         Assert.IsTrue(first.Model.IsConfirming);
-        StringAssert.Contains(first.Model.ConfirmExact, "« coeur-double »", StringComparison.Ordinal);
+        StringAssert.Contains(first.Model.ConfirmExact, "« inserer »", StringComparison.Ordinal);
+        StringAssert.Contains(first.Model.ConfirmExact, "- serveur (Serveur physique)", StringComparison.Ordinal);
         first.Model.AnswerConfirm(false);
         Assert.AreEqual(("annule", 0), ((string)asking.Result["etat"]!, first.Engine.Asked.Count));
     }
@@ -208,12 +211,17 @@ public sealed class SchemaAssistantTests
         var answer = JsonNode.Parse((await asking)!)!;
         Assert.AreEqual((true, "ok", 2), ((bool)answer["ok"]!, (string)answer["value"]!["etat"]!, ((JsonArray)answer["value"]!["constats"]!).Count));
 
-        var hardening = bridge.ReceiveAsync("""{"kind":"call","id":7,"method":"securiserSchema","args":["Siège","texte"]}""");
+        var hardening = bridge.ReceiveAsync("""{"kind":"call","id":7,"method":"securiserSchema","args":["Siège","texte",["pare-feu (Pare-feu)"]]}""");
         Assert.HasCount(2, scene.Engine.Asked);
-        scene.Engine.Answers(AssistantAnswer.Of("""{"niveaux":[{"niveau":"essentiel","ajouts":[{"genre":"pare-feu","raison":"x"}]}]}"""));
+        StringAssert.EndsWith(scene.Engine.Asked[1].Content, "<types>\n- pare-feu (Pare-feu)\n</types>", StringComparison.Ordinal);
+        scene.Engine.Answers(AssistantAnswer.Of("""{"niveaux":[{"niveau":"essentiel","operations":[{"op":"vlan","nom":"Invités","raison":"x"}]}]}"""));
         var hardened = JsonNode.Parse((await hardening)!)!;
-        Assert.AreEqual((true, "ok", "pare-feu"), ((bool)hardened["ok"]!, (string)hardened["value"]!["etat"]!, (string)hardened["value"]!["niveaux"]!["essentiel"]![0]!["genre"]!));
-        Assert.IsFalse((bool)JsonNode.Parse((await bridge.ReceiveAsync("""{"kind":"call","id":8,"method":"securiserSchema","args":["Siège"]}"""))!)!["ok"]!);
+        Assert.AreEqual((true, "ok", "vlan"), ((bool)hardened["ok"]!, (string)hardened["value"]!["etat"]!, (string)hardened["value"]!["niveaux"]!["essentiel"]![0]!["op"]!));
+        // Sans la liste des types, avec autre chose que des textes, ou avec plus de types que le catalogue n'en a : refusé.
+        foreach (var bad in new[] { """["Siège"]""", """["Siège","texte"]""", """["Siège","texte","types"]""", """["Siège","texte",[1]]""", "[\"Siège\",\"texte\",[" + string.Join(',', Enumerable.Repeat("\"t\"", AssistantSchemaHardening.MaximumTypes + 1)) + "]]" })
+        {
+            Assert.IsFalse((bool)JsonNode.Parse((await bridge.ReceiveAsync("""{"kind":"call","id":8,"method":"securiserSchema","args":""" + bad + "}"))!)!["ok"]!, bad);
+        }
 
         var arranging = bridge.ReceiveAsync("""{"kind":"call","id":10,"method":"topologieSchema","args":["Siège","texte"]}""");
         scene.Engine.Answers(AssistantAnswer.Of("""{"topologie":"arbre","raison":"x"}"""));
@@ -230,7 +238,7 @@ public sealed class SchemaAssistantTests
         var bare = new SchemaBridge(new SchemaUseCases(vaults.App.Host), vaults.Picker, () => null, _ => { });
         Assert.IsFalse((bool)JsonNode.Parse((await bare.ReceiveAsync("""{"kind":"call","id":5,"method":"assistantSchema"}"""))!)!["value"]!["disponible"]!);
         Assert.IsFalse((bool)JsonNode.Parse((await bare.ReceiveAsync(call.ToJsonString()))!)!["ok"]!);
-        Assert.IsFalse((bool)JsonNode.Parse((await bare.ReceiveAsync("""{"kind":"call","id":9,"method":"securiserSchema","args":["Siège","texte"]}"""))!)!["ok"]!);
+        Assert.IsFalse((bool)JsonNode.Parse((await bare.ReceiveAsync("""{"kind":"call","id":9,"method":"securiserSchema","args":["Siège","texte",[]]}"""))!)!["ok"]!);
         Assert.IsFalse((bool)JsonNode.Parse((await bare.ReceiveAsync("""{"kind":"call","id":11,"method":"topologieSchema","args":["Siège","texte"]}"""))!)!["ok"]!);
         Assert.IsTrue((bool)JsonNode.Parse((await bare.ReceiveAsync("""{"kind":"call","id":6,"method":"arreterRevueSchema"}"""))!)!["ok"]!);
         Assert.AreEqual("Le schéma « Siège »", AssistantText.ConfirmSchema("Siège"));

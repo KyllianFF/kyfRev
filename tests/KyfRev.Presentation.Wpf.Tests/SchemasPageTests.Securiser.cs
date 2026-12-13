@@ -9,6 +9,8 @@ public sealed partial class SchemasPageTests
     [DataRow(ThemeKind.Light, false)]
     [DataRow(ThemeKind.Dark, false)]
     [DataRow(ThemeKind.Light, true)]
+    [DataRow(ThemeKind.Slate, false)]
+    [DataRow(ThemeKind.Slate, true)]
     public void Hardening_shows_on_the_plan_itself_before_anything_is_written(ThemeKind theme, bool narrow)
     {
         using var scene = new IslandScene(SalleServeursEmmelee(), theme: theme);
@@ -34,13 +36,16 @@ public sealed partial class SchemasPageTests
         // Aucun câble ne contourne le pare-feu : les deux du routeur vers les cœurs sont rebranchés.
         Assert.AreEqual(2, Count(scene, "svg.canevas g.lien.apercu-rebranche"));
         StringAssert.Contains(TextOf(scene, "document.querySelector('[data-revue] [data-apercu-etat]').textContent"), "descend d'un rang", StringComparison.Ordinal);
+        // Ce qui change de place garde un contour pointillé à son ancienne place (55B), et le pied le compte.
+        Assert.IsTrue(Count(scene, "svg.canevas rect[data-ancienne-place]") >= 1);
+        StringAssert.Contains(TextOf(scene, "document.querySelector('[data-revue] [data-bilan]').textContent"), "déplacé", StringComparison.Ordinal);
         if (narrow)
         {
             Narrow(scene);
         }
 
         scene.WaitFor("document.getAnimations().length === 0");
-        scene.Picture($"schemas-securiser-apercu-{(theme == ThemeKind.Dark ? "sombre" : "clair")}{(narrow ? "-470" : string.Empty)}");
+        scene.Picture($"schemas-securiser-apercu-{theme switch { ThemeKind.Dark => "sombre", ThemeKind.Slate => "ardoise", _ => "clair" }}{(narrow ? "-470" : string.Empty)}");
         Assert.AreEqual(tidy, scene.Schemas.Read(id).Value.Text, "la prévisualisation n'écrit rien");
     }
 }

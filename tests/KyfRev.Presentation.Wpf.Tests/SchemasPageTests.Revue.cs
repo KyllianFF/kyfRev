@@ -193,8 +193,8 @@ public sealed partial class SchemasPageTests
         scene.WaitFor(ReviewChips + " === 'Tout · 2|Sécurité · 1|Cohérence · 1|Lisibilité · 0'");
         Assert.AreEqual(0, Count(scene, "svg.canevas g.deplaces"));
 
-        // « Sécuriser ce schéma » (49C, 51C) : trois profils ; l'assistant choisit dans une liste fermée et explique, l'éditeur
-        // vérifie et montre les ajouts sur le plan, en prévisualisation. Rien n'est écrit sur ce schéma-ci.
+        // « Sécuriser ce schéma » (49C, 51C, 55) : trois profils ; l'assistant écrit une intention en six opérations, sans place,
+        // l'éditeur vérifie, place et montre les ajouts sur le plan, en prévisualisation. Rien n'est écrit sur ce schéma-ci.
         before = scene.Schemas.Read(id).Value.Text;
         scene.Script("document.querySelector('[data-revue] [data-geste=securiser]').click()");
         scene.WaitFor("document.querySelector('[data-revue] [data-niveau=standard]')?.getAttribute('aria-checked') === 'true'");
@@ -205,17 +205,29 @@ public sealed partial class SchemasPageTests
         Assert.AreEqual(2, Count(scene, "svg.canevas g.lien.apercu-rebranche"));
         Assert.AreEqual("1|2|3|4", TextOf(scene, "[...document.querySelectorAll('svg.canevas g.repere.trouvee text')].map((t) => t.textContent).join('|')"));
         Assert.AreEqual("1|+|+|2|3|4", TextOf(scene, "[...document.querySelectorAll('[data-revue] [data-ajout] .numero')].map((n) => n.textContent).join('|')"));
-        Assert.AreEqual("avec le n° 1", TextOf(scene, "document.querySelector('[data-revue] [data-ajout=dmz] .lie').textContent"));
+        StringAssert.Contains(TextOf(scene, "document.querySelector('[data-revue] [data-bilan]').textContent"), "4 équipements, 1 zone, 2 VLAN", StringComparison.Ordinal);
+        StringAssert.EndsWith(TextOf(scene, "document.querySelector('[data-revue] [data-bilan]').textContent"), "rien n'est écrit", StringComparison.Ordinal);
         scene.Script("document.querySelector('[data-revue] [data-geste=demander-ajouts]').click()");
         UiThread.Until(() => assistant.IsConfirming);
-        StringAssert.Contains(assistant.ConfirmExact, "« pare-feu-ha »", StringComparison.Ordinal);
+        StringAssert.Contains(assistant.ConfirmExact, "« inserer »", StringComparison.Ordinal);
+        // Ce qui part : des noms, des types, des liens et le catalogue. Ni identifiant, ni adresse.
+        StringAssert.Contains(assistant.ConfirmExact, "- pare-feu (Pare-feu)", StringComparison.Ordinal);
+        StringAssert.Contains(assistant.ConfirmExact, "- R1 (routeur)", StringComparison.Ordinal);
+        Assert.IsFalse(assistant.ConfirmExact.Contains("d_r1", StringComparison.Ordinal) || assistant.ConfirmExact.Contains("192.168.", StringComparison.Ordinal), assistant.ConfirmExact);
         assistant.AnswerConfirm(true);
         UiThread.Until(() => engine.Asked.Count == 2);
         Assert.AreEqual(AssistantSchemaHardening.Schema, engine.Asked[1].Schema);
-        engine.Answers(AssistantAnswer.Of("""{"niveaux":[{"niveau":"essentiel","ajouts":[{"genre":"pare-feu","raison":"R1 relie le site à l'extérieur sans filtre."}]},{"niveau":"standard","ajouts":[{"genre":"pare-feu","raison":"R1 relie le site à l'extérieur sans filtre."},{"genre":"ids","raison":"SW1 porte les deux postes."},{"genre":"honeypot","raison":"Hors de la liste."}]},{"niveau":"renforce","ajouts":[]}]}"""));
+        engine.Answers(AssistantAnswer.Of("""{"niveaux":[{"niveau":"essentiel","operations":[{"op":"inserer","type":"pare-feu","nom":"FW","entre":["R1","SW1"],"raison":"R1 relie le site à l'extérieur sans filtre."}]},{"niveau":"standard","operations":[{"op":"inserer","type":"pare-feu","nom":"FW","entre":["R1","SW1"],"raison":"R1 relie le site à l'extérieur sans filtre."},{"op":"ajouter","type":"serveur","nom":"Sonde IDS","relie_a":["SW1"],"raison":"SW1 porte les deux postes."},{"op":"ajouter","type":"serveur","nom":"Journal","role":"Collecte des journaux","relie_a":["SW1"],"raison":"Rien ne garde la trace des accès."},{"op":"ajouter","type":"grille-pain","nom":"Toast","relie_a":["SW1"],"raison":"Hors du catalogue."},{"op":"ajouter","type":"serveur","nom":"Perdu","relie_a":["SW9"],"raison":"SW9 n'existe pas."},{"op":"teleporter","raison":"Hors de la liste."}]},{"niveau":"renforce","operations":[]}]}"""));
         scene.WaitFor("document.querySelector('[data-revue] .assistant').dataset.etat === 'fait'");
-        Assert.AreEqual("pare-feu|ids", TextOf(scene, "[...document.querySelectorAll('[data-revue] [data-ajout]')].map((a) => a.dataset.ajout).join('|')"));
+        // Trois cartes : les deux ajouts connus sont gardés ; ce qui sort des douze est « proposé par l'assistant », écarté d'office.
+        Assert.AreEqual("garde|garde|ecarte", TextOf(scene, "[...document.querySelectorAll('[data-revue] [data-ajout]')].map((a) => a.dataset.etat).join('|')"));
+        Assert.AreEqual("pare-feu|ids", TextOf(scene, "[...document.querySelectorAll('[data-revue] [data-ajout][data-etat=garde]')].map((a) => a.dataset.ajout).join('|')"));
         Assert.AreEqual("R1 relie le site à l'extérieur sans filtre.", TextOf(scene, "document.querySelector('[data-revue] [data-ajout=pare-feu] .detail').textContent"));
+        Assert.AreEqual((1, 0), (Count(scene, "[data-revue] [data-ajout][data-etat=ecarte] [data-origine=assistant]"), Count(scene, "[data-revue] [data-ajout][data-etat=ecarte] details")), "un ajout libre : sa pastille, pas de « Pourquoi ? »");
+        // « Non retenu » : ce que l'éditeur a refusé, avec la raison. L'opération inconnue n'est pas arrivée jusqu'ici.
+        Assert.AreEqual("Non retenu · 2", TextOf(scene, "document.querySelector('[data-revue] [data-non-retenus] h4').textContent"));
+        StringAssert.Contains(TextOf(scene, "document.querySelector('[data-revue] [data-non-retenus]').textContent"), "grille-pain", StringComparison.Ordinal);
+        StringAssert.Contains(TextOf(scene, "document.querySelector('[data-revue] [data-non-retenus]').textContent"), "SW9", StringComparison.Ordinal);
         StringAssert.Contains(TextOf(scene, "document.querySelector('[data-revue] [data-apercu-etat]').textContent"), "rien n'est écrit tant que vous n'appliquez pas", StringComparison.Ordinal);
         scene.WaitFor("document.querySelectorAll('svg.canevas .pave.apercu-ajout').length === 2");
         // « Pourquoi cette recommandation ? » se déplie : le risque couvert, le point de panne unique, les VLAN et le routage.
@@ -226,14 +238,26 @@ public sealed partial class SchemasPageTests
         scene.Script("document.querySelector('[data-revue] [data-niveau=renforce]').click()");
         scene.WaitFor("document.querySelector('[data-revue] [data-ajouts]').dataset.ajouts === '0'");
         Assert.AreEqual(0, Count(scene, "[data-revue] [data-geste=copie]") + Count(scene, "svg.canevas .apercu-ajout"), "rien à ajouter : ni variante, ni calque");
-        // « Ignorer » écarte un ajout du calque ; « Rétablir » le ramène.
+        // « Gardé » écarte un ajout du calque, sa carte reste ; « Garder » le ramène. L'ajout libre se garde de la même façon.
         scene.Script("document.querySelector('[data-revue] [data-niveau=standard]').click()");
         scene.WaitFor("document.querySelector('[data-revue] [data-ajouts]').dataset.ajouts === '2'");
-        scene.Script("document.querySelector('[data-revue] [data-ajout=ids] [data-geste=ignorer-ajout]').click()");
+        scene.Script("document.querySelector('[data-revue] [data-ajout=ids] [data-geste=garder-ajout]').click()");
         scene.WaitFor("document.querySelector('[data-revue] [data-ajouts]').dataset.ajouts === '1' && document.querySelectorAll('svg.canevas .pave.apercu-ajout').length === 1");
-        scene.Script("document.querySelector('[data-revue] [data-geste=retablir-ajouts]').click()");
+        Assert.AreEqual(("false", "Garder"), (TextOf(scene, "document.querySelector('[data-revue] [data-ajout=ids] [data-geste=garder-ajout]').getAttribute('aria-pressed')"), TextOf(scene, "document.querySelector('[data-revue] [data-ajout=ids] [data-geste=garder-ajout]').textContent.trim()")));
+        scene.Script("document.querySelector('[data-revue] [data-ajout=ids] [data-geste=garder-ajout]').click()");
+        scene.WaitFor("document.querySelector('[data-revue] [data-ajouts]').dataset.ajouts === '2'");
+        scene.Script("document.querySelector('[data-revue] [data-ajout][data-etat=ecarte] [data-geste=garder-ajout]').click()");
+        scene.WaitFor("document.querySelector('[data-revue] [data-ajouts]').dataset.ajouts === '3' && document.querySelectorAll('svg.canevas .pave.apercu-ajout').length === 3");
+        // Espace, sur la carte, fait la même bascule.
+        scene.Script("document.querySelector('[data-revue] [data-ajout=ids]').dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }))");
         scene.WaitFor("document.querySelector('[data-revue] [data-ajouts]').dataset.ajouts === '2'");
         Assert.AreEqual(before, scene.Schemas.Read(id).Value.Text);
+        // Échap, depuis une carte, annule la prévisualisation comme « Annuler ».
+        scene.Script("document.querySelector('[data-revue] [data-ajout=pare-feu]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
+        scene.WaitFor("document.querySelector('[data-revue] .titre').textContent === 'Revue du schéma'");
+        Assert.AreEqual(0, Count(scene, "svg.canevas .apercu-ajout"));
+        scene.Script("document.querySelector('[data-revue] [data-geste=securiser]').click()");
+        scene.WaitFor("document.querySelector('[data-revue] [data-geste=annuler-apercu]') !== null");
         scene.Script("document.querySelector('[data-revue] [data-geste=annuler-apercu]').click()");
         scene.WaitFor("document.querySelector('[data-revue] .titre').textContent === 'Revue du schéma'");
         Assert.AreEqual(0, Count(scene, "svg.canevas .apercu-ajout"), "la prévisualisation annulée, le plan redevient le schéma");
@@ -419,7 +443,9 @@ public sealed partial class SchemasPageTests
         StringAssert.Contains(TextOf(scene, "document.querySelector('[data-revue] .assistant').textContent"), "rien ne part", StringComparison.Ordinal);
         Assert.AreEqual("6", TextOf(scene, "document.querySelector('[data-revue] [data-ajouts]').dataset.ajouts"));
         scene.Script("document.querySelector('[data-revue] [data-niveau=renforce]').click()");
-        scene.WaitFor("document.querySelector('[data-revue] [data-ajouts]').dataset.ajouts === '9'");
+        scene.WaitFor("document.querySelector('[data-revue] [data-niveau=renforce]').getAttribute('aria-checked') === 'true'");
+        // L'IPS se met en coupure entre le pare-feu et le cœur : pas de second câble qui la contournerait.
+        Assert.AreEqual("pare-feu|ips|pare-feu-ha|vlan-invites|vlan-gestion|dmz|bastion|coeur-double", TextOf(scene, "[...document.querySelectorAll('[data-revue] [data-ajout][data-etat=garde]')].map((a) => a.dataset.ajout).join('|')"));
         scene.Script("document.querySelector('[data-revue] [data-niveau=essentiel]').click()");
         scene.WaitFor("document.querySelector('[data-revue] [data-ajouts]').dataset.ajouts === '2'");
         Assert.AreEqual(0, Count(scene, "svg.canevas .apercu-ajout"), "le durcissement logique n'ajoute aucun matériel");
@@ -429,17 +455,29 @@ public sealed partial class SchemasPageTests
         scene.Picture("schemas-revue-securiser-regles-clair");
         Assert.AreEqual(5, Saved()["equipements"]!.AsArray().Count, "la prévisualisation n'écrit rien");
 
-        // « Appliquer sur le schéma » : le bastion s'écrit avec le pare-feu dont il a besoin, en « prévu » ; il reste quatre cartes.
-        scene.Script("document.querySelector('[data-revue] [data-ajout=bastion] [data-geste=appliquer-ajout]').click()");
-        UiThread.Until(() => Saved()["equipements"]!.AsArray().Count == 7, TimeSpan.FromSeconds(20));
-        Assert.AreEqual("FW|Bastion", string.Join("|", Saved()["equipements"]!.AsArray().Where(e => e!["statut"]?.GetValue<string>() == "prevu").Select(e => e!["nom"]!.GetValue<string>())));
-        scene.WaitFor("[...document.querySelectorAll('[data-revue] [data-ajout]')].map((a) => a.dataset.ajout).join('|') === 'vlan-invites|vlan-gestion|dmz|ids'");
-        scene.WaitFor("document.querySelectorAll('svg.canevas .pave.apercu-ajout').length === 2");
-        // Ctrl+Z le retire, prévisualisation ouverte : les six cartes reviennent.
+        // Le pare-feu écarté, la DMZ et le bastion n'ont plus d'appui : leurs cartes restent, sans bascule ; le plan ne garde que la sonde.
+        scene.Script("document.querySelector('[data-revue] [data-ajout=pare-feu] [data-geste=garder-ajout]').click()");
+        scene.WaitFor("[...document.querySelectorAll('[data-revue] [data-ajout]')].map((a) => a.dataset.etat).join('|') === 'ecarte|garde|garde|depend|depend|garde'");
+        Assert.AreEqual(1, Count(scene, "[data-revue] [data-ajout=dmz] [data-geste=garder-ajout]:disabled"));
+        scene.WaitFor("document.querySelectorAll('svg.canevas .pave.apercu-ajout').length === 1");
+        // « Appliquer » n'écrit que ce qui est gardé, en « prévu ».
+        scene.Script("document.querySelector('[data-revue] [data-geste=tout-appliquer-ajouts]').click()");
+        UiThread.Until(() => Saved()["equipements"]!.AsArray().Count == 6, TimeSpan.FromSeconds(20));
+        Assert.AreEqual(1, Saved()["equipements"]!.AsArray().Count(e => e!["statut"]?.GetValue<string>() == "prevu"));
+        // Ctrl+Z le retire, prévisualisation ouverte ; « Garder » ramène le pare-feu et ce qui s'appuie sur lui.
         scene.Script("document.querySelector('button[aria-label=Annuler]').click()");
         UiThread.Until(() => Saved()["equipements"]!.AsArray().Count == 5, TimeSpan.FromSeconds(20));
+        scene.WaitFor("document.querySelector('[data-revue] [data-ajouts]').dataset.ajouts === '3'");
+        scene.Script("document.querySelector('[data-revue] [data-ajout=pare-feu] [data-geste=garder-ajout]').click()");
         scene.WaitFor("document.querySelector('[data-revue] [data-ajouts]').dataset.ajouts === '6'");
-        // « Tout appliquer » : d'un seul geste, et plus rien à proposer.
+        // « Réorganiser toute la page » : proposé, jamais fait d'office ; il se défait d'un clic et n'écrit rien.
+        Assert.AreEqual("false", TextOf(scene, "document.querySelector('[data-revue] [data-geste=ranger-la-page]').getAttribute('aria-pressed')"));
+        scene.Script("document.querySelector('[data-revue] [data-geste=ranger-la-page]').click()");
+        scene.WaitFor("document.querySelector('[data-revue] [data-geste=ranger-la-page]').getAttribute('aria-pressed') === 'true'");
+        scene.Script("document.querySelector('[data-revue] [data-geste=ranger-la-page]').click()");
+        scene.WaitFor("document.querySelector('[data-revue] [data-geste=ranger-la-page]').getAttribute('aria-pressed') === 'false'");
+        Assert.AreEqual(5, Saved()["equipements"]!.AsArray().Count);
+        // « Appliquer » : d'un seul geste, et plus rien à proposer.
         scene.Script("document.querySelector('[data-revue] [data-geste=tout-appliquer-ajouts]').click()");
         UiThread.Until(() => Saved()["equipements"]!.AsArray().Count == 9, TimeSpan.FromSeconds(20));
         scene.WaitFor("document.querySelector('[data-revue] [data-ajouts]').dataset.ajouts === '0'");

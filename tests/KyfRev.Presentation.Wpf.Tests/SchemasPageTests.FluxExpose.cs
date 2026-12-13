@@ -71,7 +71,7 @@ public sealed partial class SchemasPageTests
         // « Un pare-feu en tête » : la prévisualisation de la 51C, réduite à cet ajout ; rien n'est écrit.
         scene.Script(CardOf("Serveur Maquette 1 est joignable") + ".querySelector('[data-geste=remede]').click()");
         scene.WaitFor("document.querySelector('[data-revue] [data-ajout=pare-feu]') !== null");
-        Assert.AreEqual("pare-feu", TextOf(scene, "[...document.querySelectorAll('[data-revue] [data-ajout]')].map((c) => c.dataset.ajout).join('|')"));
+        Assert.AreEqual("pare-feu", TextOf(scene, "[...document.querySelectorAll('[data-revue] [data-ajout][data-etat=garde]')].map((c) => c.dataset.ajout).join('|')"));
         scene.WaitFor("document.querySelectorAll('svg.canevas .pave.apercu-ajout').length >= 1");
         Assert.AreEqual(before, scene.Schemas.Read(id).Value.Text, "la prévisualisation n'écrit rien");
         scene.WaitFor("document.getAnimations().length === 0");
