@@ -223,6 +223,17 @@ public sealed class SchemaAssistantTests
             Assert.IsFalse((bool)JsonNode.Parse((await bridge.ReceiveAsync("""{"kind":"call","id":8,"method":"securiserSchema","args":""" + bad + "}"))!)!["ok"]!, bad);
         }
 
+        // « Décrire » (59A) : la phrase, les existants et les types ; une phrase trop longue, ou sans types, est refusée.
+        var describing = bridge.ReceiveAsync("""{"kind":"call","id":12,"method":"decrireReseau","args":["Siège","deux switchs","- FW-1 (pare-feu)",["switch (Switch)"]]}""");
+        StringAssert.Contains(scene.Engine.Asked[^1].Content, "<phrase>\ndeux switchs\n</phrase>\n\n<existants>\n- FW-1 (pare-feu)\n</existants>", StringComparison.Ordinal);
+        scene.Engine.Answers(AssistantAnswer.Of("""{"equipements":[{"type":"switch","nom":"SW-1"}],"liens":[],"relations":[],"zones":[],"vlans":[],"non_repris":[]}"""));
+        var described = JsonNode.Parse((await describing)!)!;
+        Assert.AreEqual((true, "ok", "SW-1"), ((bool)described["ok"]!, (string)described["value"]!["etat"]!, (string)described["value"]!["description"]!["equipements"]![0]!["nom"]!));
+        foreach (var bad in new[] { """["Siège","x",""]""", """["Siège","x","","types"]""", """["Siège","x","",[2]]""", "[\"Siège\",\"" + new string('x', AssistantSchemaDescription.MaximumSentence + 1) + "\",\"\",[]]" })
+        {
+            Assert.IsFalse((bool)JsonNode.Parse((await bridge.ReceiveAsync("""{"kind":"call","id":13,"method":"decrireReseau","args":""" + bad + "}"))!)!["ok"]!, bad);
+        }
+
         var arranging = bridge.ReceiveAsync("""{"kind":"call","id":10,"method":"topologieSchema","args":["Siège","texte"]}""");
         scene.Engine.Answers(AssistantAnswer.Of("""{"topologie":"arbre","raison":"x"}"""));
         var arranged = JsonNode.Parse((await arranging)!)!;
@@ -240,6 +251,7 @@ public sealed class SchemaAssistantTests
         Assert.IsFalse((bool)JsonNode.Parse((await bare.ReceiveAsync(call.ToJsonString()))!)!["ok"]!);
         Assert.IsFalse((bool)JsonNode.Parse((await bare.ReceiveAsync("""{"kind":"call","id":9,"method":"securiserSchema","args":["Siège","texte",[]]}"""))!)!["ok"]!);
         Assert.IsFalse((bool)JsonNode.Parse((await bare.ReceiveAsync("""{"kind":"call","id":11,"method":"topologieSchema","args":["Siège","texte"]}"""))!)!["ok"]!);
+        Assert.IsFalse((bool)JsonNode.Parse((await bare.ReceiveAsync("""{"kind":"call","id":14,"method":"decrireReseau","args":["Siège","x","",[]]}"""))!)!["ok"]!);
         Assert.IsTrue((bool)JsonNode.Parse((await bare.ReceiveAsync("""{"kind":"call","id":6,"method":"arreterRevueSchema"}"""))!)!["ok"]!);
         Assert.AreEqual("Le schéma « Siège »", AssistantText.ConfirmSchema("Siège"));
     }

@@ -107,6 +107,24 @@ public sealed partial class SchemaAssistantViewModel : ObservableObject, IDispos
     }
 
     /// <summary>
+    /// « Décrire un réseau en une phrase » (rangée 59, lot 6A) : l'assistant dit quels équipements la phrase décrit, par type
+    /// et par nom, et comment ils se câblent, sans aucune place. Rend « ok » avec cette description, que l'éditeur vérifie,
+    /// place et montre en aperçu ; « annule » ou « panne » comme pour la revue.
+    /// </summary>
+    /// <param name="title">Le titre du schéma.</param>
+    /// <param name="sentence">La phrase.</param>
+    /// <param name="existing">Ce qui est déjà sur la page : noms et types, sans adresse ni place.</param>
+    /// <param name="types">Les types du catalogue de l'éditeur, parmi lesquels l'assistant choisit.</param>
+    public Task<JsonObject> DescribeAsync(string title, string sentence, string existing, IReadOnlyList<string> types)
+    {
+        ArgumentNullException.ThrowIfNull(sentence);
+        ArgumentNullException.ThrowIfNull(existing);
+        ArgumentNullException.ThrowIfNull(types);
+        // Ce qui part se compte en entier avant l'envoi : la phrase, et les noms de ce qui est déjà sur la page.
+        return AskAsync(title, (sentence + "\n\n" + existing).Trim(), (custom, about, _) => AssistantSchemaDescription.Request(custom, about, sentence, existing, types), Described);
+    }
+
+    /// <summary>
     /// « Réorganiser » avec l'assistant (rangée 51) : il recommande une topologie prise dans une liste fermée, et dit
     /// pourquoi. Rend « ok » avec elle, que l'éditeur dessine lui-même ; « annule » ou « panne » comme pour la revue.
     /// </summary>
@@ -200,6 +218,9 @@ public sealed partial class SchemaAssistantViewModel : ObservableObject, IDispos
         AssistantSchemaTopology.Read(answer) is { } layout
             ? new JsonObject { ["etat"] = Done, ["topologie"] = layout.Topology, ["raison"] = layout.Reason }
             : null;
+
+    private static JsonObject? Described(string answer) =>
+        AssistantSchemaDescription.Read(answer) is { } description ? new JsonObject { ["etat"] = Done, ["description"] = description } : null;
 
     private static JsonObject? Operations(string answer)
     {

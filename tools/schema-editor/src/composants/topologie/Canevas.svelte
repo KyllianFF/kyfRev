@@ -776,7 +776,8 @@
   }
 
   /** Cadre le schéma entier. */
-  export function toutVoir(): void {
+  /** Tout le dessin dans ce qu'on voit du plan ; `degager` : de quoi laisser libre en haut en plus (la phrase de « Décrire »). */
+  export function toutVoir(degager = 0): void {
     if (schema.equipements.length + schema.groupes.length + schema.annotations.length === 0) {
       camera = { x: -largeur / 2, y: -hauteur / 2, zoom: 1 };
       return;
@@ -796,8 +797,8 @@
         : { x: 0, y: 0, largeur, hauteur };
     const large = vu.largeur >= 200 ? vu.largeur : largeur;
     const fond = vu.hauteur >= 160 ? vu.hauteur : hauteur;
-    const libre = Math.min(fond, hauteur - marges.bas) - marges.haut;
-    const [haut, utile] = libre >= 160 ? [marges.haut, libre] : [0, fond];
+    const libre = Math.min(fond, hauteur - marges.bas) - marges.haut - degager;
+    const [haut, utile] = libre >= 160 ? [marges.haut + degager, libre] : [0, fond];
     const zoom = Math.max(0.15, Math.min(1.5, (large / c.largeur) * 0.94, (utile / c.hauteur) * 0.94));
     camera = {
       x: c.x - (large / zoom - c.largeur) / 2,

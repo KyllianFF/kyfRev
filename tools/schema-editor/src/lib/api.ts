@@ -188,6 +188,12 @@ export const api = {
    */
   topologieSchema: (titre: string, description: string) =>
     appeler<{ etat: "ok"; topologie: string; raison: string } | { etat: "annule" } | { etat: "panne"; titre: string; aide: string }>("topologieSchema", titre, description),
+  /**
+   * « Décrire un réseau en une phrase » (rangée 59) : la phrase, les noms et types déjà sur la page, et les types du
+   * catalogue. L'assistant dit quoi poser et comment le câbler ; l'éditeur vérifie, place et montre l'aperçu lui-même.
+   */
+  decrireReseau: (titre: string, phrase: string, existants: string, types: string[]) =>
+    appeler<{ etat: "ok"; description: unknown } | { etat: "annule" } | { etat: "panne"; titre: string; aide: string }>("decrireReseau", titre, phrase, existants, types),
   arreterRevueSchema: () => appeler<null>("arreterRevueSchema"),
   editeurFerme: () => appeler<null>("editeurFerme"),
   /** L'issue d'un schéma refait de mémoire (34C), pour la révision de la fiche d'où il a été ouvert ; écrite à la fermeture. */

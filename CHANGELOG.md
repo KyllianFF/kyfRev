@@ -8,6 +8,13 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 ## [Non publié]
 
 ### Ajouté
+- Schémas, « Décrire… » : on écrit le réseau en une phrase (« deux pare-feu vers Internet, deux cœurs, trois switchs
+  d'accès reliés aux deux cœurs… »). L'assistant dit quoi poser et quoi relier, l'application vérifie chaque nom et
+  chaque type, range les équipements par rôle comme « Réorganiser », à droite de ce qui est déjà sur la page, et montre
+  le tout en pointillés. Le tiroir dit ce qui a été compris et ce qui ne l'a pas été. « Appliquer » (ou Ctrl+Entrée)
+  pose tout d'un coup, un Ctrl+Z retire tout ; rien n'est écrit avant. Sans assistant sur le poste, l'application lit
+  elle-même les nombres et les types, et pose sans câbles. On y arrive par « Ajouter », par « / » dès que la saisie
+  fait plus de trois mots, et depuis un plan vide.
 - Schémas, « Simuler une panne » : un interrupteur « Trafic » (touche T) montre par où chaque équipement joint
   l'extérieur. Le chemin est en vert, les câbles doublés non empruntés en pointillés gris, les câbles morts en rouge.
   Quand un équipement ou un câble tombe, le chemin se recalcule : le plan marque qui « prend le relais », et le tiroir

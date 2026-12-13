@@ -3,26 +3,37 @@
   import { couleurDuType } from "../../lib/topologie/dessin";
   import { illustration } from "../../lib/topologie/illustrations";
   import { type Tuile, trouverPourInserer } from "../../lib/topologie/plateau";
+  import MessageSquareText from "@lucide/svelte/icons/message-square-text";
 
   // L'insertion rapide (54C) : « / » sur le plan ouvre cette ligne sous le pointeur. Quelques lettres, Entrée : l'équipement
-  // est posé là, sans la souris.
+  // est posé là, sans la souris. Au-delà de trois mots, c'est une phrase (59A, L1) : Entrée la fait décrire.
   let {
     x,
     y,
     onchoisir,
     onfermer,
+    ondecrire,
+    assistant = false,
   }: {
     /** Où paraît la ligne, dans l'éditeur. */
     x: number;
     y: number;
     onchoisir: (genre: string) => void;
     onfermer: () => void;
+    /** La saisie est une phrase : « Décrire le réseau » la reprend. */
+    ondecrire?: (phrase: string) => void;
+    /** L'assistant est là : c'est lui qui lira la phrase. */
+    assistant?: boolean;
   } = $props();
 
   let texte = $state("");
   let rang = $state(0);
   let champ = $state<HTMLInputElement>();
   const trouves = $derived<Tuile[]>(trouverPourInserer(texte));
+  /** Plus de trois mots : une phrase, que la première ligne propose de décrire. */
+  const phrase = $derived(ondecrire !== undefined && texte.trim().split(/\s+/).length > 3);
+  const decale = $derived(phrase ? 1 : 0);
+  const total = $derived(trouves.length + decale);
 
   $effect(() => {
     void texte;
@@ -35,11 +46,15 @@
     if (evenement.key === "ArrowDown" || evenement.key === "ArrowUp") {
       evenement.preventDefault();
       evenement.stopPropagation();
-      if (trouves.length > 0) rang = (rang + (evenement.key === "ArrowDown" ? 1 : trouves.length - 1)) % trouves.length;
+      if (total > 0) rang = (rang + (evenement.key === "ArrowDown" ? 1 : total - 1)) % total;
     } else if (evenement.key === "Enter") {
       evenement.preventDefault();
       evenement.stopPropagation();
-      const choisi = trouves[rang];
+      if (phrase && rang === 0) {
+        ondecrire?.(texte.trim());
+        return;
+      }
+      const choisi = trouves[rang - decale];
       if (choisi) onchoisir(choisi.genre);
     } else if (evenement.key === "Escape") {
       evenement.preventDefault();
@@ -60,7 +75,7 @@
       aria-label="Équipement à insérer"
       aria-expanded="true"
       aria-controls="insertion-trouves"
-      aria-activedescendant={trouves[rang] ? `insertion-${rang}` : undefined}
+      aria-activedescendant={rang < total ? `insertion-${rang}` : undefined}
       autocomplete="off"
       spellcheck="false"
       placeholder="switch, pare-feu, serveur…"
@@ -70,7 +85,26 @@
     <kbd aria-hidden="true">Échap</kbd>
   </div>
   <div class="trouves" id="insertion-trouves" role="listbox" aria-label="Équipements trouvés">
-    {#each trouves as t, i (t.genre)}
+    {#if phrase}
+      <!-- svelte-ignore a11y_click_events_have_key_events -->
+      <div
+        class="trouve decrire"
+        id="insertion-0"
+        role="option"
+        tabindex="-1"
+        aria-selected={rang === 0}
+        data-geste="decrire"
+        onpointerdown={(e) => e.preventDefault()}
+        onpointerenter={() => (rang = 0)}
+        onclick={() => ondecrire?.(texte.trim())}
+      >
+        <MessageSquareText size={20} aria-hidden="true" />
+        <span class="nom">{assistant ? "Décrire à l'assistant" : "Décrire le réseau"}</span>
+        {#if rang === 0}<span class="genre">Entrée</span>{/if}
+      </div>
+    {/if}
+    {#each trouves as t, k (t.genre)}
+      {@const i = k + decale}
       <!-- Le champ garde le clavier : la souris choisit sans le lui prendre. -->
       <!-- svelte-ignore a11y_click_events_have_key_events -->
       <div
@@ -95,7 +129,7 @@
         {#if !t.type}<span class="genre">modèle</span>{:else if i === rang}<span class="genre">Entrée</span>{/if}
       </div>
     {:else}
-      <p class="vide">Aucun équipement ne correspond.</p>
+      {#if !phrase}<p class="vide">Aucun équipement ne correspond.</p>{/if}
     {/each}
   </div>
   <p class="aide" aria-hidden="true"><span>↑ ↓ choisir</span><span>Entrée : poser sous le pointeur</span></p>
@@ -203,8 +237,14 @@
     flex: none;
   }
 
-  .trouve .trait {
+  .trouve .trait,
+  .trouve.decrire :global(svg) {
     color: var(--texte-secondaire);
+  }
+
+  .trouve.decrire :global(svg) {
+    flex: none;
+    margin: 0 3px;
   }
 
   .nom {
