@@ -797,6 +797,21 @@
     void api.presenterSchema(false).catch(() => undefined);
     cadrerApresLaMiseEnPage();
   }
+  /** La page d'à côté, en présentation : par ← et →, ou par la bascule de la pilule. Au bout, rien ne bouge. */
+  function tournerLaPage(sens: -1 | 1) {
+    const voisine = pageVoisine(editeur.schema, editeur.pageMontree, sens);
+    if (!voisine) return;
+    bulle = null;
+    menuPresente = null;
+    pannes = null;
+    editeur.montrerPage(voisine);
+    cadrerApresLaMiseEnPage();
+  }
+  const pagesPresentees = $derived.by(() => {
+    const pages = pagesDe(editeur.schema);
+    const rang = pages.findIndex((p) => p.id === editeur.pageMontree);
+    return presente !== null && pages.length > 1 && rang >= 0 ? { nom: pages[rang]?.nom ?? "", rang: rang + 1, total: pages.length } : null;
+  });
   /** Échap, en présentation : ce qui est ouvert se ferme d'abord, puis la simulation, puis la présentation. */
   function echapEnPresentation() {
     if (menuPresente) menuPresente = null;
@@ -1235,13 +1250,7 @@
         legendeMontree = !legendeMontree;
       } else if ((evenement.key === "ArrowLeft" || evenement.key === "ArrowRight") && !evenement.shiftKey) {
         evenement.preventDefault();
-        const voisine = pageVoisine(editeur.schema, editeur.pageMontree, evenement.key === "ArrowLeft" ? -1 : 1);
-        if (voisine) {
-          bulle = null;
-          pannes = null;
-          editeur.montrerPage(voisine);
-          cadrerApresLaMiseEnPage();
-        }
+        tournerLaPage(evenement.key === "ArrowLeft" ? -1 : 1);
       }
       return;
     }
@@ -2097,6 +2106,8 @@
             legende={legendePresente}
             vue={presente}
             vues={!simplifie}
+            pages={pagesPresentees}
+            onpage={tournerLaPage}
             {zoom}
             {bulle}
             menu={menuPresente}

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import ChevronLeft from "@lucide/svelte/icons/chevron-left";
+  import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Maximize from "@lucide/svelte/icons/maximize";
   import ZoomIn from "@lucide/svelte/icons/zoom-in";
   import ZoomOut from "@lucide/svelte/icons/zoom-out";
@@ -12,6 +14,8 @@
     legende,
     vue,
     vues = true,
+    pages = null,
+    onpage,
     zoom,
     bulle,
     menu,
@@ -29,6 +33,9 @@
     vue: VuePresentee;
     /** Le mode simplifié n'a qu'une vue : la pilule ne propose pas d'en changer. */
     vues?: boolean;
+    /** Les pages du schéma, quand il en a plusieurs : la bascule de la pilule passe de l'une à l'autre, comme ← et →. */
+    pages?: { nom: string; rang: number; total: number } | null;
+    onpage?: (sens: -1 | 1) => void;
     zoom: number;
     /** Ce qu'un clic vient d'ouvrir, à cet endroit du plan (en pixels, depuis son coin). */
     bulle: { titre: string; lignes: string[]; x: number; y: number } | null;
@@ -108,6 +115,14 @@
 {/if}
 
 <div class="pilule" role="toolbar" aria-label="Présentation" data-presentation="pilule">
+  {#if pages && pages.total > 1}
+    <div class="bascule" role="group" aria-label="Page" data-presentation="pages">
+      <button type="button" class="carre" aria-label="Page précédente" title="Page précédente (←)" disabled={pages.rang <= 1} onclick={() => onpage?.(-1)}><ChevronLeft size={16} aria-hidden="true" /></button>
+      <span class="page" aria-live="polite" title={pages.nom}><span class="nom-page">{pages.nom}</span><span class="rang">{pages.rang} / {pages.total}</span></span>
+      <button type="button" class="carre" aria-label="Page suivante" title="Page suivante (→)" disabled={pages.rang >= pages.total} onclick={() => onpage?.(1)}><ChevronRight size={16} aria-hidden="true" /></button>
+    </div>
+    <span class="filet" aria-hidden="true"></span>
+  {/if}
   {#if vues}
     <div class="vues" role="group" aria-label="Vue">
       {#each VUES_PRESENTEES as v (v.id)}
@@ -305,8 +320,39 @@
     transition: background var(--duree);
   }
 
-  .pilule button:hover {
+  .pilule button:hover:not(:disabled) {
     background: var(--surface-2);
+  }
+
+  .pilule button:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  .bascule {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+
+  .page {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 0 4px;
+    white-space: nowrap;
+  }
+
+  .nom-page {
+    max-width: 160px;
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+  }
+
+  .rang {
+    color: var(--texte-secondaire);
+    font-variant-numeric: tabular-nums;
   }
 
   .pilule .carre {
@@ -366,8 +412,12 @@
     line-height: 1;
   }
 
-  /* Fenêtre moyenne : le cartouche garde son titre et sa page. */
+  /* Fenêtre moyenne : le cartouche garde son titre et sa page ; la bascule ne garde que le rang. */
   @media (max-width: 900px) {
+    .nom-page {
+      display: none;
+    }
+
     .case + .case {
       display: none;
     }
@@ -401,6 +451,19 @@
 
     .pilule button {
       padding: 0 8px;
+    }
+
+    .pilule .carre {
+      width: 30px;
+    }
+
+    /* Avec la bascule de page, le pourcentage du zoom laisse sa place : − et + restent. */
+    .bascule ~ .niveau {
+      display: none;
+    }
+
+    .filet {
+      margin: 6px 1px;
     }
 
     .pilule .niveau {

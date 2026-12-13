@@ -16,6 +16,8 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   gros. Une pilule en bas change de vue : Physique, Logique et VLAN, et « Sécurité », la vue physique avec les pastilles
   de la revue (un clic sur une pastille dit le point en une phrase). La vue du schéma, elle, ne change pas. En fenêtre
   étroite, les vues deviennent une liste. En mode simplifié, la pilule ne propose pas de changer de vue.
+  Quand le schéma a plusieurs pages, la pilule commence par une bascule : page précédente, le nom de la page et son
+  rang, page suivante ; au bout, la flèche s'éteint. En fenêtre étroite, il n'en reste que les flèches et le rang.
 - Schémas, « Exporter… » (planche 53B) : une case « Fond clair, pour l'impression », cochée au départ ; décochée, l'image
   PNG ou SVG sort dans le thème à l'écran, sur son fond. Et un format PDF, qui ouvre la fenêtre « Imprimer » : on y
   choisit l'imprimante PDF de Windows, une page par feuille (un schéma à la fois).

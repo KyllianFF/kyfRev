@@ -433,8 +433,8 @@ la taille de l'export. La bibliothèque ne dépend d'aucun schéma : une fois su
 type, et kyfRev la reconnaît à l'import.
 
 « Présenter » (ou la touche F) montre le schéma seul, en plein écran et en lecture : glisser et la molette déplacent la
-vue, ← et → changent de page, un clic sur un équipement dit son nom, son adresse et son rôle, le clic droit propose
-« Simuler une panne », L montre la légende. La pilule du bas change de vue (Physique, Logique et VLAN, et « Sécurité » :
+vue, ← et → changent de page (comme la bascule au début de la pilule, quand le schéma en a plusieurs), un clic sur un
+équipement dit son nom, son adresse et son rôle, le clic droit propose « Simuler une panne », L montre la légende. La pilule du bas change de vue (Physique, Logique et VLAN, et « Sécurité » :
 la vue physique avec les pastilles de la revue) sans rien changer au schéma. Échap, ou F, en sort.
 
 Un plan d'étage ou une photo de baie se pose sur le plan : « Image… » (sous « Texte et média ▾ » en mode avancé, et sous « Forme ▾ »

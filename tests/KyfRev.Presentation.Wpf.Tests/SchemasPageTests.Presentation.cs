@@ -104,6 +104,8 @@ public sealed partial class SchemasPageTests
         Assert.AreEqual(0, Count(scene, "svg.canevas g.repere"));
         Assert.AreEqual(0, Count(scene, "[data-presentation=bulle]"));
 
+        Assert.AreEqual(0, Count(scene, "[data-presentation=pages]"), "Une seule page : pas de bascule.");
+
         // Fenêtre étroite : les vues deviennent une liste, la pilule tient en 470 px.
         scene.Page.Width = 470;
         scene.Page.Height = 540;
@@ -157,6 +159,29 @@ public sealed partial class SchemasPageTests
         Assert.AreEqual("Annexe · 2 / 2", TextOf(scene, page));
         PressInEditor(scene, "ArrowLeft");
         scene.WaitFor(page + " === 'Salle · 1 / 2'");
+
+        // La bascule de la pilule fait de même, et dit où l'on est ; au bout, sa flèche s'éteint.
+        const string toggle = "[data-presentation=pages]";
+        Assert.AreEqual("Salle|1 / 2", TextOf(scene, "[...document.querySelectorAll('" + toggle + " .page span')].map((t) => t.textContent.trim()).join('|')"));
+        Assert.AreEqual("true|false", TextOf(scene, "[...document.querySelectorAll('" + toggle + " button')].map((b) => b.disabled).join('|')"));
+        scene.Script("document.querySelector('" + toggle + " button[aria-label=\"Page suivante\"]').click()");
+        scene.WaitFor(page + " === 'Annexe · 2 / 2'");
+        Assert.AreEqual("Annexe|2 / 2", TextOf(scene, "[...document.querySelectorAll('" + toggle + " .page span')].map((t) => t.textContent.trim()).join('|')"));
+        Assert.AreEqual("false|true", TextOf(scene, "[...document.querySelectorAll('" + toggle + " button')].map((b) => b.disabled).join('|')"));
+        scene.Script("document.querySelector('" + toggle + " button[aria-label=\"Page précédente\"]').click()");
+        scene.WaitFor(page + " === 'Salle · 1 / 2'");
+        Settle(scene);
+        scene.Picture("schemas-presentation-pages-clair");
+
+        // Fenêtre étroite : la bascule garde ses flèches et le rang, et la pilule tient.
+        scene.Page.Width = 470;
+        scene.Page.Height = 540;
+        TestShell.Flush();
+        Narrow(scene);
+        Settle(scene);
+        Assert.AreEqual("true", scene.Script("(() => { const p = document.querySelector('[data-presentation=pilule]').getBoundingClientRect(); const rang = document.querySelector('" + toggle + " .rang').getBoundingClientRect(); return p.left >= 0 && p.right <= innerWidth && rang.width > 0 && document.querySelector('" + toggle + " .nom-page').getBoundingClientRect().width === 0 && [...document.querySelectorAll('[data-presentation=pilule] button')].every((b) => { const r = b.getBoundingClientRect(); return r.width === 0 || (r.left >= p.left && r.right <= p.right); }); })()"));
+        Assert.AreEqual("0", scene.Script("document.documentElement.scrollWidth - document.documentElement.clientWidth"));
+        scene.Picture("schemas-presentation-pages-etroit-clair");
     }
 
     [TestMethod]
