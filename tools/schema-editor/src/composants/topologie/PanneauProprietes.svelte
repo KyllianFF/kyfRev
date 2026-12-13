@@ -202,7 +202,7 @@
 <aside class="panneau" class:equipement={equipement !== undefined} aria-label="Propriétés">
   {#if equipement}
     {#key equipement.id}
-      <ProprietesEquipement {editeur} {equipement} {onaction} bind:onglet />
+      <ProprietesEquipement {editeur} {equipement} {onaction} {onmontrer} bind:onglet />
     {/key}
   {:else if lien}
     {#key lien.id}

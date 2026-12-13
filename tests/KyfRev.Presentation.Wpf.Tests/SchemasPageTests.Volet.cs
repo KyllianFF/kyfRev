@@ -191,12 +191,12 @@ public sealed partial class SchemasPageTests
         JsonNode Saved() => JsonNode.Parse(scene.Schemas.Read(id).Value.Text)!;
         JsonNode Device(string device) => Saved()["equipements"]!.AsArray().Single(e => e!["id"]!.GetValue<string>() == device)!;
 
-        // En tête : la vraie icône, le nom, le type en pastille, le statut ; puis quatre onglets et leur compte.
+        // En tête : la vraie icône, le nom, le type en pastille, le statut ; puis les onglets et leur compte (« Configuration », 59B, pour un switch).
         SelectDevice(scene, "d_coeur", "Cœur");
         Assert.AreEqual(1, Count(scene, ".proprietes .tete svg.icone"));
         StringAssert.Contains(TextOf(scene, "document.querySelector('.proprietes .pastille-type').textContent"), "Switch de cœur", StringComparison.Ordinal);
         Assert.AreEqual("actif", TextOf(scene, "document.querySelector('.proprietes .statut select').value"));
-        Assert.AreEqual("Général|Ports51|Réseau3|Inventaire", TextOf(scene, "[...document.querySelectorAll('.proprietes [role=tab]')].map((t) => t.textContent.trim()).join('|')"));
+        Assert.AreEqual("Général|Ports51|Réseau3|Inventaire|Configuration", TextOf(scene, "[...document.querySelectorAll('.proprietes [role=tab]')].map((t) => t.textContent.trim()).join('|')"));
         Assert.AreEqual("general", TextOf(scene, "document.querySelector('.proprietes [role=tab][aria-selected=true]').dataset.onglet"));
         Assert.AreEqual("Propres à un switch de cœur", TextOf(scene, "document.querySelector('.proprietes .titre-section').textContent"));
         Assert.AreEqual(0, Count(scene, ".proprietes details"), "plus de sections repliables pour l'équipement");
@@ -419,8 +419,8 @@ public sealed partial class SchemasPageTests
         Assert.AreEqual(0, box[1], "collé à droite");
         Assert.IsGreaterThan(80, box[2], "le plan reste visible au-dessus");
         Assert.AreEqual(0, box[3], "posé en bas");
-        Assert.AreEqual(4, Count(scene, ".proprietes [role=tab]"));
-        Assert.AreEqual("true", scene.Script("(() => { const o = document.querySelector('.proprietes .onglets'); return o.scrollWidth <= o.clientWidth + 1; })()"), "les quatre onglets tiennent");
+        Assert.AreEqual(5, Count(scene, ".proprietes [role=tab]"));
+        Assert.AreEqual("true", scene.Script("(() => { const o = document.querySelector('.proprietes .onglets'); return o.scrollWidth <= o.clientWidth + 1; })()"), "les cinq onglets tiennent");
         Assert.AreEqual("0", scene.Script("document.documentElement.scrollWidth - document.documentElement.clientWidth"), "Pas de défilement horizontal.");
         scene.WaitFor("document.getAnimations().length === 0");
         scene.Picture($"schemas-volet-470-general-{suffix}");
