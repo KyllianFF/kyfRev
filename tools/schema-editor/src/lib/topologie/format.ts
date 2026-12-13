@@ -535,6 +535,8 @@ const lireAnnotation = (n: Brut): Annotation => {
     couleur: /^#[0-9a-f]{6}$/i.test(texte(n.couleur, 7)) ? texte(n.couleur, 7) : undefined,
     vers: forme === "fleche" ? point(n.vers) : undefined,
     taille: entier(n.taille, 10, 72),
+    genre: (forme ?? "note") === "note" && (n.genre === "attention" || n.genre === "routage") ? n.genre : undefined,
+    replie: (forme ?? "note") === "note" ? booleen(n.replie) : undefined,
     remplissage: forme && FORMES_LIBRES_LUES.has(forme) && /^#[0-9a-f]{6}$/i.test(remplissage) ? remplissage : undefined,
     fichier: image && NOM_IMAGE.test(fichier) ? fichier : undefined,
     fond: image ? booleen(n.fond) : undefined,

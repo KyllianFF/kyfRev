@@ -192,7 +192,7 @@ describe("la prévisualisation sur le plan (51C)", () => {
     connecter(schema, port(c1, 1), port(sw, 0));
     connecter(schema, port(c2, 1), port(sw, 1));
     schema.groupes.push({ id: "g1", nom: "Salle", genre: "zone", membres: [sw.id], position: { x: 300, y: 420 }, taille: { largeur: 200, hauteur: 120 } });
-    schema.annotations.push({ id: "n1", genre: "texte", texte: "Accès", position: { x: 100, y: 480 } } as Schema["annotations"][number]);
+    schema.annotations.push({ id: "n1", texte: "Accès", position: { x: 100, y: 480 } });
     return { schema, r1, c1, c2, sw, l1, l2 };
   }
 

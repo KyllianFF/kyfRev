@@ -9,6 +9,7 @@
 
 <script lang="ts">
   import { appliquerEspacement, espacement, peutResserrer, RAPPORT_ESPACER, texteDeLEspacement } from "../../lib/topologie/espacer";
+  import { adoucir, bouge, etapeEntre } from "../../lib/topologie/glissade";
   import { appliquerReorganisation, reorganiser, texteDeLaReorganisation } from "../../lib/topologie/reorganiser";
   import { pointsCritiques } from "../../lib/topologie/regles";
   import { decrireSchema } from "../../lib/topologie/revue";
@@ -573,9 +574,31 @@
       editeur.annonce = "Rien à réorganiser : il faut au moins deux équipements libres sur cette page.";
       return;
     }
-    editeur.agir((s) => appliquerReorganisation(s, reorganisation), dit + texteDeLaReorganisation(reorganisation));
-    requestAnimationFrame(() => canevas?.toutVoir());
+    const depart = $state.snapshot(editeur.schema) as Schema;
+    if (!editeur.agir((s) => appliquerReorganisation(s, reorganisation), dit + texteDeLaReorganisation(reorganisation))) return;
+    const arrivee = $state.snapshot(editeur.schema) as Schema;
+    const reduit = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduit || !bouge(depart, arrivee)) {
+      requestAnimationFrame(() => canevas?.toutVoir());
+      return;
+    }
+    // Le geste est écrit ; le plan le montre en glissant (57C), par un calque qui part des places d'avant.
+    cancelAnimationFrame(glissementDeReorganisation);
+    const debut = performance.now();
+    const pas = (maintenant: number) => {
+      const t = (maintenant - debut) / DUREE_GLISSADE;
+      if (t >= 1) {
+        editeur.apercu = null;
+        canevas?.toutVoir();
+        return;
+      }
+      editeur.apercu = { schema: etapeEntre(depart, arrivee, adoucir(t)), marques: new Map() };
+      glissementDeReorganisation = requestAnimationFrame(pas);
+    };
+    glissementDeReorganisation = requestAnimationFrame(pas);
   }
+  const DUREE_GLISSADE = 220;
+  let glissementDeReorganisation = 0;
 
   // --- Espacer, resserrer (53D) : tout s'écarte du centre de 18 %, ou y revient ; les tailles ne changent pas. ---
   const DUREE_ESPACEMENT = 220;
