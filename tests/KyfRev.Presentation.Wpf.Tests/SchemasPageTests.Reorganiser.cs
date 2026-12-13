@@ -50,6 +50,9 @@ public sealed partial class SchemasPageTests
 
         // Passer en câbles droits puis revenir « à angle » : le tracé en peignes revient avec.
         Assert.IsTrue(after["cablesEnPeigne"]!.GetValue<bool>());
+        // Le style des câbles se règle dans « Affichage ▾ », au bas du plan (53C).
+        scene.Script("document.querySelector('.pied button[aria-label=Affichage]').click()");
+        scene.WaitFor("document.querySelector('.menu-affichage [data-trace]') !== null");
         scene.Script("[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Droits').click()");
         UiThread.Until(() => Saved()["cablesCoudes"] is null);
         scene.WaitFor("document.getAnimations().length === 0");

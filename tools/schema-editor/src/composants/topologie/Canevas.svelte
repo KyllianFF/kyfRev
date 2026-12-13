@@ -742,6 +742,11 @@
     };
   }
 
+  /** Une étiquette est choisie : R la tourne, et ne prend donc pas l'outil « Relation » (53C). */
+  export function uneEtiquetteEstChoisie(): boolean {
+    return etiquette !== null;
+  }
+
   /** Cadre le schéma entier, seulement si une partie du dessin est sortie de la vue (après « Espacer », 53D). */
   export function voirSiDeborde(): void {
     if (schema.equipements.length === 0 || largeur <= 0 || hauteur <= 0) return;

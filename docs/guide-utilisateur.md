@@ -407,7 +407,7 @@ liens » regroupe plusieurs câbles (ils se voient tous, sous un cercle) et « T
 écrits sur le câble (« Trunk · U 1 · T 10,20,30 ») ; les deux se cumulent. Les câbles d'un même agrégat ne s'étiquettent
 qu'une fois : un badge par bout, en entier (« Po12 (G1/0/1–4) »), et une pilule contre le cercle. En mode avancé, le câble
 ou l'équipement survolé (ou choisi) ressort et le reste du plan s'estompe ; pour un câble, une barre au bas du plan dit son
-branchement en clair, source, destination, mode et VLAN. Dans le menu de l'affichage (l'œil, en bas à gauche du plan),
+branchement en clair, source, destination, mode et VLAN. Dans « Affichage ▾ » (dans la pilule, au bas du plan),
 « Étiquettes » règle leur densité pour ce schéma : « Épuré » ne garde qu'un badge court par agrégat ou trunk (les
 interfaces paraissent au survol), « Équilibré » montre les interfaces aux bouts et la pilule du mode, « Détaillé » ajoute
 le nom et la note de chaque câble et montre les étiquettes qui manquaient de place. Le nom d'un câble ne s'écrit donc sur
@@ -430,7 +430,7 @@ Ouvrir une bibliothèque depuis › Périphérique » : les 52 icônes du catalo
 la taille de l'export. La bibliothèque ne dépend d'aucun schéma : une fois suffit. Une icône posée depuis elle garde son
 type, et kyfRev la reconnaît à l'import.
 
-Un plan d'étage ou une photo de baie se pose sur le plan : « Image… » (dans la barre du mode avancé, et sous « Forme ▾ »
+Un plan d'étage ou une photo de baie se pose sur le plan : « Image… » (sous « Texte et média ▾ » en mode avancé, et sous « Forme ▾ »
 en mode simplifié) choisit un PNG, un JPEG ou un SVG, qui est copié dans le dossier schemas/images/ du coffre. La première
 image d'une page se pose en fond, à 50 % : sous tout, verrouillée, les clics la traversent ; Alt+clic sur le plan la
 choisit (le bas du plan le rappelle), Tab aussi. Son volet dit son fichier et sa taille, la met en fond ou en objet (une
@@ -441,8 +441,8 @@ s'affiche inversé, une photo reste telle quelle. « Remplacer… » change d'im
 pose sous ce qui est sur la page, « Retirer » l'enlève du schéma (son fichier reste dans le coffre). Un SVG qui porte un
 script n'entre pas.
 
-« Forme ▾ » remplace « Zone » : un rectangle, une ellipse, un nuage ou un cylindre, qui porte un texte (double clic pour
-l'écrire), une couleur et un remplissage, et ne prend aucun port ; puis les zones, la note et la flèche d'avant. Un clic
+« Zone ▾ » en mode avancé, « Forme ▾ » en mode simplifié : un rectangle, une ellipse, un nuage ou un cylindre, qui porte un texte (double clic pour
+l'écrire), une couleur et un remplissage, et ne prend aucun port ; les zones y sont aussi. En mode avancé, la note et la flèche sont sous « Texte et média ▾ ». Un clic
 pose la forme à sa taille courante, un rectangle tiré à la taille voulue ; ses poignées la redimensionnent.
 
 Chaque équipement a sa taille sur le plan : petit, normal ou grand (dans son volet, onglet Général, ou au clic droit,
