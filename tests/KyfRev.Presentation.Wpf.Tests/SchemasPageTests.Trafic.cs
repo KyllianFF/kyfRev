@@ -57,8 +57,21 @@ public sealed partial class SchemasPageTests
         StringAssert.Contains(TextOf(scene, "document.querySelector('[data-simulation] [data-limite-relais]').textContent"), "le réseau réel peut en choisir un autre", StringComparison.Ordinal);
         // Un câble mort n'est ni chemin ni secours.
         Assert.AreEqual(0, Count(scene, "svg.canevas g.lien.cable-mort.chemin-trafic:not(.cable-mort), svg.canevas g.lien.cable-mort.secours:not(.cable-mort)"));
-        Settle(scene);
+        // Le mouvement (58B) : un trait de tirets par câble emprunté, qui avance ; les flèches fixes attendent, cachées.
+        var moving = Count(scene, "svg.canevas g.lien.chemin-trafic:not(.cable-mort)");
+        Assert.AreEqual(moving, Count(scene, "svg.canevas g.lien.chemin-trafic path.flux"));
+        Assert.AreEqual(moving, Count(scene, "svg.canevas g.lien.chemin-trafic path.fleche-trafic"));
+        Assert.AreEqual(0, Count(scene, "svg.canevas g.lien.cable-mort path.flux, svg.canevas g.lien.secours path.flux"));
+        Assert.AreEqual("true|infinite|none", TextOf(scene, "(() => { const f = getComputedStyle(document.querySelector('svg.canevas path.flux')); return [f.animationName.includes('flux-du-trafic'), f.animationIterationCount, getComputedStyle(document.querySelector('svg.canevas path.fleche-trafic')).display].join('|'); })()"));
+        // Les deux sens existent : vers un bout du câble, ou vers l'autre.
+        Assert.IsGreaterThan(0, Count(scene, "svg.canevas path.flux.inverse"));
+        Assert.IsGreaterThan(0, Count(scene, "svg.canevas path.flux:not(.inverse)"));
         scene.Picture($"schemas-relais-{ThemeName(theme)}-{width}");
+        // Plan chargé (ou animations réduites) : les tirets s'effacent, les flèches fixes donnent le sens.
+        scene.Script("document.querySelector('svg.canevas').classList.add('trafic-fige')");
+        Assert.AreEqual("none|inline", TextOf(scene, "getComputedStyle(document.querySelector('svg.canevas path.flux')).display + '|' + getComputedStyle(document.querySelector('svg.canevas path.fleche-trafic')).display"));
+        scene.Picture($"schemas-relais-fige-{ThemeName(theme)}-{width}");
+        scene.Script("document.querySelector('svg.canevas').classList.remove('trafic-fige')");
 
         // « Montrer » sur la carte des relayés : seuls leurs chemins restent allumés ; un second clic rallume tout.
         var all = int.Parse(scene.Script(TrafficCables), System.Globalization.CultureInfo.InvariantCulture);
@@ -94,7 +107,7 @@ public sealed partial class SchemasPageTests
         scene.WaitFor(TrafficCables + " > 0 && " + SpareCables + " > 0 && document.querySelector('[data-legende-trafic]') !== null");
         Assert.AreEqual("true", TextOf(scene, "document.querySelector('[data-presentation=pilule] [data-geste=trafic]').getAttribute('aria-pressed')"));
         Assert.AreEqual(0, Count(scene, "svg.canevas g.equipement.relais"));
-        Settle(scene);
+        Assert.IsGreaterThan(0, Count(scene, "svg.canevas path.flux"));
         scene.Picture($"schemas-trafic-presente-{ThemeName(theme)}");
         TypeOnPlan(scene, "t");
         scene.WaitFor(TrafficCables + " === 0");

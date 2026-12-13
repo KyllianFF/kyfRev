@@ -155,3 +155,22 @@ export function traficDeCeuxLa(trafic: Trafic, ids: readonly string[]): Pick<Tra
 
 /** La limite du calcul, dite une fois dans le tiroir. */
 export const LIMITE_DU_RELAIS = "Chemins déduits des câbles : le réseau réel peut en choisir un autre (HSRP, STP, routage).";
+
+/** Au-delà de ce nombre de câbles empruntés, les tirets ne bougent plus : des flèches fixes donnent le sens (58B). */
+export const CABLES_ANIMES_MAX = 150;
+
+/**
+ * La pointe de flèche qui donne le sens du trafic quand rien ne bouge (animations réduites, plan chargé) : un triangle
+ * au milieu du dernier segment parcouru. `versLaFin` : le trafic va du premier point du tracé vers le dernier.
+ */
+export function flecheDuTrafic(trace: readonly { x: number; y: number }[], versLaFin: boolean): string {
+  const points = versLaFin ? trace : [...trace].reverse();
+  const [a, b] = [points[points.length - 2], points[points.length - 1]];
+  if (!a || !b) return "";
+  const longueur = Math.hypot(b.x - a.x, b.y - a.y);
+  if (longueur < 1) return "";
+  const [ux, uy] = [(b.x - a.x) / longueur, (b.y - a.y) / longueur];
+  const [mx, my] = [(a.x + b.x) / 2 + ux * 5, (a.y + b.y) / 2 + uy * 5];
+  const n = (v: number) => v.toFixed(1);
+  return `M${n(mx)} ${n(my)}L${n(mx - ux * 10 - uy * 5)} ${n(my - uy * 10 + ux * 5)}L${n(mx - ux * 10 + uy * 5)} ${n(my - uy * 10 - ux * 5)}Z`;
+}
