@@ -1284,8 +1284,11 @@ export const estImage = (n: Pick<Annotation, "forme">): boolean => n.forme === "
 /** L'image de fond d'une page : sous tout, verrouillée. */
 export const estFond = (n: Pick<Annotation, "forme" | "fond">): boolean => n.forme === "image" && n.fond === true;
 
-/** Ce qui se redimensionne par ses poignées : les zones, les formes et les images objets. */
-export const seRedimensionne = (n: Annotation): boolean => estZone(n) || estForme(n) || (estImage(n) && !n.fond);
+/** Une image de fond verrouillée (53E) : les clics la traversent, elle ne se déplace ni ne se redimensionne. */
+export const estVerrouillee = (n: Pick<Annotation, "forme" | "fond" | "libre">): boolean => estFond(n) && n.libre !== true;
+
+/** Ce qui se redimensionne par ses poignées : les zones, les formes, les images objets et le fond déverrouillé. */
+export const seRedimensionne = (n: Annotation): boolean => estZone(n) || estForme(n) || (estImage(n) && !estVerrouillee(n));
 
 /** Ce qui se dessine sous les câbles : les zones, les formes et les images. */
 export const sousLesCables = (n: Annotation): boolean => estZone(n) || estForme(n) || estImage(n);

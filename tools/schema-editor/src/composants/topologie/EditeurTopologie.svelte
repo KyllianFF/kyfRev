@@ -35,9 +35,9 @@
   import { api, messageErreur } from "../../lib/api";
   import { inscrireEditeur } from "../../lib/fin";
   import { definition } from "../../lib/topologie/catalogue";
-  import { affichageDe, COTE, traitDuSupport } from "../../lib/topologie/dessin";
+  import { affichageDe, COTE, estVerrouillee, traitDuSupport } from "../../lib/topologie/dessin";
   import { EditeurSchema } from "../../lib/topologie/etat.svelte";
-  import { chargerImage } from "../../lib/topologie/images";
+  import { chargerImage, clarteDe } from "../../lib/topologie/images";
   import { courber, type EntreeForme, type FormeOutil, MENU_FORMES, MENU_ZONES, poserImage } from "../../lib/topologie/formes";
   import {
     AFFICHAGES,
@@ -615,18 +615,20 @@
     if (!fichier) return;
     const lue = await chargerImage(fichier);
     const naturelle = { largeur: lue?.largeur ?? 0, hauteur: lue?.hauteur ?? 0 };
+    // Un plan clair se pose à 85 %, un plan foncé à 50 % : mesuré ici, une fois (53E).
+    const claire = lue ? await clarteDe(lue.url) : false;
     const centre = canevas?.centre() ?? { x: 0, y: 0 };
     let posee: Annotation | null = null;
     const nom = fichier;
     editeur.agir((s) => {
-      posee = poserImage(s, editeur.pageMontree, nom, naturelle, centre);
+      posee = poserImage(s, editeur.pageMontree, nom, naturelle, centre, claire);
     });
     const image = posee as Annotation | null;
     if (!image) return;
     editeur.selection = [image.id];
     if (!simplifie) voletOuvert = true;
     editeur.annonce = image.fond
-      ? "Image posée en fond, à 50 % : sous tout, verrouillée (Alt+clic la choisit). Ctrl+Z pour la retirer."
+      ? `Image posée en fond, à ${Math.round((image.opacite ?? 1) * 100)} % : sous tout, verrouillée (Alt+clic la choisit, le volet la déverrouille). Ctrl+Z pour la retirer.`
       : "Image posée : elle se déplace et se redimensionne comme le reste. Ctrl+Z pour la retirer.";
   }
 
@@ -1368,7 +1370,8 @@
         for (const e of s.equipements)
           if (choisis.has(e.id) && !e.verrou) e.position = { x: e.position.x + dx, y: e.position.y + dy };
         for (const n of s.annotations) {
-          if (!choisis.has(n.id)) continue;
+          // Un fond verrouillé ne bouge pas, même choisi (53E).
+          if (!choisis.has(n.id) || estVerrouillee(n)) continue;
           n.position = { x: n.position.x + dx, y: n.position.y + dy };
           if (n.vers) n.vers = { x: n.vers.x + dx, y: n.vers.y + dy };
         }

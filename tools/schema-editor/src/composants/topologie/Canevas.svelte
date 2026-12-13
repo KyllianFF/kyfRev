@@ -30,6 +30,7 @@
     dessinerAnnotation,
     estCoude,
     estFond,
+    estVerrouillee,
     estForme,
     estImage,
     poigneeDeCourbure,
@@ -103,6 +104,7 @@
   import { agregatDe, champsDe, configDuBout, estTrunk, texteTrunk } from "../../lib/topologie/vlans";
   import { VUES, vue as vueDe } from "../../lib/topologie/vues";
   import Bulle from "./Bulle.svelte";
+  import { cibleSuivante } from "../../lib/topologie/visee";
   import BulleCable from "./BulleCable.svelte";
   import BulleFlux from "./BulleFlux.svelte";
   import BulleEquipement from "./BulleEquipement.svelte";
@@ -1153,7 +1155,8 @@
     for (const e of schema.equipements)
       if (choisis.has(e.id) && !e.verrou) resultat.set(e.id, { ...e.position });
     for (const n of schema.annotations) {
-      if (!choisis.has(n.id)) continue;
+      // Un fond verrouillé ne bouge pas, même choisi (53E).
+      if (!choisis.has(n.id) || estVerrouillee(n)) continue;
       resultat.set(n.id, { ...n.position });
       if (n.vers) resultat.set(`${n.id}>vers`, { ...n.vers });
     }
@@ -1447,7 +1450,15 @@
 
   function mouvement(evenement: PointerEvent) {
     if (editeur.cable) pointeur = dansLePlan(evenement);
-    if (tirage) tirage.courant = dansLePlan(evenement);
+    if (tirage) {
+      tirage.courant = dansLePlan(evenement);
+      // Le pointeur reprend la main sur la cible désignée au clavier, s'il a vraiment bougé : le moteur rejoue un
+      // mouvement sur place quand le dessin change sous lui.
+      const ici = { x: evenement.clientX, y: evenement.clientY };
+      if (cibleAuClavier && pointeurDeLaCible && (ici.x !== pointeurDeLaCible.x || ici.y !== pointeurDeLaCible.y)) cibleAuClavier = null;
+      if (cibleAuClavier) pointeurDeLaCible ??= ici;
+      dernierPointeurDuTirage = ici;
+    }
     if (!geste) return;
     if (geste.genre === "plan") {
       camera = {
@@ -1661,8 +1672,8 @@
           .map((e) => e.id),
         ...schema.annotations
           .filter((n) => {
-            // L'image de fond est verrouillée : seul Alt+clic (ou le clavier) la choisit.
-            if (estFond(n)) return false;
+            // L'image de fond verrouillée : seul Alt+clic (ou le clavier) la choisit.
+            if (estVerrouillee(n)) return false;
             const c = cadreAnnotation(n);
             return c.x >= x0 && c.x + c.largeur <= x1 && c.y >= y0 && c.y + c.hauteur <= y1;
           })
@@ -1797,12 +1808,46 @@
   const vueQuiMontre = (genre: GenreRelation) =>
     VUES.find((x) => x.relations.includes(genre))?.nom ?? "Logique et VLAN";
 
-  /** Le fil du câble commencé, de son équipement au pointeur. */
+  /** La cible désignée au clavier pendant le tracé d'une relation (53E) : Tab passe de l'une à l'autre. */
+  let cibleAuClavier = $state<string | null>(null);
+  /** Où était le pointeur quand Tab a désigné la cible : il ne la reprend qu'en bougeant de là. */
+  let pointeurDeLaCible: Point | null = null;
+  let dernierPointeurDuTirage: Point | null = null;
+  $effect(() => {
+    if (!tirage) cibleAuClavier = null;
+  });
+  /**
+   * L'équipement où la relation en cours finirait (53E) : celui que Tab désigne, sinon celui que le pointeur survole.
+   * Tout équipement de la page, hors le départ, peut la recevoir.
+   */
+  const cibleDuTirage = $derived.by(() => {
+    if (!tirage || outil !== "relation") return null;
+    const depart = tirage.depart;
+    if (cibleAuClavier) return visibles.find((e) => e.id === cibleAuClavier && e.id !== depart) ?? null;
+    return equipementSous(tirage.courant, depart) ?? null;
+  });
+  /** Tab pendant le tracé d'une relation : la cible suivante prend le halo et la main ; Entrée y pose la relation. */
+  function ciblerAuClavier(sens: -1 | 1) {
+    if (!tirage) return;
+    const depart = tirage.depart;
+    const suivante = cibleSuivante(visibles.filter((e) => e.id !== depart), cibleDuTirage?.id ?? null, sens);
+    if (!suivante) return;
+    cibleAuClavier = suivante;
+    pointeurDeLaCible = dernierPointeurDuTirage;
+    svg?.querySelector<SVGGElement>(`g.equipement[data-id="${CSS.escape(suivante)}"]`)?.focus();
+    editeur.annonce = `Cible : ${nomDeLEquipement(suivante, true)}. Entrée pose la relation, Tab passe à la suivante.`;
+  }
+
+  /** Le fil du câble commencé, de son équipement au pointeur ; une relation s'accroche au bord de sa cible (53E). */
   const filDuTirage = $derived.by(() => {
     const source = tirage ? parId.get(tirage.depart) : undefined;
     if (!tirage || !source) return null;
+    if (cibleDuTirage) {
+      const trace = traceEntre(source.position, cibleDuTirage.position, [], 0, [boiteDe(source), boiteDe(cibleDuTirage)]);
+      return { de: trace[0] ?? source.position, vers: trace[trace.length - 1] ?? cibleDuTirage.position, accroche: true };
+    }
     const depart = traceEntre(source.position, tirage.courant, [], 0, [boiteDe(source), undefined])[0];
-    return { de: depart ?? source.position, vers: tirage.courant };
+    return { de: depart ?? source.position, vers: tirage.courant, accroche: false };
   });
 
   // --- Outil Effacer ---
@@ -2132,7 +2177,7 @@
     }
     if (outil === "relation") {
       return depart
-        ? `Relation depuis ${depart} : cliquez l'autre équipement.`
+        ? `Relation depuis ${depart} : cliquez l'autre équipement, ou Tab puis Entrée.`
         : "Relation : cliquez un équipement, puis celui dont il dépend. Échap pour arrêter.";
     }
     if (outil === "texte") return edition ? null : "Texte : cliquez à l'endroit voulu. Échap pour arrêter.";
@@ -2165,7 +2210,7 @@
     if (filDuTirage) return filDuTirage;
     if (geste?.genre !== "connexion") return null;
     const source = parId.get(geste.source);
-    return source ? { de: source.position, vers: geste.courant } : null;
+    return source ? { de: source.position, vers: geste.courant, accroche: false } : null;
   });
 
   // Mini-carte : tout le schéma et le champ visible ; un clic ou un glissement
@@ -2476,6 +2521,12 @@
       editeur.cable = null;
       return;
     }
+    // Pendant le tracé d'une relation (53E), Tab passe d'une cible possible à l'autre ; Entrée, sur elle, pose.
+    if (e.key === "Tab" && tirage && outil === "relation" && !e.ctrlKey && !e.altKey && !e.defaultPrevented && svg?.contains(document.activeElement)) {
+      e.preventDefault();
+      ciblerAuClavier(e.shiftKey ? -1 : 1);
+      return;
+    }
     if (e.key === "Escape" && tirage && !e.defaultPrevented) {
       e.preventDefault();
       tirage = null;
@@ -2579,7 +2630,8 @@
     <rect x={camera.x} y={camera.y} width={largeur / camera.zoom} height={hauteur / camera.zoom} fill="url(#grille-topologie)" />
   {/if}
 
-  <!-- L'image de fond (37C) : sous tout, verrouillée, les clics la traversent ; Alt+clic ou le clavier la choisissent. -->
+  <!-- L'image de fond (37C) : sous tout, verrouillée, les clics la traversent ; Alt+clic ou le clavier la choisissent.
+       Déverrouillée depuis son volet (53E), elle se saisit comme un objet. -->
   {#each fonds as n (n.id)}
     {@const c = cadreAnnotation(n)}
     <g
@@ -2589,12 +2641,20 @@
       role="button"
       tabindex="0"
       aria-label={nomDeLImage(n)}
-      pointer-events="none"
+      class:libre={n.libre === true}
+      pointer-events={n.libre === true ? undefined : "none"}
+      onpointerdown={(ev) => {
+        if (n.libre === true) appuiSurObjet(ev, n.id);
+      }}
       onkeydown={(ev) => toucheSurObjet(ev, n.id)}
     >
       {#key imagesLues}{@html dessinerAnnotation(n, sombre)}{/key}
       {#if !imageDe(n.fichier)}
         <rect x={c.x} y={c.y} width={c.largeur} height={c.hauteur} class="image-absente" />
+      {/if}
+      {#if n.libre === true}
+        <!-- Déverrouillée (53E) : elle se saisit par toute sa surface, comme un objet. -->
+        <rect x={c.x} y={c.y} width={c.largeur} height={c.hauteur} class="prise-objet" />
       {/if}
     </g>
   {/each}
@@ -2937,6 +2997,7 @@
       class:estompe={trouves !== null && !trouves.has(e.id)}
       class:vif={evidence?.nets.has(e.id)}
       class:depart={tirage?.depart === e.id}
+      class:cible={cibleDuTirage?.id === e.id}
       class:en-panne={panne?.pannes.has(e.id)}
       class:coupe={panne?.coupes.has(e.id)}
       class:ecart-manquant={ecarts?.get(e.id) === "manquant"}
@@ -3074,13 +3135,13 @@
       {#if estFond(n)}
         <!-- L'image de fond choisie : ce qu'elle est, et son opacité, en haut à gauche (37C). -->
         {@const z = 1 / camera.zoom}
-        {@const texte = `Image de fond · ${Math.round((n.opacite ?? 1) * 100)} %`}
+        {@const texte = `Image de fond · ${Math.round((n.opacite ?? 1) * 100)} %${n.libre === true ? "" : " · verrouillée"}`}
         <g transform="translate({c.x} {c.y - 4 - 22 * z}) scale({z})" class="pastille-fond" aria-hidden="true">
           <rect width={texte.length * 6.6 + 18} height="20" rx="10" />
           <text x="9" y="14">{texte}</text>
         </g>
       {/if}
-      {#if seRedimensionne(n) || estFond(n)}
+      {#if seRedimensionne(n)}
         {@const cote = 11 / camera.zoom}
         {#each POIGNEES as p (p.poignee)}
           <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -3163,7 +3224,10 @@
     <rect x={rectangle.x} y={rectangle.y} width={rectangle.l} height={rectangle.h} class="rectangle" />
   {/if}
   {#if fil}
-    <line x1={fil.de.x} y1={fil.de.y} x2={fil.vers.x} y2={fil.vers.y} class="fil" />
+    <line x1={fil.de.x} y1={fil.de.y} x2={fil.vers.x} y2={fil.vers.y} class="fil" class:accroche={fil.accroche} />
+    {#if fil.accroche}
+      <circle cx={fil.vers.x} cy={fil.vers.y} r={5 / camera.zoom} class="accroche-du-fil" />
+    {/if}
   {/if}
   {#if cableEnMain}
     <g class="cable-en-main" pointer-events="none">
@@ -3619,6 +3683,14 @@
     fill: var(--focus);
     fill-opacity: 0.15;
     stroke: var(--focus);
+    stroke-width: 2.5;
+  }
+
+  /* La cible d'une relation en cours (53E) : un halo à la couleur d'accent, où le fil s'accroche. */
+  .equipement.cible .pave {
+    fill: var(--principale);
+    fill-opacity: 0.16;
+    stroke: var(--principale);
     stroke-width: 2.5;
   }
 
@@ -4259,8 +4331,22 @@
 
   /* L'image de fond (37C) : les clics la traversent ; au clavier, elle a son repère comme le reste. */
   .image-fond {
-    pointer-events: none;
     outline: none;
+  }
+
+  .image-fond:not(.libre) {
+    pointer-events: none;
+  }
+
+  /* Déverrouillée (53E), elle se saisit ; au clavier, son repère suit son cadre. */
+  .image-fond.libre .prise-objet {
+    cursor: move;
+  }
+
+  .image-fond.libre:not(.choisi):focus-visible .prise-objet {
+    stroke: var(--focus);
+    stroke-width: 3;
+    vector-effect: non-scaling-stroke;
   }
 
   .image-fond:not(.choisi):focus-visible .image-absente,
@@ -4560,6 +4646,15 @@
     stroke: var(--principale);
     stroke-width: 2;
     stroke-dasharray: 6 4;
+    pointer-events: none;
+  }
+
+  .fil.accroche {
+    stroke-width: 2.5;
+  }
+
+  .accroche-du-fil {
+    fill: var(--principale);
     pointer-events: none;
   }
 </style>

@@ -1,10 +1,11 @@
 <script lang="ts">
   import ImageIcone from "@lucide/svelte/icons/image";
   import Lock from "@lucide/svelte/icons/lock";
+  import LockOpen from "@lucide/svelte/icons/lock-open";
   import { onMount } from "svelte";
   import { api, messageErreur } from "../../lib/api";
   import type { EditeurSchema } from "../../lib/topologie/etat.svelte";
-  import { ajusterALaPage, placerImage, reglerOpacite, remplacerImage } from "../../lib/topologie/formes";
+  import { ajusterALaPage, placerImage, reglerOpacite, remplacerImage, verrouillerFond } from "../../lib/topologie/formes";
   import { chargerImage, ecouterImages, imageDe } from "../../lib/topologie/images";
   import type { Annotation } from "../../lib/topologie/modele";
 
@@ -42,6 +43,14 @@
     editeur.annonce = fond
       ? `Image en fond : sous tout, verrouillée ; Alt+clic la choisit.${autre ? " L'ancienne image de fond de la page redevient un objet." : ""}`
       : "Image en objet : elle se déplace et se redimensionne comme le reste.";
+  }
+
+  /** Le verrou du fond (53E) : un bouton du volet, plus seulement Alt+clic. */
+  function verrouiller(verrou: boolean) {
+    modifier(
+      (n) => void verrouillerFond(n, verrou),
+      verrou ? "Fond verrouillé : les clics le traversent, il ne bouge plus." : "Fond déverrouillé : il se saisit, se déplace et se redimensionne. Il reste sous tout.",
+    );
   }
 
   // L'opacité se règle d'un geste : un seul Ctrl+Z pour tout le glissement.
@@ -107,10 +116,21 @@
   <div class="ligne">
     <span id="place-{id}">Place</span>
     <div class="segments" role="group" aria-labelledby="place-{id}">
-      <button type="button" aria-pressed={image.fond === true} data-place="fond" onclick={() => placer(true)}><Lock size={13} aria-hidden="true" /> Fond</button>
+      <button type="button" aria-pressed={image.fond === true} data-place="fond" onclick={() => placer(true)}>Fond</button>
       <button type="button" aria-pressed={image.fond !== true} data-place="objet" onclick={() => placer(false)}>Objet</button>
     </div>
-    <p class="aide">{image.fond ? "Sous tout, verrouillée : les clics la traversent." : "Elle se déplace et se redimensionne comme le reste."}</p>
+{#if image.fond}
+      <button type="button" class="verrou" aria-pressed={image.libre !== true} data-verrou={image.libre === true ? "ouvert" : "ferme"} onclick={() => verrouiller(image.libre === true)}>
+        {#if image.libre === true}<LockOpen size={14} aria-hidden="true" /> Fond déverrouillé{:else}<Lock size={14} aria-hidden="true" /> Fond verrouillé{/if}
+      </button>
+      <p class="aide">
+        {image.libre === true
+          ? "Déverrouillée : elle se saisit, se déplace et se redimensionne, toujours sous tout."
+          : "Verrouillée : les clics la traversent, elle ne se déplace pas. Déverrouiller pour la bouger ou la redimensionner."}
+      </p>
+    {:else}
+      <p class="aide">Elle se déplace et se redimensionne comme le reste.</p>
+    {/if}
   </div>
 
   <div class="ligne">
@@ -260,6 +280,37 @@
     background: var(--navigation-active-fond);
     color: var(--navigation-active-texte);
     font-weight: 600;
+  }
+
+  /* Le verrou du fond (53E) : cerné quand il tient, comme un bouton enfoncé. */
+  .verrou {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 32px;
+    padding: 0 12px;
+    border: 1px solid var(--bordure);
+    border-radius: var(--rayon);
+    background: var(--surface);
+    color: var(--texte);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .verrou[aria-pressed="true"] {
+    border-color: var(--principale);
+    box-shadow: inset 0 0 0 0.5px var(--principale);
+  }
+
+  .verrou:hover {
+    background: var(--surface-2);
+  }
+
+  .verrou:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
   }
 
   .segments button:focus-visible {

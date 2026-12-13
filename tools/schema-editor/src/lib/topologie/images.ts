@@ -73,6 +73,51 @@ async function mesurer(fichier: string, image: ImageLue): Promise<void> {
   prevenir();
 }
 
+/** Une image est claire quand la moyenne de ce qu'elle montre dépasse ce seuil de luminance (0 : noir, 1 : blanc). */
+export const SEUIL_CLAIR = 0.6;
+
+/**
+ * Dit si des pixels (rouge, vert, bleu, alpha, de 0 à 255) font une image claire (53E). Ce qui est transparent laisse
+ * voir le plan et ne cache rien : il compte comme du blanc. Sans pixel, l'image est claire.
+ */
+export function estClaire(pixels: ArrayLike<number>): boolean {
+  let somme = 0;
+  let nombre = 0;
+  for (let i = 0; i + 3 < pixels.length; i += 4) {
+    const alpha = (pixels[i + 3] ?? 0) / 255;
+    const luminance = 0.2126 * (pixels[i] ?? 0) + 0.7152 * (pixels[i + 1] ?? 0) + 0.0722 * (pixels[i + 2] ?? 0);
+    somme += alpha * luminance + (1 - alpha) * 255;
+    nombre++;
+  }
+  return nombre === 0 || somme / nombre / 255 >= SEUIL_CLAIR;
+}
+
+/** Le côté de la vignette sur laquelle la clarté se mesure : une moyenne n'a pas besoin de plus. */
+const COTE_MESURE = 32;
+
+/**
+ * Mesure si une image est claire, à son import (53E) : elle est réduite à une vignette, dont on fait la moyenne. Sans
+ * moteur pour la dessiner (les essais), ou si elle ne se lit pas : foncée, le réglage prudent.
+ */
+export async function clarteDe(url: string): Promise<boolean> {
+  if (typeof Image === "undefined" || typeof document === "undefined") return false;
+  const element = new Image();
+  element.src = url;
+  try {
+    await element.decode();
+    const toile = document.createElement("canvas");
+    toile.width = COTE_MESURE;
+    toile.height = COTE_MESURE;
+    const pinceau = toile.getContext("2d");
+    if (!pinceau) return false;
+    pinceau.drawImage(element, 0, 0, COTE_MESURE, COTE_MESURE);
+    return estClaire(pinceau.getImageData(0, 0, COTE_MESURE, COTE_MESURE).data);
+  } catch {
+    // Une image illisible, ou que le moteur refuse de relire : foncée, à 50 %, où rien ne se perd.
+    return false;
+  }
+}
+
 /** Lit une image du coffre (une seule fois, même demandée plusieurs fois) ; rien si elle ne se lit pas. */
 export function chargerImage(fichier: string): Promise<ImageLue | undefined> {
   const deja = lues.get(fichier);

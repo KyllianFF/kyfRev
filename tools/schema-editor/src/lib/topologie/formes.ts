@@ -112,13 +112,18 @@ function placeDans(cadre: { x: number; y: number; largeur: number; hauteur: numb
   };
 }
 
+/** L'opacité de départ d'une image de fond (53E) : claire, elle laisse lire les câbles à 85 % ; foncée, il faut 50 %. */
+export const OPACITE_FOND_CLAIR = 0.85;
+export const OPACITE_FOND_FONCE = 0.5;
+
 /** Une image ne se pose pas plus grande que ceci : un plan de 6000 pixels se ramène à une taille de plan. */
 const COTE_MAX_POSEE = 1200;
 
 /**
  * Pose une image choisie (37C) sur la page `page`, au centre `centre` : de fond si la page n'en a pas encore (sous tout,
  * verrouillée), sinon objet. Sa taille est sa taille naturelle, ramenée à 1 200 pixels au plus ; une image de fond
- * couvre ce qui est déjà sur la page, sa proportion gardée. Rend l'image posée.
+ * couvre ce qui est déjà sur la page, sa proportion gardée. Un fond clair se pose à 85 %, un fond foncé à 50 % : à 85 %,
+ * un plan foncé mangerait les câbles (53E). Rend l'image posée.
  */
 export function poserImage(
   schema: Schema,
@@ -126,6 +131,7 @@ export function poserImage(
   fichier: string,
   naturelle: { largeur: number; hauteur: number },
   centre: Point,
+  claire = false,
 ): Annotation {
   const surLaPage = schema.annotations.filter((n) => pageDeLElement(schema, n) === page);
   const fond = !fondDe({ annotations: surLaPage });
@@ -143,7 +149,7 @@ export function poserImage(
     forme: "image",
     fichier,
     ...place,
-    ...(fond ? { fond: true as const, opacite: 0.5 } : {}),
+    ...(fond ? { fond: true as const, opacite: claire ? OPACITE_FOND_CLAIR : OPACITE_FOND_FONCE } : {}),
   };
   schema.annotations.push(image);
   return image;
@@ -158,6 +164,7 @@ export function placerImage(schema: Schema, id: string, fond: boolean): Annotati
   if (!image) return undefined;
   if (!fond) {
     delete image.fond;
+    delete image.libre;
     return undefined;
   }
   const page = pageDeLElement(schema, image);
@@ -166,6 +173,17 @@ export function placerImage(schema: Schema, id: string, fond: boolean): Annotati
   // Le dessin pose l'image de fond sous tout, où qu'elle soit dans la liste.
   image.fond = true;
   return ancienne;
+}
+
+/**
+ * Verrouille ou déverrouille une image de fond (53E). Verrouillée, les clics la traversent et elle ne bouge pas ;
+ * déverrouillée, elle se saisit comme un objet, toujours sous tout. Rend vrai si quelque chose a changé.
+ */
+export function verrouillerFond(image: Annotation, verrou: boolean): boolean {
+  if (!estFond(image) || (image.libre !== true) === verrou) return false;
+  if (verrou) delete image.libre;
+  else image.libre = true;
+  return true;
 }
 
 /** Règle l'opacité d'une image, en pour cent (10 à 100) ; 100 ne s'écrit pas. */

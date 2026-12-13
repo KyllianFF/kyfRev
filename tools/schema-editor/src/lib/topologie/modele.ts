@@ -607,6 +607,8 @@ export type Annotation = {
   fichier?: string;
   /** Une image de fond : sous tout, verrouillée, les clics la traversent ; une seule par page. */
   fond?: true;
+  /** Une image de fond déverrouillée (53E) : elle se saisit, se déplace et se redimensionne, tout en restant sous tout. */
+  libre?: true;
   /** L'opacité d'une image, de 0,1 à 1 ; absente, 1. */
   opacite?: number;
   /** En thème sombre, les couleurs de l'image s'inversent (un plan noir sur blanc). */

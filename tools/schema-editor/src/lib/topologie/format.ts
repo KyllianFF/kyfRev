@@ -538,6 +538,7 @@ const lireAnnotation = (n: Brut): Annotation => {
     remplissage: forme && FORMES_LIBRES_LUES.has(forme) && /^#[0-9a-f]{6}$/i.test(remplissage) ? remplissage : undefined,
     fichier: image && NOM_IMAGE.test(fichier) ? fichier : undefined,
     fond: image ? booleen(n.fond) : undefined,
+    libre: image && n.fond === true ? booleen(n.libre) : undefined,
     opacite: image ? lireOpacite(n.opacite) : undefined,
     inverser: image ? booleen(n.inverser) : undefined,
   });
