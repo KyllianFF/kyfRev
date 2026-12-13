@@ -82,7 +82,7 @@
   import { type Branchement, texteDuBranchement } from "../../lib/topologie/lisibilite";
   import { type CompteRendu, type ImageImportee, type Importe } from "../../lib/topologie/importation";
   import { appliquerLesChoix, lireFichierChoisi, rangerImages, renommerImages } from "../../lib/topologie/garder";
-  import { avisEnClair, coffreChiffre, estImage, estVide, exporterSchema, type Feuille, type FormatExport, imprimerSchema } from "../../lib/topologie/sorties";
+  import { avisEnClair, coffreChiffre, cartoucheDe, estImage, estPdf, estVide, exporterSchema, type Feuille, type FormatExport, imprimerSchema } from "../../lib/topologie/sorties";
   import { VUES, vue as vueDe } from "../../lib/topologie/vues";
   import Canevas from "./Canevas.svelte";
   import { GABARITS } from "../../lib/topologie/gabarits";
@@ -109,6 +109,8 @@
   import PanneauRevue from "./PanneauRevue.svelte";
   import PanneauDecoupage from "./PanneauDecoupage.svelte";
   import PanneauSimulation from "./PanneauSimulation.svelte";
+  import Presentation from "./Presentation.svelte";
+  import { ficheDe, legendeDe, nomDeLaVue, pageVoisine, pointsDeSecurite, vueDeDepart, vueDuModele, type VuePresentee } from "../../lib/topologie/presentation";
   import PanneauProprietes from "./PanneauProprietes.svelte";
   import ActionsEquipement from "./ActionsEquipement.svelte";
   import MenuEquipement from "./MenuEquipement.svelte";
@@ -739,6 +741,96 @@
       ? { pannes: new Set(simulation.pannes), coupes: new Set(simulation.coupes), cables: new Set(simulation.cables), resume: resumeDeLaPanne(editeur.schema, simulation) }
       : null,
   );
+  // --- Présentation (53B) : le plan seul, en lecture ; rien n'est écrit dans le schéma ---
+
+  /** La vue présentée ; `null` hors présentation. */
+  let presente = $state<VuePresentee | null>(null);
+  let legendeMontree = $state(false);
+  /** Ce qu'un clic vient d'ouvrir : la fiche d'un équipement, ou la phrase d'un point de la revue. */
+  let bulle = $state<{ titre: string; lignes: string[]; x: number; y: number } | null>(null);
+  let menuPresente = $state<{ id: string; nom: string; x: number; y: number } | null>(null);
+  let cadreDuPlan = $state<HTMLDivElement>();
+  const peutPresenter = $derived(pret && !exercice && !memoire && !comparaison && !editeur.fige && presente === null && !estVide(editeur.schema));
+  const pointsPresentes = $derived(presente === "securite" ? pointsDeSecurite(editeur.schema) : []);
+  const cartouchePresente = $derived.by(() => {
+    if (presente === null) return null;
+    const c = cartoucheDe(editeur.schema, simplifie ? vueDe("simplifiee") : vueDe(vueDuModele(presente)), editeur.pageMontree, "");
+    return presente === "securite" && !simplifie ? { ...c, sousTitre: `Schéma réseau · vue ${nomDeLaVue(presente).toLowerCase()}` } : c;
+  });
+  const legendePresente = $derived(
+    presente !== null && legendeMontree ? legendeDe(editeur.apercu?.schema ?? editeur.schema, simplifie ? vueDe("simplifiee") : vueDe(vueDuModele(presente)), editeur.pageMontree) : null,
+  );
+
+  /** La vue présentée se dessine sur une copie du schéma : la vue du schéma, elle, ne change pas. */
+  function montrerLaVue(vue: VuePresentee) {
+    presente = vue;
+    bulle = null;
+    editeur.apercu = { schema: { ...($state.snapshot(editeur.schema) as Schema), vue: vueDuModele(vue) }, marques: new Map() };
+  }
+  /** Le plan vient de changer de taille : il se cadre une fois sa nouvelle place mesurée. */
+  function cadrerApresLaMiseEnPage() {
+    void tick().then(() => requestAnimationFrame(() => requestAnimationFrame(() => canevas?.toutVoir())));
+  }
+  function presenter() {
+    if (!peutPresenter) return;
+    menu = null;
+    menuEquipement = null;
+    reposer();
+    revueOuverte = false;
+    decoupageOuvert = false;
+    rechercheOuverte = false;
+    editeur.selection = [];
+    // Ce qui attendait d'être enregistré part d'abord : un plan présenté ne s'enregistre plus.
+    void editeur.enregistrer();
+    montrerLaVue(vueDeDepart(editeur.schema));
+    void api.presenterSchema(true).catch(() => undefined);
+    cadrerApresLaMiseEnPage();
+  }
+  function quitterPresentation() {
+    if (presente === null) return;
+    presente = null;
+    pannes = null;
+    bulle = null;
+    menuPresente = null;
+    legendeMontree = false;
+    editeur.apercu = null;
+    void api.presenterSchema(false).catch(() => undefined);
+    cadrerApresLaMiseEnPage();
+  }
+  /** Échap, en présentation : ce qui est ouvert se ferme d'abord, puis la simulation, puis la présentation. */
+  function echapEnPresentation() {
+    if (menuPresente) menuPresente = null;
+    else if (bulle) bulle = null;
+    else if (pannes !== null) pannes = null;
+    else quitterPresentation();
+  }
+  /** Où poser une bulle : sous l'objet du plan, en pixels depuis le coin du plan. */
+  function sousLObjet(selecteur: string): { x: number; y: number } | null {
+    const objet = cadreDuPlan?.querySelector(selecteur)?.getBoundingClientRect();
+    const cadre = cadreDuPlan?.getBoundingClientRect();
+    if (!objet || !cadre) return null;
+    return { x: Math.min(Math.max(objet.left + objet.width / 2 - cadre.left, 90), cadre.width - 90), y: Math.min(objet.bottom - cadre.top, cadre.height - 130) };
+  }
+  /** Un clic sur un équipement, en présentation : son nom, son adresse, son rôle. */
+  function montrerLaFiche(id: string) {
+    const equipement = editeur.vuePage.equipements.find((e) => e.id === id);
+    const ou = equipement ? sousLObjet(`svg.canevas g.equipement[data-id="${CSS.escape(id)}"]`) : null;
+    if (!equipement || !ou) return;
+    const fiche = ficheDe(equipement);
+    bulle = bulle?.titre === fiche.nom && bulle.lignes.includes(fiche.role) ? null : { titre: fiche.nom, lignes: [...(fiche.adresse ? [fiche.adresse] : []), fiche.role], ...ou };
+  }
+  /** Un clic sur une pastille de la vue « Sécurité » : le point, en une phrase. */
+  function direLePoint(objet: string) {
+    const point = pointsPresentes.find((p) => p.objet === objet);
+    const ou = point ? sousLObjet(`svg.canevas g.repere[data-repere="${CSS.escape(objet)}"]`) : null;
+    if (!point || !ou) return;
+    bulle = { titre: `Point ${point.numero}`, lignes: [point.phrase], ...ou };
+  }
+  onMount(() => () => {
+    // L'éditeur se ferme en pleine présentation : la fenêtre de l'application revient comme elle était.
+    if (presente !== null) void api.presenterSchema(false).catch(() => undefined);
+  });
+
   // --- Découper en pages (52F) : une proposition dans le volet ; rien n'est écrit avant « Créer » ---
 
   let decoupageOuvert = $state(false);
@@ -1128,6 +1220,31 @@
     const cible = evenement.target as HTMLElement;
     const saisie = cible.closest("input, textarea, select, [contenteditable]");
     const ctrl = evenement.ctrlKey || evenement.metaKey;
+    // La présentation (53B) se regarde : Échap ou F la quitte, L montre la légende, ← et → changent de page.
+    if (presente !== null) {
+      if (saisie || ctrl || evenement.altKey) return;
+      const touche = evenement.key.toLowerCase();
+      if (evenement.key === "Escape") {
+        evenement.preventDefault();
+        echapEnPresentation();
+      } else if (touche === "f") {
+        evenement.preventDefault();
+        quitterPresentation();
+      } else if (touche === "l") {
+        evenement.preventDefault();
+        legendeMontree = !legendeMontree;
+      } else if ((evenement.key === "ArrowLeft" || evenement.key === "ArrowRight") && !evenement.shiftKey) {
+        evenement.preventDefault();
+        const voisine = pageVoisine(editeur.schema, editeur.pageMontree, evenement.key === "ArrowLeft" ? -1 : 1);
+        if (voisine) {
+          bulle = null;
+          pannes = null;
+          editeur.montrerPage(voisine);
+          cadrerApresLaMiseEnPage();
+        }
+      }
+      return;
+    }
     // La simulation de panne se regarde : Échap la quitte, rien d'autre ne sert.
     if (pannes !== null) {
       if (!saisie && evenement.key === "Escape" && !menu && !menuEquipement) {
@@ -1164,6 +1281,12 @@
       return;
     }
     if (saisie) return;
+    // F : présenter (53B).
+    if (!ctrl && !evenement.altKey && !evenement.shiftKey && evenement.key.toLowerCase() === "f" && peutPresenter) {
+      evenement.preventDefault();
+      presenter();
+      return;
+    }
     if (ctrl && !evenement.shiftKey && evenement.key.toLowerCase() === "z") {
       evenement.preventDefault();
       editeur.annuler();
@@ -1279,6 +1402,8 @@
 
   /** Exporte le schéma tel qu'il est à l'écran (SVG et PNG : couleurs claires, légende). */
   async function exporter(format: FormatExport, icones: IconesDrawio, feuille: Feuille) {
+    // Le PDF (53B) passe par la fenêtre « Imprimer » : on y choisit l'imprimante PDF de Windows.
+    if (estPdf(format)) return imprimer({ ...feuille, clair: true });
     try {
       // Le fichier draw.io porte le modèle entier, toutes ses pages, comme le JSON : il ne sort pas épuré.
       const { schema: aExporter, vue, page } = sortie(estImage(format));
@@ -1529,9 +1654,14 @@
 <dialog
   bind:this={dialogue}
   class="editeur-topologie"
+  class:presente={presente !== null}
   aria-labelledby="titre-topologie"
   oncancel={(e) => {
     e.preventDefault();
+    if (presente !== null) {
+      echapEnPresentation();
+      return;
+    }
     if (editeur.cable) {
       editeur.cable = null;
       return;
@@ -1663,7 +1793,10 @@
         Importer…
       </button>
     {/if}
-    <button type="button" class="outil cadre large" title="Exporter : image PNG ou SVG, ou modèle complet" onclick={() => (exportOuvert = true)}>
+    <button type="button" class="outil cadre large" title="Présenter : le schéma seul à l'écran, en lecture (F)" data-outil="presenter" disabled={!peutPresenter} onclick={presenter}>
+      Présenter
+    </button>
+    <button type="button" class="outil cadre large" title="Exporter : image PNG, SVG ou PDF, ou modèle complet" onclick={() => (exportOuvert = true)}>
       Exporter…
     </button>
     <button type="button" class="outil cadre large" title="Imprimer le schéma seul : chaque page sur sa feuille, ajustée à elle" onclick={demanderImpression}>
@@ -1899,6 +2032,7 @@
               <button type="button" role="menuitem" onclick={importer}>Importer…</button>
               <button type="button" role="menuitem" onclick={() => { menu = null; reunirOuvert = true; }}>Réunir avec d'autres schémas…</button>
             {/if}
+            <button type="button" role="menuitem" data-menu="presenter" disabled={!peutPresenter} onclick={() => { menu = null; presenter(); }}>Présenter</button>
             <button type="button" role="menuitem" onclick={() => { menu = null; exportOuvert = true; }}>Exporter…</button>
             <button type="button" role="menuitem" onclick={demanderImpression}>Imprimer…</button>
             <button type="button" role="menuitem" onclick={() => { menu = null; marquageOuvert = true; }}>Marquer dans les fiches…</button>
@@ -1913,7 +2047,7 @@
     {/if}
 
     <div class="corps" class:avance={!simplifie || comparaison !== null}>
-      <div class="plan" class:avance={!simplifie} style="--leve: {detailMontre ? hauteurDuDetail : 0}px">
+      <div bind:this={cadreDuPlan} class="plan" class:avance={!simplifie} style="--leve: {detailMontre ? hauteurDuDetail : 0}px">
         <Canevas
           bind:branchement
           bind:this={canevas}
@@ -1928,12 +2062,13 @@
           {formeOutil}
           {trouves}
           {editeur}
-          reperes={memoire ? reperesMemoire : revueOuverte && !exercice ? reperesRevue : exercice ? reperes : reperesCritiques}
+          reperes={presente !== null ? pointsPresentes : memoire ? reperesMemoire : revueOuverte && !exercice ? reperesRevue : exercice ? reperes : reperesCritiques}
+          lecture={presente !== null}
           halo={revueOuverte && !exercice && !memoire ? haloRevue : null}
           alertes={revueOuverte && !exercice && !memoire ? alertesRevue : null}
-          onrepere={!exercice && !memoire ? ouvrirLaCarte : undefined}
+          onrepere={presente !== null ? direLePoint : !exercice && !memoire ? ouvrirLaCarte : undefined}
           panne={calquePanne}
-          onpanne={pannes !== null ? mettreEnPanne : undefined}
+          onpanne={pannes !== null ? mettreEnPanne : presente !== null ? montrerLaFiche : undefined}
           ecarts={ecartsDuPlan}
           deplaces={revueOuverte && !exercice && !memoire ? placesProposees : null}
           {recouvrement}
@@ -1944,9 +2079,41 @@
           ondeposer={(genre, point) => ajouter(genre, point)}
           onavance={() => changerMode("avance")}
           onmenu={(ids, ancre, origine) => {
-            if (!exercice && !memoire) menuEquipement = { ids, ancre, origine };
+            if (presente !== null) {
+              // En présentation, le clic droit n'offre que la simulation de panne (52D).
+              const id = ids[0] ?? "";
+              const cadre = cadreDuPlan?.getBoundingClientRect();
+              const nom = editeur.vuePage.equipements.find((e) => e.id === id)?.nom;
+              if (nom !== undefined && cadre) {
+                bulle = null;
+                menuPresente = { id, nom, x: Math.min(ancre.x - cadre.left, cadre.width - 190), y: Math.min(ancre.y - cadre.top, cadre.height - 60) };
+              }
+            } else if (!exercice && !memoire) menuEquipement = { ids, ancre, origine };
           }}
         />
+        {#if presente !== null && cartouchePresente}
+          <Presentation
+            cartouche={cartouchePresente}
+            legende={legendePresente}
+            vue={presente}
+            vues={!simplifie}
+            {zoom}
+            {bulle}
+            menu={menuPresente}
+            onvue={montrerLaVue}
+            onzoomer={(facteur) => canevas?.zoomer(facteur)}
+            onreelle={() => canevas?.tailleReelle()}
+            onajuster={() => canevas?.toutVoir()}
+            onsimuler={() => {
+              const id = menuPresente?.id;
+              menuPresente = null;
+              if (id) pannes = [id];
+              canevas?.focus();
+            }}
+            onfermerMenu={() => (menuPresente = null)}
+            onquitter={quitterPresentation}
+          />
+        {/if}
         {#if !simplifie}
           <!-- Mode avancé : l'affichage du plan, sur le plan (la barre d'outils garde les outils et les vues). -->
           <!-- Une seule pilule, au centre (53C) : voir, ranger, afficher. En fenêtre étroite, zoom et Ajuster ; le reste sous « ⋯ ». -->
@@ -2893,6 +3060,38 @@
 
   .corps.avance {
     grid-template-columns: minmax(0, 1fr) 340px;
+  }
+
+  /* Présentation (53B) : le plan seul. Barres, volet, pages et plateau se retirent ; Échap ou F les ramène. */
+  .presente .entete,
+  .presente .outils,
+  .presente .bandeau,
+  .presente .volet,
+  .presente .pied,
+  .presente .invite,
+  .presente :global(.pages),
+  .presente :global(.plateau) {
+    display: none;
+  }
+
+  .presente .corps.avance {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .presente .plan {
+    animation: entree-presentation 200ms ease-out;
+  }
+
+  @keyframes entree-presentation {
+    from {
+      opacity: 0.4;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .presente .plan {
+      animation: none;
+    }
   }
 
   .plan {

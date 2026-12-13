@@ -136,6 +136,7 @@
     alertes = null,
     panne = null,
     onpanne,
+    lecture = false,
     onrepere,
     ecarts = null,
     deplaces = null,
@@ -189,6 +190,8 @@
     alertes?: { adresses: ReadonlyMap<string, string>; liens: ReadonlySet<string>; chemins?: ReadonlySet<string>; cibles?: ReadonlySet<string> } | null;
     /** La simulation de panne (52D), en calque : ce qui est en panne se barre, ce qui est coupé se grise, les câbles morts passent en pointillés d'alerte. */
     panne?: { pannes: ReadonlySet<string>; coupes: ReadonlySet<string>; cables: ReadonlySet<string>; resume: string } | null;
+    /** En présentation (53B), le plan se regarde : le fond se fait glisser, la mini-carte s'en va, les traits et les noms grossissent. */
+    lecture?: boolean;
     /** En simulation, un clic sur un équipement ou un câble le met en panne ; Maj+clic l'ajoute aux autres. */
     onpanne?: ((id: string, ajouter: boolean) => void) | undefined;
     /** Un repère du plan vient d'être désigné : la revue ouvre sa carte. */
@@ -1074,7 +1077,7 @@
       }
     }
     // Câble en main, ou outil qui vise un objet : le plan se fait glisser, on ne sélectionne pas.
-    if (evenement.button === 1 || plan || editeur.cable || outil !== "choisir") {
+    if (evenement.button === 1 || plan || lecture || editeur.cable || outil !== "choisir") {
       // Un clic dans le vide lâche le câble commencé.
       tirage = null;
       geste = {
@@ -2508,6 +2511,7 @@
   class:texte={outil === "texte"}
   class:effacer={outil === "effacer"}
   class:simplifie
+  class:lecture
   class:foyer={evidence !== undefined}
   role="application"
   aria-label="Plan du schéma réseau : faites glisser un équipement du plateau, ou choisissez-le puis cliquez ici. Tab passe d'un objet à l'autre, Entrée le choisit, Suppr retire la sélection, Ctrl+Z annule. Se déplacer : molette ou deux doigts, flèches, Espace ou H et glisser ; zoom : Ctrl+molette ou pincer, + et −, 0 pour tout voir ; Alt maintenu pendant un déplacement : sans grille ni aimantation. Une étiquette se prend et se tire ; sa poignée la fait pivoter par crans de 15° (R au clavier, Alt : au degré près)"
@@ -2728,7 +2732,7 @@
           d={cheminDe(brin)}
           fill="none"
           stroke={t.trait.couleur}
-          stroke-width={t.trait.epaisseur}
+          stroke-width={lecture ? Math.max(2, t.trait.epaisseur) : t.trait.epaisseur}
           stroke-dasharray={t.trait.tirets}
           stroke-linecap="round"
           stroke-linejoin="round"
@@ -3214,7 +3218,7 @@
 </svg>
 
 {#if panne}
-  <p class="consigne-cable consigne-outil" role="status" data-bandeau-panne><b>Simulation.</b> {panne.resume}</p>
+  <p class="consigne-cable consigne-outil" class:au-dessus-de-la-pilule={lecture} role="status" data-bandeau-panne><b>Simulation.</b> {panne.resume}</p>
 {:else if consigneCable}
   <div class="consigne-cable" role="status">
     <Cable size={16} aria-hidden="true" />
@@ -3486,7 +3490,7 @@
   </div>
 {/if}
 
-{#if miniCarte && etendue && !simplifie}
+{#if miniCarte && etendue && !simplifie && !lecture}
   <!-- Aide au pointeur : le clavier a les flèches, + − et 0. -->
   <svg
     bind:this={carte}
@@ -3616,6 +3620,12 @@
     fill-opacity: 0.15;
     stroke: var(--focus);
     stroke-width: 2.5;
+  }
+
+  /* En présentation (53B), le haut est au cartouche : le bandeau de la simulation se pose au-dessus de la pilule. */
+  .consigne-cable.au-dessus-de-la-pilule {
+    top: auto;
+    bottom: 64px;
   }
 
   .consigne-outil {
@@ -3947,6 +3957,11 @@
     font-size: 13px;
     font-weight: 600;
     text-anchor: middle;
+  }
+
+  /* En présentation (53B), pour la salle : les noms un cran plus gros. */
+  .lecture .nom {
+    font-size: 14.5px;
   }
 
   .etiquettes {

@@ -236,7 +236,7 @@ public sealed partial class ShellViewModel : ObservableObject, IForgetsVault, IS
     /// passe en onglets au bas de la fenêtre et son bouton quitte la barre de titre : le masquage ne compte plus, sans quoi rien ne
     /// permettrait de changer de vue. Le choix reste retenu, et reprend dès que la fenêtre retrouve un menu latéral.
     /// </summary>
-    public bool IsMenuVisible => !IsWelcome && (!IsFocusMode || Layout == NavigationLayout.Tabs);
+    public bool IsMenuVisible => !IsWelcome && !IsPresenting && (!IsFocusMode || Layout == NavigationLayout.Tabs);
 
     /// <summary>Le bouton de la barre de titre peut masquer ou rendre le menu : en plein écran, il n'y a pas de menu à rendre.</summary>
     public bool CanToggleMenu => !IsFullScreen && Layout != NavigationLayout.Tabs;
@@ -248,6 +248,17 @@ public sealed partial class ShellViewModel : ObservableObject, IForgetsVault, IS
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsMenuVisible), nameof(CanToggleMenu))]
     public partial bool IsFullScreen { get; private set; }
+
+    /// <summary>
+    /// Un schéma se présente (53B) : la fenêtre est en plein écran et le menu s'en va, onglets du bas compris ; on en sort par
+    /// l'éditeur (Échap), ou en changeant de vue.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsMenuVisible))]
+    public partial bool IsPresenting { get; private set; }
+
+    /// <summary>La fenêtre était déjà en plein écran avant la présentation : elle le reste après.</summary>
+    private bool _fullScreenBeforePresenting;
 
     /// <summary>Mode concentration : le menu est masqué.</summary>
     [ObservableProperty]
@@ -566,9 +577,32 @@ public sealed partial class ShellViewModel : ObservableObject, IForgetsVault, IS
     [RelayCommand]
     public void ToggleFullScreen() => IsFullScreen = !IsFullScreen;
 
-    /// <summary>Sort du plein écran (Échap).</summary>
+    /// <summary>Sort du plein écran (Échap) ; le menu revient s'il était parti pour une présentation.</summary>
     [RelayCommand]
-    public void ExitFullScreen() => IsFullScreen = false;
+    public void ExitFullScreen()
+    {
+        IsPresenting = false;
+        IsFullScreen = false;
+    }
+
+    /// <summary>
+    /// Commence la présentation d'un schéma (plein écran, sans menu) ou la finit : la fenêtre revient alors comme elle était,
+    /// en plein écran si elle l'était déjà.
+    /// </summary>
+    /// <param name="presenting">Vrai pour présenter, faux pour revenir.</param>
+    public void Present(bool presenting)
+    {
+        if (presenting == IsPresenting)
+        {
+            return;
+        }
+        if (presenting)
+        {
+            _fullScreenBeforePresenting = IsFullScreen;
+        }
+        IsPresenting = presenting;
+        IsFullScreen = presenting || _fullScreenBeforePresenting;
+    }
 
     /// <summary>Donne cette taille à l'interface, dans les limites du zoom.</summary>
     public void SetZoom(double zoom) => Choose(Math.Clamp(zoom, MinimumZoom, MaximumZoom));
@@ -671,6 +705,8 @@ public sealed partial class ShellViewModel : ObservableObject, IForgetsVault, IS
 
     partial void OnCurrentChanged(NavigationItem value)
     {
+        // Changer de vue (un raccourci, la recherche) quitte la présentation : sans cela, le menu ne reviendrait pas.
+        Present(false);
         SelectedTab = TabNavigation.Contains(value) ? value : null;
         OnPropertyChanged(nameof(IsOverflowActive));
         if (_workspace)

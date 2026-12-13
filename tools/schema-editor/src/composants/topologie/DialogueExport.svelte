@@ -9,6 +9,7 @@
     cheminCourt,
     coffreChiffre,
     estImage,
+    estPdf,
     exporterBibliothequeDrawio,
     type Feuille,
     FEUILLE_IMAGE,
@@ -113,7 +114,7 @@
             name="format-export"
             value={f.valeur}
             bind:group={format}
-            disabled={vide && f.image}
+            disabled={(vide && f.image) || (nombre > 1 && estPdf(f.valeur))}
             autofocus={f.valeur === format}
           />
           <span class="nom">{f.nom}</span>
@@ -148,12 +149,12 @@
         {/if}
       {/each}
     </fieldset>
-    {#if estImage(format)}<OptionsDeFeuille bind:feuille groupe="export" />{/if}
+    {#if estImage(format)}<OptionsDeFeuille bind:feuille groupe="export" couleurs={!estPdf(format)} />{/if}
     {#if vide}<p class="note">Ce schéma est vide : il n'a pas d'image, seul son modèle s'exporte.</p>{/if}
     {#if chiffre}<p class="en-clair" role="note">{AVIS_EXPORT_EN_CLAIR}</p>{/if}
     <div class="actions">
       <button type="button" class="bouton" onclick={() => dialogue.close()}>Annuler</button>
-      <button type="submit" class="bouton principal">Choisir le dossier…</button>
+      <button type="submit" class="bouton principal">{estPdf(format) ? "Ouvrir « Imprimer »…" : "Choisir le dossier…"}</button>
     </div>
   </form>
 </dialog>

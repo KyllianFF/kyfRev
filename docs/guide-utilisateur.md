@@ -419,7 +419,9 @@ Access · U 10 », « 1/2 ↔ 1/3 : Trunk · U 999 · T 100,101 »). Survolez ou
 avec ses deux ports et sa configuration, et la barre du bas dit d'où il part et où il arrive. Quand ces câbles sont
 trop nombreux pour le côté de l'icône, ils s'y posent en éventail : écartés le long du trajet, rapprochés juste avant
 l'équipement. Au clic droit sur la carte d'un schéma, ou dans son Détail : « Exporter… », « Partager » (son image
-va dans le presse-papiers) et « Imprimer… ». Un export draw.io montre le schéma comme kyfRev, dans la vue montrée et
+va dans le presse-papiers) et « Imprimer… ». Une image (PNG, SVG) sort sur fond clair ; la case « Fond clair, pour
+l'impression » décochée, elle sort dans le thème à l'écran. « PDF » ouvre la fenêtre « Imprimer », où l'on choisit
+l'imprimante PDF de Windows. Un export draw.io montre le schéma comme kyfRev, dans la vue montrée et
 avec l'affichage choisi : noms et adresses, étiquettes des ports et des câbles, câbles parallèles côte à côte, agrégats
 sous leur cercle ; avec les icônes de kyfRev ou les formes réseau de draw.io. Il porte aussi le modèle complet : c'est lui
 qui revient à l'import, avec ce qui a changé dans draw.io.
@@ -429,6 +431,11 @@ d'icônes (.xml)… » : elle écrit « Icônes kyfRev.xml » dans le dossier ch
 Ouvrir une bibliothèque depuis › Périphérique » : les 52 icônes du catalogue paraissent dans la palette, sous leur nom, à
 la taille de l'export. La bibliothèque ne dépend d'aucun schéma : une fois suffit. Une icône posée depuis elle garde son
 type, et kyfRev la reconnaît à l'import.
+
+« Présenter » (ou la touche F) montre le schéma seul, en plein écran et en lecture : glisser et la molette déplacent la
+vue, ← et → changent de page, un clic sur un équipement dit son nom, son adresse et son rôle, le clic droit propose
+« Simuler une panne », L montre la légende. La pilule du bas change de vue (Physique, Logique et VLAN, et « Sécurité » :
+la vue physique avec les pastilles de la revue) sans rien changer au schéma. Échap, ou F, en sort.
 
 Un plan d'étage ou une photo de baie se pose sur le plan : « Image… » (sous « Texte et média ▾ » en mode avancé, et sous « Forme ▾ »
 en mode simplifié) choisit un PNG, un JPEG ou un SVG, qui est copié dans le dossier schemas/images/ du coffre. La première

@@ -140,9 +140,9 @@ describe("sorties d'un schéma : impression, gardes et messages", () => {
     expect(estVide(schema)).toBe(false);
   });
 
-  it("quatre formats : deux images, le fichier draw.io et le modèle, qui s'exportent toujours", () => {
-    expect(FORMATS_EXPORT.map((f) => f.valeur)).toEqual(["png", "svg", "drawio", "json"]);
-    expect(FORMATS_EXPORT.filter((f) => f.image).map((f) => f.valeur)).toEqual(["png", "svg"]);
+  it("cinq formats : trois images (le PDF passe par « Imprimer »), le fichier draw.io et le modèle, qui s'exportent toujours", () => {
+    expect(FORMATS_EXPORT.map((f) => f.valeur)).toEqual(["png", "svg", "pdf", "drawio", "json"]);
+    expect(FORMATS_EXPORT.filter((f) => f.image).map((f) => f.valeur)).toEqual(["png", "svg", "pdf"]);
   });
 
   it("un message de réussite reste 5 s, plus selon sa longueur, 12 s au plus", () => {
