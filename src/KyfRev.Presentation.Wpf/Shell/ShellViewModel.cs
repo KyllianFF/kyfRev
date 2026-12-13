@@ -571,7 +571,17 @@ public sealed partial class ShellViewModel : ObservableObject, IForgetsVault, IS
 
     /// <summary>Passe du thème clair au thème sombre, ou l'inverse. Ce choix remplace « comme Windows » ; il se retrouve dans les Paramètres.</summary>
     [RelayCommand]
-    private void ToggleTheme() => Appearance.Preference = Appearance.IsDark ? ThemePreference.Light : ThemePreference.Dark;
+    private void ToggleTheme()
+    {
+        // Le sombre que l'on quitte est celui que l'on retrouve : « Ardoise » reste « Ardoise ».
+        if (Appearance.Preference is ThemePreference.Dark or ThemePreference.Slate)
+        {
+            _darkPreference = Appearance.Preference;
+        }
+        Appearance.Preference = Appearance.IsDark ? ThemePreference.Light : _darkPreference;
+    }
+
+    private ThemePreference _darkPreference = ThemePreference.Dark;
 
     /// <summary>Passe en plein écran, ou en sort (F11).</summary>
     [RelayCommand]
@@ -902,7 +912,7 @@ public sealed partial class ShellViewModel : ObservableObject, IForgetsVault, IS
             new(ShellText.ShortcutZoomReset, "Ctrl+0", Icons.ZoomOut, ResetZoom),
             new(ShellText.Help, ShortcutMap.Current.DisplayOf("aide"), Icons.Help, ShowHelp),
         ];
-        foreach (var (preference, label) in new[] { (ThemePreference.System, ShellText.ThemeSystem), (ThemePreference.Light, ShellText.ThemeLight), (ThemePreference.Dark, ShellText.ThemeDark) })
+        foreach (var (preference, label) in new[] { (ThemePreference.System, ShellText.ThemeSystem), (ThemePreference.Light, ShellText.ThemeLight), (ThemePreference.Dark, ShellText.ThemeDark), (ThemePreference.Slate, ShellText.ThemeSlate) })
         {
             commands.Add(new(ShellText.ThemeTo(label.ToLower(CultureInfo.CurrentCulture)), null, Icons.Theme, () => Appearance.Preference = preference));
         }

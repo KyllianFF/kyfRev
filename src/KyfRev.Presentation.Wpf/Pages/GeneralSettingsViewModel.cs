@@ -63,6 +63,7 @@ public sealed partial class GeneralSettingsViewModel : ObservableObject, INaviga
         new(ThemePreference.System, GeneralSettingsText.ThemeSystem),
         new(ThemePreference.Light, GeneralSettingsText.ThemeLight),
         new(ThemePreference.Dark, GeneralSettingsText.ThemeDark),
+        new(ThemePreference.Slate, GeneralSettingsText.ThemeSlate),
     ];
 
     /// <summary>Les tailles du texte.</summary>

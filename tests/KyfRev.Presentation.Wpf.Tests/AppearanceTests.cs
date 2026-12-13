@@ -31,6 +31,41 @@ public sealed class AppearanceTests
     }
 
     [STATestMethod]
+    public void Slate_is_a_dark_theme_of_its_own_and_the_theme_button_comes_back_to_it()
+    {
+        var test = new TestShell();
+        Color Of(ColorRole role) => (Color)test.Design.Dictionary[DesignKeys.Color(role)];
+
+        // « Sombre ardoise » : ses couleurs à lui, le saphir pour ce qui est choisi ; Windows ne le choisit jamais.
+        test.Appearance.Preference = ThemePreference.Slate;
+        Assert.AreEqual(ThemeKind.Slate, test.Design.Theme);
+        Assert.IsTrue(test.Appearance.IsDark);
+        Assert.AreEqual(Palette.Slate.Background.ToColor(), Of(ColorRole.Background));
+        Assert.AreEqual(Palette.Sapphire[300].ToColor(), Of(ColorRole.Primary));
+        Assert.AreEqual(Palette.Sapphire[200].ToColor(), Of(ColorRole.Link), "en texte, le saphir prend une nuance plus claire");
+        Assert.AreNotEqual(ThemeColors.For(ThemeKind.Dark)[ColorRole.Background], ThemeColors.For(ThemeKind.Slate)[ColorRole.Background]);
+        Assert.IsTrue(Elevation.Flyout.CastsShadowIn(ThemeKind.Slate));
+        Assert.IsFalse(Elevation.Card.CastsShadowIn(ThemeKind.Slate), "comme en sombre : une carte se détache par sa surface");
+        Assert.AreEqual(Icons.Sun, test.Shell.ThemeGlyph);
+
+        // Le bouton de thème : clair, puis de nouveau l'ardoise, pas « Veillée ».
+        test.Shell.ToggleThemeCommand.Execute(null);
+        Assert.AreEqual((ThemePreference.Light, ThemeKind.Light), (test.Appearance.Preference, test.Design.Theme));
+        test.Shell.ToggleThemeCommand.Execute(null);
+        Assert.AreEqual((ThemePreference.Slate, ThemeKind.Slate), (test.Appearance.Preference, test.Design.Theme));
+
+        // Le contraste forcé garde un fond sombre.
+        test.Appearance.ForcesHighContrast = true;
+        Assert.AreEqual((ThemeKind.HighContrast, HighContrastPalette.Dark), (test.Design.Theme, test.Design.HighContrastPalette));
+        test.Appearance.ForcesHighContrast = false;
+        Assert.AreEqual(ThemeKind.Slate, test.Design.Theme);
+
+        // Les réglages et la palette de commandes le proposent.
+        Assert.AreEqual("Comme Windows|Clair|Sombre|Ardoise", string.Join('|', KyfRev.Presentation.Wpf.Pages.GeneralSettingsViewModel.Themes.Select(choice => choice.Label)));
+        Assert.AreEqual(ThemePreference.Slate, KyfRev.Presentation.Wpf.Pages.GeneralSettingsViewModel.Themes[3].Value);
+    }
+
+    [STATestMethod]
     public void High_contrast_and_reduced_motion_follow_windows_as_they_change()
     {
         var test = new TestShell();

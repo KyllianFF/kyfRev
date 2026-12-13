@@ -25,6 +25,41 @@ public sealed partial class SchemasPageTests
     private static string Hidden(IslandScene scene) =>
         TextOf(scene, "['header.entete', 'nav.outils', '.volet', '.plan .pied', '.pages', 'footer.plateau', '.mini-carte'].filter((s) => (document.querySelector(s)?.getBoundingClientRect().width ?? 0) > 0).join('|')");
 
+    /// <summary>Le thème « Ardoise » (53A) : l'éditeur n'a pas de couleur à lui, il prend celles de l'application.</summary>
+    [EngineTest]
+    [DataRow(1280d)]
+    [DataRow(470d)]
+    public void The_schema_editor_takes_the_slate_theme_of_the_application(double width)
+    {
+        using var scene = new IslandScene(SalleAPannes(), theme: ThemeKind.Slate);
+        if (width < 600)
+        {
+            scene.Page.Height = 540;
+            Narrow(scene);
+        }
+        OpenInAdvancedMode(scene);
+        scene.WaitFor("document.querySelectorAll('svg.canevas g.lien').length === 19");
+        var slate = ThemeColors.For(ThemeKind.Slate);
+        static string Css(TokenColor color) => color.ToString().ToUpperInvariant();
+        string Variable(string name) => TextOf(scene, "getComputedStyle(document.documentElement).getPropertyValue('" + name + "').trim().toUpperCase()");
+        Assert.AreEqual(Css(slate[ColorRole.Background]), Variable("--fond"));
+        Assert.AreEqual(Css(slate[ColorRole.Surface]), Variable("--surface"));
+        Assert.AreEqual(Css(slate[ColorRole.Primary]), Variable("--principale"));
+        Assert.AreEqual(Css(slate[ColorRole.Text]), Variable("--texte"));
+        Assert.AreEqual("DARK", Variable("--schema"));
+        ChooseOnPlan(scene, "nas");
+        Settle(scene);
+        scene.Picture(FormattableString.Invariant($"schemas-ardoise-{width}"));
+        Assert.AreEqual("0", scene.Script("document.documentElement.scrollWidth - document.documentElement.clientWidth"));
+        if (width > 600)
+        {
+            scene.Script("document.querySelector('[data-outil=presenter]').click()");
+            scene.WaitFor("document.querySelector('[data-presentation=pilule]') !== null");
+            Settle(scene);
+            scene.Picture("schemas-ardoise-presentation");
+        }
+    }
+
     [EngineTest]
     [DataRow(ThemeKind.Light)]
     [DataRow(ThemeKind.Dark)]

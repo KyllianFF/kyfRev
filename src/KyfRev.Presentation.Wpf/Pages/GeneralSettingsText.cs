@@ -164,6 +164,9 @@ public static class GeneralSettingsText
     /// <summary>« Clair ».</summary>
     public static string ThemeLight => Text(nameof(ThemeLight));
 
+    /// <summary>« Ardoise ».</summary>
+    public static string ThemeSlate => Text(nameof(ThemeSlate));
+
     /// <summary>« Comme Windows ».</summary>
     public static string ThemeSystem => Text(nameof(ThemeSystem));
 

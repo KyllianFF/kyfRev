@@ -168,7 +168,7 @@ public sealed partial class SettingsHubViewModel : ObservableObject, INavigation
             {
                 Settings =
                 [
-                    new(GeneralSettingsText.Theme, $"{GeneralSettingsText.ThemeSystem} {GeneralSettingsText.ThemeLight} {GeneralSettingsText.ThemeDark}"),
+                    new(GeneralSettingsText.Theme, $"{GeneralSettingsText.ThemeSystem} {GeneralSettingsText.ThemeLight} {GeneralSettingsText.ThemeDark} {GeneralSettingsText.ThemeSlate}"),
                     new(GeneralSettingsText.InterfaceSize, MoreSettingsText.WordsZoom),
                     GeneralSettingsText.TextSize,
                     GeneralSettingsText.Spacing,

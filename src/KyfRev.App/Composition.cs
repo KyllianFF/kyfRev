@@ -261,11 +261,11 @@ internal static class Composition
         services.AddSingleton(provider => new ExtensionPages(
             provider.GetRequiredService<ExtensionLibrary>(),
             provider.GetRequiredService<ExtensionEngine>(),
-            () => provider.GetRequiredService<AppearanceController>().Theme == ThemeKind.Dark));
+            () => provider.GetRequiredService<AppearanceController>().Theme is ThemeKind.Dark or ThemeKind.Slate));
         services.AddSingleton(provider => new ExtensionBlocks(
             provider.GetRequiredService<ExtensionLibrary>(),
             provider.GetRequiredService<ExtensionEngine>(),
-            () => provider.GetRequiredService<AppearanceController>().Theme == ThemeKind.Dark));
+            () => provider.GetRequiredService<AppearanceController>().Theme is ThemeKind.Dark or ThemeKind.Slate));
         services.AddSingleton(provider => new ExtensionSettingsViewModel(
             provider.GetRequiredService<ExtensionLibrary>(),
             provider.GetRequiredService<IFolderPicker>(),

@@ -104,12 +104,13 @@ public sealed partial class AppearanceController : ObservableObject, IDisposable
         {
             ThemePreference.Light => ThemeKind.Light,
             ThemePreference.Dark => ThemeKind.Dark,
+            ThemePreference.Slate => ThemeKind.Slate,
             _ => _system.PrefersDarkTheme ? ThemeKind.Dark : ThemeKind.Light,
         };
         // Le contraste de Windows prend ses couleurs ; forcé dans kyfRev, il garde le thème choisi, clair ou sombre.
         var palette = _system.HighContrast
             ? HighContrastPalette.Windows
-            : chosen == ThemeKind.Dark ? HighContrastPalette.Dark : HighContrastPalette.Light;
+            : chosen is ThemeKind.Dark or ThemeKind.Slate ? HighContrastPalette.Dark : HighContrastPalette.Light;
         var theme = _system.HighContrast || ForcesHighContrast ? ThemeKind.HighContrast : chosen;
         if (theme != _design.Theme || (theme == ThemeKind.HighContrast && palette != _design.HighContrastPalette))
         {
