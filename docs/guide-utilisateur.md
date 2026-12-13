@@ -432,6 +432,9 @@ Ouvrir une bibliothèque depuis › Périphérique » : les 52 icônes du catalo
 la taille de l'export. La bibliothèque ne dépend d'aucun schéma : une fois suffit. Une icône posée depuis elle garde son
 type, et kyfRev la reconnaît à l'import.
 
+Pendant le tracé d'une relation, l'équipement survolé prend un halo et le fil s'accroche à son bord : on voit où la
+flèche finira avant de cliquer. Au clavier, Tab passe d'une cible à l'autre (Maj+Tab revient), Entrée pose.
+
 « Présenter » (ou la touche F) montre le schéma seul, en plein écran et en lecture : glisser et la molette déplacent la
 vue, ← et → changent de page (comme la bascule au début de la pilule, quand le schéma en a plusieurs), un clic sur un
 équipement dit son nom, son adresse et son rôle, le clic droit propose « Simuler une panne », L montre la légende. La pilule du bas change de vue (Physique, Logique et VLAN, et « Sécurité » :
@@ -439,8 +442,10 @@ la vue physique avec les pastilles de la revue) sans rien changer au schéma. É
 
 Un plan d'étage ou une photo de baie se pose sur le plan : « Image… » (sous « Texte et média ▾ » en mode avancé, et sous « Forme ▾ »
 en mode simplifié) choisit un PNG, un JPEG ou un SVG, qui est copié dans le dossier schemas/images/ du coffre. La première
-image d'une page se pose en fond, à 50 % : sous tout, verrouillée, les clics la traversent ; Alt+clic sur le plan la
-choisit (le bas du plan le rappelle), Tab aussi. Son volet dit son fichier et sa taille, la met en fond ou en objet (une
+image d'une page se pose en fond, à 85 % si elle est claire et à 50 % si elle est foncée (un plan foncé mangerait les
+câbles) : sous tout, verrouillée, les clics la traversent ; Alt+clic sur le plan la choisit (le bas du plan le
+rappelle), Tab aussi. Dans son volet, « Fond verrouillé » la déverrouille : elle se saisit alors, se déplace et se
+redimensionne, toujours sous tout ; le même bouton la reverrouille. Son volet dit son fichier et sa taille, la met en fond ou en objet (une
 seule image de fond par page ; une image objet se déplace et se redimensionne comme le reste, et garde sa proportion tirée
 par un coin, Alt pour l'étirer), règle son opacité, sa description pour le lecteur d'écran (sans elle, l'image de fond
 est tenue pour décorative) et « En sombre, inverser ses couleurs », pour un plan noir sur blanc : en thème sombre il

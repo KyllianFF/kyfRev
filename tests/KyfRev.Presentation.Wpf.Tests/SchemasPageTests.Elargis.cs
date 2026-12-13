@@ -175,20 +175,20 @@ public sealed partial class SchemasPageTests
         Assert.AreEqual(0, Count(scene, "nav.outils [data-outil=zone]"));
         Assert.AreEqual(width < 600 ? "false" : "true", scene.Script("document.querySelector('nav.outils [data-outil=texte]').getBoundingClientRect().width > 0"), "« Texte et média » passe dans « Plus » à 470 pixels.");
 
-        // « Image… » : le plan entre dans le coffre et se pose en fond, à 50 %, sous tout ; son volet s'ouvre.
+        // « Image… » : le plan entre dans le coffre et se pose en fond, à 85 % (il est clair), sous tout ; son volet s'ouvre.
         // « Image… » est sous « Texte et média ▾ », et sous « Plus » en fenêtre étroite.
         scene.Script(width < 600 ? "document.querySelector('.ancre.plus > button').click()" : "document.querySelector('nav.outils [data-outil=texte]').click()");
         scene.WaitFor("document.querySelector('nav.outils [data-outil=image], nav.outils [data-menu=image]') !== null");
         scene.Script("document.querySelector(" + (width < 600 ? "'nav.outils [data-menu=image]'" : "'nav.outils [data-outil=image]'") + ").click()");
         scene.WaitFor("document.querySelector('svg.canevas g.image-fond image') !== null");
         Assert.IsTrue(File.Exists(Path.Combine(scene.Outside("Coffre"), "schemas", "images", "batiment-b-rdc.svg")));
-        StringAssert.Contains(TextOf(scene, "document.querySelector('.editeur-topologie .annonce').textContent"), "Image posée en fond, à 50 %", StringComparison.Ordinal);
-        Assert.AreEqual("0.5", TextOf(scene, "document.querySelector('svg.canevas g.image-fond image').getAttribute('opacity')"));
+        StringAssert.Contains(TextOf(scene, "document.querySelector('.editeur-topologie .annonce').textContent"), "Image posée en fond, à 85 %", StringComparison.Ordinal);
+        Assert.AreEqual("0.85", TextOf(scene, "document.querySelector('svg.canevas g.image-fond image').getAttribute('opacity')"));
         Assert.AreEqual("true", scene.Script("(() => { const fond = document.querySelector('svg.canevas g.image-fond'); const equipement = document.querySelector('svg.canevas g.equipement'); return (fond.compareDocumentPosition(equipement) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0; })()"), "Le fond est dessiné avant tout le reste.");
         scene.WaitFor("document.querySelector('.panneau .image') !== null");
         Assert.AreEqual("schemas/images/batiment-b-rdc.svg", TextOf(scene, "document.querySelector('.panneau .image input.code').value"));
         Assert.AreEqual("fond", TextOf(scene, "document.querySelector('.panneau .image [data-place][aria-pressed=true]').dataset.place"));
-        Assert.AreEqual("50 %", TextOf(scene, "document.querySelector('.panneau .image output').textContent"));
+        Assert.AreEqual("85 %", TextOf(scene, "document.querySelector('.panneau .image output').textContent"));
         Assert.AreEqual("Alt+clic : choisir l'image de fond", TextOf(scene, "document.querySelector('.pages .resume').textContent"));
 
         // Sa description, pour le lecteur d'écran ; en sombre, il s'inverse, la case cochée.
@@ -247,7 +247,7 @@ public sealed partial class SchemasPageTests
         Assert.AreEqual(2, saved["format"]!.GetValue<int>());
         Assert.IsTrue(saved["cablesCourbes"]!.GetValue<bool>());
         var image = saved["annotations"]!.AsArray().Single(n => n!["forme"]?.GetValue<string>() == "image")!;
-        Assert.AreEqual(("batiment-b-rdc.svg", true, 0.5, true), (image["fichier"]!.GetValue<string>(), image["fond"]!.GetValue<bool>(), image["opacite"]!.GetValue<double>(), image["inverser"]!.GetValue<bool>()));
+        Assert.AreEqual(("batiment-b-rdc.svg", true, 0.85, true), (image["fichier"]!.GetValue<string>(), image["fond"]!.GetValue<bool>(), image["opacite"]!.GetValue<double>(), image["inverser"]!.GetValue<bool>()));
         Assert.AreEqual("droite", saved["liens"]!.AsArray().Single(l => l!["id"]!.GetValue<string>() == "l_1")!["forme"]!.GetValue<string>());
     }
 

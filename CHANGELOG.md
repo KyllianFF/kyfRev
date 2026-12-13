@@ -8,6 +8,12 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 ## [Non publié]
 
 ### Ajouté
+- Schémas, tracé d'une relation (planche 53E) : l'équipement survolé prend un halo à la couleur d'accent et le fil
+  s'accroche à son bord, avec un point : on voit où la flèche finira avant de cliquer. Au clavier, Tab passe d'une cible
+  possible à l'autre, dans l'ordre de lecture du plan (Maj+Tab revient), et Entrée pose la relation.
+- Schémas, image de fond (planche 53E) : son verrou est un bouton de son volet, « Fond verrouillé ». Déverrouillée, elle
+  se saisit, se déplace et se redimensionne, toujours sous tout ; reverrouillée, les clics la traversent de nouveau.
+  Alt+clic la choisit toujours.
 - Schémas, mode présentation (planche 53B) : « Présenter » dans l'en-tête (sous « Plus » en fenêtre étroite), ou la touche
   F. Le plan reste seul à l'écran, la fenêtre de kyfRev passe en plein écran sans barre de titre ni menu ; Échap ou F
   ramène tout. Rien ne se modifie : glisser et la molette déplacent la vue, ← et → changent de page, un clic sur un
@@ -416,6 +422,9 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   qui est mis de côté va dans `.suivi/corbeille/conflits/`.
 
 ### Modifié
+- Schémas, image de fond (planche 53E) : elle se pose à 85 % si elle est claire, à 50 % si elle est foncée, mesuré à
+  l'import (ce qui est transparent compte comme clair). Verrouillée, elle n'a plus de poignées et ne bouge plus aux
+  flèches, même choisie : il faut la déverrouiller. Les images déjà posées gardent leur opacité.
 - Schémas, barres du mode avancé (planche 53C). En haut, cinq outils, chacun avec sa lettre : « Sélection » (V),
   « Connecter ▾ » (C), « Relation ▾ » (R), « Zone ▾ » (Z, zones puis formes) et « Texte et média ▾ » (T : texte, note,
   flèche, image). « Connecter des interfaces… » est en tête du menu « Connecter ». C et R gardent leur sens d'avant
