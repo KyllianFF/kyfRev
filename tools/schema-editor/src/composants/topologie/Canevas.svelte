@@ -140,6 +140,9 @@
     alertes = null,
     panne = null,
     onpanne,
+    trafic = null,
+    traficPropose = false,
+    ontrafic,
     lecture = false,
     onrepere,
     ecarts = null,
@@ -200,6 +203,11 @@
     lecture?: boolean;
     /** En simulation, un clic sur un équipement ou un câble le met en panne ; Maj+clic l'ajoute aux autres. */
     onpanne?: ((id: string, ajouter: boolean) => void) | undefined;
+    /** Le trafic (58A) : les câbles empruntés vers l'extérieur, ceux en secours, les équipements qui prennent le relais. */
+    trafic?: { sens: ReadonlyMap<string, string>; secours: ReadonlySet<string>; relais: ReadonlySet<string> } | null;
+    /** L'interrupteur « Trafic » du bandeau de la simulation. */
+    traficPropose?: boolean;
+    ontrafic?: (() => void) | undefined;
     /** Un repère du plan vient d'être désigné : la revue ouvre sa carte. */
     onrepere?: ((objet: string) => void) | undefined;
     /** Les places proposées par la revue (49B) : chaque équipement déplacé se voit en tirets là où il irait. */
@@ -2872,6 +2880,8 @@
       class:alerte={alertes?.liens.has(t.lien.id)}
       class:chemin-critique={alertes?.chemins?.has(t.lien.id)}
       class:cable-mort={panne?.cables.has(t.lien.id)}
+      class:chemin-trafic={trafic?.sens.has(t.lien.id)}
+      class:secours={trafic?.secours.has(t.lien.id)}
       class:ecart-manquant={ecarts?.get(t.lien.id) === "manquant"}
       class:ecart-faux={ecarts?.get(t.lien.id) === "faux"}
       class:relie={survole !== null && (t.lien.a.equipement === survole || t.lien.b.equipement === survole)}
@@ -3129,6 +3139,7 @@
       class:depart={tirage?.depart === e.id}
       class:cible={cibleDuTirage?.id === e.id}
       class:en-panne={panne?.pannes.has(e.id)}
+      class:relais={trafic?.relais.has(e.id)}
       class:coupe={panne?.coupes.has(e.id)}
       class:ecart-manquant={ecarts?.get(e.id) === "manquant"}
       class:ecart-faux={ecarts?.get(e.id) === "faux"}
@@ -3195,6 +3206,11 @@
         {/if}
         {#if fautive !== undefined && !(adresse && fautive.split("/")[0] === adresse.split("/")[0])}
           <text x={e.position.x} y={ligneDuNom(b, 1) + (adresse ? 14 : 0)} class="adresse fautive" data-alerte={e.id}>{fautive}</text>
+        {/if}
+        {#if trafic?.relais.has(e.id)}
+          <text x={e.position.x} y={ligneDuNom(b, 1) + (adresse ? 14 : 0)} class="note-trafic" data-relais={e.id}>prend le relais</text>
+        {:else if trafic && panne?.coupes.has(e.id)}
+          <text x={e.position.x} y={ligneDuNom(b, 1) + (adresse ? 14 : 0)} class="note-trafic sans-chemin" data-sans-chemin={e.id}>plus de chemin</text>
         {/if}
       </g>
       {#if e.replie}
@@ -3431,7 +3447,12 @@
 </svg>
 
 {#if panne}
-  <p class="consigne-cable consigne-outil" class:au-dessus-de-la-pilule={lecture} role="status" data-bandeau-panne><b>Simulation.</b> {panne.resume}</p>
+  <div class="consigne-cable consigne-outil bandeau-panne" class:au-dessus-de-la-pilule={lecture}>
+    <p role="status" data-bandeau-panne><b>Simulation.</b> {panne.resume}</p>
+    {#if traficPropose && ontrafic}
+      <button type="button" class="interrupteur" role="switch" aria-checked={trafic !== null} data-geste="trafic" title="Montrer par où passe le trafic, et qui prend le relais (T)" onclick={ontrafic}><span class="glissiere" aria-hidden="true"></span>Trafic</button>
+    {/if}
+  </div>
 {:else if consigneCable}
   <div class="consigne-cable" role="status">
     <Cable size={16} aria-hidden="true" />
@@ -3440,6 +3461,15 @@
   </div>
 {:else if consigneOutil}
   <p class="consigne-cable consigne-outil" role="status">{consigneOutil}</p>
+{/if}
+
+{#if trafic}
+  <!-- La légende du trafic (58A) : trois traits. En fenêtre étroite, le tiroir la porte. -->
+  <ul class="legende-trafic" class:lecture data-legende-trafic aria-label="Légende du trafic">
+    <li><svg viewBox="0 0 34 8" aria-hidden="true"><path class="chemin" d="M1 4H33" /></svg>Chemin vers l'extérieur</li>
+    <li><svg viewBox="0 0 34 8" aria-hidden="true"><path class="secours" d="M1 4H33" /></svg>En secours, prêt</li>
+    <li><svg viewBox="0 0 34 8" aria-hidden="true"><path class="coupe" d="M1 4H33" /></svg>Coupé</li>
+  </ul>
 {/if}
 
 {#if edition}
@@ -3848,6 +3878,152 @@
   }
 
   /* En présentation (53B), le haut est au cartouche : le bandeau de la simulation se pose au-dessus de la pilule. */
+  /* Le trafic (58A) : le chemin vers l'extérieur, le secours prêt ; un câble mort reste rouge. */
+  .lien.chemin-trafic:not(.cable-mort) > .trait {
+    stroke: var(--succes);
+    stroke-width: calc(var(--epaisseur) + 0.8px);
+    opacity: 1;
+  }
+
+  .lien.secours:not(.cable-mort) > .trait {
+    stroke: var(--texte-secondaire);
+    stroke-dasharray: 2 7;
+    opacity: 0.75;
+  }
+
+  .equipement.relais .nom {
+    fill: var(--succes);
+  }
+
+  .note-trafic {
+    font-size: 11.5px;
+    font-weight: 700;
+    text-anchor: middle;
+    pointer-events: none;
+    fill: var(--succes);
+    paint-order: stroke;
+    stroke: var(--fond, var(--surface));
+    stroke-width: 3px;
+    stroke-linejoin: round;
+  }
+
+  .note-trafic.sans-chemin {
+    fill: var(--texte);
+    font-weight: 600;
+  }
+
+  /* Sous l'en-tête flottant : le bandeau et son interrupteur restent entiers, à toutes les largeurs. */
+  .bandeau-panne:not(.au-dessus-de-la-pilule) {
+    top: 64px;
+  }
+
+  .bandeau-panne p {
+    margin: 0;
+  }
+
+  .interrupteur {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 7px;
+    padding: 3px 6px;
+    border: 0;
+    border-radius: var(--rayon);
+    background: none;
+    color: var(--texte);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .interrupteur:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+  }
+
+  .interrupteur .glissiere {
+    position: relative;
+    width: 30px;
+    height: 17px;
+    border-radius: 9px;
+    background: var(--bordure);
+  }
+
+  .interrupteur .glissiere::after {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    background: var(--surface);
+    content: "";
+  }
+
+  .interrupteur[aria-checked="true"] .glissiere {
+    background: var(--succes);
+  }
+
+  .interrupteur[aria-checked="true"] .glissiere::after {
+    left: 15px;
+  }
+
+  .legende-trafic {
+    position: absolute;
+    bottom: 68px;
+    left: 12px;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0;
+    padding: 8px 11px;
+    border: 1px solid var(--bordure);
+    border-radius: var(--rayon);
+    background: var(--surface);
+    color: var(--texte);
+    font-size: 12px;
+    list-style: none;
+    pointer-events: none;
+  }
+
+  .legende-trafic li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .legende-trafic svg {
+    flex: none;
+    width: 34px;
+    height: 8px;
+  }
+
+  .legende-trafic path {
+    fill: none;
+    stroke-width: 2.4;
+  }
+
+  .legende-trafic .chemin {
+    stroke: var(--succes);
+  }
+
+  .legende-trafic .secours {
+    stroke: var(--texte-secondaire);
+    stroke-dasharray: 2 7;
+  }
+
+  .legende-trafic .coupe {
+    stroke: var(--retard);
+    stroke-dasharray: 5 6;
+  }
+
+  @media (max-width: 720px) {
+    .legende-trafic {
+      display: none;
+    }
+  }
+
   .consigne-cable.au-dessus-de-la-pilule {
     top: auto;
     bottom: 64px;

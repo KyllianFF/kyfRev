@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Schema } from "../../lib/topologie/modele";
   import { cartesDeLaPanne, pointsUniques, type Simulation } from "../../lib/topologie/simulation";
+  import { cartesDuRelais, couvertureDe, LIMITE_DU_RELAIS, type Trafic } from "../../lib/topologie/trafic";
 
   // Le volet de la simulation de panne (rangée 52D) : ce qu'on a mis en panne, ce que cela coupe, et la liste des points
   // de défaillance uniques de la page. Rien n'est écrit dans le schéma.
@@ -11,6 +12,10 @@
     onpannes,
     oncadrer,
     onquitter,
+    trafic = null,
+    ontrafic,
+    ceux = null,
+    onceux,
   }: {
     schema: Schema;
     simulation: Simulation;
@@ -19,7 +24,18 @@
     onpannes: (pannes: string[]) => void;
     oncadrer: (objets: string[]) => void;
     onquitter: () => void;
+    /** Le trafic (58C), quand il est montré : qui est relayé, et par où. */
+    trafic?: Trafic | null;
+    ontrafic?: () => void;
+    /** Les équipements dont seuls les chemins restent allumés (une carte cliquée). */
+    ceux?: readonly string[] | null;
+    onceux?: (objets: string[] | null) => void;
   } = $props();
+
+  const relais = $derived(trafic ? cartesDuRelais(schema, trafic, simulation.pannes) : []);
+  /** Ce qui couvrirait le premier équipement coupé qui n'a qu'un câble. */
+  const couverture = $derived(trafic ? (simulation.coupes.map((id) => couvertureDe(schema, id)).find((c) => c !== null) ?? null) : null);
+  const memes = (a: readonly string[] | null, b: readonly string[]) => a !== null && a.length === b.length && a.every((x, i) => x === b[i]);
 
   const cartes = $derived(cartesDeLaPanne(schema, simulation));
   const uniques = $derived(pointsUniques(schema));
@@ -55,6 +71,29 @@
       </ul>
       <p class="aide">Un clic sur le plan change d'élément ; Maj+clic en ajoute un autre.</p>
 
+      {#if trafic}
+        <h4>Le relais</h4>
+        {#if trafic.sansRepere}
+          <p class="aide" data-relais="sans-repere">Cette page n'a ni extérieur ni cœur : aucun chemin à montrer.</p>
+        {:else if relais.length === 0}
+          <p class="aide" data-relais="aucun">Personne n'est relayé : aucun chemin ne change.</p>
+        {:else}
+          <ul class="cartes" aria-live="polite">
+            {#each relais as carte (carte.cle)}
+              <li data-relais={carte.genre}>
+                <span class="numero" class:neutre={carte.genre === "inchanges"} aria-hidden="true">{carte.nombre}</span>
+                <div class="texte">
+                  <b>{carte.titre}</b>
+                  <p class="aide">{carte.detail}</p>
+                  {#if carte.chemin}<p class="chemin">{carte.chemin}</p>{/if}
+                  <button type="button" class="bouton petit" data-geste="montrer-relais" aria-pressed={memes(ceux, carte.objets)} title="Cadre ces équipements et ne garde allumé que leur chemin" onclick={() => onceux?.(memes(ceux, carte.objets) ? null : carte.objets)}>Montrer</button>
+                </div>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      {/if}
+
       <h4>Ce que cela coupe</h4>
       <ul class="cartes" aria-live="polite">
         {#each cartes as carte (carte.genre)}
@@ -63,6 +102,7 @@
             <div class="texte">
               <b>{carte.titre}</b>
               <p class="aide">{carte.detail}</p>
+              {#if carte.genre === "coupes" && couverture}<p class="aide" data-couverture>{couverture}</p>{/if}
               {#if carte.objets.length > 0}
                 <button type="button" class="bouton petit" data-geste="montrer-coupes" onclick={() => oncadrer(carte.objets)}>Montrer</button>
               {/if}
@@ -95,6 +135,10 @@
   </div>
 
   <footer>
+    {#if ontrafic}
+      <label class="trafic"><input type="checkbox" data-champ="trafic" checked={trafic !== null} onchange={ontrafic} /> <span>Trafic : montrer les chemins et le relais (T)</span></label>
+    {/if}
+    {#if trafic}<p class="aide" data-limite-relais>{LIMITE_DU_RELAIS}</p>{/if}
     <p class="aide">Rien n'est écrit dans le schéma. Échap quitte la simulation.</p>
   </footer>
 </div>
@@ -209,6 +253,24 @@
     font-size: 12px;
     font-weight: 700;
     place-items: center;
+  }
+
+  .numero.neutre {
+    background: var(--texte-secondaire);
+  }
+
+  .chemin {
+    margin: 0;
+    font-family: var(--police-code);
+    font-size: 12px;
+    overflow-wrap: anywhere;
+  }
+
+  .trafic {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 13px;
   }
 
   .grave .numero {
