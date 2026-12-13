@@ -8,6 +8,12 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 ## [Non publié]
 
 ### Ajouté
+- Thème « Ardoise » (planche 53A) : un quatrième choix dans Paramètres › Apparence et dans la palette de commandes, à
+  côté de « Comme Windows », « Clair » et « Sombre ». Un sombre neutre, tirant sur le bleu : le saphir marque ce qui est
+  choisi, l'émeraude ce qui est prévu ou réussi, l'ambre avertit, le corail alerte. Toute l'application le suit, schémas
+  compris. « Sombre » (Veillée) ne change pas. Le bouton de thème de la barre de titre revient au sombre que l'on avait.
+  Windows ne choisit jamais « Ardoise » de lui-même. Pour tenir le contraste, les liens prennent un saphir plus clair
+  que les boutons, et le bord des champs est plus clair que le filet des panneaux.
 - Schémas, tracé d'une relation (planche 53E) : l'équipement survolé prend un halo à la couleur d'accent et le fil
   s'accroche à son bord, avec un point : on voit où la flèche finira avant de cliquer. Au clavier, Tab passe d'une cible
   possible à l'autre, dans l'ordre de lecture du plan (Maj+Tab revient), et Entrée pose la relation.

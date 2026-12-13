@@ -146,6 +146,7 @@ public sealed class DateFieldTests
     [STATestMethod]
     [DataRow(ThemeKind.Light)]
     [DataRow(ThemeKind.Dark)]
+    [DataRow(ThemeKind.Slate)]
     [DataRow(ThemeKind.HighContrast)]
     public void A_refused_date_is_written_and_read_aloud(ThemeKind theme)
     {
@@ -263,6 +264,7 @@ public sealed class DateFieldTests
     [STATestMethod]
     [DataRow(ThemeKind.Light)]
     [DataRow(ThemeKind.Dark)]
+    [DataRow(ThemeKind.Slate)]
     [DataRow(ThemeKind.HighContrast)]
     public void The_calendar_takes_the_colors_of_the_theme(ThemeKind theme)
     {

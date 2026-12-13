@@ -360,6 +360,44 @@ public sealed class GeneralSettingsTests
         Assert.AreEqual("Georgia", ReadingComfort.Of(new MachinePreferences { Font = ReadingFont.Serif }).Family!.Source);
     }
 
+    /// <summary>Le thème « Ardoise » (53A), choisi dans les réglages : la page prend ses couleurs aussitôt, à 470 comme en grand.</summary>
+    [STATestMethod]
+    [DataRow(1000d)]
+    [DataRow(470d)]
+    public void Choosing_slate_repaints_the_settings_at_once(double width)
+    {
+        using var ui = new UiThread();
+        var test = new TestShell();
+        var settings = new MachineSettings(new MemoryMachinePreferences());
+        settings.Changed += (_, _) => test.Appearance.Preference = settings.Current.Theme;
+        var model = new GeneralSettingsViewModel(settings, new FakeVoices("Hortense"));
+        var page = new GeneralSettingsPage { DataContext = model };
+        var host = new Border { Width = width, Height = 540, Child = page };
+        host.Resources.MergedDictionaries.Add(test.Design.Dictionary);
+        host.SetResourceReference(Border.BackgroundProperty, KyfRev.DesignSystem.DesignKeys.Brush(ColorRole.Background));
+        var canvas = new Canvas();
+        canvas.Children.Add(host);
+        var window = new Window { Content = canvas, Left = -10000, Top = -10000, Width = 800, Height = 800, ShowActivated = false };
+        window.Show();
+        TestShell.Flush();
+        try
+        {
+            model.Theme = GeneralSettingsViewModel.Themes.Single(choice => choice.Value == ThemePreference.Slate);
+            TestShell.Flush();
+            Assert.AreEqual(ThemeKind.Slate, test.Design.Theme);
+            Assert.AreEqual(Palette.Slate.Background.ToColor(), ((SolidColorBrush)host.Background).Color);
+            Assert.AreEqual(3, page.ThemeChoice.SelectedIndex);
+            var last = (ListBoxItem)page.ThemeChoice.ItemContainerGenerator.ContainerFromIndex(3);
+            Assert.IsLessThanOrEqualTo(page.AppearanceCard.TranslatePoint(new Point(page.AppearanceCard.ActualWidth, 0), page).X, last.TranslatePoint(new Point(last.ActualWidth, 0), page).X, "les quatre choix tiennent dans la carte");
+            Assert.IsLessThanOrEqualTo(page.Scroller.ViewportWidth, page.Scroller.ExtentWidth);
+            host.Capture(FormattableString.Invariant($"parametres-ardoise-{width}"));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     [STATestMethod]
     public void The_tab_arranges_its_cards_and_never_scrolls_sideways()
     {
@@ -382,7 +420,7 @@ public sealed class GeneralSettingsTests
             // et les bascules.
             double Right(FrameworkElement element) => element.TranslatePoint(new Point(element.ActualWidth, 0), page).X;
             var edge = Right(page.AppearanceCard) - 20;
-            var lastTheme = (ListBoxItem)page.ThemeChoice.ItemContainerGenerator.ContainerFromIndex(2);
+            var lastTheme = (ListBoxItem)page.ThemeChoice.ItemContainerGenerator.ContainerFromIndex(GeneralSettingsViewModel.Themes.Count - 1);
             Assert.AreEqual(edge, Right(lastTheme), 1);
             Assert.AreEqual(edge, Right(page.SizeChoice), 1);
             Assert.AreEqual(edge, Right(page.FontChoice), 1);
@@ -390,14 +428,14 @@ public sealed class GeneralSettingsTests
             Assert.AreEqual(page.TextSizeChoice.ActualWidth, page.SizeChoice.ActualWidth, 0.5);
             Assert.IsGreaterThan(page.AppearanceCard.TranslatePoint(default, page).X + 240, page.SizeChoice.TranslatePoint(default, page).X, "le nom à gauche, le réglage à droite");
 
-            // Le thème : trois boutons, tous visibles, dont celui en vigueur ; en choisir un autre vaut aussitôt.
+            // Le thème : quatre boutons, tous visibles, dont celui en vigueur ; en choisir un autre vaut aussitôt.
             var model = (GeneralSettingsViewModel)page.DataContext;
-            Assert.HasCount(3, page.ThemeChoice.Items);
+            Assert.HasCount(4, page.ThemeChoice.Items);
             Assert.AreEqual(0, page.ThemeChoice.SelectedIndex);
             var width = lastTheme.ActualWidth;
-            page.ThemeChoice.SelectedIndex = 2;
+            page.ThemeChoice.SelectedIndex = GeneralSettingsViewModel.Themes.Count - 1;
             TestShell.Flush();
-            Assert.AreEqual(ThemePreference.Dark, model.Theme.Value);
+            Assert.AreEqual(ThemePreference.Slate, model.Theme.Value);
             Assert.AreEqual(FontWeights.SemiBold, lastTheme.FontWeight, "le choix retenu est en gras");
             Assert.AreEqual(width, lastTheme.ActualWidth, 0.01, "sans que le bouton change de largeur");
             page.ThemeChoice.SelectedIndex = 0;

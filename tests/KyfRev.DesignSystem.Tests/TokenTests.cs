@@ -12,6 +12,7 @@ public sealed class TokenTests
     [TestMethod]
     [DataRow(ThemeKind.Light)]
     [DataRow(ThemeKind.Dark)]
+    [DataRow(ThemeKind.Slate)]
     public void Any_chosen_color_becomes_readable_on_the_ground_of_the_theme(ThemeKind theme)
     {
         var ground = ThemeColors.For(theme)[ColorRole.Background];
@@ -25,6 +26,7 @@ public sealed class TokenTests
     [TestMethod]
     [DataRow(ThemeKind.Light)]
     [DataRow(ThemeKind.Dark)]
+    [DataRow(ThemeKind.Slate)]
     public void Text_stays_readable_on_what_marks_a_difference(ThemeKind theme)
     {
         var colors = ThemeColors.For(theme);
@@ -50,7 +52,7 @@ public sealed class TokenTests
     [TestMethod]
     public void The_proposed_text_colors_remain_distinct_in_each_theme()
     {
-        foreach (var theme in new[] { ThemeKind.Light, ThemeKind.Dark })
+        foreach (var theme in new[] { ThemeKind.Light, ThemeKind.Dark, ThemeKind.Slate })
         {
             var ground = ThemeColors.For(theme)[ColorRole.Background];
             var shown = Palette.TextColors.Select(choice => choice.Color.ReadableOn(ground)).ToList();
@@ -89,6 +91,7 @@ public sealed class TokenTests
     [TestMethod]
     [DataRow(ThemeKind.Light)]
     [DataRow(ThemeKind.Dark)]
+    [DataRow(ThemeKind.Slate)]
     public void Every_pair_of_roles_reaches_its_contrast(ThemeKind theme)
     {
         var colors = ThemeColors.For(theme);

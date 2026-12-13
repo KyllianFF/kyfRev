@@ -15,6 +15,9 @@ public enum ThemeKind
 
     /// <summary>Contraste élevé de Windows : les couleurs choisies par l'utilisateur dans Windows.</summary>
     HighContrast,
+
+    /// <summary>Thème sombre « Ardoise » : un sombre neutre, le saphir pour ce qui est choisi (planche 53A).</summary>
+    Slate,
 }
 
 /// <summary>
@@ -74,8 +77,12 @@ public sealed record HighContrastSet(TokenColor Window, TokenColor WindowText, T
 /// <summary>La couleur de chaque rôle, selon le thème.</summary>
 public static class ThemeColors
 {
-    private static readonly FrozenDictionary<ColorRole, TokenColor> LightColors = Build(Palette.Light, light: true);
-    private static readonly FrozenDictionary<ColorRole, TokenColor> DarkColors = Build(Palette.Dark, light: false);
+    private static readonly FrozenDictionary<ColorRole, TokenColor> LightColors = Build(Palette.Light, light: true, Palette.Forest);
+    private static readonly FrozenDictionary<ColorRole, TokenColor> DarkColors = Build(Palette.Dark, light: false, Palette.Forest);
+
+    // « Ardoise » : le saphir à la place du vert forêt. En texte (liens, mots-clés du code), il prend sa nuance 200 :
+    // la 300, la couleur principale, ne tient pas 4,5:1 sur le fond secondaire.
+    private static readonly FrozenDictionary<ColorRole, TokenColor> SlateColors = Build(Palette.Slate, light: false, Palette.Sapphire, darkTextShade: 200);
 
     /// <summary>
     /// Couleurs système du contraste élevé, par rôle : le texte et les fonds suivent la fenêtre,
@@ -150,21 +157,23 @@ public static class ThemeColors
         [ColorRole.TableInkLine] = SystemColor.WindowText,
     }.ToFrozenDictionary();
 
-    /// <summary>Les couleurs du thème clair ou sombre.</summary>
+    /// <summary>Les couleurs du thème clair, sombre ou ardoise.</summary>
     /// <exception cref="ArgumentException">Le contraste élevé n'a pas de couleurs fixes : voir <see cref="HighContrast"/>.</exception>
     public static IReadOnlyDictionary<ColorRole, TokenColor> For(ThemeKind theme) => theme switch
     {
         ThemeKind.Light => LightColors,
         ThemeKind.Dark => DarkColors,
+        ThemeKind.Slate => SlateColors,
         _ => throw new ArgumentException("Le contraste élevé prend les couleurs de Windows.", nameof(theme)),
     };
 
     /// <summary>Couleur système de Windows employée pour <paramref name="role"/> en contraste élevé.</summary>
     public static SystemColor HighContrast(ColorRole role) => HighContrastColors[role];
 
-    private static FrozenDictionary<ColorRole, TokenColor> Build(ThemeNeutrals neutrals, bool light)
+    private static FrozenDictionary<ColorRole, TokenColor> Build(ThemeNeutrals neutrals, bool light, ColorRamp accent, int darkTextShade = 300)
     {
-        var (forest, amber) = (Palette.Forest, Palette.Amber);
+        // « forest » est l'accent du thème : le vert forêt, ou le saphir de l'ardoise.
+        var (forest, amber) = (accent, Palette.Amber);
         // Thème clair : la nuance 700 pour ce qui se détache sur fond clair, les nuances 100 en
         // fond de pastille ; thème sombre : les nuances claires sur fond sombre, et l'inverse.
         int Pick(int lightShade, int darkShade) => light ? lightShade : darkShade;
@@ -182,7 +191,7 @@ public static class ThemeColors
             [ColorRole.PrimaryHover] = forest[Pick(800, 200)],
             [ColorRole.PrimaryPressed] = forest[Pick(900, 100)],
             [ColorRole.OnPrimary] = neutrals.OnPrimary,
-            [ColorRole.Link] = forest[Pick(700, 300)],
+            [ColorRole.Link] = forest[Pick(700, darkTextShade)],
             [ColorRole.Focus] = forest[Pick(700, 300)],
             [ColorRole.MarkerSheet] = forest[Pick(700, 300)],
             [ColorRole.MarkerPassage] = amber[Pick(700, 300)],
@@ -208,7 +217,7 @@ public static class ThemeColors
             [ColorRole.SuccessBackground] = neutrals.SuccessBackground,
             [ColorRole.Info] = forest[Pick(800, 100)],
             [ColorRole.InfoBackground] = forest[Pick(100, 900)],
-            [ColorRole.CodeKeyword] = forest[Pick(700, 300)],
+            [ColorRole.CodeKeyword] = forest[Pick(700, darkTextShade)],
             [ColorRole.CodeString] = amber[Pick(800, 200)],
             [ColorRole.CodeNumber] = light ? Palette.CodeNumberLight : Palette.CodeNumberDark,
             [ColorRole.CodeTitle] = light ? Palette.CodeTitleLight : Palette.CodeTitleDark,

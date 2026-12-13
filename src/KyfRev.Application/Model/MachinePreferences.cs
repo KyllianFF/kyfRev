@@ -11,6 +11,9 @@ public enum ThemePreference
 
     /// <summary>Toujours sombre.</summary>
     Dark,
+
+    /// <summary>Toujours sombre, en « Ardoise » : un sombre neutre, le bleu pour ce qui est choisi.</summary>
+    Slate,
 }
 
 /// <summary>Largeur du texte d'une fiche.</summary>

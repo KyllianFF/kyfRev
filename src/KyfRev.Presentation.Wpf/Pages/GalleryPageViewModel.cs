@@ -28,6 +28,7 @@ public sealed partial class GalleryPageViewModel : ObservableObject
             new(ThemePreference.System, ShellText.ThemeSystem),
             new(ThemePreference.Light, ShellText.ThemeLight),
             new(ThemePreference.Dark, ShellText.ThemeDark),
+            new(ThemePreference.Slate, ShellText.ThemeSlate),
         ];
         _appearance.PropertyChanged += (_, e) =>
         {

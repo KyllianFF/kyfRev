@@ -127,7 +127,7 @@ public sealed record Elevation(string Name, double BlurRadius, double Depth, dou
     public bool CastsShadowIn(ThemeKind theme) => theme switch
     {
         ThemeKind.HighContrast => false,
-        ThemeKind.Dark => Floats,
+        ThemeKind.Dark or ThemeKind.Slate => Floats,
         _ => true,
     };
 }

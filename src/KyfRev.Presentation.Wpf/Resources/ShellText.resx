@@ -192,6 +192,9 @@
   <data name="ThemeLight" xml:space="preserve">
     <value>Clair</value>
   </data>
+  <data name="ThemeSlate" xml:space="preserve">
+    <value>Ardoise</value>
+  </data>
   <data name="ThemeSystem" xml:space="preserve">
     <value>Comme Windows</value>
   </data>

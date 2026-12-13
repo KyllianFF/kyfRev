@@ -215,6 +215,7 @@ public sealed class ComponentTests
     [STATestMethod]
     [DataRow(ThemeKind.Light)]
     [DataRow(ThemeKind.Dark)]
+    [DataRow(ThemeKind.Slate)]
     public void What_cannot_be_undone_shows_and_enter_does_not_trigger_it(ThemeKind theme)
     {
         var design = new DesignResources(theme, reducedMotion: false);
@@ -978,6 +979,7 @@ public sealed class ComponentTests
     [STATestMethod]
     [DataRow(ThemeKind.Light)]
     [DataRow(ThemeKind.Dark)]
+    [DataRow(ThemeKind.Slate)]
     public void An_active_tool_is_outlined_so_it_shows_on_the_ribbon_in_both_themes(ThemeKind theme)
     {
         var design = new DesignResources(theme, reducedMotion: false);
@@ -1010,6 +1012,7 @@ public sealed class ComponentTests
     [STATestMethod]
     [DataRow(ThemeKind.Light)]
     [DataRow(ThemeKind.Dark)]
+    [DataRow(ThemeKind.Slate)]
     public void A_switch_and_a_row_of_choices_show_their_state_in_both_themes(ThemeKind theme)
     {
         var design = new DesignResources(theme, reducedMotion: false);

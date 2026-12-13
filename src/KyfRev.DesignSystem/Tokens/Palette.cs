@@ -29,6 +29,13 @@ public static class Palette
     public static ColorRamp Forest { get; } = new(
         "forêt", "#f1f6f1", "#dde8df", "#c1daca", "#86c7a1", "#5eaa80", "#418c64", "#357a57", "#2e6a4e", "#234f3b", "#2a3a30");
 
+    /// <summary>
+    /// Saphir : l'accent du thème « Ardoise » (planche 53A). Sa nuance 300, #3b82f6, est la couleur principale ; les
+    /// nuances claires servent au survol et au texte, les foncées aux fonds de ce qui est choisi.
+    /// </summary>
+    public static ColorRamp Sapphire { get; } = new(
+        "saphir", "#eff6ff", "#93c5fd", "#60a5fa", "#3b82f6", "#2f6fe0", "#2a5fc4", "#234f9f", "#1f3f7a", "#1d3359", "#1b2a47");
+
     /// <summary>Ambre : le retard, l'avertissement et les passages surlignés.</summary>
     public static ColorRamp Amber { get; } = new(
         "ambre", "#fbf5ec", "#f4e8d6", "#f0d3a8", "#eba458", "#d88a33", "#b9701c", "#a36114", "#93540f", "#6b3d0c", "#3a2e1f");
@@ -139,6 +146,29 @@ public static class Palette
         WarningBackground: TokenColor.FromHex("#3a2e1f"),
         Success: TokenColor.FromHex("#86c7a1"),
         SuccessBackground: TokenColor.FromHex("#2a3a30"),
+        Scrim: TokenColor.FromHex("#99000000"));
+
+    /// <summary>
+    /// Neutres et couleurs fonctionnelles du thème « Ardoise » (planche 53A) : un sombre neutre, tirant sur le bleu.
+    /// L'émeraude dit « prévu » et « réussi », l'ambre avertit, le corail alerte. Le contour des contrôles est plus clair
+    /// que le filet de la planche (#262b36), qui ne se voit pas comme bord de champ.
+    /// </summary>
+    public static ThemeNeutrals Slate { get; } = new(
+        Background: TokenColor.FromHex("#0f1115"),
+        Surface: TokenColor.FromHex("#161920"),
+        SurfaceAlt: TokenColor.FromHex("#1e222b"),
+        Divider: TokenColor.FromHex("#262b36"),
+        Hairline: TokenColor.FromHex("#1ae6e9ef"),
+        ControlBorder: TokenColor.FromHex("#6b7586"),
+        Text: TokenColor.FromHex("#e6e9ef"),
+        TextSecondary: TokenColor.FromHex("#a3acba"),
+        OnPrimary: TokenColor.FromHex("#0f1115"),
+        Critical: TokenColor.FromHex("#ef4444"),
+        CriticalBackground: TokenColor.FromHex("#281416"),
+        Warning: TokenColor.FromHex("#f59e0b"),
+        WarningBackground: TokenColor.FromHex("#33280f"),
+        Success: TokenColor.FromHex("#10b981"),
+        SuccessBackground: TokenColor.FromHex("#0f2e24"),
         Scrim: TokenColor.FromHex("#99000000"));
 }
 

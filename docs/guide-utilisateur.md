@@ -299,7 +299,8 @@ deux : un mot juste dans l'une n'est pas souligné).
 
 Dans Paramètres, les sections sont à gauche, rangées par portée : ce qui est retenu sur cet ordinateur (Apparence,
 Lecture, Feuilles, Menu, Raccourcis), ce qui appartient au coffre ouvert (Révisions, Modules et extensions, Coffre et
-chiffrement, Sauvegardes et exports), et À propos. Apparence règle le thème, la taille de l'interface, le texte des fiches
+chiffrement, Sauvegardes et exports), et À propos. Apparence règle le thème (comme Windows, clair, sombre, ou « Ardoise » : un sombre neutre où le bleu marque ce qui est
+choisi), la taille de l'interface, le texte des fiches
 (taille, interligne, police, largeur de la colonne) et l'accessibilité ; Lecture, le mode dans lequel une fiche s'ouvre (Lire, Réviser si elle est due, Écrire, ou comme la dernière fois), les mots
 définis et la voix. Démarrage et barre d'état choisit aussi la première vue : Aujourd'hui, le Carnet ou la dernière ouverte. Raccourcis change dix raccourcis
 clavier ; Menu change l'ordre des vues du menu, et celles qu'il montre : décochez une vue pour la retirer du menu, elle

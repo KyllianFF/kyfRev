@@ -30,6 +30,7 @@ public sealed class MachinePreferencesFile : IMachinePreferencesStore
         ["systeme"] = ThemePreference.System,
         ["clair"] = ThemePreference.Light,
         ["sombre"] = ThemePreference.Dark,
+        ["ardoise"] = ThemePreference.Slate,
     };
 
     private static readonly Dictionary<string, ReadingWidth> Widths = new(StringComparer.Ordinal)

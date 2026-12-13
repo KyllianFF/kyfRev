@@ -97,6 +97,18 @@ public sealed class MachinePreferencesFileTests
     }
 
     [TestMethod]
+    public void The_slate_theme_is_kept_under_its_name()
+    {
+        using var folder = new Folder();
+        var store = new MachinePreferencesFile(folder.Path);
+
+        Assert.IsTrue(store.Save(new MachinePreferences { Theme = ThemePreference.Slate }));
+
+        Assert.Contains("\"theme\": \"ardoise\"", File.ReadAllText(Path.Combine(folder.Path, "preferences.json")));
+        Assert.AreEqual(ThemePreference.Slate, new MachinePreferencesFile(folder.Path).Load().Theme);
+    }
+
+    [TestMethod]
     public void Nothing_kept_gives_the_defaults()
     {
         using var folder = new Folder();
