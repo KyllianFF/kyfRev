@@ -149,6 +149,14 @@ public sealed partial class SchemasPageTests
         scene.Mouse("mouseMoved", point[0], point[1]);
         Expect(scene, "getComputedStyle(document.querySelector('" + lycee + " .survol')).opacity === '1'");
         Expect(scene, "[...document.querySelectorAll('" + lycee + " .traits i')].findIndex((i) => i.classList.contains('allume')) > 0");
+        // La bande du survol (56B) dit les compteurs ; la date est à côté du nom, et la ligne complète ne s'écrit pas ici.
+        Assert.AreEqual("10 équipements · 4 pages", TextOf(scene, "document.querySelector('" + lycee + " .survol .compte').textContent.trim()"));
+        Assert.AreEqual("aujourd'hui", TextOf(scene, "document.querySelector('" + lycee + " .date').textContent.trim()"));
+        Assert.AreEqual("none", TextOf(scene, "getComputedStyle(document.querySelector('" + lycee + " .meta')).display"));
+        // La vignette est en 16:9, sans les adresses du schéma ; la carte n'a pas changé de hauteur au survol.
+        Assert.AreEqual("true", scene.Script("(() => { const r = document.querySelector('" + lycee + " .apercu').getBoundingClientRect(); return Math.abs(r.width / r.height - 16 / 9) < 0.02; })()"), "vignette en 16:9");
+        Assert.AreEqual("true", scene.Script("[...document.querySelectorAll('li.carte .apercu svg')].every((s) => !/10\\.0\\.\\d+\\.\\d+/.test(s.textContent))"), "pas d'adresse dans les vignettes");
+        Assert.AreEqual("true", scene.Script("document.querySelector('" + CardOf(scene, "Salle serveurs B012") + " .apercu svg').textContent.includes('SW-A')"), "les noms restent");
         scene.Picture($"schemas-accueil-survol-{suffix}");
         scene.Mouse("mouseMoved", 5, 5);
         Expect(scene, "[...document.querySelectorAll('" + lycee + " .traits i')].findIndex((i) => i.classList.contains('allume')) === 0");
@@ -439,6 +447,8 @@ public sealed partial class SchemasPageTests
         Expect(scene, "![...document.querySelectorAll('.entete-accueil button')].some((b) => b.textContent.trim() === 'Importer…')");
         Assert.AreEqual("Client 2|Lycée 2|TP 2|Filtres", Chips(scene));
         Assert.AreEqual("true", scene.Script("[...document.querySelectorAll('li.carte .meta')].every((m) => m.scrollHeight <= 20)"), "une seule ligne d'infos");
+        // Étroit (56C) : les compteurs sont écrits sous le nom, la bande du survol ne les répète pas.
+        Assert.AreEqual("block|none|none", TextOf(scene, "['.meta', '.date', '.survol .compte'].map((s) => getComputedStyle(document.querySelector('li.carte ' + s)).display).join('|')"));
         NoSideScroll(scene, "à 470");
         Expect(scene, "document.getAnimations().length === 0");
         scene.Picture($"schemas-accueil-470-{suffix}");
@@ -490,5 +500,19 @@ public sealed partial class SchemasPageTests
         NoSideScroll(scene, "à 2560");
         Expect(scene, "document.getAnimations().length === 0");
         scene.Picture($"schemas-accueil-2560-{suffix}");
+    }
+
+    /// <summary>L'accueil en « Ardoise » (56B) : les cartes sans bordure se détachent du fond, la bande du survol se lit.</summary>
+    [EngineTest]
+    public void In_slate_the_cards_stand_out_without_a_border()
+    {
+        using var scene = Accueil(ThemeKind.Slate);
+        var lycee = CardOf(scene, "Réseau du lycée");
+        Assert.AreEqual("true", scene.Script("(() => { const c = getComputedStyle(document.querySelector('li.carte')); return c.borderTopColor === 'rgba(0, 0, 0, 0)' && c.backgroundColor !== getComputedStyle(document.body).backgroundColor; })()"));
+        scene.Picture("schemas-accueil-1300-ardoise");
+        var point = GripOf(scene, lycee + " .apercu");
+        scene.Mouse("mouseMoved", point[0], point[1]);
+        Expect(scene, "getComputedStyle(document.querySelector('" + lycee + " .survol')).opacity === '1'");
+        scene.Picture("schemas-accueil-survol-ardoise");
     }
 }

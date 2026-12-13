@@ -49,6 +49,10 @@ public sealed partial class SchemasPageTests
         Assert.AreEqual("Passer les 4 en cuivre", TextOf(scene, CardOf("4 liens") + ".querySelector('[data-geste=corriger-direct]').textContent"));
         Assert.AreEqual("Les rattacher à ESXi 1", TextOf(scene, CardOf("2 machines") + ".querySelector('[data-geste=corriger-direct]').textContent"));
         Assert.AreEqual("0", scene.Script(CardOf("4 liens") + ".querySelectorAll('[data-geste=corriger]').length"), "rien à choisir : pas de « Modifier… »");
+        // Un seul bouton plein dans le tiroir (56A) : la correction d'un point est un bouton à bordure fine.
+        Assert.AreEqual("true", scene.Script(CardOf("4 liens") + ".querySelector('[data-geste=corriger-direct]').classList.contains('contour')"));
+        Assert.AreEqual(0, Count(scene, "[data-revue] ol.points .bouton.principal"), "aucun bouton plein dans la liste des points");
+        Assert.IsTrue(Count(scene, "[data-revue] .bouton.principal") <= 1, "un seul bouton plein dans le tiroir");
 
         // Le halo : la carte survolée entoure ses équipements, ou accentue ses câbles ; partie, plus rien.
         Assert.AreEqual(0, Count(scene, "svg.canevas .aura"));
@@ -120,5 +124,27 @@ public sealed partial class SchemasPageTests
         Assert.AreEqual("0", scene.Script("document.documentElement.scrollWidth - document.documentElement.clientWidth"), "pas de défilement horizontal");
         scene.WaitFor("document.getAnimations().length === 0");
         scene.Picture($"schemas-corriger-etroit-{suffix}");
+    }
+
+    /// <summary>La Revue en « Ardoise » (56A) : les corrections en bordure fine, « Appliquer » seul plein quand une correction est ouverte.</summary>
+    [EngineTest]
+    public void In_slate_the_review_keeps_a_single_filled_button()
+    {
+        using var scene = new IslandScene(SalleACorriger(), theme: ThemeKind.Slate);
+        OpenInAdvancedMode(scene);
+        scene.Script("document.querySelector('[data-outil=revue]').click()");
+        scene.WaitFor("document.querySelectorAll('[data-revue] ol.points [data-geste=corriger-direct].contour').length >= 2");
+        Assert.AreEqual(0, Count(scene, "[data-revue] ol.points .bouton.principal"));
+        Assert.IsTrue(Count(scene, "[data-revue] .bouton.principal") <= 1);
+        // La bordure est à la couleur principale du thème, pas à celle des autres boutons.
+        Assert.AreEqual("true", scene.Script("(() => { const b = document.querySelector('[data-revue] ol.points .bouton.contour'); const m = document.querySelector('[data-revue] ol.points [data-geste=montrer]'); return getComputedStyle(b).borderTopColor !== getComputedStyle(m).borderTopColor; })()"));
+        scene.WaitFor("document.getAnimations().length === 0");
+        scene.Picture("schemas-revue-neutre-ardoise");
+
+        // « Tout corriger » demande un accord : c'est alors « Appliquer » le bouton plein.
+        scene.Script("document.querySelector('[data-revue] [data-geste=tout-corriger]').click()");
+        scene.WaitFor("document.querySelector('[data-revue] [data-geste=tout-appliquer].principal') !== null");
+        Assert.AreEqual(0, Count(scene, "[data-revue] ol.points .bouton.principal"));
+        scene.Picture("schemas-revue-neutre-ardoise-accord");
     }
 }
