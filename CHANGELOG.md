@@ -321,6 +321,15 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   type : importée dans kyfRev, elle est reconnue. Le fichier .drawio d'un schéma ne change pas.
 
 ### Corrigé
+- Schémas : quand la fenêtre se réduit, le plan garde son milieu ; il gardait son coin haut-gauche, et le dessin filait
+  hors de la vue. En quittant la présentation, la fenêtre reprend sa taille après coup : le plan se cadre entier à cette
+  taille-là, et non plus à celle du plein écran.
+- Schémas, « Décrire » sur un schéma vide : le réseau se range comme sur la maquette 59A. Les câbles sont à angle en
+  peignes, les étiquettes épurées et les tailles par rôle quand le plan est dense, comme « Réorganiser » le fait ; ce qui
+  en précède un autre de sa strate (une CPE et son pare-feu, un cœur et la distribution) prend une ligne au-dessus de
+  lui. Sur un schéma déjà dessiné, son tracé et ses étiquettes ne changent pas. « Réorganiser » garde ses strates.
+- Schémas, « Sécuriser » : le bastion d'une paire de pare-feu se pose à côté de celui de la paire qui est du côté voulu.
+  Avec la prévention en coupure (Haute dispo), il partait en biais depuis le second, par-dessus son jumeau.
 - Fiche en pages : quand il ne restait presque plus de place à la feuille (un volet ouvert dans une fenêtre minuscule),
   son ajustement à la largeur tournait sans fin et l'application se fermait. La feuille s'arrête à sa plus petite échelle.
 - Fiche, de Lire à Réviser : le volet Plan n'est plus coupé en haut pendant que la bande du texte à trous paraît. Il

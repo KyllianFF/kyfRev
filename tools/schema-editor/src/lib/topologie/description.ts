@@ -5,7 +5,7 @@
 
 import { definition, typeConnu } from "./catalogue";
 import { ecrireSchema, lireSchema } from "./format";
-import { type Equipement, type Extremite, GENRES_RELATION, type GenreRelation, nouvelId, type Point, type Schema, schemaVide } from "./modele";
+import { type Equipement, type Extremite, GENRES_RELATION, type GenreRelation, nouvelId, type Point, reglerTraceCables, type Schema, schemaVide, traceCablesDe } from "./modele";
 import { ajouterInterface, connecter, creerEquipement, interfaceIndisponible, relier } from "./operations";
 import { aPlusieursPages, pageDeLElement, pageValide } from "./pages";
 import { reorganiser } from "./reorganiser";
@@ -194,17 +194,36 @@ const surLaPage = (schema: Schema, page: string | undefined) => {
 
 /**
  * Les places des nouveaux : rangés entre eux comme « Réorganiser » le ferait (par strates, six de front au plus), puis
- * posés d'un bloc à droite de ce qui est déjà sur la page, à hauteur du plus haut des existants qu'ils touchent.
+ * posés d'un bloc à droite de ce qui est déjà sur la page, à hauteur du plus haut des existants qu'ils touchent. Ce qui
+ * en précède un autre de sa strate (une CPE et son pare-feu) prend une ligne au-dessus de lui.
+ *
+ * Sur un schéma vide (`vierge`), les préréglages de « Réorganiser » valent aussi, comme sur la maquette 59A : câbles à
+ * angle en peignes, étiquettes épurées, tailles par rôle, quand le plan est dense. Sur un schéma déjà dessiné, rien de
+ * son tracé ni de son affichage ne change : les places se cherchent pour les câbles tels qu'il les dessine.
  */
-function placer(schema: Schema, nouveaux: readonly Equipement[], page: string | undefined): void {
+function placer(schema: Schema, nouveaux: readonly Equipement[], page: string | undefined, vierge: boolean): void {
   if (nouveaux.length === 0) return;
   const ids = new Set(nouveaux.map((e) => e.id));
   const seuls = schemaVide();
+  if (!vierge) {
+    reglerTraceCables(seuls, traceCablesDe(schema));
+    if (schema.cablesEnPeigne) seuls.cablesEnPeigne = true;
+  }
   seuls.equipements = nouveaux.map((e) => ({ ...e, page: undefined, position: { x: 0, y: 0 } }));
   seuls.liens = schema.liens.filter((l) => ids.has(l.a.equipement) && ids.has(l.b.equipement));
+  seuls.relations = schema.relations.filter((r) => ids.has(r.de) && ids.has(r.vers));
   // Sans câble entre eux, « Réorganiser » range quand même par strates : une ligne par rôle.
   seuls.equipements.forEach((e, k) => (e.position = { x: k * 10, y: 0 }));
-  const rangement = nouveaux.length >= 2 ? reorganiser(seuls, undefined, "hierarchie") : null;
+  const rangement = nouveaux.length >= 2 ? reorganiser(seuls, undefined, "hierarchie", { chaines: true, cablesDroits: !vierge && traceCablesDe(schema) === "droits" }) : null;
+  if (vierge && rangement) {
+    if (rangement.cables) reglerTraceCables(schema, "coudes");
+    if (rangement.peignes) schema.cablesEnPeigne = true;
+    if (rangement.epure) schema.affichage = { ...(schema.affichage ?? {}), densite: "epure" };
+    for (const e of nouveaux) {
+      const taille = rangement.tailles.get(e.id);
+      if (taille && !e.taille) e.taille = taille;
+    }
+  }
   const places = new Map<string, Point>(nouveaux.map((e) => [e.id, rangement?.places.get(e.id) ?? { x: 0, y: 0 }]));
   const autres = surLaPage(schema, page).filter((e) => !ids.has(e.id));
   let [dx, dy] = [0, 0];
@@ -226,6 +245,7 @@ function placer(schema: Schema, nouveaux: readonly Equipement[], page: string | 
  */
 export function poser(schema: Schema, d: Description, page: string | undefined): Pose {
   const pose: Pose = { nouveaux: new Set(), equipements: 0, cables: 0, relations: 0, zones: 0, vlans: 0, refus: [] };
+  const vierge = schema.equipements.length === 0 && schema.liens.length === 0;
   const parNom = new Map<string, Equipement>();
   for (const e of surLaPage(schema, page)) if (!parNom.has(sansAccents(e.nom.trim()))) parNom.set(sansAccents(e.nom.trim()), e);
   const crees: Equipement[] = [];
@@ -282,7 +302,7 @@ export function poser(schema: Schema, d: Description, page: string | undefined):
     pose.nouveaux.add(relier(schema, { genre: genre as GenreRelation, de: deux[0].id, vers: deux[1].id }).id);
     pose.relations++;
   }
-  placer(schema, crees, page);
+  placer(schema, crees, page, vierge);
   for (const z of d.zones.slice(0, 10)) {
     const nom = net(z.nom);
     const membres = z.membres.flatMap((m) => trouver(m) ?? []).filter((e) => pose.nouveaux.has(e.id));

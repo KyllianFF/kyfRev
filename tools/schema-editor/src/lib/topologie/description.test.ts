@@ -3,7 +3,7 @@ import { apercuDeLaDescription, type Description, descriptionDeLAssistant, EQUIP
 import { ecrireSchema } from "./format";
 import { type Equipement, type Schema, schemaVide } from "./modele";
 import { creerEquipement } from "./operations";
-import { strateDe } from "./reorganiser";
+import { reorganiser, strateDe } from "./reorganiser";
 
 // Décrire un réseau en une phrase (rangée 59, lot 6A) : la phrase lue par l'application seule (D1), la réponse de
 // l'assistant lue comme des données, puis la pose vérifiée, rangée comme « Réorganiser », sans toucher à l'existant.
@@ -203,6 +203,56 @@ describe("poser une description", () => {
     // Les marques : deux équipements, deux câbles, la zone.
     expect(apercu.marques.size).toBe(5);
     expect([...apercu.marques.values()].every((m) => m === "ajout")).toBe(true);
+  });
+
+  it("sur un schéma vide, range la CPE au-dessus du pare-feu et prend les préréglages de « Réorganiser », comme la maquette", () => {
+    // Un grand réseau inventé : un opérateur, trois box, deux pare-feu, une passerelle SD-WAN vers l'agence, deux cœurs, des ESXi.
+    const reseau: Description = {
+      ...vide(),
+      equipements: [
+        { type: "internet", nom: "INTERNET" },
+        { type: "reseau-operateur", nom: "OPERATEUR" },
+        { type: "reseau-distant", nom: "AGENCE" },
+        ...["BOX-1", "BOX-2", "BOX-3"].map((nom) => ({ type: "cpe", nom })),
+        ...["FW-1", "FW-2"].map((nom) => ({ type: "pare-feu", nom })),
+        { type: "cato-socket", nom: "SDWAN-1" },
+        ...["CŒUR-1", "CŒUR-2"].map((nom) => ({ type: "switch-coeur", nom })),
+        ...["HYPER-1", "HYPER-2", "HYPER-3", "HYPER-4"].map((nom) => ({ type: "esxi", nom })),
+        { type: "baie-stockage", nom: "BAIE" },
+      ],
+      liens: [
+        { de: "INTERNET", vers: "OPERATEUR" },
+        ...["BOX-1", "BOX-2", "BOX-3"].flatMap((box) => [{ de: "OPERATEUR", vers: box }, ...["FW-1", "FW-2"].map((fw) => ({ de: box, vers: fw }))]),
+        ...["FW-1", "FW-2", "SDWAN-1", "HYPER-1", "HYPER-2", "HYPER-3"].flatMap((x) => ["CŒUR-1", "CŒUR-2"].map((c) => ({ de: x, vers: c }))),
+        { de: "SDWAN-1", vers: "AGENCE" },
+        { de: "HYPER-4", vers: "CŒUR-2" },
+      ],
+      relations: ["HYPER-1", "HYPER-2", "HYPER-3"].map((de) => ({ genre: "stockage", de, vers: "BAIE" })),
+    };
+    const schema = schemaVide();
+    expect(poser(schema, reseau, undefined).refus).toEqual([]);
+    const y = (nom: string) => nomme(schema, nom).position.y;
+    // L'opérateur, puis les box sur leur ligne, puis les pare-feu (avec la passerelle, que rien n'y précède), puis les cœurs.
+    expect(y("OPERATEUR")).toBeLessThan(y("BOX-1"));
+    expect(y("BOX-1")).toBe(y("BOX-2"));
+    expect(y("BOX-1")).toBeLessThan(y("FW-1"));
+    expect([y("FW-2"), y("SDWAN-1")]).toEqual([y("FW-1"), y("FW-1")]);
+    expect(y("FW-1")).toBeLessThan(y("CŒUR-1"));
+    expect(y("CŒUR-1")).toBeLessThan(y("HYPER-1"));
+    // Dense (dix équipements ou plus) et vide : câbles à angle en peignes, étiquettes épurées, tailles par rôle.
+    expect([schema.cablesCoudes, schema.cablesEnPeigne, schema.affichage?.densite]).toEqual([true, true, "epure"]);
+    expect([nomme(schema, "FW-1").taille, nomme(schema, "CŒUR-1").taille]).toEqual(["grand", "grand"]);
+
+    // Sur un schéma déjà dessiné, son tracé et ses étiquettes ne changent pas ; la CPE passe quand même au-dessus.
+    const dessine = schemaVide();
+    creerEquipement(dessine, "switch", { x: 0, y: 0 }).nom = "SW-A";
+    poser(dessine, reseau, undefined);
+    expect([dessine.cablesCoudes, dessine.cablesEnPeigne, dessine.affichage?.densite, nomme(dessine, "FW-1").taille]).toEqual([undefined, undefined, undefined, undefined]);
+    expect(nomme(dessine, "BOX-1").position.y).toBeLessThan(nomme(dessine, "FW-1").position.y);
+
+    // « Réorganiser » garde ses strates validées (51A) : la CPE reste sur la ligne du pare-feu.
+    const reorganise = reorganiser(schema, undefined, "hierarchie");
+    expect(reorganise?.places.get(nomme(schema, "BOX-1").id)?.y).toBe(reorganise?.places.get(nomme(schema, "FW-1").id)?.y);
   });
 
   it("pose sur la page montrée, et pas plus de quarante équipements", () => {

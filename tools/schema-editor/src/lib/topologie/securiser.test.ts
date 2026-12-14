@@ -479,6 +479,33 @@ describe("le placement (55B)", () => {
     expect(libres(copie)).toBe(true);
   });
 
+  it("pose le bastion à côté du pare-feu du côté voulu, avec ou sans la prévention en coupure (essai du 13/12)", () => {
+    // Le Datacenter de l'essai : deux opérateurs, deux pare-feu en paire, deux cœurs, chaque pare-feu relié aux deux.
+    const schema = schemaVide();
+    const libre = (e: Equipement) => {
+      const i = e.interfaces.find((x) => interfaceIndisponible(schema, { equipement: e.id, interface: x.id }) === null);
+      return { equipement: e.id, interface: (i ?? ajouterInterface(schema, e.id)).id };
+    };
+    const relie = (a: Equipement, b: Equipement) => connecter(schema, libre(a), libre(b));
+    const internet = equipement(schema, "internet", "Internet 1", 0, -620);
+    const operateurs = [equipement(schema, "reseau-operateur", "OPER-A", -120, -430), equipement(schema, "reseau-operateur", "LOREMTEL", 120, -430)];
+    const [fw1, fw2] = [equipement(schema, "pare-feu", "FW-1", -120, -230), equipement(schema, "pare-feu", "FW-2", 120, -230)];
+    const coeurs = [equipement(schema, "switch-coeur", "Cœur", -120, -30), equipement(schema, "switch-coeur", "Cœur 2", 120, -30)];
+    for (const op of operateurs) {
+      relie(internet, op);
+      for (const fw of [fw1, fw2]) relie(op, fw);
+    }
+    relie(fw1, fw2);
+    relier(schema, { genre: "haute-disponibilite", de: fw1.id, vers: fw2.id });
+    for (const fw of [fw1, fw2]) for (const c of coeurs) relie(fw, c);
+    relie(coeurs[0] as Equipement, coeurs[1] as Equipement);
+    for (const niveau of ["standard", "renforce"] as const) {
+      const copie = apercuDe(schema, ajoutsParRegles(schema, niveau)).schema;
+      // À gauche de FW-1, sur son rang : jamais en biais depuis FW-2, par-dessus son jumeau.
+      expect(nomme(copie, "Bastion").position).toEqual({ x: fw1.position.x - 300, y: fw1.position.y });
+    }
+  });
+
   it("range toute la page seulement si on le demande", () => {
     const { schema, sw1 } = site();
     sw1.position = { x: 1500, y: 40 };

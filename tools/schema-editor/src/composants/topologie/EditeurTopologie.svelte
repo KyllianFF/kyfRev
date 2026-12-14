@@ -1002,8 +1002,12 @@
     bulle = null;
     editeur.apercu = { schema: { ...($state.snapshot(editeur.schema) as Schema), vue: vueDuModele(vue) }, marques: new Map() };
   }
-  /** Le plan vient de changer de taille : il se cadre une fois sa nouvelle place mesurée. */
+  /**
+   * Le plan vient de changer de taille : il se cadre une fois sa nouvelle place mesurée, puis encore quand la fenêtre a
+   * pris ou quitté le plein écran (elle change de taille après).
+   */
   function cadrerApresLaMiseEnPage() {
+    canevas?.toutVoirApresLeRedimensionnement();
     void tick().then(() => requestAnimationFrame(() => requestAnimationFrame(() => canevas?.toutVoir())));
   }
   function presenter() {

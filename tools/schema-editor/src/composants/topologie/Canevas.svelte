@@ -722,19 +722,38 @@
     ),
   );
 
+  /** Jusqu'à quand un changement de taille recadre le plan entier, au lieu de garder son milieu. */
+  let recadrerJusqua = 0;
+
+  /**
+   * La fenêtre va changer de taille d'elle-même (le plein écran de la présentation, pris ou quitté) : sa nouvelle taille
+   * arrive après le recadrage demandé. Le changement qui suit, dans la seconde, recadre donc le plan entier.
+   */
+  export function toutVoirApresLeRedimensionnement(): void {
+    recadrerJusqua = performance.now() + 1000;
+  }
+
   onMount(() => {
     if (!svg) return;
     // Le schéma est cadré dès que le plan connaît sa vraie taille (avant, il se cadrerait sur une taille supposée).
     let mesure = false;
     const observateur = new ResizeObserver(([entree]) => {
       if (!entree) return;
+      const [avant, dessus] = [largeur, hauteur];
       largeur = entree.contentRect.width;
       hauteur = entree.contentRect.height;
       if (!mesure && largeur > 0 && hauteur > 0) {
         mesure = true;
         toutVoir();
+      } else if (mesure && performance.now() < recadrerJusqua) {
+        // La fenêtre prend ou quitte le plein écran de la présentation : le plan se cadre entier à sa nouvelle taille.
+        toutVoir();
       } else if (mesure) {
-        // La fenêtre (ou le volet à côté du plan) a changé de taille : la sélection reste visible, sans attendre (36F).
+        // La fenêtre (ou le volet à côté du plan) a changé de taille : ce qui était au milieu y reste. Gardé par son coin
+        // haut-gauche, le dessin filait hors de la vue quand la fenêtre se réduisait.
+        if (avant > 0 && dessus > 0 && largeur > 0 && hauteur > 0)
+          camera = { ...camera, x: camera.x - (largeur - avant) / 2 / camera.zoom, y: camera.y - (hauteur - dessus) / 2 / camera.zoom };
+        // La sélection reste visible, sans attendre (36F).
         garderVisible(false);
       }
     });

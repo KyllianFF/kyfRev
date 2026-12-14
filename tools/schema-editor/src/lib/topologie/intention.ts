@@ -566,7 +566,10 @@ function ecrire(schema: Schema, o: Operation, chantier: Chantier): void {
   switch (o.op) {
     case "ajouter": {
       const appuis = o.relieA.map((id) => eq(schema, id));
-      const appui = appuis[0] as Equipement;
+      // À côté d'une paire (le bastion des deux pare-feu), du côté voulu : à côté de celui de la paire qui est de ce
+      // côté-là. Depuis l'autre, il partait en biais par-dessus son jumeau.
+      const indice = o.indice;
+      const appui = (indice?.genre === "cote" ? appuis.reduce((a, b) => (b.page === a.page && b.position.x * indice.sens > a.position.x * indice.sens ? b : a)) : appuis[0]) as Equipement;
       const zone = schema.groupes.find((g) => g.membres.includes(appui.id));
       let place: Point;
       if (o.indice?.genre === "cote") place = aCoteDe(schema, appui.position, o.indice.sens, o.indice.pas, appui.page);

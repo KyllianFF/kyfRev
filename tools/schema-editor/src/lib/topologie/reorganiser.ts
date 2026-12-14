@@ -47,17 +47,42 @@ const familleDe = (e: Equipement, hotes: ReadonlyMap<string, string>): number =>
 
 type Ligne = { strate: number; equipements: Equipement[] };
 
+/**
+ * Ceux qui en précèdent d'autres dans leur strate : une CPE câblée au pare-feu, un cœur câblé à la distribution. Avec
+ * l'option `chaines`, ils prennent une ligne au-dessus des autres : le câble descend au lieu de longer la ligne.
+ */
+function devantDe(libres: readonly Equipement[], voisins: ReadonlyMap<string, readonly string[]>): Set<string> {
+  const parId = new Map(libres.map((e) => [e.id, e]));
+  const devant = new Set<string>();
+  for (const e of libres) {
+    const apres = (voisins.get(e.id) ?? []).flatMap((v) => parId.get(v) ?? []);
+    if (apres.some((f) => strateDe(f) === strateDe(e) && rangDe(f) > rangDe(e))) devant.add(e.id);
+  }
+  return devant;
+}
+
 /** Les lignes d'une page, de haut en bas : une par strate, ou plusieurs quand elle dépasse six de front. */
-function lignesDe(libres: readonly Equipement[], hotes: ReadonlyMap<string, string>, reseauDessus: boolean): Ligne[] {
+function lignesDe(libres: readonly Equipement[], hotes: ReadonlyMap<string, string>, reseauDessus: boolean, devant: ReadonlySet<string> = new Set()): Ligne[] {
   const lignes: Ligne[] = [];
-  for (let strate = 0; strate < STRATES.length; strate++) {
-    const membres = libres.filter((e) => strateDe(e) === strate).sort((x, y) => x.position.x - y.position.x || x.position.y - y.position.y);
-    if (membres.length === 0) continue;
+  const parStrate = (strate: number) => libres.filter((e) => strateDe(e) === strate).sort((x, y) => x.position.x - y.position.x || x.position.y - y.position.y);
+  // Une strate où certains en précèdent d'autres : deux groupes, chacun rangé comme une strate.
+  const groupes = Array.from(STRATES, (_, strate) => {
+    const membres = parStrate(strate);
+    const premiers = membres.filter((e) => devant.has(e.id));
+    return premiers.length > 0 && premiers.length < membres.length ? [premiers, membres.filter((e) => !devant.has(e.id))] : [membres];
+  });
+  for (const [strate, membresDesGroupes] of groupes.entries()) {
+    for (const membres of membresDesGroupes) ranger(strate, membres);
+  }
+  return lignes;
+
+  function ranger(strate: number, membres: Equipement[]): void {
+    if (membres.length === 0) return;
     // Des machines sans hôte restent à part des autres, quelle que soit la largeur de la strate.
     const aPart = strate === 4 && membres.some((e) => familleDe(e, hotes) === 1) && membres.some((e) => familleDe(e, hotes) !== 1);
     if (membres.length <= PAR_LIGNE && !aPart) {
       lignes.push({ strate, equipements: membres });
-      continue;
+      return;
     }
     // Dans la strate 3, les serveurs au-dessus des switches d'accès, ou l'inverse : le meilleur des deux est gardé.
     for (const famille of strate === 3 && reseauDessus ? [1, 0, 2] : [0, 1, 2]) {
@@ -67,7 +92,6 @@ function lignesDe(libres: readonly Equipement[], hotes: ReadonlyMap<string, stri
       for (let debut = 0; debut < groupe.length; debut += parLigne) lignes.push({ strate, equipements: groupe.slice(debut, debut + parLigne) });
     }
   }
-  return lignes;
 }
 
 /** L'hôte d'une machine hébergée : celui que dit la relation « Hébergement », sinon le seul hyperviseur de la page. */
@@ -85,7 +109,7 @@ const mediane = (valeurs: number[]): number => {
   return tri.length % 2 === 1 ? (tri[(tri.length - 1) / 2] as number) : ((tri[tri.length / 2 - 1] as number) + (tri[tri.length / 2] as number)) / 2;
 };
 
-function placesParStrates(schema: Schema, page: string | undefined, libres: Equipement[], reseauDessus: boolean, angle: boolean): { places: Map<string, Point>; lignes: Ligne[]; cout: number; deCote: number } {
+function placesParStrates(schema: Schema, page: string | undefined, libres: Equipement[], reseauDessus: boolean, angle: boolean, chaines: boolean): { places: Map<string, Point>; lignes: Ligne[]; cout: number; deCote: number } {
   const prepare = preparer(schema, page);
   const ids = new Set(libres.map((e) => e.id));
   const voisins = new Map<string, string[]>(libres.map((e) => [e.id, []]));
@@ -105,7 +129,7 @@ function placesParStrates(schema: Schema, page: string | undefined, libres: Equi
   const ressources = troisieme.filter((e) => definition(e.type).categorie !== "reseau");
   const deCote = new Set(troisieme.length > PAR_LIGNE && pivots.length > 0 && ressources.length < troisieme.length ? ressources.map((e) => e.id) : []);
   for (const [heberge, hote] of hotes) if (deCote.has(hote)) deCote.add(heberge);
-  const lignes = lignesDe(libres.filter((e) => !deCote.has(e.id)), hotes, reseauDessus);
+  const lignes = lignesDe(libres.filter((e) => !deCote.has(e.id)), hotes, reseauDessus, chaines ? devantDe(libres, voisins) : undefined);
   const milieu = mediane(libres.filter((e) => !deCote.has(e.id) && (!HEBERGES.has(e.type) || (voisins.get(e.id) ?? []).length > 0)).map((e) => e.position.x));
   const haut = Math.min(...libres.map((e) => e.position.y));
 
@@ -311,7 +335,12 @@ function ecarterDesCadres(places: Map<string, Point>, cadres: readonly { x: numb
   return new Map([...places].map(([id, p]) => [id, { x: p.x + dx, y: p.y }]));
 }
 
-export function reorganiser(schema: Schema, page: string | undefined, demandee?: Disposition): Reorganisation | null {
+/**
+ * `chaines` : ce qui en précède un autre de sa strate (une CPE et son pare-feu) prend une ligne au-dessus. Seul « Décrire »
+ * le demande pour l'instant ; « Réorganiser » garde ses strates validées (51A). `cablesDroits` : les câbles resteront
+ * droits quoi qu'il arrive (aucun préréglage ne sera appliqué), les places se cherchent pour eux.
+ */
+export function reorganiser(schema: Schema, page: string | undefined, demandee?: Disposition, options: { chaines?: boolean; cablesDroits?: boolean } = {}): Reorganisation | null {
   // Un équipement posé dans une zone ou dans un cadre dessiné y reste, même s'il n'en est pas membre : ce rangement-là
   // a été voulu.
   const ici = (p: string | undefined) => page === undefined || p === undefined || p === page;
@@ -327,7 +356,7 @@ export function reorganiser(schema: Schema, page: string | undefined, demandee?:
   const dense = estDense(schema, page);
   const trace = traceCablesDe(schema);
   // Les câbles seront à angle : en peignes, ce qui compte est qu'une descente ne tombe pas sur un équipement.
-  const angle = trace === "coudes" || (dense && trace === "droits");
+  const angle = trace === "coudes" || (dense && trace === "droits" && options.cablesDroits !== true);
   const cables = preparer(schema, page).traits.map((t) => [t.a.id, t.b.id] as const);
   const surLaPage = schema.equipements.filter((e) => page === undefined || (pageDeLObjet(schema, e.id) ?? "") === page);
   const reconnue = reconnaitre(surLaPage, cables, strateDe);
@@ -356,7 +385,8 @@ export function reorganiser(schema: Schema, page: string | undefined, demandee?:
       ...(dense && densiteChoisie !== undefined && densiteChoisie !== "epure" ? { densiteGardee: densiteChoisie } : {}),
     };
   }
-  const [dessous, dessus] = [placesParStrates(schema, page, libres, false, angle), placesParStrates(schema, page, libres, true, angle)];
+  const chaines = options.chaines === true;
+  const [dessous, dessus] = [placesParStrates(schema, page, libres, false, angle, chaines), placesParStrates(schema, page, libres, true, angle, chaines)];
   const choisi = dessus.cout < dessous.cout ? dessus : dessous;
   const lignes = choisi.lignes;
   const places = ecarterDesCadres(choisi.places, dessines);
