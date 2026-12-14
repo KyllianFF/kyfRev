@@ -67,3 +67,41 @@ export function englobante(boites: Boite[]): Boite | null {
 
 /** Un glissement doux : vite au début, lent à la fin. */
 export const adoucir = (t: number): number => 1 - (1 - Math.min(1, Math.max(0, t))) ** 3;
+
+/** Un cadrage du plan : le point du dessin en haut à gauche de la vue, et le zoom. */
+export type Camera = { x: number; y: number; zoom: number };
+/** La taille du plan à l'écran, en pixels. */
+export type Taille = { largeur: number; hauteur: number };
+
+/**
+ * Le cadrage qui garde au milieu de la vue ce qui y était, au même zoom, quand le plan passe d'une taille à une autre (la
+ * fenêtre redimensionnée, ou réduite pendant qu'on regardait une autre page). Gardé par son coin haut-gauche, le dessin
+ * filait hors de la vue quand la fenêtre se réduisait. Une taille encore inconnue (nulle) ne déplace rien.
+ */
+export function garderLeMilieu(camera: Camera, avant: Taille, apres: Taille): Camera {
+  if (avant.largeur <= 0 || avant.hauteur <= 0 || apres.largeur <= 0 || apres.hauteur <= 0) return camera;
+  return { ...camera, x: camera.x - (apres.largeur - avant.largeur) / 2 / camera.zoom, y: camera.y - (apres.hauteur - avant.hauteur) / 2 / camera.zoom };
+}
+
+/** Ce qu'une page garde en la quittant : son cadrage, la taille du plan et celle de la fenêtre à ce moment-là. */
+export type CadrageGarde = { camera: Camera; plan: Taille; fenetre: Taille };
+
+/**
+ * Ce que garde une page qu'on quitte. Jamais cadrée sur la vraie taille du plan (quittée avant que le plan ait reçu sa
+ * première mesure), elle ne garde rien : son cadrage est celui par défaut, fait pour une taille supposée, et le garder la
+ * ramènerait décalée. Revue, elle est cadrée entière, comme une page jamais vue.
+ */
+export function cadrageAGarder(cadree: boolean, camera: Camera, plan: Taille, fenetre: Taille): CadrageGarde | null {
+  return cadree ? { camera: { ...camera }, plan: { ...plan }, fenetre: { ...fenetre } } : null;
+}
+
+const memeTaille = (a: Taille, b: Taille): boolean => a.largeur === b.largeur && a.hauteur === b.hauteur;
+
+/**
+ * Le cadrage d'une page qu'on revoit. La fenêtre a changé de taille depuis (réduite pendant qu'on regardait une autre
+ * page) : ce qui était au milieu y revient. Seul le plan a changé (le volet élargi par l'onglet Ports sur une autre
+ * page) : le cadrage revient tel quel, le dessin reste là où on l'avait laissé, comme sur la page qu'on regarde.
+ */
+export function cadrageAuRetour(garde: CadrageGarde, plan: Taille, fenetre: Taille): Camera {
+  return memeTaille(garde.fenetre, fenetre) ? garde.camera : garderLeMilieu(garde.camera, garde.plan, plan);
+}

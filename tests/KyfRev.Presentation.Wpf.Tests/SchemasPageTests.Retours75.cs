@@ -44,8 +44,8 @@ public sealed partial class SchemasPageTests
         // La fenêtre se réduit : ce qui était au milieu y reste, sans changer de zoom. Avant, le dessin filait à droite.
         ResizePage(scene, 1000);
         Settle(scene);
-        Assert.AreEqual("true", scene.Script(DrawingCentred));
-        Assert.AreEqual(zoom, scene.Script("document.querySelector('.niveau').textContent"));
+        Assert.AreEqual("true", scene.Script(DrawingCentred), "réduite, le dessin est au milieu du plan");
+        Assert.AreEqual(zoom, scene.Script("document.querySelector('.niveau').textContent"), "réduite, la fenêtre garde le zoom");
         scene.Picture($"schemas-fenetre-reduite-{ThemeName(theme)}");
 
         // Présenter en grand, puis quitter : la fenêtre reprend sa taille après coup, le plan se cadre entier à cette taille.
@@ -53,12 +53,125 @@ public sealed partial class SchemasPageTests
         scene.Script("document.querySelector('header [data-outil=presenter]').click()");
         scene.WaitFor(Presenting);
         Settle(scene);
+        var presented = scene.Script("document.querySelector('.niveau').textContent");
         PressInEditor(scene, "Escape");
         scene.WaitFor("!(" + Presenting + ")");
-        ResizePage(scene, 1100);
+        ResizePage(scene, 760);
         Settle(scene);
         Assert.AreEqual("true", scene.Script(DrawingInside), "après la présentation, tout le dessin est dans le plan");
+        Assert.AreNotEqual(presented, scene.Script("document.querySelector('.niveau').textContent"), "après la présentation, le plan s'est recadré");
         scene.Picture($"schemas-apres-presentation-{ThemeName(theme)}");
+    }
+
+    /// <summary>
+    /// Laisse passer deux images du moteur : l'observateur des tailles a rendu compte de la dernière mise en page. Il parle
+    /// après les rappels d'une image, donc avant ceux de la suivante.
+    /// </summary>
+    private static void LetTwoFramesPass(IslandScene scene)
+    {
+        scene.Script("window.__deuxImages = false; requestAnimationFrame(() => requestAnimationFrame(() => { window.__deuxImages = true; }))");
+        scene.WaitFor("window.__deuxImages === true");
+    }
+
+    /// <summary>
+    /// Montre une page par la bande d'onglets, puis referme la fenêtre des pages. Le plan a pris sa nouvelle taille quand
+    /// elle revient : la fenêtre des pages et le volet s'en sont allés, et l'observateur l'a dit.
+    /// </summary>
+    private static void ShowPage(IslandScene scene, int rank, string name)
+    {
+        OpenPages(scene);
+        scene.Script($"document.querySelectorAll('.pages .onglet')[{rank}].click()");
+        scene.WaitFor($"document.querySelector('[data-outil=pages] .nom-page').textContent === '{name}'");
+        scene.Script("document.querySelector('[data-outil=pages]').click()");
+        scene.WaitFor("document.querySelector('.fenetre-pages') === null");
+        Settle(scene);
+        LetTwoFramesPass(scene);
+    }
+
+    [EngineTest]
+    [DataRow(ThemeKind.Light)]
+    [DataRow(ThemeKind.Dark)]
+    public void A_page_seen_again_keeps_its_middle_when_the_window_shrank_on_another_page(ThemeKind theme)
+    {
+        using var scene = new IslandScene(Lycee, theme: theme);
+        ResizePage(scene, 2400);
+        OpenInAdvancedMode(scene);
+        scene.WaitFor("document.querySelectorAll('svg.canevas g.equipement').length === 5");
+        scene.Script("document.querySelector('svg.canevas').focus()");
+        scene.Script("document.querySelector('svg.canevas').dispatchEvent(new KeyboardEvent('keydown', { key: '0', bubbles: true, cancelable: true }))");
+        Settle(scene);
+        Assert.AreEqual("true", scene.Script(DrawingCentred));
+        var zoom = scene.Script("document.querySelector('.niveau').textContent");
+
+        // La fenêtre se réduit pendant qu'on regarde l'étage 2 ; revenu à l'étage 1, son dessin est au milieu du plan, au
+        // même zoom. Avant, son cadrage gardé à 2400 px le laissait filer à droite.
+        ShowPage(scene, 1, "Étage 2");
+        ResizePage(scene, 1000);
+        Settle(scene);
+        ShowPage(scene, 0, "Étage 1");
+        Assert.AreEqual("true", scene.Script(DrawingCentred), "revenu sur l'étage 1, son dessin est au milieu du plan");
+        Assert.AreEqual(zoom, scene.Script("document.querySelector('.niveau').textContent"));
+        scene.Picture($"schemas-page-revue-apres-reduction-{ThemeName(theme)}");
+    }
+
+    /// <summary>La place d'un équipement à l'écran, au pixel près : « gauche haut ».</summary>
+    private static string ScreenPlaceOf(IslandScene scene, string id) =>
+        TextOf(scene, "(() => { const r = document.querySelector('svg.canevas g.equipement[data-id=\"" + id + "\"]').getBoundingClientRect(); return Math.round(r.left) + ' ' + Math.round(r.top); })()");
+
+    [EngineTest]
+    [DataRow(ThemeKind.Light)]
+    [DataRow(ThemeKind.Dark)]
+    public void A_page_seen_again_stays_put_when_only_the_pane_widened_on_another_page(ThemeKind theme)
+    {
+        using var scene = new IslandScene(Lycee, theme: theme);
+        ResizePage(scene, 2400);
+        OpenInAdvancedMode(scene);
+        scene.WaitFor("document.querySelectorAll('svg.canevas g.equipement').length === 5");
+        // L'étage 1 est cadré avant que sa place soit relevée. Dans la fenêtre de l'essai, que le moteur ne dessine pas
+        // toujours tout de suite, la première mesure du plan arrivait parfois après : la place relevée était alors celle
+        // d'un plan jamais cadré, à la taille supposée.
+        scene.Script("document.querySelector('svg.canevas').focus()");
+        scene.Script("document.querySelector('svg.canevas').dispatchEvent(new KeyboardEvent('keydown', { key: '0', bubbles: true, cancelable: true }))");
+        Settle(scene);
+        LetTwoFramesPass(scene);
+        var before = ScreenPlaceOf(scene, "d_coeur");
+
+        // Sur l'étage 2, l'onglet Ports d'un switch élargit le volet ; la fenêtre ne change pas de taille. Revenu à l'étage
+        // 1, son dessin est là où on l'avait laissé : seul un changement de taille de la fenêtre le recentre.
+        ShowPage(scene, 1, "Étage 2");
+        SelectDevice(scene, "d_sw2", "SW-Étage2");
+        scene.Script("document.querySelector('.proprietes [data-onglet=ports][role=tab]').click()");
+        scene.WaitFor("document.querySelector('.volet.large .ports .facade') !== null");
+        Settle(scene);
+        ShowPage(scene, 0, "Étage 1");
+        Assert.AreEqual(before, ScreenPlaceOf(scene, "d_coeur"), "revenu sur l'étage 1, son dessin n'a pas bougé");
+        scene.Picture($"schemas-page-volet-large-{ThemeName(theme)}");
+    }
+
+    /// <summary>
+    /// L'observateur des tailles du plan se tait, comme dans une fenêtre que le moteur ne dessine pas encore : le plan ne
+    /// reçoit jamais sa première mesure. Les autres observateurs (la bulle, le plateau) parlent comme d'habitude.
+    /// </summary>
+    private const string PlanNeverMeasured =
+        "(() => { const Vrai = window.ResizeObserver; window.ResizeObserver = class extends Vrai { observe(cible, options) { if (!(cible instanceof Element && cible.matches('svg.canevas'))) super.observe(cible, options); } }; return true; })()";
+
+    [EngineTest]
+    [DataRow(ThemeKind.Light)]
+    [DataRow(ThemeKind.Dark)]
+    public void A_page_left_before_the_plan_was_framed_is_framed_whole_when_seen_again(ThemeKind theme)
+    {
+        using var scene = new IslandScene(Lycee, theme: theme);
+        ResizePage(scene, 2400);
+        scene.Script(PlanNeverMeasured);
+        OpenInAdvancedMode(scene);
+        scene.WaitFor("document.querySelectorAll('svg.canevas g.equipement').length === 5");
+
+        // L'étage 1 est quitté avant d'avoir été cadré : il ne garde pas le cadrage par défaut, fait pour une taille
+        // supposée. Revu, il est cadré entier, comme une page jamais vue. Avant, il revenait sur ce cadrage, loin du milieu.
+        ShowPage(scene, 1, "Étage 2");
+        ShowPage(scene, 0, "Étage 1");
+        Assert.AreEqual("true", scene.Script(DrawingInside), "revenu sur l'étage 1, tout son dessin est dans le plan");
+        Assert.AreEqual("true", scene.Script(DrawingCentred), "revenu sur l'étage 1, son dessin est au milieu du plan");
     }
 
     /// <summary>Un grand réseau inventé : un opérateur, trois box, deux pare-feu, une passerelle SD-WAN vers l'agence, deux cœurs, quatre ESXi, des VM.</summary>

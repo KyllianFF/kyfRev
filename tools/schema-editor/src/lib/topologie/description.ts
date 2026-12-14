@@ -195,20 +195,21 @@ const surLaPage = (schema: Schema, page: string | undefined) => {
 /**
  * Les places des nouveaux : rangés entre eux comme « Réorganiser » le ferait (par strates, six de front au plus), puis
  * posés d'un bloc à droite de ce qui est déjà sur la page, à hauteur du plus haut des existants qu'ils touchent. Ce qui
- * en précède un autre de sa strate (une CPE et son pare-feu) prend une ligne au-dessus de lui.
+ * est derrière un autre de sa strate (le pare-feu derrière sa CPE) prend une ligne plus bas que lui.
  *
  * Sur un schéma vide (`vierge`), les préréglages de « Réorganiser » valent aussi, comme sur la maquette 59A : câbles à
- * angle en peignes, étiquettes épurées, tailles par rôle, quand le plan est dense. Sur un schéma déjà dessiné, rien de
- * son tracé ni de son affichage ne change : les places se cherchent pour les câbles tels qu'il les dessine.
+ * angle en peignes, étiquettes épurées, tailles par rôle, quand le plan est dense, et seulement là où rien n'a été
+ * réglé à la main. Sur un schéma déjà dessiné, rien de son tracé ni de son affichage ne change : les places se
+ * cherchent pour les câbles tels qu'il les dessine.
  */
 function placer(schema: Schema, nouveaux: readonly Equipement[], page: string | undefined, vierge: boolean): void {
   if (nouveaux.length === 0) return;
   const ids = new Set(nouveaux.map((e) => e.id));
+  // Le tracé et l'affichage du vrai schéma, même vide : « Réorganiser » ne propose rien sur ce qui y a été réglé à la
+  // main (des câbles courbes, une densité d'étiquettes choisie).
   const seuls = schemaVide();
-  if (!vierge) {
-    reglerTraceCables(seuls, traceCablesDe(schema));
-    if (schema.cablesEnPeigne) seuls.cablesEnPeigne = true;
-  }
+  reglerTraceCables(seuls, traceCablesDe(schema));
+  if (schema.affichage) seuls.affichage = { ...schema.affichage };
   seuls.equipements = nouveaux.map((e) => ({ ...e, page: undefined, position: { x: 0, y: 0 } }));
   seuls.liens = schema.liens.filter((l) => ids.has(l.a.equipement) && ids.has(l.b.equipement));
   seuls.relations = schema.relations.filter((r) => ids.has(r.de) && ids.has(r.vers));

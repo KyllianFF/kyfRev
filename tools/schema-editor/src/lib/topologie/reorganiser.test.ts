@@ -3,6 +3,7 @@ import type { Equipement, Schema } from "./modele";
 import { choisirRoutes } from "./dessin";
 import { lireSchema } from "./format";
 import { reglerTraceCables, schemaVide, traceCablesDe } from "./modele";
+import { MODELES_INTEGRES } from "./modelesDeSchema";
 import { ajouterInterface, connecter, creerEquipement, relier } from "./operations";
 import { reglesDeServices } from "./regles";
 import { genesDe } from "./revue";
@@ -42,6 +43,34 @@ function salle() {
   return { schema, e };
 }
 
+/**
+ * Le réseau de l'essai à angle (SchemasPageTests.Retours75, AnswerReseau) : Internet, un opérateur, trois
+ * box, deux pare-feu en haute disponibilité, une passerelle SD-WAN vers l'agence, deux cœurs, quatre ESXi et une baie, huit VM dont
+ * l'hôte n'est pas dit.
+ */
+function reseauDeLEssai() {
+  const schema = schemaVide("Réseau de l'essai");
+  const types: [string, string, number, number][] = [
+    ["INTERNET", "internet", -300, -800], ["OPERATEUR", "reseau-operateur", 100, -800], ["AGENCE", "reseau-distant", 500, -800],
+    ["BOX-1", "cpe", 0, -650], ["BOX-2", "cpe", 160, -650], ["BOX-3", "cpe", -160, -650], ["FW-1", "pare-feu", 0, -500], ["FW-2", "pare-feu", 160, -500],
+    ["CŒUR-1", "switch-coeur", 100, -350], ["CŒUR-2", "switch-coeur", 260, -350], ["SDWAN-1", "cato-socket", 400, -650],
+    ["HYPER-1", "esxi", 0, -200], ["HYPER-2", "esxi", 160, -200], ["HYPER-3", "esxi", 320, -200], ["HYPER-4", "esxi", 640, -200], ["BAIE-1", "baie-stockage", 480, -200],
+    ...["WEB", "BASE", "WIKI", "FORUM", "AGENDA", "CATALOGUE", "PHOTOS", "ESSAIS"].map((nom, k): [string, string, number, number] => [nom, "machine-virtuelle", k * 100, -50]),
+  ];
+  const e: Record<string, Equipement> = {};
+  for (const [nom, type, x, y] of types) e[nom] = poser(schema, type, nom, x, y);
+  const lien = (a: string, b: string) => cabler(schema, e[a] as Equipement, e[b] as Equipement);
+  lien("INTERNET", "OPERATEUR");
+  lien("SDWAN-1", "AGENCE");
+  for (const box of ["BOX-1", "BOX-2", "BOX-3"]) lien("OPERATEUR", box);
+  for (const box of ["BOX-1", "BOX-2", "BOX-3"]) for (const fw of ["FW-1", "FW-2"]) lien(box, fw);
+  for (const x of ["FW-1", "FW-2", "SDWAN-1", "HYPER-1", "HYPER-2", "HYPER-3"]) for (const coeur of ["CŒUR-1", "CŒUR-2"]) lien(x, coeur);
+  lien("HYPER-4", "CŒUR-2");
+  relier(schema, { genre: "haute-disponibilite", de: (e["FW-1"] as Equipement).id, vers: (e["FW-2"] as Equipement).id });
+  for (const esxi of ["HYPER-1", "HYPER-2", "HYPER-3"]) relier(schema, { genre: "stockage", de: (e[esxi] as Equipement).id, vers: (e["BAIE-1"] as Equipement).id });
+  return schema;
+}
+
 const lignesDe = (schema: Schema, places: ReadonlyMap<string, { x: number; y: number }>) => {
   const parY = new Map<number, string[]>();
   for (const e of [...schema.equipements].sort((a, b) => (places.get(a.id)?.x ?? 0) - (places.get(b.id)?.x ?? 0))) {
@@ -49,6 +78,18 @@ const lignesDe = (schema: Schema, places: ReadonlyMap<string, { x: number; y: nu
     parY.set(y, [...(parY.get(y) ?? []), e.nom]);
   }
   return [...parY.entries()].sort((a, b) => a[0] - b[0]).map(([, noms]) => noms);
+};
+
+/** À angle, les descentes qui tombent sur un équipement d'une rangée traversée : posé à moins de 40 px de leur pied. */
+const descentesArretees = (schema: Schema, places: ReadonlyMap<string, { x: number; y: number }>) => {
+  let arretees = 0;
+  for (const l of schema.liens) {
+    const [a, b] = [places.get(l.a.equipement), places.get(l.b.equipement)];
+    if (!a || !b || a.y === b.y) continue;
+    const [haut, bas] = a.y < b.y ? [a, b] : [b, a];
+    for (const autre of places.values()) if (autre.y > haut.y && autre.y < bas.y && Math.abs(autre.x - bas.x) < 40) arretees++;
+  }
+  return arretees;
 };
 
 describe("la hiérarchie", () => {
@@ -93,7 +134,7 @@ describe("la hiérarchie", () => {
     expect(genesDe(schema)).toMatchObject({ croisements: 0, survols: 0 });
   });
 
-  it("passe au-dessus ce qui en précède un autre de sa strate, sans compter ce qui est rangé de côté (essai.75)", () => {
+  it("passe une ligne plus bas ce qui est câblé derrière un autre de sa strate, sans compter ce qui est rangé de côté (essai.75)", () => {
     // Une CPE câblée au pare-feu : sur sa ligne, au-dessus de lui.
     const bordure = schemaVide("Bordure");
     const [net, cpe, fw, coeur] = [poser(bordure, "internet", "net"), poser(bordure, "cpe", "cpe", 10), poser(bordure, "pare-feu", "fw", 20), poser(bordure, "switch-coeur", "coeur", 30)];
@@ -108,6 +149,241 @@ describe("la hiérarchie", () => {
     const r = reorganiser(schema, undefined);
     const y = (nom: string) => r?.places.get((e[nom] as Equipement).id)?.y;
     expect(new Set(["sw1", "sw2", "sw3", "sw4"].map(y)).size).toBe(1);
+  });
+
+  /** Les lignes du plan rangé en hiérarchie, de haut en bas, chacune dans l'ordre alphabétique. */
+  const rangees = (schema: Schema) => lignesDe(schema, reorganiser(schema, undefined, "hierarchie")?.places ?? new Map()).map((l) => [...l].sort());
+  /** Des équipements posés et câblés en chaîne, dans l'ordre donné. */
+  const enChaine = (schema: Schema, maillons: [string, string][]) => {
+    const poses = maillons.map(([type, nom], k) => poser(schema, type, nom, k * 10));
+    poses.slice(1).forEach((e, k) => cabler(schema, poses[k] as Equipement, e));
+    return poses;
+  };
+
+  it("range chaque strate par rangs : ce qui est câblé à un rang plus petit de sa strate passe une ligne plus bas", () => {
+    // Internet, un modem, un routeur, un pare-feu, un cœur, en chaîne : le modem et le routeur, de même rang, sur une
+    // ligne ; le pare-feu derrière eux sur la suivante.
+    const chaine = schemaVide("Chaîne");
+    enChaine(chaine, [["internet", "net"], ["modem", "modem"], ["routeur", "routeur"], ["pare-feu", "fw"], ["switch-coeur", "coeur"]]);
+    expect(rangees(chaine)).toEqual([["net"], ["modem", "routeur"], ["fw"], ["coeur"]]);
+
+    // Sans Internet dessiné, la box passe quand même au-dessus du pare-feu, qu'elle soit un modem ou une CPE.
+    for (const box of ["modem", "cpe"]) {
+      const maison = schemaVide("Maison");
+      enChaine(maison, [[box, "box"], ["pare-feu", "fw"], ["switch-coeur", "coeur"]]);
+      expect(rangees(maison)).toEqual([["box"], ["fw"], ["coeur"]]);
+    }
+
+    // La fibre et trois CPE devant deux pare-feu ; le WAN et une passerelle SD-WAN ; pare-feu et passerelle reliés aux cœurs. Elle,
+    // câblée au WAN, est sur la ligne des CPE ; les pare-feu, derrière les CPE, sur la suivante.
+    const site = schemaVide("Site");
+    const [fibre, wan] = [poser(site, "reseau-operateur", "fibre", 0, -400), poser(site, "reseau-distant", "wan", 300, -400)];
+    const cpes = [1, 2, 3].map((k) => poser(site, "cpe", `cpe${k}`, k * 100, -300));
+    const fws = [1, 2].map((k) => poser(site, "pare-feu", `fw${k}`, k * 100, -200));
+    const passerelle = poser(site, "cato-socket", "sdwan", 400, -200);
+    const coeurs = [1, 2].map((k) => poser(site, "switch-coeur", `c${k}`, k * 100, 0));
+    for (const cpe of cpes) {
+      cabler(site, fibre, cpe);
+      for (const fw of fws) cabler(site, cpe, fw);
+    }
+    cabler(site, wan, passerelle);
+    for (const haut of [...fws, passerelle]) for (const c of coeurs) cabler(site, haut, c);
+    expect(rangees(site)).toEqual([["fibre", "wan"], ["cpe1", "cpe2", "cpe3", "sdwan"], ["fw1", "fw2"], ["c1", "c2"]]);
+
+    // Trois switches sous le cœur : deux desservent des serveurs, le troisième des postes. Les trois sur une ligne, les
+    // serveurs dessous.
+    const etage = schemaVide("Étage");
+    const coeur = poser(etage, "switch-coeur", "coeur", 0, 0);
+    const switches = [1, 2, 3].map((k) => poser(etage, "switch", `sw${k}`, k * 100, 200));
+    const serveurs = [1, 2].map((k) => poser(etage, "serveur", `srv${k}`, k * 100, 400));
+    const postes = [1, 2].map((k) => poser(etage, "pc", `pc${k}`, 300 + k * 100, 400));
+    for (const sw of switches) cabler(etage, sw, coeur);
+    for (const sw of switches.slice(0, 2)) for (const srv of serveurs) cabler(etage, srv, sw);
+    for (const pc of postes) cabler(etage, pc, switches[2] as Equipement);
+    expect(rangees(etage)).toEqual([["coeur"], ["sw1", "sw2", "sw3"], ["srv1", "srv2"], ["pc1", "pc2"]]);
+  });
+
+  it("ne fait descendre aucun de deux jumeaux câblés entre eux", () => {
+    // Deux cœurs reliés entre eux, quatre distributions reliées aux deux ; un pare-feu relié au premier cœur seulement,
+    // ou pas de pare-feu du tout : les cœurs sur une ligne, les distributions sur la suivante.
+    for (const avecPareFeu of [true, false]) {
+      const schema = schemaVide("Cœur doublé");
+      const coeurs = [1, 2].map((k) => poser(schema, "switch-coeur", `c${k}`, k * 100, 0));
+      cabler(schema, coeurs[0] as Equipement, coeurs[1] as Equipement);
+      if (avecPareFeu) cabler(schema, poser(schema, "pare-feu", "fw", 150, -150), coeurs[0] as Equipement);
+      for (const k of [1, 2, 3, 4]) {
+        const d = poser(schema, "switch-distribution", `d${k}`, k * 100, 150);
+        for (const c of coeurs) cabler(schema, d, c);
+      }
+      expect(rangees(schema)).toEqual([...(avecPareFeu ? [["fw"]] : []), ["c1", "c2"], ["d1", "d2", "d3", "d4"]]);
+    }
+
+    // Une CPE câblée à un seul des deux pare-feu, reliés par leur lien de haute disponibilité : la paire reste sur une
+    // ligne, sous la CPE.
+    const bordure = schemaVide("Paire");
+    const [cpe, fw1, fw2, coeur] = [poser(bordure, "cpe", "cpe"), poser(bordure, "pare-feu", "fw1", 100), poser(bordure, "pare-feu", "fw2", 200), poser(bordure, "switch-coeur", "coeur")];
+    cabler(bordure, cpe, fw1);
+    cabler(bordure, fw1, fw2);
+    for (const fw of [fw1, fw2]) cabler(bordure, fw, coeur);
+    expect(rangees(bordure)).toEqual([["cpe"], ["fw1", "fw2"], ["coeur"]]);
+  });
+
+  it("garde sur une ligne, sous la box, deux pare-feu jumeaux que rien ne câble entre eux", () => {
+    // La haute disponibilité déclarée entre eux, la box câblée au premier seulement.
+    const paire = schemaVide("Paire en haute disponibilité");
+    const [box, fw1, fw2, coeur] = [poser(paire, "cpe", "BOX"), poser(paire, "pare-feu", "FW-1", 100), poser(paire, "pare-feu", "FW-2", 200), poser(paire, "switch-coeur", "CŒUR")];
+    cabler(paire, box, fw1);
+    for (const fw of [fw1, fw2]) cabler(paire, fw, coeur);
+    relier(paire, { genre: "haute-disponibilite", de: fw1.id, vers: fw2.id });
+    expect(rangees(paire)).toEqual([["BOX"], ["FW-1", "FW-2"], ["CŒUR"]]);
+
+    // Sans relation, deux voisins en commun (les deux cœurs) en font aussi des jumeaux.
+    const doublee = schemaVide("Paire doublée");
+    const [cpe, f1, f2] = [poser(doublee, "cpe", "cpe"), poser(doublee, "pare-feu", "fw1", 100), poser(doublee, "pare-feu", "fw2", 200)];
+    cabler(doublee, cpe, f1);
+    for (const c of [1, 2].map((k) => poser(doublee, "switch-coeur", `c${k}`, k * 100, 150))) for (const fw of [f1, f2]) cabler(doublee, fw, c);
+    expect(rangees(doublee)).toEqual([["cpe"], ["fw1", "fw2"], ["c1", "c2"]]);
+  });
+
+  it("donne une ligne à elles aux machines hébergées, sous leur hôte, quand les terminaux sont sur plusieurs niveaux", () => {
+    // Un ESXi et ses deux VM, un switch, un point d'accès câblé au switch, trois postes câblés au point d'accès : les VM
+    // sur une ligne à elles, à l'aplomb de l'ESXi, puis le point d'accès, puis les postes.
+    const bureau = schemaVide("Bureau");
+    const [esxi, sw] = [poser(bureau, "esxi", "esxi", 300, 0), poser(bureau, "switch", "sw", 0, 0)];
+    const ap = poser(bureau, "point-acces", "ap", 0, 150);
+    const vms = [1, 2].map((k) => poser(bureau, "machine-virtuelle", `vm${k}`, 300 + k * 60, 150));
+    const postes = [1, 2, 3].map((k) => poser(bureau, "pc", `pc${k}`, k * 60, 300));
+    for (const vm of vms) relier(bureau, { genre: "hebergement", de: esxi.id, vers: vm.id });
+    cabler(bureau, ap, sw);
+    for (const pc of postes) cabler(bureau, pc, ap);
+    expect(rangees(bureau)).toEqual([["esxi", "sw"], ["vm1", "vm2"], ["ap"], ["pc1", "pc2", "pc3"]]);
+    const places = reorganiser(bureau, undefined, "hierarchie")?.places ?? new Map();
+    const x = (e: Equipement) => places.get(e.id)?.x as number;
+    expect((x(vms[0] as Equipement) + x(vms[1] as Equipement)) / 2).toBe(x(esxi));
+
+    // Deux bornes et trois postes câblés au switch, un poste derrière la première borne : un des câbles du switch passe
+    // sur la VM. La décaler d'un quart de pas l'en dégagerait à moindre coût ; elle reste quand même sous son ESXi.
+    const cours = schemaVide("Salle de cours");
+    const [hote, acces] = [poser(cours, "esxi", "esxi", 300, 0), poser(cours, "switch", "sw", 0, 0)];
+    const vm = poser(cours, "machine-virtuelle", "vm", 300, 150);
+    relier(cours, { genre: "hebergement", de: hote.id, vers: vm.id });
+    const desservis = ["ap1", "ap2", "pc2", "pc3", "pc4"].map((nom, k) => poser(cours, nom.startsWith("ap") ? "point-acces" : "pc", nom, k * 120, 150));
+    for (const e of desservis) cabler(cours, e, acces);
+    cabler(cours, poser(cours, "pc", "pc1", 0, 300), desservis[0] as Equipement);
+    expect(rangees(cours)).toEqual([["esxi", "sw"], ["vm"], ["ap1", "ap2", "pc2", "pc3", "pc4"], ["pc1"]]);
+    const rangee = reorganiser(cours, undefined, "hierarchie")?.places ?? new Map();
+    expect(rangee.get(vm.id)?.x).toBe(rangee.get(hote.id)?.x);
+  });
+
+  it("garde la VM à l'aplomb de son hôte quand les terminaux, d'un seul niveau, passent sur deux lignes au-delà de six", () => {
+    // Un ESXi et sa VM, un switch, deux bornes et quatre postes câblés au switch : sept terminaux, tous du même niveau. La
+    // VM prend une ligne à elle ; décalée avec celle des bornes et des postes, elle quittait l'aplomb de l'ESXi.
+    const salle = schemaVide("Salle");
+    const [hote, acces] = [poser(salle, "esxi", "esxi", 300, 0), poser(salle, "switch", "sw", 0, 0)];
+    const vm = poser(salle, "machine-virtuelle", "vm", 300, 150);
+    relier(salle, { genre: "hebergement", de: hote.id, vers: vm.id });
+    ["ap1", "ap2", "pc1", "pc2", "pc3", "pc4"].forEach((nom, k) => cabler(salle, poser(salle, nom.startsWith("ap") ? "point-acces" : "pc", nom, k * 120, 150), acces));
+    expect(rangees(salle)).toEqual([["esxi", "sw"], ["vm"], ["ap1", "ap2", "pc1", "pc2", "pc3", "pc4"]]);
+    const places = reorganiser(salle, undefined, "hierarchie")?.places ?? new Map();
+    expect(places.get(vm.id)?.x).toBe(places.get(hote.id)?.x);
+  });
+
+  it("glisse les postes entre les VM posées sous leur ESXi, même derrière quatre lignes d'un seul équipement", () => {
+    // Une CPE, un pare-feu, un cœur, une distribution et un switch en chaîne ; l'ESXi câblé à la distribution, ses trois
+    // VM ; quatre postes câblés au switch. Dense : les câbles passent à angle. Les VM restent sous l'ESXi ; la ligne des
+    // postes, du même niveau qu'elles, est essayée avant les lignes de la chaîne, et aucune descente ne tombe sur une VM.
+    // Comptée seule à son niveau, elle passait après ces quatre lignes et n'était plus essayée : trois descentes sur les VM.
+    const site = schemaVide("Site");
+    const chaine = enChaine(site, [["cpe", "cpe"], ["pare-feu", "fw"], ["switch-coeur", "coeur"], ["switch-distribution", "d"], ["switch", "sw"]]);
+    const esxi = poser(site, "esxi", "esxi", 200, 600);
+    cabler(site, esxi, chaine[3] as Equipement);
+    const vms = [1, 2, 3].map((k) => poser(site, "machine-virtuelle", `vm${k}`, 100 + k * 100, 750));
+    for (const vm of vms) relier(site, { genre: "hebergement", de: esxi.id, vers: vm.id });
+    for (const k of [1, 2, 3, 4]) cabler(site, poser(site, "pc", `pc${k}`, k * 100 - 250, 900), chaine[4] as Equipement);
+    const r = reorganiser(site, undefined, "hierarchie");
+    expect(r?.peignes).toBe(true);
+    const places = r?.places ?? new Map();
+    const x = (e: Equipement) => places.get(e.id)?.x as number;
+    expect(vms.map(x).reduce((a, b) => a + b, 0) / vms.length).toBe(x(esxi));
+    expect(descentesArretees(site, places)).toBe(0);
+  });
+
+  it("laisse l'accès et les postes se glisser entre les descentes à angle, sous des strates rangées sur plusieurs niveaux", () => {
+    // Un site : la fibre, deux CPE, deux pare-feu en haute disponibilité, deux cœurs, quatre distributions, douze switches
+    // d'accès câblés chacun à deux distributions, vingt postes. Dense : les câbles passent à angle.
+    const site = schemaVide("Site");
+    const fibre = poser(site, "reseau-operateur", "fibre", 0, -500);
+    const cpes = [1, 2].map((k) => poser(site, "cpe", `cpe${k}`, k * 100, -400));
+    const fws = [1, 2].map((k) => poser(site, "pare-feu", `fw${k}`, k * 100, -300));
+    const coeurs = [1, 2].map((k) => poser(site, "switch-coeur", `c${k}`, k * 100, -200));
+    const distribution = [1, 2, 3, 4].map((k) => poser(site, "switch-distribution", `d${k}`, k * 100, -100));
+    const acces = Array.from({ length: 12 }, (_, k) => poser(site, "switch", `sw${k}`, k * 80, 0));
+    const postes = Array.from({ length: 20 }, (_, k) => poser(site, "pc", `pc${k}`, k * 50, 100));
+    for (const cpe of cpes) {
+      cabler(site, fibre, cpe);
+      for (const fw of fws) cabler(site, cpe, fw);
+    }
+    relier(site, { genre: "haute-disponibilite", de: (fws[0] as Equipement).id, vers: (fws[1] as Equipement).id });
+    for (const fw of fws) for (const c of coeurs) cabler(site, fw, c);
+    cabler(site, coeurs[0] as Equipement, coeurs[1] as Equipement);
+    for (const d of distribution) for (const c of coeurs) cabler(site, d, c);
+    acces.forEach((sw, k) => {
+      cabler(site, sw, distribution[k % 4] as Equipement);
+      cabler(site, sw, distribution[(k + 1) % 4] as Equipement);
+    });
+    postes.forEach((pc, k) => cabler(site, pc, acces[k % 12] as Equipement));
+    const r = reorganiser(site, undefined, "hierarchie");
+    expect(r?.peignes).toBe(true);
+    // Les descentes qui tombent sur un équipement d'une rangée traversée : pas plus qu'avant le rangement par niveaux.
+    expect(descentesArretees(site, r?.places ?? new Map())).toBeLessThanOrEqual(5);
+  });
+
+  it("décale aussi une ligne seule à son niveau, pour qu'aucun câble ne passe sur le NAS rangé sous son switch (site distant)", () => {
+    const site = MODELES_INTEGRES.find((m) => m.id === "site-distant")?.construire() as Schema;
+    appliquerReorganisation(site, reorganiser(site, undefined, "hierarchie") as NonNullable<ReturnType<typeof reorganiser>>);
+    expect(genesDe(site).survols).toBe(0);
+  });
+
+  it("ne laisse aucune descente à angle tomber sur un pare-feu ou une CPE, dans le réseau de l'essai à 24 équipements", () => {
+    const reseau = reseauDeLEssai();
+    reglerTraceCables(reseau, "coudes");
+    const r = reorganiser(reseau, undefined, "hierarchie");
+    expect(descentesArretees(reseau, r?.places ?? new Map())).toBe(0);
+  });
+
+  it("garde sur la ligne de leur strate des switches d'accès câblés en chaîne", () => {
+    const schema = schemaVide("Chaîne de switches");
+    enChaine(schema, [["switch-coeur", "coeur"], ...[1, 2, 3, 4, 5, 6].map((k): [string, string] => ["switch", `sw${k}`])]);
+    expect(rangees(schema)).toEqual([["coeur"], ["sw1", "sw2", "sw3", "sw4", "sw5", "sw6"]]);
+  });
+
+  it("pose les serveurs de côté à la même hauteur, que les cœurs soient créés avant ou après la distribution", () => {
+    const serveursDe = (coeursDAbord: boolean) => {
+      const schema = schemaVide("Distribution");
+      const fw = poser(schema, "pare-feu", "fw", 100, -300);
+      const coeurs: Equipement[] = [];
+      const distribution: Equipement[] = [];
+      const poserCoeurs = () => coeurs.push(...[0, 1].map((k) => poser(schema, "switch-coeur", `c${k}`, k * 200, -150)));
+      const poserDistribution = () => distribution.push(...[0, 1].map((k) => poser(schema, "switch-distribution", `d${k}`, k * 200, 0)));
+      if (coeursDAbord) {
+        poserCoeurs();
+        poserDistribution();
+      } else {
+        poserDistribution();
+        poserCoeurs();
+      }
+      const acces = Array.from({ length: 5 }, (_, k) => poser(schema, "switch", `sw${k}`, k * 100 - 100, 150));
+      const serveurs = Array.from({ length: 3 }, (_, k) => poser(schema, "serveur", `srv${k}`, 500 + k * 100, 150));
+      for (const c of coeurs) cabler(schema, fw, c);
+      for (const d of distribution) for (const c of coeurs) cabler(schema, d, c);
+      for (const sw of acces) for (const d of distribution) cabler(schema, sw, d);
+      for (const srv of serveurs) for (const c of coeurs) cabler(schema, srv, c);
+      const r = reorganiser(schema, undefined, "hierarchie");
+      return Object.fromEntries(serveurs.map((s) => [s.nom, r?.places.get(s.id)]));
+    };
+    const avant = serveursDe(true);
+    expect(Object.values(avant).every((p) => p !== undefined)).toBe(true);
+    expect(serveursDe(false)).toEqual(avant);
   });
 
   it("garde une seule rangée quand la strate tient en six, et laisse à part les VM sans hôte quand il y a plusieurs hyperviseurs", () => {
@@ -234,6 +510,11 @@ describe("les préréglages d'un schéma dense", () => {
     expect([(e.c1 as Equipement).taille, (e.sw1 as Equipement).taille, (e.c2 as Equipement).taille]).toEqual(["petit", "grand", "grand"]);
     schema.affichage = { densite: "epure" };
     expect(reorganiser(schema, undefined)?.densiteGardee).toBeUndefined();
+  });
+
+  it("ne propose pas les câbles à angle quand ils doivent rester droits", () => {
+    const { schema } = salle();
+    expect(reorganiser(schema, undefined, undefined, { cablesDroits: true })).toMatchObject({ cables: false, peignes: false });
   });
 
   it("garde en taille normale un switch d'accès de plus de huit câbles, et ne prérègle rien d'un petit schéma", () => {

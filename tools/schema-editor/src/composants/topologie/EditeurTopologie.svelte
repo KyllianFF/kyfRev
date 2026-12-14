@@ -1004,7 +1004,8 @@
   }
   /**
    * Le plan vient de changer de taille : il se cadre une fois sa nouvelle place mesurée, puis encore quand la fenêtre a
-   * pris ou quitté le plein écran (elle change de taille après).
+   * pris ou quitté le plein écran (elle change de taille après). Les autres pages oublient leur cadrage : vues dans
+   * l'autre mode, elles garderaient un zoom fait pour une autre taille ; elles se cadrent entières à leur prochaine visite.
    */
   function cadrerApresLaMiseEnPage() {
     canevas?.toutVoirApresLeRedimensionnement();
