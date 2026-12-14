@@ -250,9 +250,9 @@ describe("poser une description", () => {
     expect([dessine.cablesCoudes, dessine.cablesEnPeigne, dessine.affichage?.densite, nomme(dessine, "FW-1").taille]).toEqual([undefined, undefined, undefined, undefined]);
     expect(nomme(dessine, "BOX-1").position.y).toBeLessThan(nomme(dessine, "FW-1").position.y);
 
-    // « Réorganiser » garde ses strates validées (51A) : la CPE reste sur la ligne du pare-feu.
+    // « Réorganiser » range de même (décidé le 14/12) : la CPE reste au-dessus du pare-feu.
     const reorganise = reorganiser(schema, undefined, "hierarchie");
-    expect(reorganise?.places.get(nomme(schema, "BOX-1").id)?.y).toBe(reorganise?.places.get(nomme(schema, "FW-1").id)?.y);
+    expect(reorganise?.places.get(nomme(schema, "BOX-1").id)?.y).toBeLessThan(reorganise?.places.get(nomme(schema, "FW-1").id)?.y as number);
   });
 
   it("pose sur la page montrée, et pas plus de quarante équipements", () => {

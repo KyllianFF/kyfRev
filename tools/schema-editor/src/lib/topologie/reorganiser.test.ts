@@ -93,6 +93,23 @@ describe("la hiérarchie", () => {
     expect(genesDe(schema)).toMatchObject({ croisements: 0, survols: 0 });
   });
 
+  it("passe au-dessus ce qui en précède un autre de sa strate, sans compter ce qui est rangé de côté (essai.75)", () => {
+    // Une CPE câblée au pare-feu : sur sa ligne, au-dessus de lui.
+    const bordure = schemaVide("Bordure");
+    const [net, cpe, fw, coeur] = [poser(bordure, "internet", "net"), poser(bordure, "cpe", "cpe", 10), poser(bordure, "pare-feu", "fw", 20), poser(bordure, "switch-coeur", "coeur", 30)];
+    cabler(bordure, net, cpe);
+    cabler(bordure, cpe, fw);
+    cabler(bordure, fw, coeur);
+    const rangee = reorganiser(bordure, undefined, "hierarchie");
+    expect(lignesDe(bordure, rangee?.places ?? new Map())).toEqual([["net"], ["cpe"], ["fw"], ["coeur"]]);
+    // Un switch d'accès câblé à l'hyperviseur rangé à côté du cœur : il reste sur la ligne des autres switches.
+    const { schema, e } = salle();
+    cabler(schema, e.sw2 as Equipement, e.esxi as Equipement);
+    const r = reorganiser(schema, undefined);
+    const y = (nom: string) => r?.places.get((e[nom] as Equipement).id)?.y;
+    expect(new Set(["sw1", "sw2", "sw3", "sw4"].map(y)).size).toBe(1);
+  });
+
   it("garde une seule rangée quand la strate tient en six, et laisse à part les VM sans hôte quand il y a plusieurs hyperviseurs", () => {
     const schema = schemaVide("Petit cœur");
     const coeur = poser(schema, "switch-coeur", "core", 0, 0);

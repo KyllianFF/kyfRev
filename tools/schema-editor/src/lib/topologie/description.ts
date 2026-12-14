@@ -214,7 +214,7 @@ function placer(schema: Schema, nouveaux: readonly Equipement[], page: string | 
   seuls.relations = schema.relations.filter((r) => ids.has(r.de) && ids.has(r.vers));
   // Sans câble entre eux, « Réorganiser » range quand même par strates : une ligne par rôle.
   seuls.equipements.forEach((e, k) => (e.position = { x: k * 10, y: 0 }));
-  const rangement = nouveaux.length >= 2 ? reorganiser(seuls, undefined, "hierarchie", { chaines: true, cablesDroits: !vierge && traceCablesDe(schema) === "droits" }) : null;
+  const rangement = nouveaux.length >= 2 ? reorganiser(seuls, undefined, "hierarchie", { cablesDroits: !vierge && traceCablesDe(schema) === "droits" }) : null;
   if (vierge && rangement) {
     if (rangement.cables) reglerTraceCables(schema, "coudes");
     if (rangement.peignes) schema.cablesEnPeigne = true;
