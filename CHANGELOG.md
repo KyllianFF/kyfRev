@@ -321,6 +321,11 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   type : importée dans kyfRev, elle est reconnue. Le fichier .drawio d'un schéma ne change pas.
 
 ### Corrigé
+- Schémas, câble en main : la consigne et son bouton « Reposer (Échap) » se voient en entier à toutes les tailles ; les
+  barres du haut les recouvraient. De même pour les consignes des outils Câble et Relation, et pour le bandeau de
+  « Simuler une panne » quand la barre des pages est ouverte ; la recherche (Ctrl+F) ne les cache plus non plus. Un équipement caché derrière la consigne du câble peut être
+  visé et cliqué.
+- Schémas, « Simuler une panne » : l'interrupteur « Trafic » du bandeau répond à la souris ; les clics le traversaient.
 - Schémas, Revue : les câbles et équipements dont parle une carte ressortent sur le plan, dans tous les thèmes ; ils s'effaçaient.
 - Schémas, quand la fenêtre rétrécit : si tout le dessin se voyait, le plan le recadre en entier, sans jamais le grossir,
   à côté du tiroir s'il est ouvert (ce que le tiroir cachait ne compte pas comme hors de vue). Rendue à sa taille, la fenêtre retrouve le zoom d'avant, si l'on n'a pas touché au plan entre-temps. Si l'on avait

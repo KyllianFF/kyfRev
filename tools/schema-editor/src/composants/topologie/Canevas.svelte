@@ -147,6 +147,7 @@
     branchement = $bindable(null),
     pose = $bindable(null),
     marges = { haut: 0, bas: 0 },
+    ouvertEnHaut,
     genreRelation = "dependance",
     formeOutil = "rectangle",
     onconnecter,
@@ -180,6 +181,11 @@
     pose?: string | null;
     /** Ce que l'en-tête et la barre flottants (54B) recouvrent du plan, en haut et en bas : « Ajuster » cadre entre les deux. */
     marges?: { haut: number; bas: number };
+    /**
+     * Ce qui s'est ouvert en haut du plan, sous l'en-tête (la barre des pages, la recherche, la phrase de « Décrire »), dans
+     * les coordonnées de la fenêtre : les consignes se posent dessous.
+     */
+    ouvertEnHaut?: () => DOMRect[];
     /** Genre de la relation que trace l'outil Relation. */
     genreRelation?: GenreRelation;
     /** Ce que dessine l'outil « Forme » (37C) : une zone ou une forme. */
@@ -311,6 +317,25 @@
     const r = recouvrement?.() ?? null;
     return cadre && r ? { x: r.left - cadre.left, y: r.top - cadre.top, largeur: r.width, hauteur: r.height } : null;
   }
+  /** La place des consignes et du bandeau de la simulation : leur haut (celui du style hors du cadre flottant), ce que le tiroir leur prend à droite. */
+  let placeDesConsignes = $state<{ haut: number | null; droite: number; serree: boolean }>({ haut: null, droite: 0, serree: false });
+  /**
+   * Pose les consignes et le bandeau sous ce qui est ouvert en haut du cadre flottant (l'en-tête, que `marges` compte déjà
+   * pour le cadrage, et ce qui s'est ouvert dessous), au milieu de ce que le tiroir laisse voir du plan : la même mesure que
+   * pour le cadrage. En présentation, rien de cela ne flotte, et le bandeau est en bas.
+   */
+  export function placerLesConsignes(): void {
+    const cadre = svg?.getBoundingClientRect();
+    if (!cadre || cadre.width <= 0) return;
+    const bas = (ouvertEnHaut?.() ?? []).filter((r) => r.height > 0).map((r) => r.bottom - cadre.top + 4);
+    const vu = partieVisible({ x: 0, y: 0, largeur: cadre.width, hauteur: cadre.height }, lecture ? null : couvert());
+    placeDesConsignes = {
+      haut: marges.haut > 0 ? Math.max(marges.haut, ...bas) + 4 : null,
+      droite: cadre.width - vu.largeur,
+      serree: vu.largeur < 200,
+    };
+  }
+  const styleDesConsignes = $derived(`${placeDesConsignes.haut === null ? "" : `top: ${placeDesConsignes.haut}px; `}--droite: ${placeDesConsignes.droite}px`);
   /** Le bandeau de la simulation ; en présentation, il est en bas, au-dessus de la pilule. */
   let bandeau = $state<HTMLDivElement>();
   /** Ce qui est posé sous l'en-tête, en pixels : le bandeau de la simulation, la phrase de « Décrire ». Rien n'y est cadré. */
@@ -3567,20 +3592,20 @@
 </svg>
 
 {#if panne}
-  <div bind:this={bandeau} class="consigne-cable consigne-outil bandeau-panne" class:au-dessus-de-la-pilule={lecture}>
+  <div bind:this={bandeau} class="consigne-cable consigne-outil bandeau-panne" class:au-dessus-de-la-pilule={lecture} class:serree={placeDesConsignes.serree} style={styleDesConsignes}>
     <p role="status" data-bandeau-panne><b>Simulation.</b> {panne.resume}</p>
     {#if traficPropose && ontrafic}
       <button type="button" class="interrupteur" role="switch" aria-checked={trafic !== null} data-geste="trafic" title="Montrer par où passe le trafic, et qui prend le relais (T)" onclick={ontrafic}><span class="glissiere" aria-hidden="true"></span>Trafic</button>
     {/if}
   </div>
 {:else if consigneCable}
-  <div class="consigne-cable" role="status">
+  <div class="consigne-cable" role="status" class:serree={placeDesConsignes.serree} style={styleDesConsignes}>
     <Cable size={16} aria-hidden="true" />
     <span>{consigneCable}</span>
     <button type="button" class="bouton petit" onclick={() => (editeur.cable = null)}>Reposer (Échap)</button>
   </div>
 {:else if consigneOutil}
-  <p class="consigne-cable consigne-outil" role="status">{consigneOutil}</p>
+  <p class="consigne-cable consigne-outil" role="status" class:serree={placeDesConsignes.serree} style={styleDesConsignes}>{consigneOutil}</p>
 {/if}
 
 {#if trafic}
@@ -4106,11 +4131,6 @@
     font-weight: 600;
   }
 
-  /* Sous l'en-tête flottant : le bandeau et son interrupteur restent entiers, à toutes les largeurs. */
-  .bandeau-panne:not(.au-dessus-de-la-pilule) {
-    top: 64px;
-  }
-
   .bandeau-panne p {
     margin: 0;
   }
@@ -4228,7 +4248,6 @@
     padding: 6px 12px;
     border-color: var(--bordure);
     color: var(--texte);
-    pointer-events: none;
   }
 
   .texte-en-place {
@@ -4340,15 +4359,16 @@
   .consigne-cable {
     position: absolute;
     top: 10px;
-    /* Centrée sans « left: 50% », qui ne lui laissait que la moitié de la largeur : en fenêtre étroite, elle s'étirait en hauteur. */
-    right: 12px;
+    /* Centrée sans « left: 50% », qui ne lui laissait que la moitié de la largeur : en fenêtre étroite, elle s'étirait en
+       hauteur. À côté du tiroir ouvert par-dessus le plan, pas dessous (`placerLesConsignes`). */
+    right: calc(12px + var(--droite));
     left: 12px;
     z-index: 3;
     display: flex;
     align-items: center;
     gap: 8px;
     width: fit-content;
-    max-width: calc(100% - 24px);
+    max-width: calc(100% - 24px - var(--droite));
     margin: 0 auto;
     padding: 6px 8px 6px 12px;
     border: 1px solid var(--focus);
@@ -4356,6 +4376,18 @@
     background: var(--surface);
     box-shadow: 0 4px 12px rgb(0 0 0 / 0.15);
     font-size: 13px;
+    /* Elle ne prend que les clics de son bouton : un équipement caché derrière elle se vise quand même. */
+    pointer-events: none;
+  }
+
+  .consigne-cable button {
+    pointer-events: auto;
+  }
+
+  /* Une panne simulée depuis l'onglet Ports garde le tiroir large, qui ne laisse presque rien d'une fenêtre à peine plus large
+     qu'étroite : « Trafic » passe sous le texte, au lieu de dépasser sur le tiroir. */
+  .consigne-cable.serree {
+    flex-wrap: wrap;
   }
 
   /* Une consigne longue passe à la ligne ; l'icône et le bouton, eux, restent d'un seul tenant. */

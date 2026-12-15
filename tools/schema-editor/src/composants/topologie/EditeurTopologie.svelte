@@ -403,12 +403,15 @@
   /** Le volet, quand il recouvre le plan (par-dessus, ou en tiroir) ; à côté du plan, il ne le recouvre pas. */
   const recouvrement = () => {
     if (!volet || volet.offsetWidth <= 0 || volet.offsetHeight <= 0) return null;
-    // Sa place une fois posé : pendant qu'il glisse à l'ouverture (54D), sa boîte à l'écran est encore décalée.
-    const parent = volet.offsetParent?.getBoundingClientRect();
-    const parentElement = volet.offsetParent as HTMLElement | null;
-    if (!parent || !parentElement) return volet.getBoundingClientRect();
-    return new DOMRect(parent.left + parentElement.clientLeft + volet.offsetLeft, parent.top + parentElement.clientTop + volet.offsetTop, volet.offsetWidth, volet.offsetHeight);
+    return placePosee(volet);
   };
+  /** La place d'un élément une fois posé : pendant qu'il glisse à l'ouverture (54D), sa boîte à l'écran est encore décalée. */
+  function placePosee(element: HTMLElement): DOMRect {
+    const parent = element.offsetParent?.getBoundingClientRect();
+    const parentElement = element.offsetParent as HTMLElement | null;
+    if (!parent || !parentElement) return element.getBoundingClientRect();
+    return new DOMRect(parent.left + parentElement.clientLeft + element.offsetLeft, parent.top + parentElement.clientTop + element.offsetTop, element.offsetWidth, element.offsetHeight);
+  }
 
   function agirSurEquipements(action: ActionEquipement, ids: string[], origine: HTMLElement | SVGElement | null) {
     if (action === "simuler-panne") {
@@ -465,6 +468,24 @@
   // --- Les pages dans l'en-tête, l'insertion rapide (54B, 54C) ---
 
   let pagesOuvertes = $state(false);
+  /** Ce qui s'ouvre en haut du plan, sous l'en-tête : la barre des pages, la recherche, la phrase de « Décrire ». */
+  const ouvertsEnHaut = () => [...(dialogue?.querySelectorAll<HTMLElement>(".fenetre-pages, .recherche-schema, .champ-decrire") ?? [])];
+  // Les consignes du plan se posent dessous, et à côté du tiroir : elles suivent dès que l'un d'eux s'ouvre, se ferme ou
+  // change de taille. Au changement de taille de la fenêtre aussi, avant que le plan se recadre sous le bandeau.
+  $effect(() => {
+    void pagesOuvertes;
+    void rechercheOuverte;
+    void phraseOuverte;
+    const placer = () => canevas?.placerLesConsignes();
+    placer();
+    const observateur = new ResizeObserver(placer);
+    for (const element of [volet, ...ouvertsEnHaut()]) if (element) observateur.observe(element);
+    window.addEventListener("resize", placer);
+    return () => {
+      observateur.disconnect();
+      window.removeEventListener("resize", placer);
+    };
+  });
   const pageCourante = $derived.by(() => {
     const pages = pagesDe(editeur.schema);
     const rang = Math.max(
@@ -862,6 +883,7 @@
   // --- Décrire un réseau en une phrase (59A, lot 6A) : un aperçu sur le plan ; rien n'est écrit avant « Appliquer » ---
   type EtatDecrire = { genre: "repos" } | { genre: "encours" } | { genre: "fait"; description: Description } | { genre: "panne"; titre: string; aide: string };
   let decrire = $state<{ phrase: string; etat: EtatDecrire } | null>(null);
+  const phraseOuverte = $derived(decrire !== null);
   let demandeDecrire = 0;
   const apercuDecrire = $derived(
     decrire?.etat.genre === "fait" ? apercuDeLaDescription(editeur.schema, decrire.etat.description, editeur.pageMontree) : null,
@@ -2548,13 +2570,15 @@
     {/if}
 
     <div class="corps" class:avance={!simplifie || comparaison !== null}>
-      <!-- Un clic sur le plan referme ce qui flotte au-dessus : le catalogue, les pages. -->
+      <!-- Un clic sur le plan referme ce qui flotte au-dessus : le catalogue, les pages. Pas sur le bouton d'une consigne :
+           elle remonterait à la place des pages, et le bouton ne serait plus sous le pointeur au relâchement. -->
       <div
         bind:this={cadreDuPlan}
         class="plan"
         class:avance={!simplifie}
         style="--leve: {detailMontre ? hauteurDuDetail : 0}px"
-        onpointerdowncapture={() => {
+        onpointerdowncapture={(evenement) => {
+          if (evenement.target instanceof Element && evenement.target.closest(".consigne-cable")) return;
           if (menu === "catalogue") menu = null;
           pagesOuvertes = false;
         }}
@@ -2572,6 +2596,7 @@
           {genreRelation}
           {formeOutil}
           marges={flottant && presente === null ? { haut: memoire ? 0 : 60, bas: 64 } : { haut: 0, bas: 0 }}
+          ouvertEnHaut={() => ouvertsEnHaut().map(placePosee)}
           {trouves}
           {editeur}
           reperes={presente !== null ? pointsPresentes : memoire ? reperesMemoire : revueOuverte && !exercice ? reperesRevue : exercice ? reperes : reperesCritiques}
