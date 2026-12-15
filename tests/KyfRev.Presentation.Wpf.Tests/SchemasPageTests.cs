@@ -340,7 +340,7 @@ public sealed partial class SchemasPageTests
         scene.WaitFor("document.querySelector('.bulle button[role=switch][data-option=\"agregat\"]') !== null && document.querySelector('.bulle button[role=switch][data-option=\"trunk\"]') !== null");
         // Un câble se choisit seul, même si un autre relie les deux mêmes équipements : lui seul est en surbrillance, sans cadre.
         Assert.AreEqual(1, Count("svg.canevas g.lien.choisi"));
-        Assert.AreEqual(1, Count("svg.canevas path.halo"));
+        Assert.AreEqual(1, Count("svg.canevas path.halo-choisi"));
         Assert.AreEqual(0, Count("svg.canevas rect.cadre-objet"));
         string Labels() => Text("[...document.querySelectorAll('svg.canevas .etiquettes text')].map((texte) => texte.textContent.trim()).join(' | ')");
         void Type(string field, string value) =>
@@ -427,7 +427,7 @@ public sealed partial class SchemasPageTests
         scene.Script("(() => { const lien = document.querySelectorAll('svg.canevas g.lien')[1]; lien.focus(); lien.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', ctrlKey: true, bubbles: true, cancelable: true })); })()");
         scene.WaitFor("document.querySelectorAll('svg.canevas g.lien.choisi').length === 2 && document.getElementById('bulle-choix') !== null");
         StringAssert.Contains(Text("document.getElementById('bulle-choix').textContent"), "2 câbles choisis", StringComparison.Ordinal);
-        Assert.AreEqual(2, Count("svg.canevas path.halo"));
+        Assert.AreEqual(2, Count("svg.canevas path.halo-choisi"));
         scene.Picture($"schemas-simplifie-{(theme == ThemeKind.Dark ? "sombre" : "clair")}-deux-choisis");
 
         // « Agrégat de liens » : les deux câbles sous un cercle, autant de traits que de câbles, et une seule annotation de trunk.

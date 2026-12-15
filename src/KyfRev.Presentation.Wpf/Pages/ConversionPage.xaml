@@ -14,7 +14,7 @@
       <Setter Property="TextWrapping" Value="Wrap" />
       <Style.Triggers>
         <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="True">
-          <Setter Property="Foreground" Value="{DynamicResource Kyf.Brush.Primary}" />
+          <Setter Property="Foreground" Value="{DynamicResource Kyf.Brush.PrimaryText}" />
           <Setter Property="FontWeight" Value="SemiBold" />
         </DataTrigger>
       </Style.Triggers>

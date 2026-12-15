@@ -28,57 +28,74 @@ s'ouvre aussi dans l'application (`kyfRev --galerie`).
 
 ### Gammes
 
-Deux gammes de dix nuances (50 à 900), de la plus claire à la plus foncée (`Tokens/Palette.cs`) :
+Trois gammes de dix nuances (50 à 900), de la plus claire à la plus foncée (`Tokens/Palette.cs`) :
 
 | Gamme | Code | Emploi | Nuances clés |
 |---|---|---|---|
 | Forêt | `Palette.Forest` | l'action, ce qui est fait, la sélection | 700 `#2e6a4e` (clair), 300 `#86c7a1` (sombre) |
 | Ambre | `Palette.Amber` | le retard, l'avertissement, les passages surlignés | 700 `#93540f` (clair), 300 `#eba458` (sombre) |
+| Saphir | `Palette.Sapphire` | en « Ardoise », à la place de la forêt | 300 `#3b82f6` (traits et fonds), 200 `#60a5fa` (texte) |
 
 S'y ajoutent, pour chaque thème, les neutres et les couleurs fonctionnelles : « Jour », clair,
-teinté de sauge (fond `#edefe9`, cartes `#fafbf7`), et « Veillée », sombre et chaud (fond
-`#191714`, cartes `#24211c`). L'erreur est brique (`#a33a2b`, `#f0a090`), hors des deux gammes,
-pour ne jamais se confondre avec un retard. `Palette.cs` est le seul fichier où une couleur
-s'écrit : un test refuse toute couleur écrite ailleurs dans l'interface (code ou XAML, valeur
-hexadécimale ou couleur nommée).
+teinté de sauge (fond `#edefe9`, cartes `#fafbf7`), « Veillée », sombre et chaud (fond
+`#191714`, cartes `#24211c`), et « Ardoise », sombre et neutre, tirant sur le bleu (fond
+`#0f1115`, cartes `#161920`). L'erreur est brique (`#a33a2b`, `#f0a090`), corail en « Ardoise »
+(`#f87171`), hors des trois gammes, pour ne jamais se confondre avec un retard. « Ardoise » a
+aussi ses propres couleurs pour les nombres du code (turquoise, `#5fd3c4`) et pour le tableau
+« Encre », fait de ses neutres ; les autres tableaux y gardent les couleurs de « Veillée ».
+
+`Palette.cs` est le seul fichier où une couleur s'écrit : un test refuse toute couleur écrite
+ailleurs dans l'interface (code ou XAML, valeur hexadécimale ou couleur nommée).
 
 ### Rôles
 
-Les composants n'emploient que des rôles (`ColorRole`, 64 rôles), traduits en couleur par le
+Les composants n'emploient que des rôles (`ColorRole`, 65 rôles), traduits en couleur par le
 thème (`ThemeColors`) :
 
-| Rôle | Clair (Jour) | Sombre (Veillée) | Contraste élevé |
-|---|---|---|---|
-| `Background`, `Surface`, `SurfaceAlt` | `#edefe9`, `#fafbf7`, `#e3e8e0` | `#191714`, `#24211c`, `#2e2a24` | fenêtre |
-| `Text`, `TextSecondary` | `#1d2822`, `#4f5c54` | `#efe9dc`, `#b4ab9b` | texte de fenêtre |
-| `Primary` / survol / enfoncé | forêt 700 / 800 / 900 | forêt 300 / 200 / 100 | mise en évidence |
-| `OnPrimary` | blanc | `#13201a` | texte mis en évidence |
-| `Link`, `Focus` | forêt 700 | forêt 300 | lien, texte de fenêtre |
-| `ControlBorder` | `#77837a` | `#877e70` | texte de fenêtre |
-| `Divider` (décoratif) | `#d3d9d0` | `#38332b` | texte de fenêtre |
-| `Hairline` (décoratif, filet) | texte à 10 % | texte à 10 % | texte de fenêtre |
-| Repères Fiche, Passage, Rappel | forêt 700, ambre 700, texte secondaire | forêt 300, ambre 300, texte secondaire | texte de fenêtre |
-| Pastilles Fiche, Passage | texte 800 sur fond 100 | texte 100 sur fond 900 | texte sur fenêtre |
-| `Selection`, `Highlight`, `HighlightActive` | forêt 200, ambre 200, ambre 300 | forêt 800, ambre 800, ambre 700 | mise en évidence |
-| `NavigationActiveBackground` | forêt 100 | forêt 900 | mise en évidence |
-| `Critical`, `Warning`, `Success`, `Info` | `#a33a2b`, ambre 700, forêt 700, forêt 800 | `#f0a090`, ambre 300, forêt 300, forêt 100 | texte de fenêtre |
+| Rôle | Clair (Jour) | Sombre (Veillée) | Ardoise | Contraste élevé |
+|---|---|---|---|---|
+| `Background`, `Surface`, `SurfaceAlt` | `#edefe9`, `#fafbf7`, `#e3e8e0` | `#191714`, `#24211c`, `#2e2a24` | `#0f1115`, `#161920`, `#1e222b` | fenêtre |
+| `Text`, `TextSecondary` | `#1d2822`, `#4f5c54` | `#efe9dc`, `#b4ab9b` | `#e6e9ef`, `#a3acba` | texte de fenêtre |
+| `Primary` / survol / enfoncé | forêt 700 / 800 / 900 | forêt 300 / 200 / 100 | saphir 300 / 200 / 100 | mise en évidence |
+| `OnPrimary` | blanc | `#13201a` | `#0f1115` | texte mis en évidence |
+| `PrimaryText` (un texte dans la couleur principale) | forêt 700 | forêt 300 | saphir 200 | mise en évidence |
+| `Link`, `Focus` | forêt 700 | forêt 300 | saphir 200, saphir 300 | lien, texte de fenêtre |
+| `ControlBorder` | `#77837a` | `#877e70` | `#6b7586` | texte de fenêtre |
+| `Divider` (décoratif) | `#d3d9d0` | `#38332b` | `#262b36` | texte de fenêtre |
+| `Hairline` (décoratif, filet) | texte à 10 % | texte à 10 % | texte à 10 % | texte de fenêtre |
+| Repères Fiche, Passage, Rappel | forêt 700, ambre 700, texte secondaire | forêt 300, ambre 300, texte secondaire | saphir 300, ambre 300, texte secondaire | texte de fenêtre |
+| Pastilles Fiche, Passage | texte 800 sur fond 100 | texte 100 sur fond 900 | texte 100 sur fond 900 (saphir, ambre) | texte sur fenêtre |
+| `Selection`, `Highlight`, `HighlightActive` | forêt 200, ambre 200, ambre 300 | forêt 800, ambre 800, ambre 700 | saphir 800, ambre 800, ambre 700 | mise en évidence |
+| `NavigationActiveBackground` | forêt 100 | forêt 900 | saphir 900 | mise en évidence |
+| `Critical`, `Warning`, `Success`, `Info` | `#a33a2b`, ambre 700, forêt 700, forêt 800 | `#f0a090`, ambre 300, forêt 300, forêt 100 | `#f87171`, `#f59e0b`, `#10b981`, saphir 100 | texte de fenêtre |
+
+Un texte écrit dans la couleur principale (bouton discret, titre d'une tuile) prend `PrimaryText`,
+jamais `Primary`, réservé aux traits, aux fonds, aux cases et aux icônes : en « Ardoise », le
+saphir 300 ne tient pas 4,5:1 sur `SurfaceAlt`. Un test le vérifie dans l'interface et dans les
+deux éditeurs web ; dans celui des schémas, le rôle s'appelle `--principale-texte`.
 
 ### Contrastes
 
-`ContrastRequirements` liste les 51 paires de rôles que les composants emploient : 4,5:1 au
-moins pour un texte (WCAG 1.4.3), 3:1 pour un contour ou un repère (1.4.11). Les tests les
-vérifient toutes, dans chaque thème :
+`ContrastRequirements` liste les 73 paires de rôles que les composants emploient : 4,5:1 au
+moins pour un texte (WCAG 1.4.3), 3:1 pour un contour ou un repère (1.4.11). 70 valent dans tous
+les thèmes (`All`) ; 3, des textes, ne valent que dans ceux de kyfRev (`OwnThemes`), car Windows
+ne garantit rien entre les couleurs qu'elles prennent en contraste élevé : l'erreur sur un bouton
+enfoncé, le texte de « Fermer » sur le rouge, le titre d'une tuile choisie. Les tests vérifient
+les 73 paires en clair, en sombre et en « Ardoise » :
 
-| Thème | Textes (33 paires) | Contours et repères (18 paires) |
+| Thème | Textes (55 paires) | Contours et repères (18 paires) |
 |---|---|---|
-| Clair (Jour) | 4,94:1 au moins (retard sur son fond) | 3,18:1 au moins (contour sur `SurfaceAlt`) |
+| Clair (Jour) | 4,57:1 au moins (erreur sur un bouton enfoncé) | 3,18:1 au moins (contour sur `SurfaceAlt`) |
 | Sombre (Veillée) | 4,94:1 au moins (texte sur le surlignage actif) | 3,56:1 au moins (contour sur `SurfaceAlt`) |
+| Ardoise | 4,91:1 au moins (texte sur le surlignage actif) | 3,42:1 au moins (contour sur `SurfaceAlt`) |
 
 - Le contour des contrôles (`ControlBorder`) atteint 3:1 sur tous les fonds. Le trait clair des
   séparateurs et des cartes (`Divider`) reste décoratif : il ne porte jamais seul une information.
-- En contraste élevé, chaque paire tombe sur une paire de couleurs de Windows dont Windows
-  garantit le contraste (texte sur fenêtre, texte mis en évidence sur mise en évidence, lien sur
-  fenêtre) ; les ombres disparaissent, les contours restent.
+- Hors de la liste, et sous le seuil en clair : `PrimaryText` sur `Divider`, le texte d'un bouton
+  discret vert enfoncé, est à 4,44:1 (6,38:1 en sombre, 5,58:1 en « Ardoise »).
+- En contraste élevé, chaque paire de `All` tombe sur une paire de couleurs de Windows dont Windows
+  garantit le contraste (texte sur fenêtre, texte mis en évidence sur mise en évidence, lien ou
+  mise en évidence sur fenêtre) ; les ombres disparaissent, les contours restent.
 - Un état ne dépend jamais de la seule couleur : chaque pastille et chaque notification porte
   une icône et un libellé, l'élément choisi d'une liste passe en gras.
 

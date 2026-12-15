@@ -36,8 +36,8 @@ public sealed partial class SchemasPageTests
         scene.Picture($"schemas-cables-arrondis-{ThemeName(theme)}");
         // Le halo du câble choisi suit le même chemin que son trait.
         scene.Script("document.querySelector('svg.canevas .lien path.prise').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })); document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))");
-        scene.WaitFor("document.querySelector('svg.canevas .lien path.halo') !== null");
-        Assert.AreEqual("true", scene.Script("(() => { const g = document.querySelector('svg.canevas .lien path.halo').closest('.lien'); return g.querySelector('path.halo').getAttribute('d') === g.querySelector('path.trait').getAttribute('d'); })()"));
+        scene.WaitFor("document.querySelector('svg.canevas .lien path.halo-choisi') !== null");
+        Assert.AreEqual("true", scene.Script("(() => { const g = document.querySelector('svg.canevas .lien path.halo-choisi').closest('.lien'); return g.querySelector('path.halo-choisi').getAttribute('d') === g.querySelector('path.trait').getAttribute('d'); })()"));
     }
 
     /// <summary>Les câbles droits et courbes ne changent pas : ni coin arrondi ajouté, ni pont (X1).</summary>

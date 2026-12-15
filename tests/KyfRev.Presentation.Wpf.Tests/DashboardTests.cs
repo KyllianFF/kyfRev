@@ -12,6 +12,7 @@ using System.Windows.Media;
 using KyfRev.Application.Model;
 using KyfRev.Application.Modules;
 using KyfRev.DesignSystem.Controls;
+using KyfRev.DesignSystem.Tokens;
 using KyfRev.Presentation.Wpf.Pages;
 using KyfRev.Presentation.Wpf.Shell;
 
@@ -829,6 +830,74 @@ public sealed class DashboardTests
     }
 
     /// <summary>
+    /// « Ardoise » : le saphir d'un texte est la nuance qui se lit, au repos, sous la souris et enfoncé ; celui des traits et des
+    /// fonds reste la couleur principale.
+    /// </summary>
+    [STATestMethod]
+    [DataRow(470)]
+    [DataRow(1440)]
+    public void Today_reads_in_slate_at_rest_under_the_mouse_and_under_the_click(int width)
+    {
+        var test = new TestShell();
+        test.Appearance.Preference = ThemePreference.Slate;
+        using var vaults = new TestVaults(AppMode.Development);
+        var page = new DashboardPageViewModel(vaults.App.Reminders, vaults.App.Sheets, new FakeOpener());
+        page.ShowResisting(4);
+        var forecast = Enumerable.Range(0, 8).Select(offset => new WorkloadDay(Day.AddDays(offset), [Item($"Fiche {offset}", ItemKind.Sheet, "J3")], []));
+        page.Show(Sample(reminders: [Reminder("Cellule", previous: 0)]) with { HealthProblems = 1, Workload = [.. forecast], RecentReviews = [.. Enumerable.Range(0, 7).Select(age => new ReviewDay(Day.AddDays(-age), age))] }, []);
+        var shell = new ShellViewModel(CorePages.All(new Dictionary<string, object> { [CorePages.Today] = page }), test.Appearance, test.Gallery);
+        var window = Show(test, shell);
+        try
+        {
+            window.Width = width;
+            window.UpdateLayout();
+            TestShell.Flush();
+            if (window.Content is Panel { Background: null } root)
+            {
+                root.SetResourceReference(Panel.BackgroundProperty, "Kyf.Brush.Background");
+                TestShell.Flush();
+            }
+            void Capture(string state) => ((FrameworkElement)window.Content).Capture($"aujourdhui-ardoise-{width}-{state}");
+            var title = Descendants(window).OfType<TextBlock>().Single(text => text is { Name: "TileTitle", DataContext: DayTile { Kind: DayTileKind.Today } });
+            var tile = Descendants(window).OfType<ToggleButton>().Single(button => button.Name == "Tile" && ReferenceEquals(button.DataContext, title.DataContext));
+            List<(ButtonBase Button, Func<Brush> Text)> texts =
+            [
+                (tile, () => title.Foreground),
+                .. Descendants(window).OfType<Button>().Where(button => button.Name is "HealthLink" or "SeeResisting" && button.IsVisible).Select(button => ((ButtonBase)button, (Func<Brush>)(() => button.Foreground))),
+            ];
+            Assert.IsGreaterThanOrEqualTo(2, texts.Count);
+
+            // Tous les états d'abord, regardés et mesurés ; ce qui ne se lit pas se dit d'un coup.
+            var unreadable = new List<string>();
+            void Check(string state)
+            {
+                Capture(state);
+                unreadable.AddRange(texts
+                    .Select(text => (text.Button.Name, Ratio: ButtonStates.Contrast(text.Button, text.Text())))
+                    .Where(check => check.Ratio < ContrastRequirements.Text)
+                    .Select(check => $"{check.Name}, {state} : {check.Ratio:0.00}"));
+            }
+
+            Check("repos");
+            texts.ForEach(text => ButtonStates.Hover(text.Button));
+            Check("survol");
+            texts.ForEach(text => ButtonStates.Press(text.Button));
+            Check("enfonce");
+            texts.ForEach(text => ButtonStates.Press(text.Button, pressed: false));
+            tile.SetCurrentValue(ToggleButton.IsCheckedProperty, true);
+            TestShell.Flush();
+            Assert.AreSame(tile.FindResource("Kyf.Brush.NavigationActiveBackground"), tile.Background);
+            Assert.AreSame(tile.FindResource("Kyf.Brush.Primary"), tile.BorderBrush, "le contour, lui, garde la couleur principale");
+            Check("choisie");
+            Assert.IsEmpty(unreadable, string.Join('\n', unreadable));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    /// <summary>
     /// Une seule carte, celle de la liste du jour : le compte du jour n'est plus encadré, les avertissements sont des lignes
     /// (celui du coffre avec son lien), et la colonne de droite sépare ses parties par de l'espace et un filet.
     /// </summary>
@@ -937,7 +1006,7 @@ public sealed class DashboardTests
             Assert.AreEqual(DashboardText.SeeHealth, AutomationProperties.GetName(link));
             // Le lien se reconnaît sans sa couleur : un chevron le suit (rangée 40, ajustement).
             Assert.AreEqual("Voir dans Santé du coffre", Descendants(link).OfType<TextBlock>().First().Text);
-            Assert.AreSame(view.FindResource("Kyf.Brush.Primary"), link.Foreground);
+            Assert.AreSame(view.FindResource("Kyf.Brush.PrimaryText"), link.Foreground);
             var chevron = Named<Icon>(link, "HealthLinkChevron");
             Assert.IsTrue(chevron.IsVisible);
             Assert.AreSame(link.Foreground, chevron.Foreground);

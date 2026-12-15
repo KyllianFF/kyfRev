@@ -172,7 +172,7 @@
             <ColumnDefinition Width="*" />
           </Grid.ColumnDefinitions>
           <TextBlock Text="{x:Static pages:AssistantText.RewriteBefore}" Style="{DynamicResource Kyf.Text.Caption}" FontWeight="SemiBold" />
-          <TextBlock Grid.Column="2" Text="{x:Static pages:AssistantText.RewriteAfter}" Style="{DynamicResource Kyf.Text.Caption}" FontWeight="SemiBold" Foreground="{DynamicResource Kyf.Brush.Primary}" Margin="12,0,0,0" />
+          <TextBlock Grid.Column="2" Text="{x:Static pages:AssistantText.RewriteAfter}" Style="{DynamicResource Kyf.Text.Caption}" FontWeight="SemiBold" Foreground="{DynamicResource Kyf.Brush.PrimaryText}" Margin="12,0,0,0" />
         </Grid>
         <ScrollViewer x:Name="RowsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" Padding="0,0,6,0">
           <ItemsControl x:Name="RowsList" ItemsSource="{Binding RewriteRows}" Focusable="False">

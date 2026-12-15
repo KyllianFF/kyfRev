@@ -321,6 +321,7 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   type : importée dans kyfRev, elle est reconnue. Le fichier .drawio d'un schéma ne change pas.
 
 ### Corrigé
+- Schémas, Revue : les câbles et équipements dont parle une carte ressortent sur le plan, dans tous les thèmes ; ils s'effaçaient.
 - Schémas, quand la fenêtre rétrécit : si tout le dessin se voyait, le plan le recadre en entier, sans jamais le grossir,
   à côté du tiroir s'il est ouvert (ce que le tiroir cachait ne compte pas comme hors de vue). Rendue à sa taille, la fenêtre retrouve le zoom d'avant, si l'on n'a pas touché au plan entre-temps. Si l'on avait
   zoomé ou glissé vers une partie du dessin, le plan garde son milieu et son zoom. Avant, il gardait son coin
@@ -502,6 +503,10 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   Windows est en sombre. Depuis le clair, le bouton de thème de la barre de titre y mène aussi ; si vous aviez choisi
   « Sombre », il y revient, tant que kyfRev est ouvert. « Sombre » reste dans Paramètres › Apparence et dans la palette de
   commandes. Un thème déjà choisi à la main ne change pas, le contraste élevé non plus.
+- Thème « Ardoise » : le rouge d'erreur, et le bleu quand il sert de texte (tuile « Aujourd'hui », boutons discrets), sont
+  plus clairs et se lisent mieux, au survol aussi. Le tableau « Encre » prend des tons neutres au lieu de l'ivoire et du
+  brun. Dans le code, les nombres passent au turquoise et ne se confondent plus avec les mots-clés. « Clair », « Sombre »
+  et le contraste élevé gardent leurs couleurs.
 - Schémas, « Simuler une panne » : le bandeau de la simulation passe sous l'en-tête du plan, qui le recouvrait en
   partie.
 - Schémas, zones : le nom d'une zone est un badge posé sur sa bordure, et son fond est plus léger ; rien ne passe

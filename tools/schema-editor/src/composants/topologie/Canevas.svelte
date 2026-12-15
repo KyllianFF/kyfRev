@@ -3015,7 +3015,7 @@
       <!-- Le câble choisi, seul en surbrillance : un halo sous son trait (ses traits, pour un agrégat). -->
       {#if choisis.has(t.lien.id)}
         {#each t.brins ?? [t.trace] as brin, k (k)}
-          <path class="halo" d={t.chemins?.[k] ?? cheminDe(brin)} style="stroke-width: {t.trait.epaisseur + 8}px" />
+          <path class="halo-choisi" d={t.chemins?.[k] ?? cheminDe(brin)} style="stroke-width: {t.trait.epaisseur + 8}px" />
         {/each}
       {/if}
       <!-- Un trait par câble : ceux d'un agrégat se voient tous, sous leur cercle. -->
@@ -3255,6 +3255,7 @@
       class:verrouille={e.verrou}
       class:estompe={trouves !== null && !trouves.has(e.id)}
       class:vif={evidence?.nets.has(e.id)}
+      class:designe={aura?.has(e.id)}
       class:depart={tirage?.depart === e.id}
       class:cible={cibleDuTirage?.id === e.id}
       class:en-panne={panne?.pannes.has(e.id)}
@@ -4495,7 +4496,7 @@
   }
 
   .equipement.choisi .nom {
-    fill: var(--principale);
+    fill: var(--principale-texte);
     font-weight: 700;
   }
 
@@ -4687,9 +4688,10 @@
     transition: opacity 120ms ease-out 60ms;
   }
 
-  .canevas.foyer .lien:not(.vif),
+  /* Ce que désigne la carte survolée de la revue (« .halo », « .designe ») reste plein, même quand un autre objet est choisi. */
+  .canevas.foyer .lien:not(.vif, .halo),
   .canevas.foyer .relation:not(.vif),
-  .canevas.foyer .equipement:not(.vif),
+  .canevas.foyer .equipement:not(.vif, .designe),
   .canevas.foyer .etiquette:not(.vif) {
     opacity: 0.25;
   }
@@ -4773,8 +4775,9 @@
     filter: drop-shadow(0 0 3px var(--focus));
   }
 
-  /* Le halo du câble choisi : sa couleur de repère, sous son trait, sans cadre autour. */
-  .halo {
+  /* Le halo du câble choisi : sa couleur de repère, sous son trait, sans cadre autour. Son nom n'est qu'à lui : un câble
+     désigné par la revue est un « .lien.halo », qui prendrait sinon ce voile et pâlirait au lieu de ressortir. */
+  .halo-choisi {
     fill: none;
     stroke: var(--focus);
     stroke-linecap: round;

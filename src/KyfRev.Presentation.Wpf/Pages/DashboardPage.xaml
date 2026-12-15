@@ -121,7 +121,7 @@
           <kyf:Icon x:Name="Chevron" DockPanel.Dock="Right" Text="{x:Static kyf:Icons.ChevronDown}" Margin="8,0,4,0" kyf:Transitions.TurnKey="{Binding}"
                     kyf:Transitions.Opens="{Binding IsExpanded}" />
           <!-- L'action de la section (rangée 26C) : là où elle sert, en lien ; son clic ne replie pas la section. -->
-          <Button x:Name="GroupAction" DockPanel.Dock="Right" Style="{DynamicResource Kyf.Button.Subtle}" Foreground="{DynamicResource Kyf.Brush.Primary}" FontWeight="SemiBold"
+          <Button x:Name="GroupAction" DockPanel.Dock="Right" Style="{DynamicResource Kyf.Button.Subtle}" Foreground="{DynamicResource Kyf.Brush.PrimaryText}" FontWeight="SemiBold"
                   Padding="8,0" MinHeight="32" Content="{Binding Action.Label}" Command="{Binding Action.Command}" ToolTip="{Binding Action.Name}"
                   AutomationProperties.Name="{Binding Action.Name}" Visibility="{Binding HasAction, Converter={StaticResource Visible}}" />
           <kyf:Icon x:Name="Glyph" Text="{Binding Glyph}" Margin="0,0,8,0" />
@@ -303,7 +303,7 @@
     <!-- Les éléments qui résistent (rangée 32B) : une ligne discrète, et le lien vers leurs pistes dans Statistiques. -->
     <DataTemplate x:Key="ResistingSection">
       <DockPanel x:Name="ResistingLine" Margin="0,4,0,0">
-        <Button x:Name="SeeResisting" DockPanel.Dock="Right" Style="{DynamicResource Kyf.Button.Subtle}" Foreground="{DynamicResource Kyf.Brush.Primary}" FontWeight="SemiBold" Padding="8,0" MinHeight="32"
+        <Button x:Name="SeeResisting" DockPanel.Dock="Right" Style="{DynamicResource Kyf.Button.Subtle}" Foreground="{DynamicResource Kyf.Brush.PrimaryText}" FontWeight="SemiBold" Padding="8,0" MinHeight="32"
                 Command="{Binding SeeResistingCommand}" AutomationProperties.HelpText="{Binding ResistingLine}">
           <StackPanel Orientation="Horizontal">
             <TextBlock Text="{x:Static pages:ResistanceText.SeePaths}" VerticalAlignment="Center" />
@@ -451,7 +451,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
           </Grid.RowDefinitions>
-          <TextBlock x:Name="TileTitle" Text="{Binding Title}" Style="{DynamicResource Kyf.Text.Caption}" FontWeight="SemiBold" Foreground="{DynamicResource Kyf.Brush.Primary}"
+          <TextBlock x:Name="TileTitle" Text="{Binding Title}" Style="{DynamicResource Kyf.Text.Caption}" FontWeight="SemiBold" Foreground="{DynamicResource Kyf.Brush.PrimaryText}"
                      TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
           <TextBlock x:Name="TileCount" Grid.Row="1" kyf:Transitions.RollingText="{Binding Count}" FontFamily="{DynamicResource Kyf.Font.Code}" FontWeight="SemiBold"
                      FontSize="{DynamicResource Kyf.FontSize.Subtitle}" VerticalAlignment="Center" />
@@ -686,7 +686,7 @@
         <TextBlock x:Name="HealthText" Grid.Column="1" Text="{Binding HealthWarning}" Style="{DynamicResource Kyf.Text.Body}" Foreground="{DynamicResource Kyf.Brush.Warning}"
                    TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="HealthWarning" />
         <Border Style="{StaticResource WarningLink}">
-          <Button x:Name="HealthLink" Style="{DynamicResource Kyf.Button.Subtle}" Foreground="{DynamicResource Kyf.Brush.Primary}" FontWeight="SemiBold" MinHeight="44" Padding="8,0"
+          <Button x:Name="HealthLink" Style="{DynamicResource Kyf.Button.Subtle}" Foreground="{DynamicResource Kyf.Brush.PrimaryText}" FontWeight="SemiBold" MinHeight="44" Padding="8,0"
                   Command="{Binding OpenHealthCommand}" AutomationProperties.Name="{x:Static pages:DashboardText.SeeHealth}">
             <!-- Le chevron dit que le lien mène ailleurs, comme ceux de la colonne. -->
             <StackPanel Orientation="Horizontal">

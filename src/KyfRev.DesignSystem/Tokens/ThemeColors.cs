@@ -77,12 +77,12 @@ public sealed record HighContrastSet(TokenColor Window, TokenColor WindowText, T
 /// <summary>La couleur de chaque rôle, selon le thème.</summary>
 public static class ThemeColors
 {
-    private static readonly FrozenDictionary<ColorRole, TokenColor> LightColors = Build(Palette.Light, light: true, Palette.Forest);
-    private static readonly FrozenDictionary<ColorRole, TokenColor> DarkColors = Build(Palette.Dark, light: false, Palette.Forest);
+    private static readonly FrozenDictionary<ColorRole, TokenColor> LightColors = Build(ThemeKind.Light, Palette.Light, Palette.Forest);
+    private static readonly FrozenDictionary<ColorRole, TokenColor> DarkColors = Build(ThemeKind.Dark, Palette.Dark, Palette.Forest);
 
-    // « Ardoise » : le saphir à la place du vert forêt. En texte (liens, mots-clés du code), il prend sa nuance 200 :
+    // « Ardoise » : le saphir à la place du vert forêt. En texte (liens, boutons discrets, mots-clés du code), il prend sa nuance 200 :
     // la 300, la couleur principale, ne tient pas 4,5:1 sur le fond secondaire.
-    private static readonly FrozenDictionary<ColorRole, TokenColor> SlateColors = Build(Palette.Slate, light: false, Palette.Sapphire, darkTextShade: 200);
+    private static readonly FrozenDictionary<ColorRole, TokenColor> SlateColors = Build(ThemeKind.Slate, Palette.Slate, Palette.Sapphire, darkTextShade: 200);
 
     /// <summary>
     /// Couleurs système du contraste élevé, par rôle : le texte et les fonds suivent la fenêtre,
@@ -103,6 +103,7 @@ public static class ThemeColors
         [ColorRole.PrimaryHover] = SystemColor.Highlight,
         [ColorRole.PrimaryPressed] = SystemColor.Highlight,
         [ColorRole.OnPrimary] = SystemColor.HighlightText,
+        [ColorRole.PrimaryText] = SystemColor.Highlight,
         [ColorRole.Link] = SystemColor.HotTrack,
         [ColorRole.Focus] = SystemColor.WindowText,
         [ColorRole.MarkerSheet] = SystemColor.WindowText,
@@ -170,8 +171,9 @@ public static class ThemeColors
     /// <summary>Couleur système de Windows employée pour <paramref name="role"/> en contraste élevé.</summary>
     public static SystemColor HighContrast(ColorRole role) => HighContrastColors[role];
 
-    private static FrozenDictionary<ColorRole, TokenColor> Build(ThemeNeutrals neutrals, bool light, ColorRamp accent, int darkTextShade = 300)
+    private static FrozenDictionary<ColorRole, TokenColor> Build(ThemeKind theme, ThemeNeutrals neutrals, ColorRamp accent, int darkTextShade = 300)
     {
+        var light = theme == ThemeKind.Light;
         // « forest » est l'accent du thème : le vert forêt, ou le saphir de l'ardoise.
         var (forest, amber) = (accent, Palette.Amber);
         // Thème clair : la nuance 700 pour ce qui se détache sur fond clair, les nuances 100 en
@@ -191,6 +193,7 @@ public static class ThemeColors
             [ColorRole.PrimaryHover] = forest[Pick(800, 200)],
             [ColorRole.PrimaryPressed] = forest[Pick(900, 100)],
             [ColorRole.OnPrimary] = neutrals.OnPrimary,
+            [ColorRole.PrimaryText] = forest[Pick(700, darkTextShade)],
             [ColorRole.Link] = forest[Pick(700, darkTextShade)],
             [ColorRole.Focus] = forest[Pick(700, 300)],
             [ColorRole.MarkerSheet] = forest[Pick(700, 300)],
@@ -219,14 +222,24 @@ public static class ThemeColors
             [ColorRole.InfoBackground] = forest[Pick(100, 900)],
             [ColorRole.CodeKeyword] = forest[Pick(700, darkTextShade)],
             [ColorRole.CodeString] = amber[Pick(800, 200)],
-            [ColorRole.CodeNumber] = light ? Palette.CodeNumberLight : Palette.CodeNumberDark,
+            [ColorRole.CodeNumber] = theme switch
+            {
+                ThemeKind.Light => Palette.CodeNumberLight,
+                ThemeKind.Slate => Palette.CodeNumberSlate,
+                _ => Palette.CodeNumberDark,
+            },
             [ColorRole.CodeTitle] = light ? Palette.CodeTitleLight : Palette.CodeTitleDark,
             [ColorRole.Scrim] = neutrals.Scrim,
             [ColorRole.TableSoberBand] = neutrals.Background,
         };
         foreach (var table in Palette.TableThemes)
         {
-            var shades = light ? table.Light : table.Dark;
+            var shades = theme switch
+            {
+                ThemeKind.Light => table.Light,
+                ThemeKind.Slate => table.Slate ?? table.Dark,
+                _ => table.Dark,
+            };
             colors[Enum.Parse<ColorRole>($"Table{table.Name}Header")] = shades.Header;
             colors[Enum.Parse<ColorRole>($"Table{table.Name}HeaderText")] = shades.HeaderText;
             colors[Enum.Parse<ColorRole>($"Table{table.Name}Band")] = shades.Band;
