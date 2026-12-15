@@ -5,7 +5,6 @@
   // applique ce qui est montré ; Échap ferme sans rien poser.
   let {
     phrase = $bindable(""),
-    hauteur = $bindable(0),
     assistant,
     encours,
     onlire,
@@ -13,8 +12,6 @@
     onfermer,
   }: {
     phrase: string;
-    /** La hauteur du champ : le plan se cadre dessous. */
-    hauteur?: number;
     /** L'assistant est là : c'est lui qui lira la phrase. */
     assistant: boolean;
     /** L'assistant lit la phrase : elle ne change plus d'ici là. */
@@ -47,7 +44,7 @@
   }
 </script>
 
-<div class="champ-decrire" role="group" aria-label="Décrire le réseau en une phrase" data-champ-decrire bind:clientHeight={hauteur}>
+<div class="champ-decrire" role="group" aria-label="Décrire le réseau en une phrase" data-champ-decrire>
   <textarea
     bind:this={champ}
     bind:value={phrase}

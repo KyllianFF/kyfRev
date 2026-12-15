@@ -534,9 +534,12 @@ le sommaire donne la page de chaque partie ; la case « En-tête et numéros de 
 
 Le diagnostic (mode avancé) signale aussi un VLAN dont les deux côtés d'un trunk se servent mais que le trunk ne porte
 pas, un masque différent de celui de son réseau (celui de la passerelle, ou de la plupart des voisins) et une passerelle
-hors du réseau de l'équipement. Quand le volet s'ouvre, que la sélection change ou que la fenêtre change de taille, le plan
-glisse juste assez pour garder ce qui est choisi visible, avec un peu de marge, sans changer le zoom (tout de suite si les
-animations sont réduites) ; rien ne bouge si c'est déjà visible, ni pendant un glissement.
+hors du réseau de l'équipement. Quand le volet s'ouvre ou que la sélection change, le plan glisse juste assez pour garder ce
+qui est choisi visible, avec un peu de marge, sans changer le zoom (tout de suite si les animations sont réduites) ; rien ne
+bouge si c'est déjà visible, ni pendant un glissement. Quand la fenêtre rétrécit et que tout le dessin se voyait, le plan le
+recadre en entier, sans jamais le grossir ; rendue à sa taille, elle retrouve le zoom d'avant, si l'on n'a pas touché au plan
+entre-temps. Si l'on avait zoomé ou glissé vers une partie du dessin, le plan garde son milieu et son zoom, et ce qui est
+choisi reste visible.
 
 Pour s'entraîner au dépannage : dans le Détail d'un schéma, « Plus », « S'entraîner au dépannage… ». On choisit la page,
 le nombre de fautes (une à trois, deux par défaut, ou au hasard) et celles qui peuvent tomber : VLAN natif différent, VLAN

@@ -862,7 +862,6 @@
   // --- Décrire un réseau en une phrase (59A, lot 6A) : un aperçu sur le plan ; rien n'est écrit avant « Appliquer » ---
   type EtatDecrire = { genre: "repos" } | { genre: "encours" } | { genre: "fait"; description: Description } | { genre: "panne"; titre: string; aide: string };
   let decrire = $state<{ phrase: string; etat: EtatDecrire } | null>(null);
-  let hauteurChampDecrire = $state(0);
   let demandeDecrire = 0;
   const apercuDecrire = $derived(
     decrire?.etat.genre === "fait" ? apercuDeLaDescription(editeur.schema, decrire.etat.description, editeur.pageMontree) : null,
@@ -909,7 +908,7 @@
     editeur.annonce = `${resumeDeLaPose(apercuDecrire.pose)} : proposé${pas > 0 ? ` ; ${pas} élément${pas > 1 ? "s" : ""} pas repris` : ""}. Rien n'est écrit avant « ${geste} ».`;
     // Le tiroir peut encore glisser : le plan se cadre une fois sa place connue.
     void Promise.allSettled((volet?.getAnimations({ subtree: true }) ?? []).map((x) => x.finished)).then(() =>
-      requestAnimationFrame(() => requestAnimationFrame(() => canevas?.toutVoir(hauteurChampDecrire + 8))),
+      requestAnimationFrame(() => requestAnimationFrame(() => canevas?.toutVoir())),
     );
   }
   /** Sans assistant (D1) : l'application lit les nombres et les types, et pose sans câbles. */
@@ -2588,6 +2587,7 @@
           ecarts={ecartsDuPlan}
           deplaces={revueOuverte && !exercice && !memoire ? placesProposees : null}
           {recouvrement}
+          phrase={() => cadreDuPlan?.querySelector("[data-champ-decrire]")?.getBoundingClientRect() ?? null}
           onretirer={retirerSelection}
           oncopier={copierSelection}
           ondupliquer={dupliquerSelection}
@@ -2713,7 +2713,6 @@
         {#if decrire}
           <ChampDecrire
             bind:phrase={decrire.phrase}
-            bind:hauteur={hauteurChampDecrire}
             assistant={assistantSchema?.disponible === true}
             encours={decrire.etat.genre === "encours"}
             onlire={() => void lireLaPhrase()}

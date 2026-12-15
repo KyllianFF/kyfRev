@@ -329,7 +329,7 @@ public sealed partial class SchemasPageTests
         Assert.AreEqual("true", scene.Script("(() => { const b = [...document.querySelectorAll('dialog.compte-rendu-commandes button')].find((x) => x.textContent.trim() === 'Garder').getBoundingClientRect(); return b.bottom <= innerHeight && b.right <= innerWidth; })()"));
         Settle(scene);
         scene.Picture($"schemas-commandes-compte-rendu-etroit-{suffix}");
-        scene.Page.Width = 1300;
+        ResizePage(scene, 1300);
 
         // Garder : la borne et son câble, le trunk, et la configuration jointe au switch, datée, dans l'onglet Inventaire.
         scene.Script("[...document.querySelectorAll('dialog.compte-rendu-commandes button')].find((b) => b.textContent.trim() === 'Garder').click()");

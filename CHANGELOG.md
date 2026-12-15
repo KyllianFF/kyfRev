@@ -321,10 +321,13 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   type : importée dans kyfRev, elle est reconnue. Le fichier .drawio d'un schéma ne change pas.
 
 ### Corrigé
-- Schémas, quand la fenêtre change de taille : le plan garde son milieu et son zoom. Avant, il gardait son coin
+- Schémas, quand la fenêtre rétrécit : si tout le dessin se voyait, le plan le recadre en entier, sans jamais le grossir,
+  à côté du tiroir s'il est ouvert (ce que le tiroir cachait ne compte pas comme hors de vue). Rendue à sa taille, la fenêtre retrouve le zoom d'avant, si l'on n'a pas touché au plan entre-temps. Si l'on avait
+  zoomé ou glissé vers une partie du dessin, le plan garde son milieu et son zoom. Avant, il gardait son coin
   haut-gauche, et le dessin filait hors de la vue, par exemple en restaurant la fenêtre après l'avoir agrandie. Une page
-  qu'on retrouve revient comme on l'a laissée ; si la fenêtre a changé de taille entre-temps, ce qui était au milieu y
-  revient. Ouvrir le tiroir ou l'élargir (onglet Ports) ne fait pas bouger le dessin, comme avant.
+  qu'on retrouve suit la même règle si la fenêtre a changé de taille entre-temps ; sinon, elle revient comme on l'a
+  laissée. Ouvrir le tiroir ou l'élargir (onglet Ports) ne recadre pas le dessin : comme avant, il ne glisse que si ce
+  qui est choisi se retrouvait caché.
 - Schémas, cadrage entier : à l'entrée et à la sortie de la présentation, le plan se cadre entier une fois la fenêtre à
   sa nouvelle taille ; ensuite, chaque page se cadre entière à sa première visite dans le nouveau mode. Le cadrage fait
   à l'ouverture tombe juste, même avant que le plan ait sa taille.

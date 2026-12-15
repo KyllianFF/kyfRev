@@ -104,16 +104,25 @@
   import type { TonEcart } from "../../lib/topologie/memoire";
   import {
     adoucir,
+    auMilieu,
     type Boite,
+    type Cadrage,
     cadrageAGarder,
+    cadrageApresLaFenetre,
     cadrageAuRetour,
     type CadrageGarde,
+    cadrageSuivi,
+    type Camera,
+    dessinEntier,
     DUREE_GLISSEMENT,
     englobante,
-    garderLeMilieu,
+    type EtatDuPlan,
     glissement,
+    memeTaille,
+    partieCadree,
     partieVisible,
     type Taille,
+    zoomEntier,
   } from "../../lib/topologie/recadrage";
   import { agregatDe, champsDe, configDuBout, estTrunk, texteTrunk } from "../../lib/topologie/vlans";
   import { VUES, vue as vueDe } from "../../lib/topologie/vues";
@@ -148,6 +157,7 @@
     onavance,
     onmenu,
     recouvrement,
+    phrase,
     reperes = [],
     halo = null,
     alertes = null,
@@ -204,6 +214,8 @@
      * se garde visible dans ce qu'il laisse voir (36F). Rien : le plan est vu en entier.
      */
     recouvrement?: () => DOMRect | null;
+    /** La phrase de « Décrire », posée en haut du plan (59A), dans les coordonnées de la fenêtre : le dessin se cadre dessous. */
+    phrase?: () => DOMRect | null;
     /** Des repères numérotés sur des objets du plan (les fautes désignées d'un exercice de dépannage, 34B). */
     reperes?: Repere[];
     /** Ce que la carte survolée de la revue concerne (52A) : équipements entourés, câbles accentués. */
@@ -266,7 +278,7 @@
   /** La largeur de la barre posée sur le plan : elle reste dans le cadre, même près d'un bord (petite fenêtre). */
   let largeurBarre = $state(0);
   let hauteur = $state(600);
-  let camera = $state({ x: -400, y: -300, zoom: 1 });
+  let camera = $state<Camera>({ x: -400, y: -300, zoom: 1 });
   let espace = $state(false);
   const plan = $derived(espace || main);
 
@@ -274,9 +286,9 @@
     zoom = camera.zoom;
   });
 
-  // Chaque page garde son cadrage : on la retrouve comme on l'a laissée ; une page jamais vue est cadrée entière. La
-  // taille du plan et celle de la fenêtre sont gardées avec : si la fenêtre a changé entre-temps, ce qui était au milieu
-  // y revient.
+  // Chaque page garde son cadrage : on la retrouve comme on l'a laissée ; une page jamais vue est cadrée entière. L'état
+  // du plan est gardé avec : si la fenêtre a changé de taille entre-temps, la page suit la même règle que celle qu'on
+  // regardait.
   const cameras = new Map<string, CadrageGarde>();
   /**
    * La page montrée a été cadrée sur la vraie taille du plan : par « Tout voir » fait sur une taille lue à l'écran (à la
@@ -289,13 +301,57 @@
   let aMontrer: string | null = null;
   /** La taille de la fenêtre, en pixels : elle dit si c'est la fenêtre, ou seulement le plan, qui a changé de taille. */
   const tailleDeLaFenetre = (): Taille => ({ largeur: window.innerWidth, hauteur: window.innerHeight });
+  /** La taille de la fenêtre quand `largeur` et `hauteur` ont été mesurées. */
+  let fenetre = tailleDeLaFenetre();
+  const etatDuPlan = (): EtatDuPlan => ({ plan: { largeur, hauteur }, fenetre });
+
+  /** Ce qui recouvre le plan (le volet par-dessus, le tiroir), en pixels depuis son coin. */
+  function couvert(): Boite | null {
+    const cadre = svg?.getBoundingClientRect();
+    const r = recouvrement?.() ?? null;
+    return cadre && r ? { x: r.left - cadre.left, y: r.top - cadre.top, largeur: r.width, hauteur: r.height } : null;
+  }
+  /** Le bandeau de la simulation ; en présentation, il est en bas, au-dessus de la pilule. */
+  let bandeau = $state<HTMLDivElement>();
+  /** Ce qui est posé sous l'en-tête, en pixels : le bandeau de la simulation, la phrase de « Décrire ». Rien n'y est cadré. */
+  function poseSousLEntete(): number {
+    const cadre = svg?.getBoundingClientRect();
+    if (!cadre) return 0;
+    const bas = [lecture ? undefined : bandeau?.getBoundingClientRect(), phrase?.()].map((r) => (r && r.height > 0 ? r.bottom + 2 - cadre.top - marges.haut : 0));
+    return Math.max(0, ...bas);
+  }
+  /** La partie du plan qu'on voit, où tout le dessin se cadre : entre l'en-tête et la barre, à côté du tiroir. */
+  const partieVue = (): Boite => partieCadree({ largeur, hauteur }, couvert(), marges, poseSousLEntete());
+
+  /** Le cadre du dessin de la page (équipements, noms, cadres, textes, points de passage), sans air ; rien si elle est vide. */
+  const leDessin = (): Boite | null =>
+    schema.equipements.length + schema.groupes.length + schema.annotations.length === 0 ? null : cadreDuSchema(schema, 0);
+
+  // Toute caméra se pose par l'une de ces deux fonctions, qui arrêtent le glissement en cours (36F) : il ramènerait sinon
+  // le plan là où il allait.
+  /** Ce que le cadrage garde tant que le plan ne bouge que tout seul ; rien de gardé après un cadrage voulu. */
+  const VOULU = { entier: false, avant: null };
+  let suite: Omit<Cadrage, "camera"> = VOULU;
+  /** Un cadrage voulu : un zoom, un glissement, une recherche, un clic sur la mini-carte. */
+  function cadrerSur(voulue: Camera): void {
+    cancelAnimationFrame(glisse);
+    camera = voulue;
+    suite = VOULU;
+  }
+  /** Un cadrage que personne n'a demandé : la fenêtre a changé de taille, ou la sélection passait sous le tiroir. */
+  function suivreSeul(cadrage: Cadrage): void {
+    cancelAnimationFrame(glisse);
+    ({ camera, ...suite } = cadrage);
+  }
+  const cadrageCourant = (): Cadrage => cadrageSuivi({ camera, ...suite }, partieCadree({ largeur, hauteur }, null, marges), leDessin());
+
   $effect(() => {
     const ici = editeur.pageMontree;
     if (ici === pageAffichee) return;
     untrack(() => {
-      // La taille du plan telle que l'observateur l'a donnée : la même mesure au départ et au retour, sans quoi un écart
-      // entre deux façons de mesurer ferait glisser le dessin. Une page quittée avant d'avoir été cadrée ne garde rien.
-      const garde = cadrageAGarder(cadree, camera, { largeur, hauteur }, tailleDeLaFenetre());
+      // L'état du plan tel que l'observateur l'a donné : la même mesure au départ et au retour, sans quoi un écart entre
+      // deux façons de mesurer ferait glisser le dessin. Une page quittée avant d'avoir été cadrée ne garde rien.
+      const garde = cadrageAGarder(cadree, cadrageCourant(), etatDuPlan());
       if (garde) cameras.set(pageAffichee, garde);
       else cameras.delete(pageAffichee);
       cadree = false;
@@ -312,10 +368,10 @@
       // Une page jamais vue est cadrée entière : ce qu'on y cherche y est déjà ; une page revue, son cadrage d'avant, l'objet ramené au centre.
       if (!connue) toutVoir();
       else {
-        // La fenêtre a changé de taille depuis (réduite sur une autre page) : ce qui était au milieu y revient, comme au
-        // redimensionnement, sinon le dessin filerait hors de la vue. Seul le plan a changé (le volet élargi par l'onglet
-        // Ports) : le cadrage revient tel quel, le dessin ne glisse pas.
-        camera = cadrageAuRetour(connue, { largeur, hauteur }, tailleDeLaFenetre());
+        // La fenêtre a changé de taille depuis (réduite sur une autre page) : la même règle qu'au redimensionnement, sinon
+        // le dessin filerait hors de la vue. Seul le plan a changé (le volet élargi par l'onglet Ports) : le cadrage
+        // revient tel quel, le dessin ne glisse pas.
+        suivreSeul(cadrageAuRetour(connue, { ...etatDuPlan(), vue: partieVue() }, leDessin()));
         cadree = true;
         if (cible) amenerAuCentre(cible);
       }
@@ -332,7 +388,8 @@
   }
 
   type Geste =
-    | { genre: "plan"; depart: Point; camera: { x: number; y: number } }
+    /** Le plan pris à la main ; `dernier` : le pointeur au mouvement précédent. */
+    | { genre: "plan"; dernier: Point }
     | { genre: "rectangle"; depart: Point; courant: Point; ajouter: boolean }
     | {
         genre: "deplacement";
@@ -753,7 +810,7 @@
     ),
   );
 
-  /** Jusqu'à quand un changement de taille recadre le plan entier, au lieu de garder son milieu. */
+  /** Jusqu'à quand un changement de taille recadre le plan entier, quoi qu'on en voyait avant. */
   let recadrerJusqua = 0;
   /** Le temps laissé à la fenêtre pour prendre sa nouvelle taille : une seconde ne suffisait pas à une machine chargée. */
   const RECADRER_PENDANT = 3000;
@@ -773,15 +830,12 @@
 
   onMount(() => {
     if (!svg) return;
-    /** La taille de la fenêtre à l'observation précédente : elle dit si c'est la fenêtre, ou seulement le plan, qui a changé. */
-    let fenetre = tailleDeLaFenetre();
     const observateur = new ResizeObserver(([entree]) => {
       if (!entree) return;
-      const [largeurAvant, hauteurAvant] = [largeur, hauteur];
-      const fenetreAvant = fenetre;
-      fenetre = tailleDeLaFenetre();
+      const [avant, trouve] = [etatDuPlan(), cadrageCourant()];
       largeur = entree.contentRect.width;
       hauteur = entree.contentRect.height;
+      fenetre = tailleDeLaFenetre();
       if (!cadree && largeur > 0 && hauteur > 0) {
         // La page montrée est cadrée dès que le plan connaît sa vraie taille (avant, elle se cadrerait sur une taille
         // supposée). Déjà cadrée plus tôt sur la taille lue à l'écran, elle ne l'est pas une seconde fois.
@@ -790,14 +844,13 @@
         // La fenêtre prend ou quitte le plein écran de la présentation : le plan se cadre entier à sa nouvelle taille.
         toutVoir();
       } else if (cadree) {
-        // La fenêtre a changé de taille : ce qui était au milieu y reste, au même zoom, qu'elle rétrécisse ou s'agrandisse.
-        // Seul le plan a changé (le volet ouvert, élargi par l'onglet Ports) : le dessin ne bouge pas. Une taille du plan
-        // encore nulle, avant ou après, ne décale rien.
-        const fenetreChangee = fenetre.largeur !== fenetreAvant.largeur || fenetre.hauteur !== fenetreAvant.hauteur;
-        if (fenetreChangee && largeurAvant > 0 && hauteurAvant > 0 && largeur > 0 && hauteur > 0)
-          camera = garderLeMilieu(camera, { largeur: largeurAvant, hauteur: hauteurAvant }, { largeur, hauteur });
-        // La sélection reste visible, sans attendre (36F).
-        garderVisible(false);
+        // La fenêtre a changé de taille : le dessin reste entier s'il l'était, sinon ce qui était au milieu y reste. Seul
+        // le plan a changé (le volet ouvert, élargi par l'onglet Ports) : le dessin ne bouge pas.
+        const [dessin, vue] = [leDessin(), partieVue()];
+        if (!memeTaille(avant.fenetre, fenetre)) suivreSeul(cadrageApresLaFenetre(trouve, avant, { ...etatDuPlan(), vue }, dessin));
+        // La sélection reste visible, sans attendre (36F). Le dessin entier la montre déjà : glisser pour les 24 px d'air
+        // autour d'elle en sortirait un bout de l'autre côté.
+        if (!dessin || !dessinEntier(dessin, camera, vue)) garderVisible(false);
       }
     });
     observateur.observe(svg);
@@ -837,31 +890,8 @@
     if (dessin.x < camera.x || dessin.y < camera.y || dessin.x + dessin.largeur > droite || dessin.y + dessin.hauteur > bas) toutVoir();
   }
 
-  /**
-   * La partie du plan où « Tout voir » pose le dessin, en pixels depuis le coin du plan : ce qu'on en voit, à côté du
-   * tiroir ouvert par-dessus lui (54D), entre l'en-tête et la barre flottants (54B), tant qu'il reste de quoi voir ;
-   * `degager` : de quoi laisser libre en haut en plus.
-   */
-  function partieCadree(degager = 0): Boite {
-    const cadre = svg?.getBoundingClientRect();
-    const couvert = recouvrement?.() ?? null;
-    const vu =
-      cadre && couvert
-        ? partieVisible(
-            { x: cadre.left, y: cadre.top, largeur: cadre.width, hauteur: cadre.height },
-            { x: couvert.left, y: couvert.top, largeur: couvert.width, hauteur: couvert.height },
-          )
-        : { x: 0, y: 0, largeur, hauteur };
-    const large = vu.largeur >= 200 ? vu.largeur : largeur;
-    const fond = vu.hauteur >= 160 ? vu.hauteur : hauteur;
-    const libre = Math.min(fond, hauteur - marges.bas) - marges.haut - degager;
-    const [haut, utile] = libre >= 160 ? [marges.haut + degager, libre] : [0, fond];
-    return { x: 0, y: haut, largeur: large, hauteur: utile };
-  }
-
-  /** Cadre le schéma entier. */
-  /** Tout le dessin dans ce qu'on voit du plan ; `degager` : de quoi laisser libre en haut en plus (la phrase de « Décrire »). */
-  export function toutVoir(degager = 0): void {
+  /** Cadre tout le dessin dans ce qu'on voit du plan. */
+  export function toutVoir(): void {
     // La taille du plan telle qu'il est à l'écran : avant sa première mesure, l'observateur n'a donné que la taille
     // supposée (800 × 600), et un « Tout voir » demandé si tôt se cadrait sur elle. Elle devient la taille connue : le
     // signal de l'observateur qui suit, s'il dit la même, ne décale pas une seconde fois un cadrage déjà juste. Sans
@@ -871,19 +901,17 @@
     const reelle = cadre !== undefined && cadre.width > 0 && cadre.height > 0;
     if (reelle) [largeur, hauteur] = [cadre.width, cadre.height];
     cadree = reelle;
-    if (schema.equipements.length + schema.groupes.length + schema.annotations.length === 0) {
-      camera = { x: -largeur / 2, y: -hauteur / 2, zoom: 1 };
+    fenetre = tailleDeLaFenetre();
+    const dessin = leDessin();
+    if (!dessin) {
+      cadrerSur({ x: -largeur / 2, y: -hauteur / 2, zoom: 1 });
       return;
     }
-    // Le cadre du dessin (équipements, noms, cadres, textes, points de passage), avec un peu d'air autour.
-    const c = cadreDuSchema(schema);
-    const vue = partieCadree(degager);
-    const zoom = Math.max(0.15, Math.min(1.5, (vue.largeur / c.largeur) * 0.94, (vue.hauteur / c.hauteur) * 0.94));
-    camera = {
-      x: c.x - (vue.largeur / zoom - c.largeur) / 2,
-      y: c.y - (vue.hauteur / zoom - c.hauteur) / 2 - vue.y / zoom,
-      zoom,
-    };
+    // Un petit dessin ne grossit pas au-delà de 150 %.
+    const vue = partieVue();
+    cadrerSur(auMilieu(dessin, vue, Math.min(1.5, zoomEntier(dessin, vue))));
+    // Entier parce qu'on l'a demandé, même si le plan, tout petit, n'en laisse pas la place entre l'en-tête et la barre.
+    suite = { entier: true, avant: null };
   }
 
   /**
@@ -966,7 +994,8 @@
     if (d.x === 0 && d.y === 0) return;
     const depart = { x: camera.x, y: camera.y };
     const arrivee = { x: camera.x + d.x / z, y: camera.y + d.y / z };
-    cancelAnimationFrame(glisse);
+    // Le plan glisse tout seul : s'il montrait tout le dessin, c'est encore ce qu'on a choisi.
+    suivreSeul(cadrageCourant());
     const reduit = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (!anime || reduit) {
       camera = { ...camera, ...arrivee };
@@ -1028,7 +1057,7 @@
       : null;
     const [lv, hv] = vu && vu.largeur > 0 && vu.hauteur > 0 ? [vu.largeur, vu.hauteur] : [largeur, hauteur];
     const zoom = Math.max(0.15, Math.min(1, (lv / w) * 0.7, (hv / h) * 0.7));
-    camera = { x: x - (lv / zoom - w) / 2, y: y - (hv / zoom - h) / 2, zoom };
+    cadrerSur({ x: x - (lv / zoom - w) / 2, y: y - (hv / zoom - h) / 2, zoom });
   }
 
   function amenerAuCentre(id: string): void {
@@ -1043,7 +1072,7 @@
           ? { x: cadre.x + cadre.largeur / 2, y: cadre.y + cadre.hauteur / 2 }
           : null);
     if (!p) return;
-    camera = { ...camera, x: p.x - largeur / camera.zoom / 2, y: p.y - hauteur / camera.zoom / 2 };
+    cadrerSur({ ...camera, x: p.x - largeur / camera.zoom / 2, y: p.y - hauteur / camera.zoom / 2 });
   }
 
   export function zoomer(facteur: number, autour?: Point): void {
@@ -1052,11 +1081,11 @@
       x: camera.x + largeur / camera.zoom / 2,
       y: camera.y + hauteur / camera.zoom / 2,
     };
-    camera = {
+    cadrerSur({
       zoom: nouveau,
       x: pivot.x - ((pivot.x - camera.x) * camera.zoom) / nouveau,
       y: pivot.y - ((pivot.y - camera.y) * camera.zoom) / nouveau,
-    };
+    });
   }
 
   /** Taille réelle (100 %), autour du centre du champ. */
@@ -1066,7 +1095,9 @@
 
   /** Fait glisser le champ de `dx`, `dy` pixels d'écran. */
   export function deplacer(dx: number, dy: number): void {
-    camera = { ...camera, x: camera.x + dx / camera.zoom, y: camera.y + dy / camera.zoom };
+    // Le moteur rejoue parfois un mouvement sur place : ce n'est pas un glissement.
+    if (dx === 0 && dy === 0) return;
+    cadrerSur({ ...camera, x: camera.x + dx / camera.zoom, y: camera.y + dy / camera.zoom });
   }
 
   /**
@@ -1215,8 +1246,7 @@
       tirage = null;
       geste = {
         genre: "plan",
-        depart: { x: evenement.clientX, y: evenement.clientY },
-        camera: { x: camera.x, y: camera.y },
+        dernier: { x: evenement.clientX, y: evenement.clientY },
       };
       return;
     }
@@ -1593,11 +1623,9 @@
     }
     if (!geste) return;
     if (geste.genre === "plan") {
-      camera = {
-        ...camera,
-        x: geste.camera.x - (evenement.clientX - geste.depart.x) / camera.zoom,
-        y: geste.camera.y - (evenement.clientY - geste.depart.y) / camera.zoom,
-      };
+      // D'un mouvement au suivant, jamais depuis le départ : la fenêtre a pu recadrer le plan pendant qu'on le tenait.
+      deplacer(geste.dernier.x - evenement.clientX, geste.dernier.y - evenement.clientY);
+      geste.dernier = { x: evenement.clientX, y: evenement.clientY };
       return;
     }
     dernierPointeur = { clientX: evenement.clientX, clientY: evenement.clientY };
@@ -2441,7 +2469,7 @@
     const matrice = carte?.getScreenCTM();
     if (!carte || !matrice) return;
     const p = new DOMPoint(evenement.clientX, evenement.clientY).matrixTransform(matrice.inverse());
-    camera = { ...camera, x: p.x - largeur / camera.zoom / 2, y: p.y - hauteur / camera.zoom / 2 };
+    cadrerSur({ ...camera, x: p.x - largeur / camera.zoom / 2, y: p.y - hauteur / camera.zoom / 2 });
   }
 
   function appuiSurCarte(evenement: PointerEvent) {
@@ -3538,7 +3566,7 @@
 </svg>
 
 {#if panne}
-  <div class="consigne-cable consigne-outil bandeau-panne" class:au-dessus-de-la-pilule={lecture}>
+  <div bind:this={bandeau} class="consigne-cable consigne-outil bandeau-panne" class:au-dessus-de-la-pilule={lecture}>
     <p role="status" data-bandeau-panne><b>Simulation.</b> {panne.resume}</p>
     {#if traficPropose && ontrafic}
       <button type="button" class="interrupteur" role="switch" aria-checked={trafic !== null} data-geste="trafic" title="Montrer par où passe le trafic, et qui prend le relais (T)" onclick={ontrafic}><span class="glissiere" aria-hidden="true"></span>Trafic</button>

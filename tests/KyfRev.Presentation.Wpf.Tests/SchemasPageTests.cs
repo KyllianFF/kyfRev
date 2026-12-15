@@ -1478,7 +1478,8 @@ public sealed partial class SchemasPageTests
     /// La page à 470 pixels, et l'îlot avec elle. Le premier îlot d'un processus ne suit pas toujours le premier changement de
     /// largeur : tant qu'il n'est pas étroit, la largeur se redonne (470, puis 469), ce qui le redimensionne de nouveau.
     /// </summary>
-    private static void Narrow(IslandScene scene) =>
+    private static void Narrow(IslandScene scene)
+    {
         UiThread.Until(() =>
         {
             if (int.TryParse(scene.Script("document.documentElement.clientWidth"), out var width) && width is > 0 and <= 470)
@@ -1489,6 +1490,16 @@ public sealed partial class SchemasPageTests
             TestShell.Flush();
             return false;
         }, TimeSpan.FromSeconds(60));
+        // Une fois qu'il suit, 470 pour de bon : restée à 469, la page donnait des captures d'un pixel de moins.
+        if (scene.Page.Width != 470)
+        {
+            scene.Page.Width = 470;
+            TestShell.Flush();
+            UiThread.Until(() => scene.Script("document.documentElement.clientWidth") == "470", TimeSpan.FromSeconds(60));
+        }
+        // L'observateur des tailles a recadré le plan : un équipement choisi avant qu'il ait parlé donnait une autre image.
+        LetTwoFramesPass(scene);
+    }
 
     private sealed class IslandScene : IDisposable
     {
