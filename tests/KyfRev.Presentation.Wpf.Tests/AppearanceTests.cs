@@ -17,17 +17,100 @@ public sealed class AppearanceTests
     [STATestMethod]
     public void The_theme_follows_windows_unless_chosen()
     {
-        var test = new TestShell(dark: true);
-        Assert.AreEqual(ThemeKind.Dark, test.Appearance.Theme);
+        var test = new TestShell(darkWindows: true);
+        Assert.AreEqual((ThemePreference.System, ThemeKind.Slate), (test.Appearance.Preference, test.Appearance.Theme), "Windows en sombre : « Ardoise »");
+        Assert.IsTrue(test.Appearance.IsDark);
 
         test.Appearance.Preference = ThemePreference.Light;
         Assert.AreEqual(ThemeKind.Light, test.Design.Theme);
+        test.Appearance.Preference = ThemePreference.Dark;
+        Assert.AreEqual(ThemeKind.Dark, test.Design.Theme, "« Sombre » choisi reste « Sombre », même quand Windows est en sombre");
         test.System.PrefersDarkTheme = false;
+        test.Appearance.Preference = ThemePreference.Light;
         test.Appearance.Preference = ThemePreference.Dark;
         Assert.AreEqual(ThemeKind.Dark, test.Design.Theme);
         test.Appearance.Preference = ThemePreference.System;
-        Assert.AreEqual(ThemeKind.Light, test.Design.Theme);
+        Assert.AreEqual(ThemeKind.Light, test.Design.Theme, "Windows en clair : le clair");
         Assert.AreSame(test.Design.Dictionary, test.Appearance.Resources);
+
+        // Windows passe en sombre pendant que kyfRev est ouvert, puis revient au clair.
+        test.System.PrefersDarkTheme = true;
+        test.System.RaiseChanged();
+        TestShell.Flush();
+        Assert.AreEqual(ThemeKind.Slate, test.Design.Theme);
+        test.System.PrefersDarkTheme = false;
+        test.System.RaiseChanged();
+        TestShell.Flush();
+        Assert.AreEqual(ThemeKind.Light, test.Design.Theme);
+    }
+
+    [STATestMethod]
+    public void The_theme_button_leads_to_slate_unless_another_dark_was_chosen()
+    {
+        static (ThemePreference Preference, ThemeKind Theme) Toggle(TestShell test)
+        {
+            test.Shell.ToggleThemeCommand.Execute(null);
+            return (test.Appearance.Preference, test.Design.Theme);
+        }
+
+        // Parti du clair, aucun sombre choisi avant : « Ardoise ».
+        var fresh = new TestShell();
+        Assert.AreEqual((ThemePreference.Slate, ThemeKind.Slate), Toggle(fresh));
+        Assert.AreEqual((ThemePreference.Light, ThemeKind.Light), Toggle(fresh));
+        Assert.AreEqual((ThemePreference.Slate, ThemeKind.Slate), Toggle(fresh));
+
+        // « Comme Windows », Windows en sombre : le bouton rend l'« Ardoise » que l'on vient de quitter.
+        var windows = new TestShell(darkWindows: true);
+        Assert.AreEqual((ThemePreference.Light, ThemeKind.Light), Toggle(windows));
+        Assert.AreEqual((ThemePreference.Slate, ThemeKind.Slate), Toggle(windows));
+
+        // « Sombre » choisi, puis quitté par le bouton : c'est lui que l'on retrouve.
+        var chosen = new TestShell(dark: true);
+        Assert.AreEqual((ThemePreference.Light, ThemeKind.Light), Toggle(chosen));
+        Assert.AreEqual((ThemePreference.Dark, ThemeKind.Dark), Toggle(chosen));
+
+        // Quitté dans les Paramètres, pour « Clair » ou pour « Comme Windows » : lui encore.
+        chosen.Appearance.Preference = ThemePreference.Light;
+        Assert.AreEqual((ThemePreference.Dark, ThemeKind.Dark), Toggle(chosen));
+        chosen.Appearance.Preference = ThemePreference.System;
+        Assert.AreEqual(ThemeKind.Light, chosen.Design.Theme);
+        Assert.AreEqual((ThemePreference.Dark, ThemeKind.Dark), Toggle(chosen));
+        chosen.System.PrefersDarkTheme = true;
+        chosen.Appearance.Preference = ThemePreference.System;
+        Assert.AreEqual(ThemeKind.Slate, chosen.Design.Theme, "« Comme Windows », lui, montre « Ardoise »");
+        Assert.AreEqual((ThemePreference.Light, ThemeKind.Light), Toggle(chosen));
+        Assert.AreEqual((ThemePreference.Dark, ThemeKind.Dark), Toggle(chosen), "le sombre choisi, pas celui de Windows");
+
+        // « Ardoise » choisie ensuite : le dernier sombre choisi l'emporte.
+        chosen.Appearance.Preference = ThemePreference.Slate;
+        chosen.Appearance.Preference = ThemePreference.Light;
+        Assert.AreEqual((ThemePreference.Slate, ThemeKind.Slate), Toggle(chosen));
+    }
+
+    [STATestMethod]
+    public void High_contrast_stays_the_same_when_windows_is_dark()
+    {
+        var test = new TestShell(darkWindows: true);
+        Color Ground() => (Color)test.Design.Dictionary[DesignKeys.Color(ColorRole.Background)];
+
+        // Forcé dans kyfRev : le contraste élevé sombre, pas le fond d'« Ardoise ».
+        test.Appearance.ForcesHighContrast = true;
+        Assert.AreEqual((ThemeKind.HighContrast, HighContrastPalette.Dark), (test.Design.Theme, test.Design.HighContrastPalette));
+        Assert.AreEqual(Palette.HighContrastDark.Window.ToColor(), Ground());
+        Assert.IsTrue(test.Appearance.IsDark);
+
+        // Windows en contraste élevé : ses couleurs, et plus de bouton de thème.
+        test.System.HighContrast = true;
+        test.System.RaiseChanged();
+        TestShell.Flush();
+        Assert.AreEqual((ThemeKind.HighContrast, HighContrastPalette.Windows), (test.Design.Theme, test.Design.HighContrastPalette));
+        Assert.AreEqual(SystemColors.WindowColor, Ground());
+        Assert.IsFalse(test.Shell.CanToggleTheme);
+
+        // Le contraste coupé des deux côtés : « Ardoise » revient.
+        test.System.HighContrast = false;
+        test.Appearance.ForcesHighContrast = false;
+        Assert.AreEqual(ThemeKind.Slate, test.Design.Theme);
     }
 
     [STATestMethod]
@@ -36,7 +119,7 @@ public sealed class AppearanceTests
         var test = new TestShell();
         Color Of(ColorRole role) => (Color)test.Design.Dictionary[DesignKeys.Color(role)];
 
-        // « Sombre ardoise » : ses couleurs à lui, le saphir pour ce qui est choisi ; Windows ne le choisit jamais.
+        // « Sombre ardoise » : ses couleurs à lui, le saphir pour ce qui est choisi.
         test.Appearance.Preference = ThemePreference.Slate;
         Assert.AreEqual(ThemeKind.Slate, test.Design.Theme);
         Assert.IsTrue(test.Appearance.IsDark);
@@ -117,6 +200,7 @@ public sealed class AppearanceTests
         gallery.PropertyChanged += (_, e) => changes += e.PropertyName == nameof(GalleryPageViewModel.SelectedTheme) ? 1 : 0;
         Assert.AreEqual(ThemePreference.System, gallery.SelectedTheme.Preference);
         Assert.AreEqual("Comme Windows", gallery.SelectedTheme.ToString());
+        Assert.AreEqual("Comme Windows|Clair|Sombre|Ardoise", string.Join('|', gallery.Themes.Select(choice => choice.Label)));
 
         gallery.SelectedTheme = gallery.Themes[2];
 

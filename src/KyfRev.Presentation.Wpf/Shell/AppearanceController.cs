@@ -17,6 +17,12 @@ namespace KyfRev.Presentation.Wpf.Shell;
 /// </summary>
 public sealed partial class AppearanceController : ObservableObject, IDisposable
 {
+    /// <summary>
+    /// Le sombre de kyfRev tant qu'on n'en a pas choisi un autre : celui de « comme Windows » quand Windows est en sombre, et
+    /// celui où mène le bouton de thème. Il ne s'écrit qu'ici, pour que les deux ne divergent pas.
+    /// </summary>
+    public const ThemePreference DefaultDark = ThemePreference.Slate;
+
     private readonly DesignResources _design;
     private readonly ISystemAppearance _system;
     private readonly IWindowChrome _chrome;
@@ -41,6 +47,12 @@ public sealed partial class AppearanceController : ObservableObject, IDisposable
     [ObservableProperty]
     public partial ThemePreference Preference { get; set; }
 
+    /// <summary>
+    /// Le dernier sombre choisi, celui où revient le bouton de thème : « Sombre » quitté ramène à « Sombre », qu'on l'ait
+    /// quitté par le bouton ou dans les Paramètres. Retenu tant que kyfRev est ouvert.
+    /// </summary>
+    public ThemePreference ChosenDark { get; private set; } = DefaultDark;
+
     /// <summary>Contraste élevé, même si Windows ne l'active pas.</summary>
     [ObservableProperty]
     public partial bool ForcesHighContrast { get; set; }
@@ -60,7 +72,7 @@ public sealed partial class AppearanceController : ObservableObject, IDisposable
     /// <summary>Thème en vigueur.</summary>
     public ThemeKind Theme => _design.Theme;
 
-    /// <summary>Le fond en vigueur est sombre : le thème sombre, ou un contraste élevé sombre.</summary>
+    /// <summary>Le fond en vigueur est sombre : « Sombre », « Ardoise », ou un contraste élevé sombre.</summary>
     public bool IsDark => _design.IsDark;
 
     /// <summary>Windows est en contraste élevé : ses couleurs passent avant tout choix de thème.</summary>
@@ -82,7 +94,14 @@ public sealed partial class AppearanceController : ObservableObject, IDisposable
     /// <summary>Cesse de suivre Windows.</summary>
     public void Dispose() => _system.Changed -= OnSystemChanged;
 
-    partial void OnPreferenceChanged(ThemePreference value) => Apply();
+    partial void OnPreferenceChanged(ThemePreference value)
+    {
+        if (value is ThemePreference.Dark or ThemePreference.Slate)
+        {
+            ChosenDark = value;
+        }
+        Apply();
+    }
 
     partial void OnForcesHighContrastChanged(bool value) => Apply();
 
@@ -100,12 +119,13 @@ public sealed partial class AppearanceController : ObservableObject, IDisposable
 
     private void Apply()
     {
-        var chosen = Preference switch
+        // « Comme Windows » : le clair, ou le sombre par défaut de kyfRev.
+        var windows = _system.PrefersDarkTheme ? DefaultDark : ThemePreference.Light;
+        var chosen = (Preference == ThemePreference.System ? windows : Preference) switch
         {
-            ThemePreference.Light => ThemeKind.Light,
             ThemePreference.Dark => ThemeKind.Dark,
             ThemePreference.Slate => ThemeKind.Slate,
-            _ => _system.PrefersDarkTheme ? ThemeKind.Dark : ThemeKind.Light,
+            _ => ThemeKind.Light,
         };
         // Le contraste de Windows prend ses couleurs ; forcé dans kyfRev, il garde le thème choisi, clair ou sombre.
         var palette = _system.HighContrast

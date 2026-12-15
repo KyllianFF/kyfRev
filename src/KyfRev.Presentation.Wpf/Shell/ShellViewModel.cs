@@ -593,18 +593,9 @@ public sealed partial class ShellViewModel : ObservableObject, IForgetsVault, IS
     }
 
     /// <summary>Passe du thème clair au thème sombre, ou l'inverse. Ce choix remplace « comme Windows » ; il se retrouve dans les Paramètres.</summary>
+    /// <remarks>Le sombre que l'on avait choisi est celui que l'on retrouve : « Sombre » reste « Sombre ». Sans choix, c'est « Ardoise ».</remarks>
     [RelayCommand]
-    private void ToggleTheme()
-    {
-        // Le sombre que l'on quitte est celui que l'on retrouve : « Ardoise » reste « Ardoise ».
-        if (Appearance.Preference is ThemePreference.Dark or ThemePreference.Slate)
-        {
-            _darkPreference = Appearance.Preference;
-        }
-        Appearance.Preference = Appearance.IsDark ? ThemePreference.Light : _darkPreference;
-    }
-
-    private ThemePreference _darkPreference = ThemePreference.Dark;
+    private void ToggleTheme() => Appearance.Preference = Appearance.IsDark ? ThemePreference.Light : Appearance.ChosenDark;
 
     /// <summary>Passe en plein écran, ou en sort (F11).</summary>
     [RelayCommand]
