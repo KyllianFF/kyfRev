@@ -27,6 +27,7 @@ import type {
   Support,
   Vue,
 } from "./modele";
+import { cheminArrondi, pontsDesTraces } from "./arrondi";
 import { COURBURE_MAX, debitCourt, debitDuLien, densiteDe, interfaceDe, RELATIONS_DE_SERVICE, RELATIONS_SYMETRIQUES, vitesseEnClair } from "./modele";
 import { badgeCourt } from "./lisibilite";
 import {
@@ -1566,8 +1567,8 @@ function dessinerEquipement(e: Equipement, adresses = true, champs?: Champs): st
   ].join("");
 }
 
-function dessinerTrace(trace: Point[], trait: Trait, fleche = false): string {
-  return `<path d="${cheminDe(trace)}" fill="none" stroke="${trait.couleur}" stroke-width="${trait.epaisseur}"${trait.tirets ? ` stroke-dasharray="${trait.tirets}"` : ""} stroke-linecap="round" stroke-linejoin="round"${fleche ? ' marker-end="url(#fleche)"' : ""}/>`;
+function dessinerTrace(trace: Point[], trait: Trait, fleche = false, chemin?: string): string {
+  return `<path d="${chemin ?? cheminDe(trace)}" fill="none" stroke="${trait.couleur}" stroke-width="${trait.epaisseur}"${trait.tirets ? ` stroke-dasharray="${trait.tirets}"` : ""} stroke-linecap="round" stroke-linejoin="round"${fleche ? ' marker-end="url(#fleche)"' : ""}/>`;
 }
 
 function etiquette(p: Point, contenu: string, taille = 11): string {
@@ -2228,6 +2229,19 @@ export function occupationDe(e: Equipement, adresses: boolean): Boite[] {
   return [...badge, b, occupationDuBloc(e, adresses)];
 }
 
+/** Les chemins des câbles à angle (57A) : coins arrondis, ponts entre eux. Les autres câbles ne sont pas touchés. */
+function arrondirLesCoudes(liens: MiseEnPage["liens"]): void {
+  const coudes = liens.filter((l) => l.coude);
+  const traits = coudes.flatMap((l, k) => (l.brins ?? [l.trace]).map((trace) => ({ trace, k })));
+  const ponts = pontsDesTraces(
+    traits.map((t) => t.trace),
+    traits.map((t) => t.k),
+  );
+  coudes.forEach((l, k) => {
+    l.chemins = traits.flatMap((t, i) => (t.k === k ? [cheminArrondi(t.trace, ponts[i])] : []));
+  });
+}
+
 export type MiseEnPage = {
   /**
    * `trace` : l'axe du câble (étiquettes, prise du pointeur) ; `brins` : ses traits, s'il en a plusieurs
@@ -2243,6 +2257,11 @@ export type MiseEnPage = {
     courbe: boolean;
     route?: Route;
     brins?: Point[][];
+    /**
+     * Un câble à angle (57A) : le chemin SVG de chacun de ses traits (un par brin, sinon un seul), coins arrondis,
+     * avec un pont là où il enjambe un autre câble à angle. Absent pour un câble droit ou courbe.
+     */
+    chemins?: string[];
     cercle?: Marque;
     /**
      * Le tracé d'avant l'éventail (46A), quand le câble en a un : ses coins sont ceux de sa route, sans les deux
@@ -2681,6 +2700,7 @@ export function mettreEnPage(
       .map((e) => occupationDuBloc(e, affichage.adresses)),
     ...(options.survol && !detaille ? { serrees: auSurvol } : {}),
   });
+  arrondirLesCoudes(liens);
   return { liens, relations, etiquettes, auSurvol, paralleles, affichage, densite };
 }
 
@@ -2854,9 +2874,9 @@ export function dessinerAvecChamps(
   for (const n of schema.annotations) if ((estImage(n) && !n.fond) || estForme(n)) parties.push(dessinerAnnotation(n));
   const legende = new Map<string, Trait>();
   let cercles = false;
-  for (const { lien, trace, trait, brins, cercle } of page.liens) {
+  for (const { lien, trace, trait, brins, cercle, chemins } of page.liens) {
     legende.set(trait.nom, traitDuLien(lien));
-    for (const brin of brins ?? [trace]) parties.push(dessinerTrace(brin, trait));
+    (brins ?? [trace]).forEach((brin, k) => parties.push(dessinerTrace(brin, trait, false, chemins?.[k])));
     if (cercle) parties.push(dessinerMarque(cercle, trait.couleur));
     cercles ||= cercle !== undefined;
   }

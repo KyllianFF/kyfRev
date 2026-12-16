@@ -451,6 +451,9 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   qui est mis de côté va dans `.suivi/corbeille/conflits/`.
 
 ### Modifié
+- Schémas, câbles « à angle » : leurs coins sont arrondis, et un câble horizontal qui en croise un vertical passe
+  par-dessus en un petit pont. Rien n'est déplacé : mêmes tracés, mêmes étiquettes. Les câbles droits et courbes ne
+  changent pas. L'image, le SVG et le PDF exportés portent les mêmes coins et les mêmes ponts.
 - Schémas, accueil : les vignettes sont en 16:9 (leur hauteur suit la largeur de la carte) et ne montrent plus ni
   adresses ni ports, illisibles à cette taille ; les noms restent. La carte n'a plus de bordure. Au survol et au
   clavier, une bande au bas de la vignette donne les compteurs, « Modifier » et « ⋯ » ; la date est à côté du nom.

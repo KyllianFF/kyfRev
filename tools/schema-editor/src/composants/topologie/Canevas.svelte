@@ -2818,14 +2818,14 @@
       <!-- Le câble choisi, seul en surbrillance : un halo sous son trait (ses traits, pour un agrégat). -->
       {#if choisis.has(t.lien.id)}
         {#each t.brins ?? [t.trace] as brin, k (k)}
-          <path class="halo" d={cheminDe(brin)} style="stroke-width: {t.trait.epaisseur + 8}px" />
+          <path class="halo" d={t.chemins?.[k] ?? cheminDe(brin)} style="stroke-width: {t.trait.epaisseur + 8}px" />
         {/each}
       {/if}
       <!-- Un trait par câble : ceux d'un agrégat se voient tous, sous leur cercle. -->
       {#each t.brins ?? [t.trace] as brin, k (k)}
         <path
           class="trait"
-          d={cheminDe(brin)}
+          d={t.chemins?.[k] ?? cheminDe(brin)}
           fill="none"
           stroke={t.trait.couleur}
           stroke-width={lecture ? Math.max(2, t.trait.epaisseur) : t.trait.epaisseur}
