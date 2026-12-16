@@ -137,6 +137,10 @@ l'installateur l'ajoute s'il manque.
 **Mettre à jour** : Paramètres › À propos › « Rechercher une mise à jour ». Installé, kyfRev télécharge la nouvelle version,
 vérifie que c'est bien celle annoncée et l'installe quand vous le décidez. La version portable ouvre la page où la prendre.
 
+<!-- À retirer dès qu'une version plus récente que la 1.1.0-beta.5 est publiée. -->
+La 1.1.0-beta.5 cherche encore les mises à jour et le catalogue des extensions à l'ancienne adresse du dépôt, qui ne répond
+plus. Pour passer à la version suivante, installez-la par-dessus, à la main, une seule fois.
+
 **Désinstaller** ne touche ni à vos fiches ni à vos sauvegardes.
 
 Si vous venez de la version 0.x, kyfRev reprend votre coffre sans conversion. Faites-en d'abord une copie :
