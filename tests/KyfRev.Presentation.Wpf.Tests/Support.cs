@@ -77,11 +77,18 @@ internal sealed class FakeChrome : IWindowChrome
 /// <summary>Une coquille assemblée comme dans l'application, avec des préférences de Windows simulées.</summary>
 internal sealed class TestShell
 {
-    public TestShell(bool dark = false)
+    /// <summary>La coquille, en clair tant que rien ne demande le sombre.</summary>
+    /// <param name="dark">« Sombre » est choisi, comme dans les Paramètres : c'est ce thème-là que l'essai regarde.</param>
+    /// <param name="darkWindows">Windows est en sombre ; sans autre choix, kyfRev est « comme Windows ».</param>
+    public TestShell(bool dark = false, bool darkWindows = false)
     {
-        System = new FakeAppearance { PrefersDarkTheme = dark };
+        System = new FakeAppearance { PrefersDarkTheme = darkWindows };
         Design = new DesignResources(ThemeKind.Light, reducedMotion: false);
         Appearance = new AppearanceController(Design, System, Chrome);
+        if (dark)
+        {
+            Appearance.Preference = ThemePreference.Dark;
+        }
         Gallery = new GalleryPageViewModel(Appearance);
         Shell = new ShellViewModel(CorePages.All(), Appearance, Gallery);
     }

@@ -550,9 +550,9 @@ public sealed class ShellWindowTests
             shell.ToggleThemeCommand.Execute(null);
             TestShell.Flush();
 
-            Assert.AreEqual(ThemeKind.Dark, shell.Appearance.Theme);
-            Assert.AreEqual(ThemePreference.Dark, machine.Current.Theme);
-            Assert.AreEqual(ThemePreference.Dark, general.Theme.Value, "L'onglet ouvert suit.");
+            Assert.AreEqual(ThemeKind.Slate, shell.Appearance.Theme);
+            Assert.AreEqual(ThemePreference.Slate, machine.Current.Theme);
+            Assert.AreEqual(ThemePreference.Slate, general.Theme.Value, "L'onglet ouvert suit.");
             Assert.AreEqual(Icons.Sun, button.Content);
             Assert.AreEqual(ShellText.ThemeToLight, AutomationProperties.GetName(button));
 
@@ -1122,7 +1122,7 @@ public sealed class ShellWindowTests
             Assert.IsNull(ghost.Source);
 
             // Le même thème redemandé ne change rien : pas d'image.
-            test.Shell.Appearance.Preference = test.Shell.Appearance.IsDark ? ThemePreference.Dark : ThemePreference.Light;
+            test.Shell.Appearance.Preference = test.Shell.Appearance.IsDark ? ThemePreference.Slate : ThemePreference.Light;
             TestShell.Flush();
             Assert.AreEqual(Visibility.Collapsed, ghost.Visibility);
 

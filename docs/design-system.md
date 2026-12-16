@@ -180,10 +180,10 @@ verticalement.
 | de 600 à 1 399 px (tablette, portable, demi-écran) | une colonne d'icônes de 112 px, chaque libellé sous son icône |
 | 1 400 px et plus (écran, écran large) | la barre latérale de 248 px : nom, recherche avec Ctrl+K, libellés à côté des icônes |
 
-Le thème suit Windows (clair ou sombre, barre de titre comprise) ou le choix fait dans la
-recherche ou dans la galerie ; le contraste élevé de Windows passe avant tout choix, et un
-changement dans Windows s'applique sans redémarrage. Les vues encore à porter présentent ce
-qu'elles feront.
+Le thème suit Windows (clair, ou « Ardoise » quand Windows est en sombre, barre de titre
+comprise) ou le choix fait dans la recherche ou dans la galerie ; le contraste élevé de Windows
+passe avant tout choix, et un changement dans Windows s'applique sans redémarrage. Les vues
+encore à porter présentent ce qu'elles feront.
 
 Les règles automatiques d'Accessibility Insights (FastPass) sont appliquées par Axe.Windows à
 l'application lancée pour de vrai : chaque vue, l'aide et la recherche, en clair et en sombre,

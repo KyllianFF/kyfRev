@@ -59,8 +59,8 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   côté de « Comme Windows », « Clair » et « Sombre ». Un sombre neutre, tirant sur le bleu : le saphir marque ce qui est
   choisi, l'émeraude ce qui est prévu ou réussi, l'ambre avertit, le corail alerte. Toute l'application le suit, schémas
   compris. « Sombre » (Veillée) ne change pas. Le bouton de thème de la barre de titre revient au sombre que l'on avait.
-  Windows ne choisit jamais « Ardoise » de lui-même. Pour tenir le contraste, les liens prennent un saphir plus clair
-  que les boutons, et le bord des champs est plus clair que le filet des panneaux.
+  « Comme Windows » prend « Ardoise » quand Windows est en sombre. Pour tenir le contraste, les liens prennent un saphir
+  plus clair que les boutons, et le bord des champs est plus clair que le filet des panneaux.
 - Schémas, tracé d'une relation (planche 53E) : l'équipement survolé prend un halo à la couleur d'accent et le fil
   s'accroche à son bord, avec un point : on voit où la flèche finira avant de cliquer. Au clavier, Tab passe d'une cible
   possible à l'autre, dans l'ordre de lecture du plan (Maj+Tab revient), et Entrée pose la relation.
@@ -498,6 +498,10 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   qui est mis de côté va dans `.suivi/corbeille/conflits/`.
 
 ### Modifié
+- Thème : le sombre que kyfRev prend de lui-même est « Ardoise », et non plus « Sombre ». « Comme Windows » le prend quand
+  Windows est en sombre. Depuis le clair, le bouton de thème de la barre de titre y mène aussi ; si vous aviez choisi
+  « Sombre », il y revient, tant que kyfRev est ouvert. « Sombre » reste dans Paramètres › Apparence et dans la palette de
+  commandes. Un thème déjà choisi à la main ne change pas, le contraste élevé non plus.
 - Schémas, « Simuler une panne » : le bandeau de la simulation passe sous l'en-tête du plan, qui le recouvrait en
   partie.
 - Schémas, zones : le nom d'une zone est un badge posé sur sa bordure, et son fond est plus léger ; rien ne passe

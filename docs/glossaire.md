@@ -129,7 +129,7 @@ Ce glossaire fixe la correspondance. Les **clés JSON du coffre restent celles d
 | Veillée | `Palette`, `ThemeColors`, `Typography` | — | L'identité visuelle de kyfRev : vert forêt et ambre, thème clair « Jour » et sombre « Veillée », polices Atkinson Hyperlegible. |
 | Jeton | `Palette`, `Typography`, `Spacing`, `Radii`, `Elevation`, `Motion` | — | Valeur de référence de l'identité visuelle, écrite à un seul endroit. |
 | Rôle | `ColorRole` | — | Usage d'une couleur (texte, fond, bouton principal…), traduit par chaque thème. |
-| Thème | `ThemeKind` (`Light`, `Dark`, `HighContrast`) | — | Clair, sombre, ou contraste élevé de Windows. |
+| Thème | `ThemeKind` (`Light`, `Dark`, `Slate`, `HighContrast`) | — | Clair, sombre, « Ardoise » (le sombre par défaut), ou contraste élevé de Windows. |
 | Contour de contrôle | `ColorRole.ControlBorder` | — | Bord d'un champ ou d'un bouton, au moins 3:1 sur tous les fonds. |
 | Séparateur | `ColorRole.Divider` | — | Trait décoratif, jamais seul porteur d'une information. |
 | Pastille | `Pill`, `PillKind` | — | Icône et court libellé : fiche, passage, rappel, retard, archivée, à vérifier. |
