@@ -507,6 +507,8 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   qui est mis de côté va dans `.suivi/corbeille/conflits/`.
 
 ### Modifié
+- Contribuer : le dépôt est ouvert à tous. Chacun commite sous sa propre identité, et [CONTRIBUTING.md](CONTRIBUTING.md)
+  dit comment faire, du signalement d'un défaut à la fusion. Des modèles guident les issues et les demandes de fusion.
 - Thème : le sombre que kyfRev prend de lui-même est « Ardoise », et non plus « Sombre ». « Comme Windows » le prend quand
   Windows est en sombre. Depuis le clair, le bouton de thème de la barre de titre y mène aussi ; si vous aviez choisi
   « Sombre », il y revient, tant que kyfRev est ouvert. « Sombre » reste dans Paramètres › Apparence et dans la palette de

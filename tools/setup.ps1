@@ -4,9 +4,10 @@
     Prépare un poste de développement kyfRev.
 
 .DESCRIPTION
-    - identité git du dépôt (KyllianFF) et crochets versionnés dans .githooks ;
+    - crochets versionnés dans .githooks et réglages git du dépôt ;
     - gitleaks, version figée et empreinte SHA-256 vérifiée, dans .tools/ (ignoré par git) ;
     - outils .NET locaux déclarés dans .config/dotnet-tools.json.
+    L'identité git reste celle de la personne qui contribue : le script dit seulement si elle manque.
     Le script peut être relancé sans risque : il ne refait que ce qui manque.
 #>
 [CmdletBinding()]
@@ -24,12 +25,14 @@ function Invoke-Git {
     if ($LASTEXITCODE -ne 0) { throw "git $args a échoué." }
 }
 
-Write-Host 'Identité git et crochets du dépôt...'
-Invoke-Git config user.name 'KyllianFF'
-Invoke-Git config user.email '113480351+KyllianFF@users.noreply.github.com'
+Write-Host 'Crochets et réglages git du dépôt...'
 Invoke-Git config core.hooksPath .githooks
 Invoke-Git config core.autocrlf false
 Invoke-Git config pull.ff only
+
+# Sans Invoke-Git : pour une clé absente, git rend le code 1, et ce n'est pas une erreur ici.
+$nom = git -C $racine config --get user.name
+$courriel = git -C $racine config --get user.email
 
 $dossierGitleaks = Join-Path $racine '.tools\gitleaks'
 $exeGitleaks = Join-Path $dossierGitleaks 'gitleaks.exe'
@@ -61,3 +64,16 @@ finally {
 }
 
 Write-Host 'Poste prêt.'
+
+if (-not ($nom -and $courriel)) {
+    Write-Warning @'
+Votre identité git n'est pas réglée : git demande un nom et un courriel pour valider un commit.
+Les deux sont publics dans l'historique. Pour garder votre courriel privé, prenez l'adresse « noreply » que GitHub
+vous donne dans Settings > Emails, de la forme <numéro>+<compte>@users.noreply.github.com :
+
+    git config user.name 'Votre nom ou pseudonyme'
+    git config user.email '<votre adresse noreply>'
+
+Avec --global, le réglage vaut pour tous vos dépôts.
+'@
+}

@@ -1,0 +1,77 @@
+name: "Signaler un défaut"
+description: "Quelque chose ne marche pas comme prévu dans kyfRev."
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Merci de prendre le temps de le signaler. Cette page est **publique** : ne joignez ni votre coffre, ni une fiche
+        personnelle, ni une capture où se lisent des données personnelles. Un exemple inventé suffit.
+
+        Si c'est une faille de sécurité, n'écrivez rien ici : passez par le
+        [signalement privé](https://github.com/KyllianFF/kyfRev-dotnet/security/advisories/new).
+
+  - type: textarea
+    id: constat
+    attributes:
+      label: "Ce qui se passe"
+      description: "Ce que vous voyez, et ce que vous attendiez à la place. S'il y a un message d'erreur, recopiez-le."
+    validations:
+      required: true
+
+  - type: textarea
+    id: etapes
+    attributes:
+      label: "Comment le reproduire"
+      description: "Les gestes, dans l'ordre. Si cela n'arrive pas à chaque fois, dites-le."
+      placeholder: |
+        1. J'ouvre une fiche en « Écrire »
+        2. Je clique sur…
+        3. …
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: "Version de kyfRev"
+      description: "Elle est dans Paramètres › À propos."
+      placeholder: "1.1.0-beta.5"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: installation
+    attributes:
+      label: "Comment kyfRev est installé"
+      options:
+        - "Avec l'installateur"
+        - "Version portable"
+        - "Compilé depuis le dépôt"
+    validations:
+      required: true
+
+  - type: input
+    id: windows
+    attributes:
+      label: "Version de Windows"
+      description: "Elle est dans les Paramètres de Windows › Système › Informations système."
+      placeholder: "Windows 11 24H2"
+    validations:
+      required: false
+
+  - type: textarea
+    id: complements
+    attributes:
+      label: "Captures et compléments"
+      description: "Le thème et la taille de la fenêtre aident, si le défaut se voit. Relisez chaque capture avant de la joindre."
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: confidentialite
+    attributes:
+      label: "Avant d'envoyer"
+      options:
+        - label: "Je n'ai joint ni mon coffre ni données personnelles."
+          required: true

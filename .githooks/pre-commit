@@ -3,9 +3,11 @@
 set -eu
 
 racine=$(git rev-parse --show-toplevel)
-. "$racine/tools/git/rules.sh"
+# Les règles viennent de l'arbre de ce crochet, pas de la branche ouverte : elle peut être celle d'un inconnu.
+depot=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+. "$depot/tools/git/rules.sh"
 
-gitleaks="$racine/.tools/gitleaks/gitleaks.exe"
+gitleaks="$depot/.tools/gitleaks/gitleaks.exe"
 if [ ! -f "$gitleaks" ]; then
     gitleaks=$(command -v gitleaks || true)
 fi

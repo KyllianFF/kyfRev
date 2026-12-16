@@ -1,9 +1,10 @@
 #!/bin/sh
-# Avant chaque envoi : identité et messages des commits, nom de la branche,
-# et, pour main, uniquement des fusions --no-ff de branches conformes.
+# Avant chaque envoi : nom de la branche et, pour main, uniquement des fusions de branches conformes.
+# L'identité et les co-auteurs n'y sont pas contrôlés : un mainteneur envoie aussi la fusion du travail d'un autre.
 set -eu
 
-racine=$(git rev-parse --show-toplevel)
+# Les règles viennent de l'arbre de ce crochet, pas de la branche ouverte : elle peut être celle d'un inconnu.
+depot=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 zero=0000000000000000000000000000000000000000
 
 while read -r ref_local sha_local ref_distant sha_distant; do
@@ -22,10 +23,9 @@ while read -r ref_local sha_local ref_distant sha_distant; do
         plage="$sha_distant..$sha_local"
     fi
 
-    sh "$racine/tools/git/check-commits.sh" "$plage"
     if [ "$branche" = "main" ]; then
-        sh "$racine/tools/git/check-main-merges.sh" "$plage"
+        sh "$depot/tools/git/check-main-merges.sh" "$plage"
     else
-        sh "$racine/tools/git/check-branch-name.sh" "$branche"
+        sh "$depot/tools/git/check-branch-name.sh" "$branche"
     fi
 done
