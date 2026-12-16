@@ -1,5 +1,9 @@
 using System.IO;
+using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Windows;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
 using System.Windows.Threading;
 using KyfRev.Application;
 using KyfRev.Application.Model;
@@ -107,6 +111,38 @@ internal sealed class TestShell
 
     /// <summary>Exécute ce qui attend sur le fil de l'interface.</summary>
     public static void Flush() => Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.ApplicationIdle, () => { });
+}
+
+/// <summary>
+/// Un bouton sous la souris, ou enfoncé, sans toucher à la vraie souris : c'est son style qui répond, comme à l'écran, et l'essai
+/// lit les couleurs qu'il donne.
+/// </summary>
+internal static class ButtonStates
+{
+    private static readonly DependencyPropertyKey MouseOver = (DependencyPropertyKey)typeof(UIElement).GetField("IsMouseOverPropertyKey", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
+    private static readonly MethodInfo SetIsPressed = typeof(ButtonBase).GetMethod("SetIsPressed", BindingFlags.Instance | BindingFlags.NonPublic)!;
+
+    public static void Hover(ButtonBase button, bool over = true)
+    {
+        button.SetValue(MouseOver, over);
+        TestShell.Flush();
+    }
+
+    public static void Press(ButtonBase button, bool pressed = true)
+    {
+        SetIsPressed.Invoke(button, [pressed]);
+        TestShell.Flush();
+    }
+
+    /// <summary>Le contraste de ce texte sur le fond de ce bouton ; sur celui de la page quand le bouton n'a pas de fond.</summary>
+    public static double Contrast(ButtonBase button, Brush text)
+    {
+        var ground = button.Background is SolidColorBrush { Color.A: byte.MaxValue } own ? own : (SolidColorBrush)button.FindResource("Kyf.Brush.Background");
+        return Token(text).ContrastWith(Token(ground));
+    }
+
+    /// <summary>La couleur d'un pinceau uni, en jeton.</summary>
+    public static TokenColor Token(Brush brush) => ((SolidColorBrush)brush).Color is var color ? new TokenColor(color.A, color.R, color.G, color.B) : default;
 }
 
 /// <summary>Racine du dépôt : le dossier qui contient la solution.</summary>

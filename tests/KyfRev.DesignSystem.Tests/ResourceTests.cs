@@ -16,6 +16,35 @@ namespace KyfRev.DesignSystem.Tests;
 public sealed partial class ResourceTests
 {
     private static readonly string[] UiFaces = ["Bold Italic", "Bold Normal", "Normal Italic", "Normal Normal", "SemiBold Italic", "SemiBold Normal"];
+    private static readonly string[] Islands = ["schema-editor", "visual-editor"];
+
+
+    /// <summary>
+    /// Ce qui prend la couleur principale au premier plan sans être un texte à lire, nommé un par un : tout autre emploi fait
+    /// échouer l'essai, même dans le même fichier.
+    /// </summary>
+    private static readonly string[] MainColorSigns =
+    [
+        // Le chevron d'un dossier du Carnet, une icône.
+        "SheetsPage.xaml : FolderChevron",
+        // « Rev », dans le nom de kyfRev : un logo, pas un texte (WCAG 1.4.3).
+        "Logotype.cs : rev",
+        "OpeningView.cs : rev",
+        // La case cochée d'une tâche, une icône.
+        "DocumentBuilder.cs : box",
+        // Les îlots : une épingle, une flèche, une coche, le dessin d'une tuile.
+        "CarteAccueil.svelte : .epingle",
+        "ListeSchemas.svelte : .epingle",
+        "EditeurTopologie.svelte : .detail-branchement .fleche",
+        "MenuEquipement.svelte : .coche",
+        "Plateau.svelte : .tuile svg.trait",
+        // Sur le plan, des formes : le cadre d'une cible, le fond d'une pastille, le rond d'un numéro, le bout d'un fil.
+        "Canevas.svelte : .equipement.cible .pave",
+        "Canevas.svelte : .pastille-fond rect",
+        "Canevas.svelte : .repere circle",
+        "Canevas.svelte : .accroche-du-fil",
+    ];
+
     private static readonly string[] CodeFaces = ["Normal Normal", "SemiBold Normal"];
     private static readonly string[] Licences = ["OFL-AtkinsonHyperlegibleNext.txt", "OFL-AtkinsonHyperlegibleMono.txt"];
 
@@ -156,6 +185,56 @@ public sealed partial class ResourceTests
         }
     }
 
+    /// <summary>
+    /// Un texte dans la couleur principale prend <c>Kyf.Brush.PrimaryText</c> (dans les îlots, <c>--principale-texte</c>) : en
+    /// « Ardoise », la couleur principale ne se lit pas sur un bouton survolé. Seuls les icônes et les signes la prennent
+    /// (<see cref="MainColorSigns"/>). L'essai lit les sources : il voit les styles, le code et les dessins qui nomment la couleur
+    /// là où ils l'emploient, pas une couleur qui passerait par une constante.
+    /// </summary>
+    [TestMethod]
+    public void No_text_takes_the_main_color_meant_for_lines_and_grounds()
+    {
+        var found = new List<string>();
+        var sources = Islands.Select(tool => Path.Combine(Repository.Root, "tools", tool, "src"))
+            .Prepend(Path.Combine(Repository.Root, "src"))
+            .SelectMany(folder => Directory.EnumerateFiles(folder, "*.*", SearchOption.AllDirectories))
+            .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal) && !file.Contains($"{Path.DirectorySeparatorChar}Web{Path.DirectorySeparatorChar}", StringComparison.Ordinal));
+        foreach (var file in sources)
+        {
+            var name = Path.GetFileName(file);
+            found.AddRange((Path.GetExtension(file) switch
+            {
+                ".xaml" => InXaml(File.ReadAllText(file)),
+                ".cs" => PrimaryInCode().Matches(File.ReadAllText(file)).Select(match => match.Groups["target"] is { Success: true, Value: var target } ? target : match.Value),
+                ".svelte" or ".css" => InStyles(File.ReadAllText(file)),
+                ".ts" when !name.EndsWith(".test.ts", StringComparison.Ordinal) => PrimaryFill().Matches(File.ReadAllText(file)).Select(match => match.Value),
+                _ => [],
+            }).Select(place => $"{name} : {place}"));
+        }
+        var texts = found.Except(MainColorSigns).ToList();
+        Assert.IsEmpty(texts, string.Join('\n', texts));
+        // Une exception qui ne sert plus en couvrirait une autre, plus tard, sans qu'on le voie.
+        var unused = MainColorSigns.Except(found).ToList();
+        Assert.IsEmpty(unused, string.Join('\n', unused));
+        Assert.HasCount(MainColorSigns.Length, found, "une exception vaut pour un seul endroit");
+
+        static IEnumerable<string> InXaml(string text) =>
+        [
+            .. PrimaryElement().Matches(text)
+                .Where(match => match.Groups["tag"].Value != "kyf:Icon" && !match.Value.Contains("Kyf.Font.Icons", StringComparison.Ordinal))
+                .Select(match => $"<{match.Groups["tag"].Value}>"),
+            // Par un style ou un déclencheur : le nom du style où il est écrit.
+            .. PrimarySetter().Matches(text).Select(match => ResourceName().Matches(text[..match.Index]).LastOrDefault()?.Groups["key"].Value ?? "un style sans nom"),
+        ];
+
+        // La couleur d'un texte, et le remplissage d'un texte SVG : les formes remplies sont nommées dans les exceptions.
+        static IEnumerable<string> InStyles(string text) =>
+        [
+            .. PrimaryRule().Matches(text).SelectMany(match => StyleComment().Replace(match.Groups["selector"].Value, string.Empty).Split(',', StringSplitOptions.TrimEntries)),
+            .. PrimaryFill().Matches(text).Select(match => match.Value),
+        ];
+    }
+
     [TestMethod]
     public void The_design_system_depends_on_no_other_layer()
     {
@@ -165,6 +244,29 @@ public sealed partial class ResourceTests
 
     [GeneratedRegex(@"\{(?:Dynamic|Static)Resource (?<key>Kyf\.[A-Za-z.]+)\}")]
     private static partial Regex ResourceReference();
+
+    [GeneratedRegex(@"<(?<tag>[\w:.]+)[^<>]*Foreground=""\{DynamicResource Kyf\.Brush\.Primary\}""[^<>]*>")]
+    private static partial Regex PrimaryElement();
+
+    [GeneratedRegex(@"Property=""(?:TextElement\.)?Foreground"" Value=""\{DynamicResource Kyf\.Brush\.Primary\}""")]
+    private static partial Regex PrimarySetter();
+
+    [GeneratedRegex(@"x:Key=""(?<key>[^""]+)""")]
+    private static partial Regex ResourceName();
+
+    /// <summary>Le premier plan d'un élément, en C# : par <c>SetResourceReference</c>, ou affecté.</summary>
+    [GeneratedRegex(@"(?:(?<target>\w+)\.SetResourceReference\(\s*)?[\w.]*\bForeground(?:Property)?\b[^;{}]*?(?:""Kyf\.Brush\.Primary""|ColorRole\.Primary\b)")]
+    private static partial Regex PrimaryInCode();
+
+    [GeneratedRegex(@"(?<selector>[^{};]+)\{[^{}]*(?<![-\w])(?:color|fill):\s*var\(--principale\)")]
+    private static partial Regex PrimaryRule();
+
+    [GeneratedRegex(@"/\*.*?\*/", RegexOptions.Singleline)]
+    private static partial Regex StyleComment();
+
+    /// <summary>Un remplissage écrit dans un dessin (<c>dessin.ts</c>) ou dans une balise : aucune forme ne s'y remplit ainsi, ce serait un texte.</summary>
+    [GeneratedRegex(@"(?<![-\w])fill=""(?:\$\{PRINCIPALE\}|var\(--principale[,)])")]
+    private static partial Regex PrimaryFill();
 
     [GeneratedRegex(@"#[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?\b")]
     private static partial Regex HexColor();

@@ -252,7 +252,7 @@
               </StackPanel>
             </Button>
             <!-- En séance : la suite, que la séance prend seule après un instant. -->
-            <Button x:Name="NextButton" Command="{Binding GoNext}" Foreground="{DynamicResource Kyf.Brush.Primary}" BorderBrush="{DynamicResource Kyf.Brush.Primary}"
+            <Button x:Name="NextButton" Command="{Binding GoNext}" Foreground="{DynamicResource Kyf.Brush.PrimaryText}" BorderBrush="{DynamicResource Kyf.Brush.Primary}"
                     FontWeight="SemiBold" MinHeight="44" HorizontalAlignment="Stretch" kyf:Transitions.SwappedIn="{Binding ShowsNextButton}"
                     AutomationProperties.Name="{Binding DoneLabel}" AutomationProperties.HelpText="{x:Static pages:SessionText.Stay}">
               <StackPanel Orientation="Horizontal">

@@ -103,7 +103,10 @@ const SECONDAIRE = "var(--texte-secondaire, #5d566d)";
 const SURFACE = "var(--surface, #ffffff)";
 const BORDURE = "var(--bordure, #dedae8)";
 const FOND = "var(--fond, #ffffff)";
-const PRINCIPALE = "var(--principale, #2e6a4e)";
+const PRINCIPALE_CLAIRE = "#2e6a4e";
+const PRINCIPALE = `var(--principale, ${PRINCIPALE_CLAIRE})`;
+/** Un texte dans la couleur principale : en « Ardoise », une nuance plus claire, qui se lit. */
+const PRINCIPALE_TEXTE = `var(--principale-texte, ${PRINCIPALE_CLAIRE})`;
 const AVERTISSEMENT = "var(--avertissement, #b45309)";
 
 /** Échappe un texte pour du SVG (contenu ou attribut). */
@@ -2790,7 +2793,7 @@ export function dessinerRenvoi(r: Renvoi): string {
     `<g data-renvoi="${echapper(r.lien.id)}">`,
     `<line x1="${debut.x.toFixed(1)}" y1="${debut.y.toFixed(1)}" x2="${fin.x.toFixed(1)}" y2="${fin.y.toFixed(1)}" stroke="${PRINCIPALE}" stroke-width="1.6" stroke-dasharray="5 4" stroke-linecap="round"/>`,
     `<rect x="${b.x0.toFixed(1)}" y="${b.y0.toFixed(1)}" width="${r.largeur.toFixed(1)}" height="${r.hauteur.toFixed(1)}" rx="${(r.hauteur / 2).toFixed(1)}" fill="${SURFACE}" stroke="${PRINCIPALE}" stroke-width="1.4" stroke-dasharray="4 3"/>`,
-    texteSvg(r.centre.x, r.centre.y + 3.8, r.texte, `text-anchor="middle" fill="${PRINCIPALE}" font-size="10.5" font-weight="600"`),
+    texteSvg(r.centre.x, r.centre.y + 3.8, r.texte, `text-anchor="middle" fill="${PRINCIPALE_TEXTE}" font-size="10.5" font-weight="600"`),
     "</g>",
   ].join("");
 }

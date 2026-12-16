@@ -12,7 +12,7 @@
       <Border Background="{DynamicResource Kyf.Brush.Surface}" BorderBrush="{DynamicResource Kyf.Brush.Divider}" BorderThickness="1" CornerRadius="{DynamicResource Kyf.Radius.Control}"
               Padding="12,10" Margin="0,0,0,8" AutomationProperties.Name="{Binding KindLabel}">
         <StackPanel>
-          <TextBlock Text="{Binding KindLabel}" Style="{DynamicResource Kyf.Text.Caption}" Foreground="{DynamicResource Kyf.Brush.Primary}" FontWeight="SemiBold" Margin="0,0,0,6" />
+          <TextBlock Text="{Binding KindLabel}" Style="{DynamicResource Kyf.Text.Caption}" Foreground="{DynamicResource Kyf.Brush.PrimaryText}" FontWeight="SemiBold" Margin="0,0,0,6" />
           <!-- Acceptée : une ligne, et « Annuler » tant que c'est le dernier geste. -->
           <DockPanel Visibility="{Binding IsAccepted, Converter={StaticResource Visible}}">
             <Button DockPanel.Dock="Right" Content="{x:Static pages:AssistantText.Undo}" Style="{DynamicResource Kyf.Button.Subtle}"

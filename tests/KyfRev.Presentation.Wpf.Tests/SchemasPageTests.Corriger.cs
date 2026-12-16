@@ -126,6 +126,69 @@ public sealed partial class SchemasPageTests
         scene.Picture($"schemas-corriger-etroit-{suffix}");
     }
 
+    /// <summary>
+    /// Les câbles dont parle la carte survolée ressortent : leur trait est plein, de la couleur principale et plus épais. Le halo
+    /// du câble choisi, lui, reste un voile sous son trait ; les deux ne se mélangent pas, même sur un câble choisi et désigné.
+    /// </summary>
+    [EngineTest]
+    [DataRow(ThemeKind.Light, "clair")]
+    [DataRow(ThemeKind.Dark, "sombre")]
+    [DataRow(ThemeKind.Slate, "ardoise")]
+    public void The_links_a_review_card_points_at_stand_out(ThemeKind theme, string suffix)
+    {
+        using var scene = new IslandScene(SalleACorriger(), theme: theme);
+        OpenInAdvancedMode(scene);
+        scene.Script("document.querySelector('[data-outil=revue]').click()");
+        const string card = "[...document.querySelectorAll('[data-revue] ol.points li[data-cle]')].find((li) => li.querySelector('.texte').textContent.includes('4 liens'))";
+        const string links = "[...document.querySelectorAll('svg.canevas g.lien.halo')]";
+        scene.WaitFor(card + " !== undefined");
+        // Le volet ouvert couvre le bord du plan : « Tout voir » (0) le cadre à côté de lui, les quatre câbles en vue.
+        PressOnPlan(scene, "0");
+        LetThePlanRest(scene);
+        var before = TextOf(scene, "getComputedStyle(document.querySelector('svg.canevas g.lien[data-id=l_5] > .trait')).strokeWidth");
+        scene.Script(card + ".dispatchEvent(new PointerEvent('pointerenter'))");
+        scene.WaitFor(links + ".length === 4");
+        scene.WaitFor("document.getAnimations().length === 0");
+        scene.Picture($"schemas-cables-designes-{suffix}");
+
+        Assert.AreEqual("1", TextOf(scene, $"[...new Set({links}.flatMap((g) => [...g.querySelectorAll(':scope > .trait')]).map((t) => getComputedStyle(t).strokeOpacity))].join('|')"), "le trait d'un câble désigné est plein");
+        Assert.AreEqual("1", TextOf(scene, $"[...new Set({links}.flatMap((g) => [...g.querySelectorAll(':scope > .trait')]).map((t) => getComputedStyle(t).opacity))].join('|')"));
+        Assert.AreEqual("true", scene.Script("(() => { const p = document.createElement('i'); p.style.color = 'var(--principale)'; document.body.append(p); const voulue = getComputedStyle(p).color; p.remove(); return " + links + ".every((g) => getComputedStyle(g.querySelector(':scope > .trait')).stroke === voulue); })()"), "de la couleur principale");
+        Assert.AreNotEqual(before, TextOf(scene, "getComputedStyle(document.querySelector('svg.canevas g.lien[data-id=l_5] > .trait')).strokeWidth"), "et plus épais");
+        // Rien du voile ne passe à ses autres morceaux : ses bouts se prennent toujours, et leur contour est plein.
+        Assert.AreEqual("1", TextOf(scene, $"[...new Set({links}.flatMap((g) => [...g.querySelectorAll('.pastille-bout')]).map((t) => getComputedStyle(t).strokeOpacity))].join('|')"));
+        Assert.AreEqual("0", scene.Script($"{links}.filter((g) => getComputedStyle(g).pointerEvents === 'none').length"));
+
+        // Choisi en plus d'être désigné : son voile est dessous, à part, et son trait reste plein.
+        scene.Script("(() => { const g = document.querySelector('svg.canevas g.lien[data-id=l_5]'); g.focus(); g.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true })); })()");
+        scene.WaitFor("document.querySelector('svg.canevas g.lien.choisi[data-id=l_5]') !== null");
+        scene.Script("[...document.querySelectorAll('[data-revue] ol.points li[data-cle]')].find((li) => li.querySelector('.texte').textContent.includes('4 liens'))?.dispatchEvent(new PointerEvent('pointerenter'))");
+        scene.WaitFor("document.querySelector('svg.canevas g.lien.halo.choisi[data-id=l_5]') !== null");
+        Assert.AreEqual("0.35|1", TextOf(scene, "(() => { const g = document.querySelector('svg.canevas g.lien[data-id=l_5]'); const voile = g.firstElementChild.tagName === 'title' ? g.children[1] : g.children[0]; return getComputedStyle(voile).strokeOpacity + '|' + getComputedStyle(g.querySelector(':scope > .trait')).strokeOpacity; })()"));
+
+        // Un autre objet choisi sur le plan : le reste s'estompe autour de lui, pas ce que la carte désigne.
+        scene.Script("(() => { const e = document.querySelector('svg.canevas g.equipement[data-id=net]'); e.focus(); e.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true })); })()");
+        scene.WaitFor("document.querySelector('svg.canevas.foyer g.equipement.choisi[data-id=net]') !== null && document.querySelector('svg.canevas g.lien.choisi') === null");
+        // L'opacité telle qu'on la voit : celle de l'élément et de tout ce qui le porte.
+        string Seen(string elements) => TextOf(scene, "[...new Set(" + elements + ".map((e) => { let o = 1; for (let p = e; p && p.tagName !== 'svg'; p = p.parentElement) o *= Number(getComputedStyle(p).opacity); return o.toFixed(2); }))].join('|')");
+        scene.Script(card + ".dispatchEvent(new PointerEvent('pointerenter'))");
+        scene.WaitFor(links + ".length === 4");
+        scene.WaitFor("document.getAnimations().length === 0");
+        LetThePlanRest(scene);
+        scene.Picture($"schemas-cables-designes-autre-choisi-{suffix}");
+        Assert.AreEqual("1.00", Seen(links + ".flatMap((g) => [...g.querySelectorAll(':scope > .trait')])"), "un câble désigné reste plein quand un autre objet est choisi");
+        Assert.AreEqual("0.25", Seen("[...document.querySelectorAll('svg.canevas g.lien:not(.halo):not(.vif) > .trait')]"), "les autres s'estompent toujours");
+        scene.Script(card + ".dispatchEvent(new PointerEvent('pointerleave'))");
+
+        // Les équipements désignés aussi : leur dessin et leur nom, pas leur cadre seul.
+        scene.Script(card.Replace("4 liens", "2 machines", StringComparison.Ordinal) + ".dispatchEvent(new PointerEvent('pointerenter'))");
+        scene.WaitFor("document.querySelectorAll('svg.canevas rect.aura').length === 2");
+        scene.WaitFor("document.getAnimations().length === 0");
+        scene.Picture($"schemas-machines-designees-autre-choisi-{suffix}");
+        Assert.AreEqual("1.00", Seen("[...document.querySelectorAll('svg.canevas g.equipement[data-id=vm1], svg.canevas g.equipement[data-id=vm2]')]"), "une machine désignée se lit comme les câbles désignés");
+        Assert.AreEqual("0.25", Seen("[...document.querySelectorAll('svg.canevas g.equipement')].filter((e) => !['vm1', 'vm2'].includes(e.dataset.id) && !e.matches('.vif'))"));
+    }
+
     /// <summary>La Revue en « Ardoise » (56A) : les corrections en bordure fine, « Appliquer » seul plein quand une correction est ouverte.</summary>
     [EngineTest]
     public void In_slate_the_review_keeps_a_single_filled_button()

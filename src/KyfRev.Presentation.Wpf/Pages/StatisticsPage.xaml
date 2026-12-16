@@ -619,7 +619,7 @@
                 </DockPanel>
               </Border>
               <DockPanel Margin="0,10,0,0" Visibility="{Binding HasSurprised, Converter={StaticResource Visible}}">
-                <Button x:Name="SurprisedButton" DockPanel.Dock="Right" Style="{DynamicResource Kyf.Button.Subtle}" Foreground="{DynamicResource Kyf.Brush.Primary}" FontWeight="SemiBold"
+                <Button x:Name="SurprisedButton" DockPanel.Dock="Right" Style="{DynamicResource Kyf.Button.Subtle}" Foreground="{DynamicResource Kyf.Brush.PrimaryText}" FontWeight="SemiBold"
                         Padding="4,0" MinHeight="32" Content="{Binding SeeLabel}" Command="{Binding ToggleSurprisedCommand}" ToolTip="{x:Static pages:ConfidenceText.SeeHelp}"
                         AutomationProperties.HelpText="{x:Static pages:ConfidenceText.SeeHelp}" />
                 <TextBlock x:Name="SurprisedText" Style="{DynamicResource Kyf.Text.Body}" TextWrapping="Wrap" VerticalAlignment="Center"><Run Text="{x:Static pages:ConfidenceText.SureButForgottenLabel}" /><Run Text="{Binding SurprisedText, Mode=OneWay}" FontWeight="SemiBold" /></TextBlock>
@@ -647,7 +647,7 @@
               <WrapPanel x:Name="ResistHeaderRight" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0">
                 <TextBlock x:Name="ThresholdText" Text="{Binding Resisting.ThresholdText}" Style="{DynamicResource Kyf.Text.Secondary}" VerticalAlignment="Center" />
                 <TextBlock Text=" · " Style="{DynamicResource Kyf.Text.Secondary}" VerticalAlignment="Center" />
-                <Button x:Name="ResistSettings" Style="{DynamicResource Kyf.Button.Subtle}" Content="{x:Static pages:ResistanceText.Settings}" Foreground="{DynamicResource Kyf.Brush.Primary}" FontWeight="SemiBold"
+                <Button x:Name="ResistSettings" Style="{DynamicResource Kyf.Button.Subtle}" Content="{x:Static pages:ResistanceText.Settings}" Foreground="{DynamicResource Kyf.Brush.PrimaryText}" FontWeight="SemiBold"
                         Padding="4,0" MinHeight="32" Command="{Binding Resisting.SettingsCommand}" ToolTip="{x:Static pages:ResistanceText.SettingsHelp}" AutomationProperties.HelpText="{x:Static pages:ResistanceText.SettingsHelp}" />
               </WrapPanel>
               <StackPanel Orientation="Horizontal" VerticalAlignment="Center">

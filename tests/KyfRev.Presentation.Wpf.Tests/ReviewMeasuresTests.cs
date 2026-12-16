@@ -58,6 +58,42 @@ public sealed class ReviewMeasuresTests
         }
     }
 
+    /// <summary>« Régler », un bouton discret écrit dans la couleur principale : il se lit en « Ardoise » au repos, sous la souris et enfoncé.</summary>
+    [STATestMethod]
+    public void The_quiet_buttons_of_the_statistics_read_in_slate()
+    {
+        using var ui = new UiThread();
+        using var vaults = new TestVaults(AppMode.Development);
+        var page = new StatisticsPageViewModel(vaults.App.Reminders);
+        page.Show(StatisticsSample());
+        page.ShowMeasures(Measures());
+        var (window, frame) = Show(page, 1440, dark: true);
+        try
+        {
+            window.Resources.MergedDictionaries[0] = new DesignResources(ThemeKind.Slate, reducedMotion: true).Dictionary;
+            TestShell.Flush();
+            var settings = Named<Button>(window, "ResistSettings");
+            settings.BringIntoView();
+            TestShell.Flush();
+            double Measure(string state)
+            {
+                frame.Capture($"regler-ardoise-{state}");
+                return ButtonStates.Contrast(settings, settings.Foreground);
+            }
+
+            var resting = Measure("repos");
+            ButtonStates.Hover(settings);
+            var hovered = Measure("survol");
+            ButtonStates.Press(settings);
+            var pressed = Measure("enfonce");
+            Assert.IsTrue(Math.Min(resting, Math.Min(hovered, pressed)) >= ContrastRequirements.Text, $"au repos {resting:0.00}, sous la souris {hovered:0.00}, enfoncé {pressed:0.00}");
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     [STATestMethod]
     [DataRow(1440, false, "decouper-1440-clair")]
     [DataRow(470, true, "decouper-470-sombre")]

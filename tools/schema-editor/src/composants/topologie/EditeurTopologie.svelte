@@ -4334,7 +4334,7 @@
   }
 
   .b-ajouter {
-    color: var(--principale);
+    color: var(--principale-texte);
     font-weight: 600;
   }
 

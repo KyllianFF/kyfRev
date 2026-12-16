@@ -363,7 +363,7 @@
     display: flex;
     align-items: flex-start;
     gap: 7px;
-    color: var(--principale);
+    color: var(--principale-texte);
   }
 
   .faite :global(svg) {

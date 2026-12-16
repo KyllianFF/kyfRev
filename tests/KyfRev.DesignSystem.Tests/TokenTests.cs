@@ -9,6 +9,75 @@ namespace KyfRev.DesignSystem.Tests;
 [TestClass]
 public sealed class TokenTests
 {
+    /// <summary>Chaque rôle en « Clair », puis en « Sombre », tels que validés : retoucher « Ardoise » n'y change rien.</summary>
+    private const string LightAndDark = """
+        Background #edefe9 #191714
+        Surface #fafbf7 #24211c
+        SurfaceAlt #e3e8e0 #2e2a24
+        Divider #d3d9d0 #38332b
+        Hairline #1a1d2822 #1aefe9dc
+        ControlBorder #77837a #877e70
+        Text #1d2822 #efe9dc
+        TextSecondary #4f5c54 #b4ab9b
+        Primary #2e6a4e #86c7a1
+        PrimaryHover #234f3b #c1daca
+        PrimaryPressed #2a3a30 #dde8df
+        OnPrimary #ffffff #13201a
+        PrimaryText #2e6a4e #86c7a1
+        Link #2e6a4e #86c7a1
+        Focus #2e6a4e #86c7a1
+        MarkerSheet #2e6a4e #86c7a1
+        MarkerPassage #93540f #eba458
+        MarkerReminder #4f5c54 #b4ab9b
+        PillSheetBackground #dde8df #2a3a30
+        PillSheetText #234f3b #dde8df
+        PillPassageBackground #f4e8d6 #3a2e1f
+        PillPassageText #6b3d0c #f4e8d6
+        PillReminderBackground #e3e8e0 #2e2a24
+        PillReminderText #1d2822 #efe9dc
+        Selection #c1daca #234f3b
+        OnSelection #1d2822 #efe9dc
+        Highlight #f0d3a8 #6b3d0c
+        HighlightActive #eba458 #93540f
+        OnHighlight #1d2822 #efe9dc
+        NavigationActiveBackground #dde8df #2a3a30
+        NavigationActiveText #1d2822 #efe9dc
+        Critical #a33a2b #f0a090
+        CriticalBackground #f8e4df #3b2420
+        Warning #93540f #eba458
+        WarningBackground #f4e8d6 #3a2e1f
+        Success #2e6a4e #86c7a1
+        SuccessBackground #dde8df #2a3a30
+        Info #234f3b #dde8df
+        InfoBackground #dde8df #2a3a30
+        CodeKeyword #2e6a4e #86c7a1
+        CodeString #6b3d0c #f0d3a8
+        CodeNumber #1f5f99 #8fbce8
+        CodeTitle #6a3f9e #c4a8ea
+        Scrim #731d2822 #99000000
+        TableSoberBand #edefe9 #191714
+        TableForestHeader #2e6a4e #86c7a1
+        TableForestHeaderText #ffffff #13201a
+        TableForestBand #eef5ef #28322b
+        TableForestLine #c1daca #3d5446
+        TableAmberHeader #93540f #eba458
+        TableAmberHeaderText #ffffff #1d1a14
+        TableAmberBand #fbf3e6 #30291e
+        TableAmberLine #f0d3a8 #5c4426
+        TableSlateHeader #1f5f99 #8fbce8
+        TableSlateHeaderText #ffffff #12202e
+        TableSlateBand #ecf2f8 #232a31
+        TableSlateLine #c9d8e8 #37495b
+        TablePlumHeader #6a3f9e #c4a8ea
+        TablePlumHeaderText #ffffff #1e1430
+        TablePlumBand #f4eefa #2b2533
+        TablePlumLine #ddd0ec #4a3d5c
+        TableInkHeader #1d2822 #efe9dc
+        TableInkHeaderText #ffffff #191714
+        TableInkBand #e3e8e0 #2e2a24
+        TableInkLine #1d2822 #efe9dc
+        """;
+
     [TestMethod]
     [DataRow(ThemeKind.Light)]
     [DataRow(ThemeKind.Dark)]
@@ -96,12 +165,53 @@ public sealed class TokenTests
     {
         var colors = ThemeColors.For(theme);
         CollectionAssert.AreEquivalent(Enum.GetValues<ColorRole>(), colors.Keys.ToList());
-        var failures = ContrastRequirements.All
+        var failures = ContrastRequirements.All.Concat(ContrastRequirements.OwnThemes)
             .Select(pair => (pair, ratio: colors[pair.Foreground].ContrastWith(colors[pair.Background])))
             .Where(check => check.ratio < check.pair.Minimum)
             .Select(check => $"{check.pair.Foreground} sur {check.pair.Background} : {check.ratio:0.00} < {check.pair.Minimum}")
             .ToList();
         Assert.IsEmpty(failures, string.Join('\n', failures));
+    }
+
+    [TestMethod]
+    public void The_light_and_dark_themes_keep_every_color()
+    {
+        var (light, dark) = (ThemeColors.For(ThemeKind.Light), ThemeColors.For(ThemeKind.Dark));
+        var written = Enum.GetValues<ColorRole>().Select(role => $"{role} {light[role]} {dark[role]}");
+        Assert.AreEqual(LightAndDark.ReplaceLineEndings("\n"), string.Join('\n', written));
+    }
+
+    [TestMethod]
+    public void A_text_in_the_main_color_is_the_main_color_but_in_slate_where_it_gets_lighter()
+    {
+        foreach (var theme in new[] { ThemeKind.Light, ThemeKind.Dark })
+        {
+            Assert.AreEqual(ThemeColors.For(theme)[ColorRole.Primary], ThemeColors.For(theme)[ColorRole.PrimaryText], theme.ToString());
+        }
+        Assert.AreEqual(ThemeColors.HighContrast(ColorRole.Primary), ThemeColors.HighContrast(ColorRole.PrimaryText), "en contraste élevé aussi : la mise en évidence, pas la couleur des liens");
+        var slate = ThemeColors.For(ThemeKind.Slate);
+        Assert.AreEqual(Palette.Sapphire[200], slate[ColorRole.PrimaryText]);
+        Assert.AreEqual(Palette.Sapphire[300], slate[ColorRole.Primary], "les traits et les fonds ne changent pas");
+        // Un bouton discret enfoncé a le fond des séparateurs.
+        Assert.IsGreaterThanOrEqualTo(ContrastRequirements.Text, slate[ColorRole.PrimaryText].ContrastWith(slate[ColorRole.Divider]));
+    }
+
+    [TestMethod]
+    public void In_slate_the_ink_table_takes_the_neutrals_and_the_numbers_leave_the_blue_of_the_keywords()
+    {
+        var slate = ThemeColors.For(ThemeKind.Slate);
+        Assert.AreEqual(slate[ColorRole.Text], slate[ColorRole.TableInkHeader]);
+        Assert.AreEqual(slate[ColorRole.Background], slate[ColorRole.TableInkHeaderText]);
+        Assert.AreEqual(slate[ColorRole.SurfaceAlt], slate[ColorRole.TableInkBand]);
+        Assert.AreEqual(slate[ColorRole.Text], slate[ColorRole.TableInkLine]);
+        Assert.AreEqual(ThemeColors.For(ThemeKind.Dark)[ColorRole.TableForestHeader], slate[ColorRole.TableForestHeader], "les autres tableaux gardent leurs couleurs du sombre");
+
+        ColorRole[] code = [ColorRole.CodeKeyword, ColorRole.CodeString, ColorRole.CodeNumber, ColorRole.CodeTitle];
+        foreach (var (first, second) in code.SelectMany((role, rank) => code.Skip(rank + 1).Select(other => (role, other))))
+        {
+            var (a, b) = (slate[first], slate[second]);
+            Assert.IsGreaterThan(100, Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B), $"{first} et {second} se confondent.");
+        }
     }
 
     [TestMethod]
