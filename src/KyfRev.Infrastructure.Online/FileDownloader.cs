@@ -43,7 +43,7 @@ public sealed class FileDownloader : IFileDownloader, IDisposable
         _handler = handler ?? OnlineReader.Handler();
         _client = new HttpClient(_handler, disposeHandler: true) { Timeout = Timeout.InfiniteTimeSpan };
         _client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("kyfRev", version));
-        _client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("(https://github.com/KyllianFF/kyfRev-dotnet)"));
+        _client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("(https://github.com/KyllianFF/kyfRev)"));
         _client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/octet-stream"));
         _stall = stall;
     }

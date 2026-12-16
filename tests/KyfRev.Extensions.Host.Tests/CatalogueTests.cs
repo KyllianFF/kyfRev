@@ -141,7 +141,7 @@ public sealed class CatalogueTests
         var first = await scene.Reader.ReadAsync(CancellationToken.None);
         Assert.IsTrue(first.Succeeded, first.Error);
         Assert.AreEqual(4, scene.Library.CatalogueNumber);
-        Assert.AreEqual("https://raw.githubusercontent.com/KyllianFF/kyfRev-dotnet/main/catalogue/catalogue.json", scene.Online.Asked[0]);
+        Assert.AreEqual("https://raw.githubusercontent.com/KyllianFF/kyfRev/main/catalogue/catalogue.json", scene.Online.Asked[0]);
 
         scene.Publish(3);
         StringAssert.Contains((await scene.Reader.ReadAsync(CancellationToken.None)).Error, "plus ancien", StringComparison.Ordinal);
@@ -306,7 +306,7 @@ public sealed class CatalogueTests
             {
                 throw new Unreachable();
             }
-            var path = address.AbsolutePath["/KyllianFF/kyfRev-dotnet/main/".Length..];
+            var path = address.AbsolutePath["/KyllianFF/kyfRev/main/".Length..];
             if (path == "catalogue/catalogue.json")
             {
                 return Catalogue;

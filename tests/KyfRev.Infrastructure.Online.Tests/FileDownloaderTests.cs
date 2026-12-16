@@ -11,7 +11,7 @@ namespace KyfRev.Infrastructure.Online.Tests;
 [TestClass]
 public sealed class FileDownloaderTests
 {
-    private static readonly Uri Release = new("https://github.com/KyllianFF/kyfRev-dotnet/releases/download/v1.2.0/kyfRev-1.2.0-installation.exe");
+    private static readonly Uri Release = new("https://github.com/KyllianFF/kyfRev/releases/download/v1.2.0/kyfRev-1.2.0-installation.exe");
 
     private static readonly Uri Storage = new("https://release-assets.githubusercontent.com/github-production-release-asset/1/abc?sig=x");
 
@@ -32,14 +32,14 @@ public sealed class FileDownloaderTests
 
         CollectionAssert.AreEqual(Content, await File.ReadAllBytesAsync(destination, TestContext.CancellationToken));
         CollectionAssert.AreEqual(new[] { Release, Storage }, server.Requests.Select(request => request.RequestUri).ToArray());
-        Assert.AreEqual("kyfRev/1.2.3 (https://github.com/KyllianFF/kyfRev-dotnet)", server.Requests[0].Headers.UserAgent.ToString());
+        Assert.AreEqual("kyfRev/1.2.3 (https://github.com/KyllianFF/kyfRev)", server.Requests[0].Headers.UserAgent.ToString());
         Assert.AreEqual("application/octet-stream", server.Requests[0].Headers.Accept.Single().MediaType);
         Assert.AreEqual(Content.Length, seen[^1]);
         Assert.IsFalse(File.Exists(destination + ".partiel"));
     }
 
     [TestMethod]
-    [DataRow("http://github.com/KyllianFF/kyfRev-dotnet/releases/download/v1/a.exe", "Adresse refusée : « http://github.com/KyllianFF/kyfRev-dotnet/releases/download/v1/a.exe » n'est pas en HTTPS.")]
+    [DataRow("http://github.com/KyllianFF/kyfRev/releases/download/v1/a.exe", "Adresse refusée : « http://github.com/KyllianFF/kyfRev/releases/download/v1/a.exe » n'est pas en HTTPS.")]
     [DataRow("https://exemple.org/kyfRev.exe", "Adresse refusée : exemple.org n'est pas un hôte des versions publiées de kyfRev.")]
     public async Task Only_the_hosts_of_published_versions_are_asked(string address, string message)
     {
