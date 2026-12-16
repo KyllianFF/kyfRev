@@ -14,7 +14,7 @@ Le projet est en français : l'interface, la documentation et les messages de co
 
 ## Signaler un défaut ou proposer une idée
 
-[Ouvrez une issue](https://github.com/KyllianFF/kyfRev-dotnet/issues/new/choose) : un modèle vous guide pour chaque cas.
+[Ouvrez une issue](https://github.com/KyllianFF/kyfRev/issues/new/choose) : un modèle vous guide pour chaque cas.
 Les issues sont publiques : n'y joignez ni votre coffre, ni une fiche personnelle.
 
 **Pour tout changement visible ou important, commencez par une issue**, avant d'écrire du code. L'apparence de kyfRev se
@@ -36,9 +36,9 @@ celui des schémas (`tools/schema-editor`).
 2. Clonez-la, puis préparez-la :
 
    ```powershell
-   git clone https://github.com/<votre-compte>/kyfRev-dotnet.git
-   cd kyfRev-dotnet
-   git remote add upstream https://github.com/KyllianFF/kyfRev-dotnet.git
+   git clone https://github.com/<votre-compte>/kyfRev.git
+   cd kyfRev
+   git remote add upstream https://github.com/KyllianFF/kyfRev.git
    pwsh tools/setup.ps1
    ```
 
@@ -143,7 +143,7 @@ Une modification du domaine (`src/KyfRev.Domain`) garde en plus un score de muta
 git push -u origin fix/mon-sujet
 ```
 
-Ouvrez ensuite la demande sur GitHub, vers la branche `main` de `KyllianFF/kyfRev-dotnet`, et remplissez le modèle : ce qui
+Ouvrez ensuite la demande sur GitHub, vers la branche `main` de `KyllianFF/kyfRev`, et remplissez le modèle : ce qui
 change et pourquoi, l'issue liée, ce que vous avez vérifié et ce que vous n'avez pas pu vérifier. Joignez des captures si
 cela se voit.
 

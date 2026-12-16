@@ -9,7 +9,7 @@ body:
         personnelle, ni une capture où se lisent des données personnelles. Un exemple inventé suffit.
 
         Si c'est une faille de sécurité, n'écrivez rien ici : passez par le
-        [signalement privé](https://github.com/KyllianFF/kyfRev-dotnet/security/advisories/new).
+        [signalement privé](https://github.com/KyllianFF/kyfRev/security/advisories/new).
 
   - type: textarea
     id: constat
