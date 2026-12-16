@@ -340,7 +340,7 @@ public sealed class SessionTests
                 var picture = Named<Image>(view, "Leaving");
                 Assert.AreEqual(item.ActualWidth, picture.Width, 0.5);
                 Assert.AreEqual(height, picture.Height, 0.5);
-                UiThread.Until(() => view.Slides == 1);
+                UiThread.AsSoonAs(() => view.Slides == 1);
                 Assert.IsInstanceOfType<TranslateTransform>(picture.RenderTransform, "elle glisse en partant");
                 var moving = view.MovingParts().Parts;
                 Assert.IsTrue(moving.Any(part => part.RenderTransform is TranslateTransform), "la suivante arrive de côté");

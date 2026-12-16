@@ -131,7 +131,7 @@ public sealed class SheetOpeningTests
 
             // Fermé puis rouvert à la main : il glisse comme avant.
             scene.Page.IsOutlineOn = false;
-            UiThread.Until(() =>
+            UiThread.AsSoonAs(() =>
             {
                 slid |= pane.Clip is RectangleGeometry;
                 return pane.Visibility == Visibility.Collapsed;
@@ -139,7 +139,7 @@ public sealed class SheetOpeningTests
             Assert.IsTrue(slid, "refermé à la main, il glisse");
             slid = false;
             scene.Page.IsOutlineOn = true;
-            UiThread.Until(() =>
+            UiThread.AsSoonAs(() =>
             {
                 slid |= pane.Clip is RectangleGeometry;
                 return slid && pane.Clip is null;
@@ -165,7 +165,7 @@ public sealed class SheetOpeningTests
             var crossed = false;
             var empty = false;
             scene.Page.LoadCommand.Execute(null);
-            UiThread.Until(() =>
+            UiThread.AsSoonAs(() =>
             {
                 var waiting = view.Loading.Visibility == Visibility.Visible ? view.Loading.Opacity : 0;
                 faded |= view.SheetText.Opacity < 1;

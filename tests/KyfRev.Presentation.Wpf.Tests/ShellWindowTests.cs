@@ -848,7 +848,7 @@ public sealed class ShellWindowTests
 
             // La fenêtre plus étroite : le menu passe à la colonne d'icônes. Le rideau tient la place quittée et se retire.
             test.Shell.WindowWidth = 1000;
-            TestShell.Flush();
+            UiThread.AsSoonAs(() => curtain.IsVisible);
             Assert.AreEqual(77, sidebar.ActualWidth);
             Assert.AreEqual(Visibility.Visible, curtain.Visibility, "le rideau se retire vers le nouveau bord");
             Assert.AreEqual(77, Canvas.GetLeft(curtain));
@@ -857,18 +857,18 @@ public sealed class ShellWindowTests
 
             // De nouveau large : le menu se découvre depuis la colonne d'icônes.
             test.Shell.WindowWidth = 1500;
-            TestShell.Flush();
+            UiThread.AsSoonAs(() => sidebar.Clip is not null);
             Assert.AreEqual(Visibility.Collapsed, curtain.Visibility);
             Assert.IsNotNull(sidebar.Clip, "le menu se découvre peu à peu");
 
             // Masqué (Ctrl+Maj+F) : le rideau se retire jusqu'au bord de la fenêtre.
             test.Shell.ToggleFocusMode();
-            TestShell.Flush();
+            UiThread.AsSoonAs(() => curtain.IsVisible);
             Assert.AreEqual(Visibility.Visible, curtain.Visibility);
             Assert.AreEqual(0, Canvas.GetLeft(curtain));
             Assert.AreEqual(248, curtain.Width);
             test.Shell.ToggleFocusMode();
-            TestShell.Flush();
+            UiThread.AsSoonAs(() => sidebar.Clip is not null);
             Assert.IsNotNull(sidebar.Clip, "et revient en se découvrant");
 
             // Une page qui montre une fenêtre native ne glisse pas ; un élément ordinaire, si.
@@ -933,7 +933,7 @@ public sealed class ShellWindowTests
             // Une seconde demande pendant qu'elle tient la place : la même image reste.
             Assert.IsTrue(window.HoldPage());
             Assert.AreSame(held, ghost.Source);
-            Wait(() => ghost.Visibility == Visibility.Collapsed);
+            UiThread.AsSoonAs(() => ghost.Visibility == Visibility.Collapsed);
             Assert.IsNull(ghost.Source, "la nouvelle vue commence à paraître : l'image a rendu la place");
             Assert.IsGreaterThanOrEqualTo(ShellWindow.SeenEnough, page.Opacity, "elle ne part qu'une fois la nouvelle vue bien visible : jamais d'image vide ni pâle entre les deux");
             Assert.IsFalse(window.WatchesArrival, "plus rien ne regarde les images");
@@ -1157,7 +1157,7 @@ public sealed class ShellWindowTests
             Assert.IsFalse(window.ReleaseIfSeen(-1), "un rappel d'un changement plus ancien ne fait rien");
             Assert.AreEqual(Visibility.Visible, ghost.Visibility);
             Assert.IsFalse(window.ReleaseWhenSeen(-1));
-            Wait(() => ghost.Visibility == Visibility.Collapsed);
+            UiThread.AsSoonAs(() => ghost.Visibility == Visibility.Collapsed);
             Assert.IsFalse(window.ReleaseWhenSeen(-1), "sans image, rien n'attend");
 
             // Un clic pendant que la vue monte encore : elle est remise entière et à sa place avant d'être prise en image.

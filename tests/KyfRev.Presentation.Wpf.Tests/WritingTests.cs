@@ -946,7 +946,7 @@ public sealed class WritingTests
             Assert.IsInstanceOfType<System.Windows.Media.TranslateTransform>(head.RenderTransform, "la fiche part vers sa future place");
             var move = (System.Windows.Media.TranslateTransform)head.RenderTransform;
             var furthest = 0.0;
-            UiThread.Until(() =>
+            UiThread.AsSoonAs(() =>
             {
                 furthest = Math.Min(furthest, move.X);
                 return page.OutlinePane.Visibility == Visibility.Collapsed;
@@ -1006,12 +1006,12 @@ public sealed class WritingTests
             // D'Écrire à Lire : l'image de l'éditeur reste, puis s'efface en fondu sur la lecture, qui ne paraît pas depuis rien.
             // Le ruban part d'un coup, avec l'éditeur qu'il montrait : les barres de la lecture prennent sa rangée au même instant.
             scene.Page.ToggleWritingCommand.Execute(null);
-            UiThread.Until(() => !scene.Page.IsWriting);
+            UiThread.AsSoonAs(() => !scene.Page.IsWriting);
             // En Markdown, tout s'est enregistré sans attendre : la suite se fait avant l'image suivante, que l'on attend ici.
             // La fiche part avec le ruban, au plus tôt (rangée 42C) : on la voit glisser avant que la lecture ne se range.
-            UiThread.Until(() => page.Body.RenderTransform is System.Windows.Media.TranslateTransform);
-            TestShell.Flush();
+            UiThread.AsSoonAs(() => page.Body.RenderTransform is System.Windows.Media.TranslateTransform);
             Assert.IsTrue(page.IsCovered, "l'image de l'éditeur, le temps que la lecture se mette en place");
+            TestShell.Flush();
             Assert.IsFalse(page.SheetText.HasAnimatedProperties, "la lecture ne paraît pas en fondu depuis rien");
             Assert.AreEqual(Visibility.Collapsed, page.RibbonRow.Visibility, "le ruban ne reste pas par-dessus les barres de la lecture");
             Assert.IsNull(page.RibbonRow.DataContext, "ni lié à un éditeur qui n'existe plus");
@@ -1038,7 +1038,7 @@ public sealed class WritingTests
             // Le corps de la page a le fond de la fenêtre : en glissant, il découvre le ruban au lieu de le laisser voir
             // d'avance dans ses vides, à gauche et à droite de la fiche.
             Assert.AreSame(page.FindResource("Kyf.Brush.Background"), page.Body.Background);
-            TestShell.Flush();
+            UiThread.AsSoonAs(() => page.Ribbon.RenderTransform is System.Windows.Media.TranslateTransform);
             Assert.IsInstanceOfType<System.Windows.Media.TranslateTransform>(page.Ribbon.RenderTransform, "en descendant");
 
             // En Markdown, sans moteur à attendre, la fiche lue laisse la place aussitôt.
@@ -1113,20 +1113,22 @@ public sealed class WritingTests
             // D'Écrire à Lire (rangées 42B et 42C) : l'image du ruban remonte avec la fiche, puis l'image de l'éditeur
             // s'efface sur la feuille et le texte lu n'y paraît qu'ensuite ; jamais les deux textes ensemble.
             scene.Page.IsReadOn = true;
-            UiThread.Until(() => !scene.Page.IsWriting);
-            UiThread.Until(() => page.Body.RenderTransform is System.Windows.Media.TranslateTransform || !page.IsCovered);
+            UiThread.AsSoonAs(() => !scene.Page.IsWriting);
+            UiThread.AsSoonAs(() => page.Body.RenderTransform is System.Windows.Media.TranslateTransform || !page.IsCovered);
             Assert.AreEqual(Visibility.Collapsed, page.RibbonRow.Visibility, "le ruban a cédé sa place");
             var text = page.SheetText.TextOnly;
             Assert.IsNotNull(text, "la lecture a son texte à part de sa feuille");
             var together = false;
             var arrived = false;
-            UiThread.Until(() =>
+            // Relevé à chaque image dessinée : tant que l'image de l'éditeur se voit, le texte lu ne se voit pas.
+            void Look(object? sender, EventArgs e) => together |= page.IsTextArriving && page.IsCovered && page.ModeCover.Opacity > 0.05 && text.Opacity > 0.05;
+            System.Windows.Media.CompositionTarget.Rendering += Look;
+            UiThread.AsSoonAs(() =>
             {
                 arrived |= page.IsTextArriving;
-                // Tant que l'image de l'éditeur se voit, le texte lu ne se voit pas.
-                together |= page.IsTextArriving && page.IsCovered && page.ModeCover.Opacity > 0.05 && text.Opacity > 0.05;
                 return !page.IsCovered && !page.IsTextArriving;
             }, SheetPage.CoverPatience + TimeSpan.FromSeconds(2));
+            System.Windows.Media.CompositionTarget.Rendering -= Look;
             Assert.IsTrue(arrived, "le relais est passé par la feuille");
             Assert.IsFalse(together, "les deux textes ne se sont pas vus l'un sur l'autre");
             Assert.AreEqual(1d, text.Opacity, "le texte lu est là, entier");

@@ -455,6 +455,43 @@ internal sealed class UiThread : IDisposable
         }
     }
 
+    /// <summary>
+    /// Comme <see cref="Until(Func{bool}, TimeSpan)"/>, pour un état bref : un glissement qui part, un fondu en cours. La condition
+    /// est relue après chaque opération du fil, et l'essai reprend la main aussitôt, avant l'image suivante. <c>Until</c>, lui, ne
+    /// relit qu'une fois le fil libre : sur une machine lente, les images passent devant, et l'animation est déjà finie.
+    /// </summary>
+    /// <param name="condition">Ne fait que lire : elle ne doit pas faire tourner le fil.</param>
+    /// <param name="patience">Dix secondes si rien n'est dit.</param>
+    public static void AsSoonAs(Func<bool> condition, TimeSpan? patience = null)
+    {
+        if (condition())
+        {
+            return;
+        }
+        var met = false;
+        var frame = new DispatcherFrame();
+        void Look(object? sender, DispatcherHookEventArgs e)
+        {
+            if (frame.Continue && condition())
+            {
+                met = true;
+                frame.Continue = false;
+            }
+        }
+        var limit = new DispatcherTimer(patience ?? TimeSpan.FromSeconds(10), DispatcherPriority.Send, (_, _) => frame.Continue = false, Dispatcher.CurrentDispatcher);
+        Dispatcher.CurrentDispatcher.Hooks.OperationCompleted += Look;
+        try
+        {
+            Dispatcher.PushFrame(frame);
+        }
+        finally
+        {
+            Dispatcher.CurrentDispatcher.Hooks.OperationCompleted -= Look;
+            limit.Stop();
+        }
+        Assert.IsTrue(met, "délai dépassé");
+    }
+
     public void Dispose() => SynchronizationContext.SetSynchronizationContext(_previous);
 }
 
