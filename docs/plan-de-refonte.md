@@ -595,6 +595,14 @@ Ce corpus est versionné dans `tests/fixtures/`. Critères :
 
 ### 5.2 Identité des commits : uniquement KyllianFF
 
+> **Remplacé le 16 décembre 2026.** Le dépôt est public, et cette règle empêchait toute autre personne d'y contribuer. Ce qui suit reste comme décision d'origine ; ce qui vaut maintenant :
+> - chacun commite sous sa propre identité, et les lignes `Co-authored-by` sont admises. Ni les crochets ni la CI ne contrôlent plus l'auteur ;
+> - la règle d'origine ne vaut plus que sur mon poste, par la clé git locale et facultative `kyfrev.identite` : là où elle est réglée, le crochet `commit-msg` refuse une autre identité et tout co-auteur ;
+> - `main` accepte une fusion locale `--no-ff` ou le bouton « Create a merge commit » de GitHub, jamais le squash ni le rebase ;
+> - le nom des branches, les fusions sur `main` et les secrets restent contrôlés, y compris pour une demande de fusion venue d'un fork.
+>
+> Les étiquettes et les versions publiées restent à mon nom. Les règles à jour sont dans [CONTRIBUTING.md](../CONTRIBUTING.md). Les critères de J1 (§6) sont ceux de l'époque.
+
 - **Configuration locale du dépôt** (aucune identité globale n'est définie sur ce poste) : `user.name = KyllianFF`, `user.email = 113480351+KyllianFF@users.noreply.github.com`. C'est l'adresse « noreply » déjà utilisée par les 103 commits existants de KyllianFF : elle ne révèle aucune adresse personnelle.
 - **Fusions faites en local** (`git merge --no-ff`, puis `git push`) : GitHub marque alors la demande de fusion comme fusionnée. Une fusion depuis l'interface web (merge, squash ou rebase) inscrit **GitHub comme committer**, contraire à l'exigence.
 - **Contrôles** : la CI vérifie que chaque commit d'une demande de fusion a pour auteur **et** committer KyllianFF, sans trailer `Co-Authored-By` ni lien de session. Un crochet local `commit-msg` fait le même contrôle avant chaque commit.
@@ -635,12 +643,12 @@ Ce corpus est versionné dans `tests/fixtures/`. Critères :
 **Secrets et données personnelles**
 - Gitleaks en crochet `pre-commit` et en CI ; aucune donnée personnelle dans les fixtures, qui sont toutes synthétiques.
 
-**CI GitHub Actions**, sur chaque demande de fusion prête et sur `main` (décidé le 2 novembre 2026, après l'épuisement du quota d'Actions ; sur chaque push, seuls les contrôles d'identité, de nom de branche et de secrets tournent) :
+**CI GitHub Actions**, sur chaque demande de fusion prête et sur `main` (décidé le 2 novembre 2026, après l'épuisement du quota d'Actions ; sur chaque push, seuls les contrôles de nom de branche, de fusions sur `main` et de secrets tournent ; celui d'identité a été retiré le 16 décembre 2026, §5.2) :
 - compilation et formatage (`dotnet format --verify-no-changes`) ;
 - tests et couverture ;
 - `dotnet list package --vulnerable --include-transitive` ;
 - licences des dépendances ;
-- contrôles d'identité et de nom de branche ;
+- contrôles de nom de branche et de fusions sur `main` ;
 - Gitleaks.
 
 La livraison n'est déclenchée que sur étiquette. Toutes les actions sont épinglées par SHA.
@@ -934,7 +942,7 @@ L'option que j'ai retenue est en gras.
 | 8 | **Exécutable** | **A. Autonome (runtime inclus)** (recommandé) · B. Dépendant du runtime .NET installé |
 | 9 | **Numérotation** | **A. `1.0.0-alpha.N`, puis `1.0.0` à la parité** (recommandé) · B. Suite de la 0.x (`0.9.0`…) |
 | 10 | **Langue du code** | **A. Identifiants en anglais, glossaire français ↔ code, interface en français (ressources localisables)** (recommandé) · B. Identifiants en français, comme l'existant |
-| 11 | **Fusions** | **A. En local, pour que le committer reste KyllianFF** (recommandé) · B. Depuis GitHub (le committer devient GitHub) |
+| 11 | **Fusions** | **A. En local, pour que le committer reste KyllianFF** (recommandé) · B. Depuis GitHub (le committer devient GitHub). Depuis le 16 décembre 2026, les deux sont admises (§5.2) |
 | 12 | **Licence du nouveau dépôt** | **A. MIT, comme l'existant** · B. Tous droits réservés (dépôt privé) |
 | 13 | **GitHub Pro** (protection de branche sur dépôt privé) | A. Oui · **B. Non : discipline par la CI et un crochet local** (suffisant) |
 

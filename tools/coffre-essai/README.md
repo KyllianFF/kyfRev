@@ -28,11 +28,8 @@ tombent donc juste quel que soit le jour où il est créé.
 ## Limites
 
 Les positions des passages sont calculées sur une projection simple du texte : ce qui les retrouve est
-leur texte exact et son contexte, comme à toute réouverture d'une fiche. Elles pourront donc être
-recalées lorsque la lecture native (J7) ouvrira ces fiches.
-
-Tant que J7 n'est pas livré, les fiches s'affichent en texte brut. Aucune page n'affiche encore les
-schémas (J10) ni les citations : ces données sont déjà dans le coffre, prêtes pour ces vues.
+leur texte exact et son contexte, comme à toute réouverture d'une fiche. Elles peuvent donc être
+recalées quand kyfRev ouvre ces fiches.
 
 Le moteur et le contenu sont ceux du coffre d'exemple de l'application (`src/KyfRev.Infrastructure.Vault/Samples`), qui en
 propose dix fiches à l'accueil ; cet outil en crée la version complète.

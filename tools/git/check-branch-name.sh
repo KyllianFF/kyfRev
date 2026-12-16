@@ -3,8 +3,7 @@
 # Usage : sh tools/git/check-branch-name.sh <branche>
 set -eu
 
-racine=$(git rev-parse --show-toplevel)
-. "$racine/tools/git/rules.sh"
+. "$(dirname -- "$0")/rules.sh"
 
 if ! printf '%s\n' "$1" | grep -qE "$KYFREV_MOTIF_BRANCHE"; then
     erreur "branche « $1 » refusée : le nom doit être de la forme <type>/<sujet>, avec <type> parmi"
