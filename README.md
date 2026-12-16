@@ -19,10 +19,8 @@ et en français, et vos fiches restent des fichiers ordinaires, rangés sur votr
 </picture></p>
 
 > [!NOTE]
-> kyfRev est en **préversion** : la dernière version publiée est la **1.1.0-beta.5**, du 23 novembre 2026, et il n'y a pas
-> encore de version stable. Les captures montrent la version en développement, qui diffère par endroits de celle à
-> télécharger, à commencer par les couleurs du thème sombre. Ce qui porte la mention *(prochaine version)* n'est pas
-> encore dans les fichiers à télécharger.
+> kyfRev est en **préversion** : la dernière version publiée est la **1.1.0-beta.7**, du 16 décembre 2026, et il n'y a pas
+> encore de version stable.
 
 ## Ce que fait kyfRev
 
@@ -36,8 +34,7 @@ révisé. Une fiche arrivée au bout est archivée, puis rappelée de temps en t
 - Les mots en gras, les passages surlignés et des zones d'une image peuvent être masqués : vous cherchez la réponse avant
   de l'afficher.
 - « J'avais oublié » fait reculer d'une étape, sans tout recommencer.
-- *(Prochaine version)* Vous tapez votre réponse et kyfRev la compare, comme sur la capture ; si vous hésitez, il vous
-  donne un indice.
+- Vous tapez votre réponse et kyfRev la compare, comme sur la capture ; si vous hésitez, il vous donne un indice.
 
 <p><picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/captures/readme/reviser-sombre.png">
@@ -90,8 +87,8 @@ extensions.
   <img src="docs/captures/readme/schemas-clair.png" alt="L'éditeur de schémas réseau : Internet, deux pare-feu, un cœur de réseau et trois commutateurs, un pour la salle serveurs et un par étage, avec les serveurs, les postes, la borne Wi-Fi et le téléphone qu'ils relient ; chaque équipement porte son adresse, et les liaisons internes leurs VLAN">
 </picture></p>
 
-*(Prochaine version)* L'éditeur tel qu'il est sur cette capture, des schémas à plusieurs pages, l'échange avec draw.io, une
-« Revue » qui relève les incohérences et les points de sécurité, et la simulation d'une panne.
+Un schéma peut avoir plusieurs pages et s'échange avec draw.io. Une « Revue » relève les incohérences et les points de
+sécurité, et « Simuler une panne » montre ce qui s'arrête quand un équipement ou un câble tombe.
 
 <details>
 <summary>Voir la simulation d'une panne</summary>
@@ -111,8 +108,8 @@ extensions.
   exemple), exportez vers Anki ou vers un agenda.
 - **Ajouter des extensions** : quiz, chronologie, vocabulaire et bilan de vos fiches, ou [la vôtre](docs/extensions/guide.md).
 - **Adapter l'affichage** : thème clair, sombre ou à contraste élevé, taille du texte, fenêtre étroite ou très large.
-- **Se faire aider** *(prochaine version)* : un assistant facultatif, éteint au départ, propose des reformulations, des
-  mots à masquer ou à définir. Rien ne s'écrit sans votre accord. Ce qu'il envoie est dit [plus bas](#lassistant).
+- **Se faire aider** : un assistant facultatif, éteint au départ, propose des reformulations, des mots à masquer ou à
+  définir. Rien ne s'écrit sans votre accord. Ce qu'il envoie est dit [plus bas](#lassistant).
 
 ## Installer
 
@@ -136,10 +133,8 @@ l'installateur l'ajoute s'il manque.
 
 **Mettre à jour** : Paramètres › À propos › « Rechercher une mise à jour ». Installé, kyfRev télécharge la nouvelle version,
 vérifie que c'est bien celle annoncée et l'installe quand vous le décidez. La version portable ouvre la page où la prendre.
-
-<!-- À retirer dès qu'une version plus récente que la 1.1.0-beta.5 est publiée. -->
-La 1.1.0-beta.5 cherche encore les mises à jour et le catalogue des extensions à l'ancienne adresse du dépôt, qui ne répond
-plus. Pour passer à la version suivante, installez-la par-dessus, à la main, une seule fois.
+Depuis la 1.1.0-beta.5 ou une version plus ancienne, installez la nouvelle par-dessus, à la main, une seule fois : elles
+cherchent encore à l'ancienne adresse du dépôt.
 
 **Désinstaller** ne touche ni à vos fiches ni à vos sauvegardes.
 
@@ -168,14 +163,14 @@ kyfRev fonctionne hors ligne. Il ne se connecte que dans ces cas :
 | Vous recherchez une mise à jour. La recherche au démarrage est coupée au départ. | GitHub |
 | Vous ouvrez le catalogue des extensions, ou vous en installez une depuis lui. | GitHub |
 | Vous activez le module Citations : il cherche alors une citation chaque jour, sauf si vous coupez cette recherche. | Wikiquote |
-| Vous faites une demande à l'assistant *(prochaine version)*. | Anthropic |
+| Vous faites une demande à l'assistant. | Anthropic |
 
 L'installateur télécharge WebView2 chez Microsoft s'il manque ; ce composant a ses propres connexions, pour se mettre à jour
 par exemple. Les extensions n'ont pas accès au réseau.
 
 ### L'assistant
 
-*(Prochaine version.)* Il est éteint au départ et s'autorise coffre par coffre. Il passe par Claude Code, un programme
+Il est éteint au départ et s'autorise coffre par coffre. Il passe par Claude Code, un programme
 d'Anthropic que vous installez et auquel vous vous connectez vous-même : kyfRev ne voit ni votre compte ni votre mot de
 passe. À chaque demande partent vers Anthropic les consignes réglées dans les Paramètres, « À propos de moi » si vous
 l'avez rempli, et ce que vous lui confiez :
