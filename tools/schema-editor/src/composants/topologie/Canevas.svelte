@@ -17,6 +17,7 @@
   import {
     adresseAffichee,
     blocDuNom,
+    badgeDeZone,
     boiteDe,
     coteDe,
     COULEUR_MAINTENANCE,
@@ -1002,6 +1003,12 @@
   /** Clavier du plan, quand rien n'est choisi : flèches pour le parcourir, + − 0 1 pour le zoom, H pour la main. */
   function clavierDuPlan(evenement: KeyboardEvent) {
     if (evenement.defaultPrevented || evenement.ctrlKey || evenement.metaKey || evenement.altKey) return;
+    const seul = editeur.selection.length === 1 ? editeur.selection[0] : undefined;
+    if (evenement.key === "F2" && seul && schema.equipements.some((e) => e.id === seul)) {
+      evenement.preventDefault();
+      renommerSurLePlan(seul);
+      return;
+    }
     const pas = evenement.shiftKey ? 400 : 80;
     if (evenement.key.startsWith("Arrow") && editeur.selection.length === 0) {
       evenement.preventDefault();
@@ -2081,7 +2088,7 @@
   // --- Texte en place : un texte libre naît sous l'outil Texte, et se modifie au double-clic ---
 
   /** Le texte en cours de saisie : `id` nul pour un texte qui n'existe pas encore. */
-  let edition = $state<{ id: string | null; position: Point; valeur: string; taille: number } | null>(null);
+  let edition = $state<{ id: string | null; position: Point; valeur: string; taille: number; equipement?: true } | null>(null);
   let champTexte = $state<HTMLInputElement>();
   const TAILLE_TEXTE = 15;
 
@@ -2105,12 +2112,12 @@
     edition = {
       id: n.id,
       position: zone
-        ? { x: n.position.x + 8, y: n.position.y + 4 }
+        ? { x: (badgeDeZone(n)?.x0 ?? n.position.x + 12) + 8, y: n.position.y - 9 }
         : estForme(n)
           ? { x: c.x + 8, y: c.y + c.hauteur / 2 - 10 }
           : { ...n.position },
       valeur: n.texte.split("\n")[0] ?? "",
-      taille: zone || estForme(n) ? 13 : (n.taille ?? 16),
+      taille: zone ? 12 : estForme(n) ? 13 : (n.taille ?? 16),
     };
     void tick().then(() => {
       champTexte?.focus();
@@ -2118,10 +2125,64 @@
     });
   }
 
+  /** Renommer un équipement là où son nom est écrit (57C) : double-clic, ou F2 quand il est choisi. */
+  function renommerSurLePlan(id: string) {
+    const e = schema.equipements.find((x) => x.id === id);
+    if (!e || outil !== "choisir" || editeur.fige || editeur.cable || pose || onpanne) return;
+    edition = { id, position: { x: e.position.x, y: ligneDuNom(boiteDe(e, 0), 0) - 13 }, valeur: e.nom, taille: 13, equipement: true };
+    editeur.selection = [id];
+    void tick().then(() => {
+      champTexte?.focus();
+      champTexte?.select();
+    });
+  }
+
+  /** Le nom saisi est posé. Vide, il est refusé : le champ reste ouvert si on le demande, sinon l'ancien nom reste. */
+  function validerNom(saisie: { id: string; valeur: string }, rester: boolean): boolean {
+    const nom = saisie.valeur.trim();
+    const avant = schema.equipements.find((x) => x.id === saisie.id);
+    if (!avant) {
+      edition = null;
+      return false;
+    }
+    if (!nom) {
+      editeur.annonce = "Un équipement doit avoir un nom.";
+      if (!rester) {
+        edition = null;
+        rendreLaMain(saisie.id);
+      }
+      return false;
+    }
+    edition = null;
+    if (nom !== avant.nom) {
+      editeur.agir((s) => {
+        const e = s.equipements.find((x) => x.id === saisie.id);
+        if (e) e.nom = nom;
+      }, `Renommé : ${nom}.`);
+    }
+    return true;
+  }
+
+  /** Tab : le nom est posé, et celui de l'équipement suivant de la page s'ouvre (Maj+Tab : le précédent). */
+  function nomSuivant(recul: boolean) {
+    const saisie = edition;
+    if (!saisie?.equipement || saisie.id === null) return;
+    const i = visibles.findIndex((e) => e.id === saisie.id);
+    if (!validerNom({ id: saisie.id, valeur: saisie.valeur }, true)) return;
+    const suivant = visibles[(i + (recul ? -1 : 1) + visibles.length) % visibles.length];
+    if (suivant && visibles.length > 1) renommerSurLePlan(suivant.id);
+    else rendreLaMain(saisie.id);
+  }
+
   /** Entrée, ou le champ quitté : le texte est posé (un texte vide n'est pas gardé). */
   function validerTexte() {
     const saisie = edition;
     if (!saisie) return;
+    if (saisie.equipement && saisie.id !== null) {
+      // Entrée garde le champ ouvert sur un nom vide ; le champ quitté rend l'ancien nom.
+      if (validerNom({ id: saisie.id, valeur: saisie.valeur }, document.activeElement === champTexte)) rendreLaMain(saisie.id);
+      return;
+    }
     edition = null;
     const texte = saisie.valeur.trim();
     if (saisie.id === null) {
@@ -2161,6 +2222,21 @@
   }
 
   /** Échap : rien n'est gardé de la saisie. */
+  /** Le clic sur la barre d'une note, ou sur sa pastille : repliée ou rouverte. Un clic qui finit un déplacement ne compte pas. */
+  let placeAuClic: Point | null = null;
+  function replierNote(n: Annotation) {
+    const depart = placeAuClic;
+    placeAuClic = null;
+    if (depart && (Math.abs(depart.x - n.position.x) > 1 || Math.abs(depart.y - n.position.y) > 1)) return;
+    const id = n.id;
+    editeur.agir((s) => {
+      const note = s.annotations.find((x) => x.id === id);
+      if (!note) return;
+      if (note.replie) delete note.replie;
+      else note.replie = true;
+    }, n.replie ? "Note rouverte." : "Note repliée en pastille : son texte revient au survol.");
+  }
+
   function annulerTexte() {
     const saisie = edition;
     edition = null;
@@ -3060,11 +3136,19 @@
       role="button"
       tabindex="0"
       aria-label="{e.nom}, {def.nom}{adresse ? `, ${adresse}` : ''}{e.verrou ? ', verrouillé' : ''}"
+      class:en-saisie={edition?.equipement && edition.id === e.id}
       onpointerdown={(ev) => appuiSurObjet(ev, e.id)}
+      ondblclick={() => renommerSurLePlan(e.id)}
       oncontextmenu={(ev) => clicDroitSurEquipement(ev, e.id)}
       onpointerenter={() => (survole = e.id)}
       onpointerleave={() => (survole = null)}
-      onkeydown={(ev) => toucheSurObjet(ev, e.id)}
+      onkeydown={(ev) => {
+        if (ev.key === "F2" && ev.target === ev.currentTarget) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          renommerSurLePlan(e.id);
+        } else toucheSurObjet(ev, e.id);
+      }}
     >
       <title>{e.nom} — {def.nom}{e.verrou ? " (verrouillé)" : ""}</title>
       <rect
@@ -3150,12 +3234,23 @@
       onkeydown={(ev) => toucheSurObjet(ev, n.id)}
     >
       {@html dessinerAnnotation(n.texte || n.forme ? n : { ...n, texte: "Annotation" })}
+      {#if !n.forme && n.replie}
+        <!-- Une note repliée (57B) : son texte revient au survol et au clavier, à côté de la pastille. -->
+        <g class="note-depliee" aria-hidden="true">{@html dessinerAnnotation({ ...n, replie: undefined, position: { x: n.position.x + 28, y: n.position.y } })}</g>
+      {/if}
       {#if n.forme === "fleche"}
         {@const vers = n.vers ?? { x: n.position.x + 120, y: n.position.y }}
         <line x1={n.position.x} y1={n.position.y} x2={vers.x} y2={vers.y} class="prise-fleche" />
       {:else}
         {@const c = cadreAnnotation(n)}
         <rect x={c.x} y={c.y} width={c.largeur} height={c.hauteur} class="prise-note" />
+        {#if !n.forme && !editeur.fige && outil === "choisir"}
+          <!-- Un clic sur la barre replie la note en pastille ; un clic sur la pastille la rouvre. -->
+          <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+          <rect x={c.x} y={c.y} width={n.replie ? c.largeur : 8} height={c.hauteur} class="prise-barre" onpointerdown={() => (placeAuClic = { ...n.position })} onclick={() => replierNote(n)}>
+            <title>{n.replie ? "Rouvrir la note" : "Replier la note en pastille"}</title>
+          </rect>
+        {/if}
       {/if}
     </g>
   {/each}
@@ -3352,8 +3447,9 @@
   <input
     bind:this={champTexte}
     class="texte-en-place"
+    class:nom-en-place={edition.equipement}
     style="left: {ou.x}px; top: {ou.y}px; font-size: {Math.max(11, edition.taille * camera.zoom)}px"
-    aria-label={edition.id === null ? "Texte à poser sur le plan" : "Texte"}
+    aria-label={edition.equipement ? "Nom de l'équipement" : edition.id === null ? "Texte à poser sur le plan" : "Texte"}
     placeholder={edition.id === null ? "Texte" : ""}
     maxlength="200"
     autocomplete="off"
@@ -3367,6 +3463,9 @@
       } else if (e.key === "Escape") {
         e.preventDefault();
         annulerTexte();
+      } else if (e.key === "Tab" && edition?.equipement) {
+        e.preventDefault();
+        nomSuivant(e.shiftKey);
       }
     }}
     onblur={validerTexte}
@@ -3777,6 +3876,12 @@
     font-weight: 600;
     line-height: 1.3;
     field-sizing: content;
+  }
+
+  .texte-en-place.nom-en-place {
+    transform: translateX(-50%);
+    margin-left: 0;
+    text-align: center;
   }
 
   .texte-en-place:focus-visible {
@@ -4382,8 +4487,29 @@
   }
 
   /* Le dessin d'une annotation ne prend pas le pointeur : sa prise (invisible) le fait. */
-  .annotation :global(:not(.prise-zone, .prise-fleche, .prise-note, .prise-objet)) {
+  .annotation :global(:not(.prise-zone, .prise-fleche, .prise-note, .prise-objet, .prise-barre)) {
     pointer-events: none;
+  }
+
+  .prise-barre {
+    fill: transparent;
+    cursor: pointer;
+  }
+
+  /* Une note repliée (57B) : le texte n'est là qu'au survol et au clavier. */
+  .note-depliee {
+    display: none;
+  }
+
+  .annotation:hover .note-depliee,
+  .annotation:focus-visible .note-depliee,
+  .annotation.choisi .note-depliee {
+    display: inline;
+  }
+
+  /* Le nom en cours de saisie (57C) : le champ le remplace. */
+  .equipement.en-saisie .nom {
+    visibility: hidden;
   }
 
   .prise-note,

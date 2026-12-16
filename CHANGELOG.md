@@ -451,6 +451,15 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   qui est mis de côté va dans `.suivi/corbeille/conflits/`.
 
 ### Modifié
+- Schémas, zones : le nom d'une zone est un badge posé sur sa bordure, et son fond est plus léger ; rien ne passe
+  plus sur le nom.
+- Schémas, notes : une note est un encart, avec une barre de couleur et un titre selon son genre (Info, Attention,
+  Routage, au choix dans le tiroir). Les notes déjà posées deviennent des « Info », sans rien réécrire. Un clic sur
+  la barre replie la note en pastille ; son texte revient au survol et au clavier, un clic la rouvre.
+- Schémas : un double-clic sur un équipement, ou F2 quand il est choisi, ouvre son nom à sa place sur le plan. Entrée
+  valide, Échap annule, Tab passe au suivant ; un nom vide est refusé.
+- Schémas, « Réorganiser » : les équipements glissent jusqu'à leur place au lieu d'y sauter, comme pour « Espacer ».
+  Rien ne glisse quand Windows demande des animations réduites.
 - Schémas, câbles « à angle » : leurs coins sont arrondis, et un câble horizontal qui en croise un vertical passe
   par-dessus en un petit pont. Rien n'est déplacé : mêmes tracés, mêmes étiquettes. Les câbles droits et courbes ne
   changent pas. L'image, le SVG et le PDF exportés portent les mêmes coins et les mêmes ponts.

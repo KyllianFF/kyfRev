@@ -28,7 +28,7 @@ import type {
   Vue,
 } from "./modele";
 import { cheminArrondi, pontsDesTraces } from "./arrondi";
-import { COURBURE_MAX, debitCourt, debitDuLien, densiteDe, interfaceDe, RELATIONS_DE_SERVICE, RELATIONS_SYMETRIQUES, vitesseEnClair } from "./modele";
+import { COURBURE_MAX, GENRES_ENCART, debitCourt, debitDuLien, densiteDe, interfaceDe, RELATIONS_DE_SERVICE, RELATIONS_SYMETRIQUES, vitesseEnClair } from "./modele";
 import { badgeCourt } from "./lisibilite";
 import {
   agregatDe,
@@ -104,6 +104,7 @@ const SURFACE = "var(--surface, #ffffff)";
 const BORDURE = "var(--bordure, #dedae8)";
 const FOND = "var(--fond, #ffffff)";
 const PRINCIPALE = "var(--principale, #2e6a4e)";
+const AVERTISSEMENT = "var(--avertissement, #b45309)";
 
 /** Échappe un texte pour du SVG (contenu ou attribut). */
 export const echapper = (texte: string): string =>
@@ -1363,6 +1364,18 @@ export function dessinerImage(n: Annotation, inverser = false): string {
 const tailleTexte = (n: Annotation) => n.taille ?? 16;
 
 /** Cadre d'une annotation (sélection, cadrage). */
+/** Diamètre de la pastille d'une note repliée. */
+const PASTILLE_NOTE = 22;
+
+/** Le badge du nom d'une zone, posé sur sa bordure : en haut à gauche d'un rectangle, en haut au milieu d'une ellipse. */
+export function badgeDeZone(n: Annotation): Boite | null {
+  const nom = n.texte.split("\n")[0] ?? "";
+  if (!nom) return null;
+  const largeur = nom.length * 7.2 + 16;
+  const x = n.forme === "ellipse" ? n.position.x + (n.largeur ?? 240) / 2 - largeur / 2 : n.position.x + 12;
+  return { x0: x, y0: n.position.y - 10, x1: x + largeur, y1: n.position.y + 10 };
+}
+
 export function cadreAnnotation(n: Annotation): Cadre {
   const forme = n.forme ?? "note";
   if (forme === "fleche") {
@@ -1393,8 +1406,10 @@ export function cadreAnnotation(n: Annotation): Cadre {
       hauteur: contenu.length * t * 1.3 + 4,
     };
   }
+  if (n.replie) return { x: n.position.x, y: n.position.y, largeur: PASTILLE_NOTE, hauteur: PASTILLE_NOTE };
   const largeur = n.largeur ?? 200;
-  return { x: n.position.x, y: n.position.y, largeur, hauteur: 16 + lignes(n.texte, largeur).length * 17 };
+  // Le titre de l'encart, puis ses lignes.
+  return { x: n.position.x, y: n.position.y, largeur, hauteur: 26 + lignes(n.texte, largeur - 8).length * 17 };
 }
 
 /** Dessin SVG d'une annotation ; une zone se dessine sous les câbles, le reste au-dessus. */
@@ -1408,15 +1423,13 @@ export function dessinerAnnotation(n: Annotation, inverser = false): string {
     const h = n.hauteur ?? 160;
     const figure =
       forme === "rectangle"
-        ? `<rect x="${n.position.x}" y="${n.position.y}" width="${l}" height="${h}" rx="8" fill="${couleur}" fill-opacity="0.1" stroke="${couleur}" stroke-width="1.5"/>`
-        : `<ellipse cx="${n.position.x + l / 2}" cy="${n.position.y + h / 2}" rx="${l / 2}" ry="${h / 2}" fill="${couleur}" fill-opacity="0.1" stroke="${couleur}" stroke-width="1.5"/>`;
-    const legende = n.texte
-      ? texteSvg(
-          forme === "rectangle" ? n.position.x + 10 : n.position.x + l / 2,
-          n.position.y + 18,
-          n.texte.split("\n")[0] ?? "",
-          `fill="${couleur}" font-size="13" font-weight="700"${forme === "ellipse" ? ' text-anchor="middle"' : ""}`,
-        )
+        ? `<rect x="${n.position.x}" y="${n.position.y}" width="${l}" height="${h}" rx="8" fill="${couleur}" fill-opacity="0.05" stroke="${couleur}" stroke-width="1.2"/>`
+        : `<ellipse cx="${n.position.x + l / 2}" cy="${n.position.y + h / 2}" rx="${l / 2}" ry="${h / 2}" fill="${couleur}" fill-opacity="0.05" stroke="${couleur}" stroke-width="1.2"/>`;
+    // Le nom, en badge posé sur la bordure (57B) : il ne prend pas de place dans la zone, et rien ne passe dessus.
+    const b = badgeDeZone(n);
+    const legende = b
+      ? `<rect x="${b.x0}" y="${b.y0}" width="${b.x1 - b.x0}" height="${b.y1 - b.y0}" rx="6" fill="${FOND}" stroke="${couleur}" stroke-width="1.2"/>` +
+        texteSvg(b.x0 + 8, b.y1 - 6, n.texte.split("\n")[0] ?? "", `fill="${couleur}" font-size="12" font-weight="700"`)
       : "";
     return figure + legende;
   }
@@ -1454,13 +1467,22 @@ export function dessinerAnnotation(n: Annotation, inverser = false): string {
       )
       .join("");
   }
-  const largeur = n.largeur ?? 200;
-  const contenu = lignes(n.texte, largeur);
+  // Une note est un encart (57B) : fond translucide, barre de la couleur de son genre, un titre court ; repliée, une pastille.
+  const genre = GENRES_ENCART.find((g) => g.valeur === (n.genre ?? "info")) ?? (GENRES_ENCART[0] as (typeof GENRES_ENCART)[number]);
+  const barre = n.genre === "attention" ? AVERTISSEMENT : n.genre === "routage" ? PRINCIPALE : (n.couleur ?? SECONDAIRE);
+  const { x, y } = n.position;
+  if (n.replie) {
+    return (
+      `<circle cx="${x + PASTILLE_NOTE / 2}" cy="${y + PASTILLE_NOTE / 2}" r="${PASTILLE_NOTE / 2 - 0.8}" fill="${SURFACE}" stroke="${barre}" stroke-width="1.6"/>` +
+      texteSvg(x + PASTILLE_NOTE / 2, y + PASTILLE_NOTE / 2 + 4.5, genre.signe, `text-anchor="middle" fill="${TEXTE}" font-size="12" font-weight="700"`)
+    );
+  }
+  const cadre = cadreAnnotation(n);
   return [
-    `<rect x="${n.position.x}" y="${n.position.y}" width="${largeur}" height="${16 + contenu.length * 17}" rx="6" fill="${n.couleur ? n.couleur : "var(--avertissement-fond, #fff4e0)"}"${n.couleur ? ' fill-opacity="0.14"' : ""} stroke="${n.couleur ?? BORDURE}"/>`,
-    ...contenu.map((ligne, i) =>
-      texteSvg(n.position.x + 8, n.position.y + 20 + i * 17, ligne, `fill="${TEXTE}" font-size="12"`),
-    ),
+    `<rect x="${x}" y="${y}" width="${cadre.largeur}" height="${cadre.hauteur}" rx="6" fill="${SURFACE}" fill-opacity="0.88" stroke="${BORDURE}"/>`,
+    `<rect x="${x}" y="${y}" width="4" height="${cadre.hauteur}" rx="2" fill="${barre}"/>`,
+    texteSvg(x + 12, y + 15, genre.nom.toUpperCase(), `fill="${SECONDAIRE}" font-size="10" font-weight="700" letter-spacing="0.5"`),
+    ...lignes(n.texte, cadre.largeur - 8).map((ligne, i) => texteSvg(x + 12, y + 33 + i * 17, ligne, `fill="${TEXTE}" font-size="12"`)),
   ].join("");
 }
 
@@ -2671,11 +2693,9 @@ export function mettreEnPage(
   }
   // Légendes des zones et noms des groupes : aucune étiquette ne les couvre.
   const legendes: Boite[] = [
-    ...(affichage.zones ? schema.annotations.filter((n) => estZone(n) && n.texte) : []).map((n) => {
-      const largeur = (n.texte.split("\n")[0] ?? "").length * 8 + 4;
-      const x =
-        n.forme === "ellipse" ? n.position.x + (n.largeur ?? 240) / 2 - largeur / 2 : n.position.x + 8;
-      return { x0: x, y0: n.position.y + 4, x1: x + largeur, y1: n.position.y + 23 };
+    ...(affichage.zones ? schema.annotations.filter((n) => estZone(n) && n.texte) : []).flatMap((n) => {
+      const b = badgeDeZone(n);
+      return b ? [b] : [];
     }),
     ...schema.groupes.map((g) => ({
       x0: g.position.x + 8,
