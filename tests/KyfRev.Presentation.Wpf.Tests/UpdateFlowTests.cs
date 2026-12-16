@@ -236,7 +236,7 @@ public sealed class UpdateFlowTests
         Assert.AreEqual((SettingsHubText.UpdateAvailableOf("1.2.0", "1.1.0"), SettingsHubText.OpenRelease), (scene.Flow.DialogMessage, scene.Flow.DialogPrimary));
         Assert.IsTrue(scene.Flow.HasRelease);
         await scene.Flow.AnswerAsync(primary: true);
-        Assert.AreEqual("https://github.com/KyllianFF/kyfRev-dotnet/releases/tag/v1.2.0", scene.Links.Opened.Single());
+        Assert.AreEqual("https://github.com/KyllianFF/kyfRev/releases/tag/v1.2.0", scene.Links.Opened.Single());
         Assert.AreEqual(0, scene.Downloads.Calls);
     }
 

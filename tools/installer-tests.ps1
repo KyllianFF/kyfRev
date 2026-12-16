@@ -21,7 +21,11 @@
        Bureau, fiches dans Documents ; la désinstallation retire les raccourcis ;
     8. sur un poste vierge, désinstallation avec /REGLAGES=supprimer : les réglages que kyfRev tient
        dans le profil sont retirés, pas un coffre, pas un fichier qui n'est pas à lui ; avec
-       /REGLAGES=garder, comme sans rien demander, ils restent.
+       /REGLAGES=garder, comme sans rien demander, ils restent ;
+    9. sur un poste vierge, lancement à l'ouverture de session (valeur « kyfRev » de la clé Run du
+       compte) : une mise à jour n'y touche pas ; la désinstallation la retire si elle lance cette
+       installation, quelle que soit la casse du chemin, réglages gardés ou supprimés, et laisse à
+       l'identique celle d'une copie portable ou d'un chemin qui commence pareil et se prolonge.
     Les journaux d'Inno Setup sont rangés dans artifacts/installer/essais.
 
 .PARAMETER Installateur
@@ -29,7 +33,8 @@
 
 .PARAMETER PosteVierge
     Poste sans kyfRev ni coffre, comme celui de l'intégration continue : kyfRev installé est
-    lancé (il rouvrirait sinon le dernier coffre de l'utilisateur) et des raccourcis sont créés.
+    lancé (il rouvrirait sinon le dernier coffre de l'utilisateur), des raccourcis sont créés, et
+    ce que Windows lance à l'ouverture de session est écrit, puis remis comme avant.
 #>
 [CmdletBinding()]
 param(
@@ -42,6 +47,8 @@ Set-StrictMode -Version Latest
 
 $racine = Split-Path -Parent $PSScriptRoot
 $cle = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{69A07F65-7110-4520-A128-737A61015928}_is1'
+# Ce que Windows lance à l'ouverture de session : kyfRev y écrit la valeur « kyfRev » (SessionStartup.cs).
+$cleLancement = 'HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run'
 $dossier = Join-Path ([IO.Path]::GetTempPath()) ('kyfrev-installation-' + [guid]::NewGuid().ToString('N'))
 $journaux = Join-Path $racine 'artifacts\installer\essais'
 $profil = Join-Path $env:LOCALAPPDATA 'kyfRev'
@@ -57,6 +64,9 @@ $Installateur = (Resolve-Path $Installateur).Path
 $version = (Get-Item $Installateur).VersionInfo.ProductVersion.Trim()
 
 if (Test-Path $cle) { throw 'kyfRev est déjà installé pour cet utilisateur : l''essai le remplacerait.' }
+if ($PosteVierge -and $null -ne [Microsoft.Win32.Registry]::GetValue($cleLancement, 'kyfRev', $null)) {
+    throw 'kyfRev se lance déjà à l''ouverture de session pour cet utilisateur : l''essai remplacerait cette inscription.'
+}
 New-Item -ItemType Directory -Force $journaux | Out-Null
 
 function Assert-Vrai([bool] $Condition, [string] $Message) {
@@ -102,6 +112,9 @@ function Invoke-Silencieux([string] $Programme, [string[]] $Options = @()) {
 }
 
 function Get-Inscription { Get-ItemProperty $cle -ErrorAction SilentlyContinue }
+
+# La commande qui lance kyfRev à l'ouverture de session ; rien s'il n'y est pas inscrit.
+function Get-Lancement { [Microsoft.Win32.Registry]::GetValue($cleLancement, 'kyfRev', $null) }
 
 # Vrai si le programme porte l'icône de kyfRev : à cet endroit, elle montre le vert de la fiche.
 function Test-Icone([string] $Programme) {
@@ -330,6 +343,43 @@ try {
         Assert-Vrai (($reste -join '|') -eq 'v1\Mon coffre\.suivi\coffre.json|v1\Mon coffre\fiches\Fiche.md|v1\notes-a-moi.txt') "/REGLAGES=supprimer : il ne reste que le coffre et le fichier qui ne sont pas des réglages ($($reste -join ', '))"
         Assert-Vrai ((Test-Path (Join-Path $coffre '.suivi\coffre.json')) -and (Test-Path (Join-Path $coffre 'fiches\Fiche.md'))) 'le coffre des Documents est intact'
         Remove-Item -LiteralPath $profil, (Split-Path $coffre) -Recurse -Force
+
+        Write-Host '9. Désinstallation et lancement à l''ouverture de session'
+        # Un dossier accentué : écrit en majuscules, accents compris, il reste le même pour Windows.
+        $dossier = Join-Path ([IO.Path]::GetTempPath()) ('kyfrev-élan-' + [guid]::NewGuid().ToString('N'))
+        $programme = Join-Path $dossier 'kyfRev.exe'
+        # Options : celles du désinstallateur. L'inscription s'en va que les réglages soient gardés (sans option) ou supprimés.
+        $cas = @(
+            @{ Nom = 'cette installation, dans la barre d''état'; Commande = "`"$programme`" --barre-etat"; MiseAJour = $true; Options = @(); Retiree = $true }
+            @{ Nom = 'cette installation, chemin en majuscules'; Commande = "`"$programme`"".ToUpperInvariant(); MiseAJour = $false; Options = @('/REGLAGES=supprimer'); Retiree = $true }
+            @{ Nom = 'une copie portable'; Commande = '"D:\Portable\kyfRev\kyfRev.exe" --barre-etat'; MiseAJour = $false; Options = @(); Retiree = $false }
+            @{ Nom = 'un chemin qui commence pareil et se prolonge'; Commande = "`"$programme.old.exe`""; MiseAJour = $false; Options = @(); Retiree = $false }
+        )
+        foreach ($un in $cas) {
+            $code = Invoke-Silencieux $Installateur @('/CURRENTUSER', "/DIR=`"$dossier`"", '/NOICONS')
+            Assert-Vrai ($code -eq 0) "installation terminée (code $code)"
+            try {
+                [Microsoft.Win32.Registry]::SetValue($cleLancement, 'kyfRev', $un.Commande, [Microsoft.Win32.RegistryValueKind]::String)
+                if ($un.MiseAJour) {
+                    # Sans /RELANCER : kyfRev rouvert, option éteinte, retirerait lui-même l'inscription.
+                    $code = Invoke-Silencieux $recent @('/CURRENTUSER')
+                    Assert-Vrai ($code -eq 0 -and (Get-Inscription).DisplayVersion -eq '99.0.0') "mise à jour terminée (code $code)"
+                    Assert-Vrai ((Get-Lancement) -ceq $un.Commande) "la session lance $($un.Nom) : inscription intacte après la mise à jour"
+                }
+                $code = Invoke-Desinstallation $un.Options
+                Assert-Vrai ($code -eq 0 -and -not (Test-Path $dossier)) "désinstallation$($un.Options | ForEach-Object { " avec $_" }) terminée (code $code)"
+                if ($un.Retiree) {
+                    Assert-Vrai ($null -eq (Get-Lancement)) "la session lançait $($un.Nom) : inscription retirée"
+                }
+                else {
+                    Assert-Vrai ((Get-Lancement) -ceq $un.Commande) "la session lance $($un.Nom) : inscription intacte"
+                }
+            }
+            finally {
+                # L'essai, même interrompu, ne laisse pas sa valeur, et ne retire que celle qu'il a écrite.
+                if ((Get-Lancement) -ceq $un.Commande) { Remove-ItemProperty -LiteralPath "Registry::$cleLancement" -Name 'kyfRev' }
+            }
+        }
     }
     Write-Host 'Installateur conforme.'
 }

@@ -376,6 +376,10 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   fois la vue posée, pour que rien de lourd ne se mette en page pendant qu'elle monte.
 - Désinstallation en supprimant les réglages : une écriture que kyfRev n'avait pas finie (fermé net pendant qu'il
   enregistrait ses préférences) laissait un fichier « .ecriture » dans le dossier des réglages ; il s'en va aussi.
+- Désinstallation avec « Lancer kyfRev à l'ouverture de session » allumé : Windows gardait l'ordre de lancer un programme
+  qui n'était plus là. Cet ordre s'en va aussi, que vous gardiez ou non vos réglages. Il reste s'il lance une autre copie
+  de kyfRev (portable, par exemple) et, après une installation pour tous, dans les comptes autres que celui qui
+  désinstalle.
 - Fiche en pages : du texte disparaissait en bas et en haut des feuilles, sous l'écart entre deux feuilles, et ne revenait
   qu'en changeant la taille de la fenêtre ou le zoom. La mise en pages ne se stabilisait pas : elle se refaisait jusqu'à
   sa limite, puis ne suivait plus le texte. Quatre causes, toutes corrigées : l'espace posé sur le premier élément d'une
@@ -509,6 +513,8 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 ### Modifié
 - Contribuer : le dépôt est ouvert à tous. Chacun commite sous sa propre identité, et [CONTRIBUTING.md](CONTRIBUTING.md)
   dit comment faire, du signalement d'un défaut à la fusion. Des modèles guident les issues et les demandes de fusion.
+- Mises à jour et catalogue d'extensions : le dépôt de kyfRev change d'adresse (`KyllianFF/kyfRev`), et kyfRev les cherche
+  désormais là. Une version plus ancienne ne les trouve plus : installez celle-ci par-dessus, à la main, une seule fois.
 - Thème : le sombre que kyfRev prend de lui-même est « Ardoise », et non plus « Sombre ». « Comme Windows » le prend quand
   Windows est en sombre. Depuis le clair, le bouton de thème de la barre de titre y mène aussi ; si vous aviez choisi
   « Sombre », il y revient, tant que kyfRev est ouvert. « Sombre » reste dans Paramètres › Apparence et dans la palette de
@@ -2208,11 +2214,11 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 - Le texte d'un champ de plusieurs lignes ne colle plus au bord haut.
 - Le libellé long d'une case à cocher était coupé : il passe maintenant à la ligne, en face de sa case.
 
-[Non publié]: https://github.com/KyllianFF/kyfRev-dotnet/compare/v1.1.0-beta.6...HEAD
-[1.1.0-beta.6]: https://github.com/KyllianFF/kyfRev-dotnet/compare/v1.1.0-beta.5...v1.1.0-beta.6
-[1.1.0-beta.5]: https://github.com/KyllianFF/kyfRev-dotnet/compare/v1.1.0-beta.4...v1.1.0-beta.5
-[1.1.0-beta.4]: https://github.com/KyllianFF/kyfRev-dotnet/compare/v1.1.0-beta.3...v1.1.0-beta.4
-[1.1.0-beta.3]: https://github.com/KyllianFF/kyfRev-dotnet/compare/v1.1.0-beta.2...v1.1.0-beta.3
-[1.1.0-beta.2]: https://github.com/KyllianFF/kyfRev-dotnet/compare/v1.1.0-beta.1...v1.1.0-beta.2
-[1.1.0-beta.1]: https://github.com/KyllianFF/kyfRev-dotnet/compare/v1.0.0-beta.1...v1.1.0-beta.1
-[1.0.0-beta.1]: https://github.com/KyllianFF/kyfRev-dotnet/releases/tag/v1.0.0-beta.1
+[Non publié]: https://github.com/KyllianFF/kyfRev/compare/v1.1.0-beta.6...HEAD
+[1.1.0-beta.6]: https://github.com/KyllianFF/kyfRev/compare/v1.1.0-beta.5...v1.1.0-beta.6
+[1.1.0-beta.5]: https://github.com/KyllianFF/kyfRev/compare/v1.1.0-beta.4...v1.1.0-beta.5
+[1.1.0-beta.4]: https://github.com/KyllianFF/kyfRev/compare/v1.1.0-beta.3...v1.1.0-beta.4
+[1.1.0-beta.3]: https://github.com/KyllianFF/kyfRev/compare/v1.1.0-beta.2...v1.1.0-beta.3
+[1.1.0-beta.2]: https://github.com/KyllianFF/kyfRev/compare/v1.1.0-beta.1...v1.1.0-beta.2
+[1.1.0-beta.1]: https://github.com/KyllianFF/kyfRev/compare/v1.0.0-beta.1...v1.1.0-beta.1
+[1.0.0-beta.1]: https://github.com/KyllianFF/kyfRev/releases/tag/v1.0.0-beta.1

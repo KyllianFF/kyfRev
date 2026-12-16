@@ -142,7 +142,7 @@ public sealed class CatalogueSettingsTests
             {
                 throw new Unreachable("raw.githubusercontent.com injoignable : délai dépassé.");
             }
-            var path = address.AbsolutePath["/KyllianFF/kyfRev-dotnet/main/".Length..];
+            var path = address.AbsolutePath["/KyllianFF/kyfRev/main/".Length..];
             if (path.StartsWith("catalogue/", StringComparison.Ordinal))
             {
                 return path.EndsWith(".sig", StringComparison.Ordinal) ? Signature : Catalogue;

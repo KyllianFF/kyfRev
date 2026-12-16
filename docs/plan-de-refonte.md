@@ -936,7 +936,7 @@ L'option que j'ai retenue est en gras.
 | 2 | **Surface « document »** | **C. Lecture, révision et annotations natives ; éditeur visuel dans WebView2** (recommandé, révisé le 31 octobre) · A. Hybride · B. 100 % natif, sans éditeur visuel en 1.0 |
 | 3 | **Module Schémas réseau** | **A. Îlot WebView2 en 1.0, natif plus tard** (recommandé) · B. Natif dès la 1.0 (+30 à 45 j) · C. Abandonné |
 | 4 | **Extensions tierces** | **A. Contrat HTML/JS actuel conservé et durci** (recommandé) · B. Seulement des modules .NET internes · C. Abandonnées |
-| 5 | **Nom du dépôt** | **A. `kyfRev-dotnet`** (recommandé) · B. un autre nom |
+| 5 | **Nom du dépôt** | **A. `kyfRev-dotnet`** (recommandé) · B. un autre nom. Remplacé le 16 décembre 2026 : le dépôt s'appelle `kyfRev`, la version .NET étant devenue la seule |
 | 6 | **Chiffrement** | **A. Option par coffre, coffre en clair par défaut** (recommandé) · B. Obligatoire pour tout nouveau coffre |
 | 7 | **Installateur** | **A. Inno Setup, par utilisateur par défaut avec option tous les utilisateurs** (recommandé) · B. Inno Setup, pour tous les utilisateurs seulement (comme la 0.x) · C. WiX (MSI) |
 | 8 | **Exécutable** | **A. Autonome (runtime inclus)** (recommandé) · B. Dépendant du runtime .NET installé |

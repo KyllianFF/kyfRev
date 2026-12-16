@@ -17,8 +17,8 @@ public sealed class UpdateCheckerTests
 
     private static readonly string[] Asked =
     [
-        "https://raw.githubusercontent.com/KyllianFF/kyfRev-dotnet/main/mise-a-jour/derniere.json",
-        "https://raw.githubusercontent.com/KyllianFF/kyfRev-dotnet/main/mise-a-jour/derniere.sig",
+        "https://raw.githubusercontent.com/KyllianFF/kyfRev/main/mise-a-jour/derniere.json",
+        "https://raw.githubusercontent.com/KyllianFF/kyfRev/main/mise-a-jour/derniere.sig",
     ];
 
     [TestMethod]
@@ -51,7 +51,7 @@ public sealed class UpdateCheckerTests
         var result = await Checker(online, key, "1.1.0").CheckAsync(CancellationToken.None);
 
         Assert.IsTrue(result.Succeeded, result.Error);
-        Assert.AreEqual(new UpdateStatus("1.1.0", "1.2.0", true, new Uri("https://github.com/KyllianFF/kyfRev-dotnet/releases/tag/v1.2.0")), result.Value);
+        Assert.AreEqual(new UpdateStatus("1.1.0", "1.2.0", true, new Uri("https://github.com/KyllianFF/kyfRev/releases/tag/v1.2.0")), result.Value);
         CollectionAssert.AreEqual(Asked, online.Asked, "le manifeste et sa signature, rien d'autre");
     }
 
@@ -68,7 +68,7 @@ public sealed class UpdateCheckerTests
         Assert.IsTrue(result.Succeeded, result.Error);
         var file = result.Value.Installer!;
         Assert.AreEqual("kyfRev-1.2.0-installation.exe", file.Name);
-        Assert.AreEqual(new Uri("https://github.com/KyllianFF/kyfRev-dotnet/releases/download/v1.2.0/kyfRev-1.2.0-installation.exe"), file.Address);
+        Assert.AreEqual(new Uri("https://github.com/KyllianFF/kyfRev/releases/download/v1.2.0/kyfRev-1.2.0-installation.exe"), file.Address);
         Assert.AreEqual(5, file.Size);
         Assert.AreEqual(Convert.ToHexStringLower(SHA256.HashData(installer)), file.Sha256);
         CollectionAssert.AreEqual(Asked, online.Asked, "l'installateur ne se télécharge pas pendant la recherche");
@@ -110,7 +110,7 @@ public sealed class UpdateCheckerTests
     [TestMethod]
     public void The_installer_of_a_version_is_found_only_from_a_version_number()
     {
-        Assert.AreEqual(new Uri("https://github.com/KyllianFF/kyfRev-dotnet/releases/tag/v1.2.0-beta.1"), UpdateChecker.PageOf("1.2.0-beta.1"));
+        Assert.AreEqual(new Uri("https://github.com/KyllianFF/kyfRev/releases/tag/v1.2.0-beta.1"), UpdateChecker.PageOf("1.2.0-beta.1"));
         Assert.ThrowsExactly<ArgumentException>(() => UpdateChecker.InstallerOf("../../piege", 5, Hash));
     }
 
