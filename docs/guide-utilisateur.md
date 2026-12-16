@@ -51,6 +51,11 @@ retenue d'un coffre chiffré) :
 Seuls vos réglages sont concernés : ceux des autres personnes de l'ordinateur restent dans leur profil. Une désinstallation
 sans question (silencieuse) les conserve, sauf avec l'option `/REGLAGES=supprimer`.
 
+Que vous gardiez ou non vos réglages, kyfRev ne se lance plus avec Windows, sauf si c'est une autre copie, portable par
+exemple, qui s'ouvrait ainsi. S'il était installé pour tous, la désinstallation ne retire ce lancement que du compte qui
+désinstalle : celui de l'administrateur, si Windows vous a demandé son mot de passe. Dans les autres comptes, coupez d'abord
+« Lancer kyfRev à l'ouverture de session » (Paramètres › Démarrage et barre d'état).
+
 ### Depuis une version 0.x
 
 kyfRev reprend votre coffre sans conversion. Au premier lancement, il ouvre le dernier coffre de la 0.x et y écrit aussitôt.

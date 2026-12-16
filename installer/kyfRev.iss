@@ -34,6 +34,8 @@
 ;   installation. Sans personne pour répondre (désinstallation silencieuse), ils sont conservés, sauf /REGLAGES=supprimer ;
 ;   /REGLAGES=garder les conserve sans poser la question. Seul ce que kyfRev y a écrit est retiré : un dossier qui a un
 ;   coffre n'est jamais touché, et les réglages des autres personnes de l'ordinateur restent dans leur profil ;
+; - réglages gardés ou non, la désinstallation retire l'inscription qui lance kyfRev à l'ouverture de session, si elle lance
+;   cette installation, et pour le compte qui désinstalle seulement ;
 ; - WebView2 s'installe s'il manque, après vérification de la signature de son programme d'amorçage ;
 ; - une nouvelle installation refuse le dossier de la 0.x : sa désinstallation y retirerait kyfRev.exe.
 ;   Une version déjà installée là, elle, se met à jour.
@@ -148,6 +150,10 @@ const
   UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{' + '{#AppGuid}' + '}_is1';
   LegacyKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\kyfRev';
   WebView2Clients = 'Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
+  { Ce que Windows lance à l'ouverture de session ; kyfRev y écrit la valeur « kyfRev » (SessionStartup.cs). }
+  RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
+  { Ce que rend CompareStringOrdinal pour deux textes égaux. }
+  CSTR_EQUAL = 2;
 
 var
   { Raccourcis (menu Démarrer, Bureau) et emplacement des fiches : pages de l'assistant, gardées
@@ -575,6 +581,32 @@ begin
   RegDeleteValue(HKCU, 'Software\Classes\.md\OpenWithProgids', 'kyfRev.Markdown');
 end;
 
+{ La comparaison de Windows pour les chemins : la casse ne compte dans aucun alphabet. CompareText ne plie que l'ASCII
+  (« Élan » et « élan » différeraient), et AnsiUppercase passe par la page de code du poste : hors d'elle, deux chemins
+  différents de même longueur se confondraient. }
+function CompareStringOrdinal(S1: String; Count1: Integer; S2: String; Count2: Integer; IgnoreCase: BOOL): Integer;
+  external 'CompareStringOrdinal@kernel32.dll stdcall uninstallonly';
+
+{ kyfRev lancé à l'ouverture de session, si la personne l'a demandé dans Paramètres › Démarrage : oubliée là,
+  l'inscription ferait chercher à Windows un programme absent. Elle n'est retirée que si elle lance cette installation : sa
+  commande commence par le chemin de kyfRev.exe, guillemets compris, quoi qu'il y ait derrière (« --barre-etat »). Celle
+  d'une copie portable, ou d'un chemin qui commence pareil et se prolonge, reste ; une valeur qui n'est pas du texte aussi. }
+procedure RemoveSessionStartup;
+var
+  Command, Own, Start: String;
+begin
+  if not RegQueryStringValue(HKCU, RunKey, 'kyfRev', Command) then
+    Exit;
+  Own := '"' + ExpandConstant('{app}\kyfRev.exe') + '"';
+  Start := Copy(Command, 1, Length(Own));
+  if CompareStringOrdinal(Start, Length(Start), Own, Length(Own), True) <> CSTR_EQUAL then
+    Log('Ouverture de session : l''inscription « kyfRev » lance un autre programme, elle reste.')
+  else if RegDeleteValue(HKCU, RunKey, 'kyfRev') then
+    Log('Ouverture de session : l''inscription de kyfRev est retirée.')
+  else
+    Log('Ouverture de session : l''inscription de kyfRev n''a pas pu être retirée.');
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   Log(Format('Réglages : étape %d de la désinstallation, suppression demandée : %d.', [Ord(CurUninstallStep), Ord(RemovesSettings)]));
@@ -582,6 +614,7 @@ begin
   begin
     RemovesSettings := SettingsToRemove;
     RemoveMarkdownAssociation;
+    RemoveSessionStartup;
   end
   else if (CurUninstallStep = usPostUninstall) and RemovesSettings then
     RemoveSettings;
