@@ -189,3 +189,14 @@ export function tuilesDuPlateau(famille: FamillePlateau, recherche = ""): Tuile[
   const tries = famille === "tous" ? [...types].sort((a, b) => rang(a) - rang(b)) : types;
   return tries.map((t) => ({ genre: `type:${t.type}`, nom: nomCourt(t), titre: t.nom, type: t }));
 }
+
+/**
+ * L'insertion rapide (54C) : les équipements que trouve la saisie, les plus posés d'abord, puis les modèles de topologie
+ * de même nom ; six au plus. Sans saisie : les six plus posés.
+ */
+export function trouverPourInserer(recherche: string, limite = 6): Tuile[] {
+  const equipements = tuilesDuPlateau("tous", recherche);
+  const mots = sansAccents(recherche).split(/\s+/).filter(Boolean);
+  const modeles = mots.length === 0 ? [] : tuilesDuPlateau("modeles").filter((t) => mots.every((m) => sansAccents(t.nom).includes(m)));
+  return [...equipements, ...modeles].slice(0, limite);
+}

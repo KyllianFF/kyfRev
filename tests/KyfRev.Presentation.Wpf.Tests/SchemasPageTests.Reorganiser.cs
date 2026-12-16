@@ -51,7 +51,7 @@ public sealed partial class SchemasPageTests
         // Passer en câbles droits puis revenir « à angle » : le tracé en peignes revient avec.
         Assert.IsTrue(after["cablesEnPeigne"]!.GetValue<bool>());
         // Le style des câbles se règle dans « Affichage ▾ », au bas du plan (53C).
-        scene.Script("document.querySelector('.pied button[aria-label=Affichage]').click()");
+        scene.Script("document.querySelector('nav.outils button[aria-label=Affichage]').click()");
         scene.WaitFor("document.querySelector('.menu-affichage [data-trace]') !== null");
         scene.Script("[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Droits').click()");
         UiThread.Until(() => Saved()["cablesCoudes"] is null);
@@ -91,7 +91,8 @@ public sealed partial class SchemasPageTests
         scene.WaitFor("document.getAnimations().length === 0");
         scene.Picture("schemas-reorganiser-anneau");
 
-        // Le répartiteur de charge : parmi les premiers de la palette, et trouvé sous son nom anglais.
+        // Le répartiteur de charge : parmi les premiers du catalogue « Ajouter », et trouvé sous son nom anglais.
+        OpenCatalogue(scene);
         Assert.IsLessThan(6, int.Parse(TextOf(scene, "String([...document.querySelectorAll('[data-genre^=\"type:\"]')].findIndex((t) => t.dataset.genre === 'type:repartiteur'))"), System.Globalization.CultureInfo.InvariantCulture));
         scene.Script("const c = document.querySelector('input[placeholder=\"Chercher un équipement\"]'); c.value = 'load balancer'; c.dispatchEvent(new Event('input', { bubbles: true }));");
         scene.WaitFor("document.querySelectorAll('[data-genre^=\"type:\"]').length === 1");

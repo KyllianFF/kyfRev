@@ -123,6 +123,7 @@
     outil = $bindable("choisir"),
     branchement = $bindable(null),
     pose = $bindable(null),
+    marges = { haut: 0, bas: 0 },
     genreRelation = "dependance",
     formeOutil = "rectangle",
     onconnecter,
@@ -150,6 +151,8 @@
     outil?: Outil;
     /** Tuile du plateau cliquée : le prochain clic sur le plan la pose. */
     pose?: string | null;
+    /** Ce que l'en-tête et la barre flottants (54B) recouvrent du plan, en haut et en bas : « Ajuster » cadre entre les deux. */
+    marges?: { haut: number; bas: number };
     /** Genre de la relation que trace l'outil Relation. */
     genreRelation?: GenreRelation;
     /** Ce que dessine l'outil « Forme » (37C) : une zone ou une forme. */
@@ -768,12 +771,40 @@
     }
     // Le cadre du dessin (équipements, noms, cadres, textes, points de passage), avec un peu d'air autour.
     const c = cadreDuSchema(schema);
-    const zoom = Math.max(0.15, Math.min(1.5, (largeur / c.largeur) * 0.94, (hauteur / c.hauteur) * 0.94));
+    // Dans ce qu'on voit du plan : à côté du tiroir ouvert par-dessus lui (54D), entre l'en-tête et la barre flottants
+    // (54B), tant qu'il reste de quoi voir.
+    const cadre = svg?.getBoundingClientRect();
+    const couvert = recouvrement?.() ?? null;
+    const vu =
+      cadre && couvert
+        ? partieVisible(
+            { x: cadre.left, y: cadre.top, largeur: cadre.width, hauteur: cadre.height },
+            { x: couvert.left, y: couvert.top, largeur: couvert.width, hauteur: couvert.height },
+          )
+        : { x: 0, y: 0, largeur, hauteur };
+    const large = vu.largeur >= 200 ? vu.largeur : largeur;
+    const fond = vu.hauteur >= 160 ? vu.hauteur : hauteur;
+    const libre = Math.min(fond, hauteur - marges.bas) - marges.haut;
+    const [haut, utile] = libre >= 160 ? [marges.haut, libre] : [0, fond];
+    const zoom = Math.max(0.15, Math.min(1.5, (large / c.largeur) * 0.94, (utile / c.hauteur) * 0.94));
     camera = {
-      x: c.x - (largeur / zoom - c.largeur) / 2,
-      y: c.y - (hauteur / zoom - c.hauteur) / 2,
+      x: c.x - (large / zoom - c.largeur) / 2,
+      y: c.y - (utile / zoom - c.hauteur) / 2 - haut / zoom,
       zoom,
     };
+  }
+
+  /**
+   * Le point du plan sous le pointeur, et sa place dans la fenêtre (54C : « / », S et F posent là) ; rien si le pointeur
+   * n'est pas sur le plan.
+   */
+  export function sousLePointeur(): { plan: Point; fenetre: Point } | null {
+    const cadre = svg?.getBoundingClientRect();
+    if (!cadre || !survolDuPlan) return null;
+    const { clientX: x, clientY: y } = survolDuPlan;
+    if (x < cadre.left || x > cadre.right || y < cadre.top || y > cadre.bottom) return null;
+    const ici = dansLePlan(survolDuPlan);
+    return { plan: { x: aimanter(ici.x), y: aimanter(ici.y) }, fenetre: { x, y } };
   }
 
   // --- Garder la sélection visible (36F) ---------------------------------------------------------------------------------
@@ -998,6 +1029,8 @@
   // amené près du bord du plan le fait glisser, sans lâcher.
   const BORD = 40;
   let dernierPointeur: { clientX: number; clientY: number } | null = null;
+  /** Où est le pointeur, geste ou non (54C). */
+  let survolDuPlan: { clientX: number; clientY: number } | null = null;
   /**
    * Alt maintenu (D54), comme dans les logiciels de dessin : tout ce qui se
    * déplace, se redimensionne ou coulisse (équipements, zones, annotations,
@@ -1449,6 +1482,7 @@
   }
 
   function mouvement(evenement: PointerEvent) {
+    survolDuPlan = { clientX: evenement.clientX, clientY: evenement.clientY };
     if (editeur.cable) pointeur = dansLePlan(evenement);
     if (tirage) {
       tirage.courant = dansLePlan(evenement);

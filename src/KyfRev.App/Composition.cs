@@ -419,6 +419,7 @@ internal static class Composition
             {
                 IsEncrypted = () => provider.GetRequiredService<VaultUseCases>().State().Encrypted,
                 Present = shell.Present,
+                Editing = shell.EditSchema,
                 LinkedSheets = id => SchemasPageViewModel.SheetsCiting(schemas, provider.GetRequiredService<SheetUseCases>(), id),
                 Sheets = provider.GetRequiredService<SheetUseCases>(),
                 Assistant = new SchemaAssistantViewModel(

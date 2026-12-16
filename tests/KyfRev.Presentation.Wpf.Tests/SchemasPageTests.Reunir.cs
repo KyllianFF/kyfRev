@@ -41,8 +41,7 @@ public sealed partial class SchemasPageTests
         scene.WaitFor("document.querySelector('dialog[open] svg.canevas') !== null");
         // Le plan a la main dès qu'il paraît, pas une image plus tard : un menu ouvert aussitôt après ne se la voit pas reprendre.
         Assert.AreEqual("true", scene.Script("document.activeElement?.matches('svg.canevas') === true"), "le plan a la main dès qu'il paraît");
-        scene.Script("document.querySelector('.segments.mode button[data-mode=\"avance\"]').click()");
-        scene.WaitFor("document.querySelector('.segments.mode button[data-mode=\"avance\"]').getAttribute('aria-pressed') === 'true'");
+        SchemaMode(scene, "avance");
     }
 
     /// <summary>Le texte des éléments de <paramref name="selector"/>, joints par « | ».</summary>
@@ -89,6 +88,7 @@ public sealed partial class SchemasPageTests
         var maquette = scene.Schemas.Create(MaquetteVlan).Value.Id;
         const string dialog = "dialog.dialogue-reunir[open]";
         OpenEditorOf(scene, "Réseau du lycée");
+        OpenPages(scene);
 
         // « Plus », « Réunir avec d'autres schémas… » : le lycée est déjà choisi ; on coche la salle, puis la maquette.
         scene.Script("document.querySelector('.ancre.plus > button').click()");
@@ -137,7 +137,9 @@ public sealed partial class SchemasPageTests
         // Un seul cœur ; « Réunir » : le nouveau schéma s'ouvre, les trois d'origine sont archivés.
         Tick(scene, dialog, ".choix", "Réunir ceux qui ont le même nom et la même adresse");
         DialogButton(scene, dialog, "Réunir");
-        scene.WaitFor("document.querySelector('dialog.dialogue-reunir') === null && document.querySelectorAll('.pages .onglet').length === 7");
+        scene.WaitFor("document.querySelector('dialog.dialogue-reunir') === null && document.querySelector('[data-outil=pages]')?.textContent.includes('1/7')");
+        OpenPages(scene);
+        scene.WaitFor("document.querySelectorAll('.pages .onglet').length === 7");
         Assert.AreEqual("Étage 1*|Étage 2|Salle serveurs|Site distant|Bâtiment A|Bâtiment B|Salle serveurs B012", Tabs(scene));
         UiThread.Until(() => scene.Schemas.Aside().Value.Count == 3, TimeSpan.FromSeconds(20));
         var nouveau = scene.Schemas.Schemas().Value.Single();
@@ -164,6 +166,7 @@ public sealed partial class SchemasPageTests
         JsonNode Saved(string id) => JsonNode.Parse(scene.Schemas.Read(id).Value.Text)!;
         const string dialog = "dialog.dialogue-ajouter-pages[open]";
         OpenEditorOf(scene, "Réseau du lycée");
+        OpenPages(scene);
 
         // « + » sous le plan : un petit menu, une nouvelle page ou des pages d'un autre schéma.
         scene.Script("document.querySelector('.pages .plus').click()");
@@ -258,6 +261,7 @@ public sealed partial class SchemasPageTests
         JsonNode Saved(string id) => JsonNode.Parse(scene.Schemas.Read(id).Value.Text)!;
         const string dialog = "dialog.dialogue-envoyer-page[open]";
         OpenEditorOf(scene, "Réseau du lycée");
+        OpenPages(scene);
 
         // Clic droit sur « Étage 2 » : copier, déplacer vers un autre schéma, en faire un nouveau.
         TabMenu(scene, 1);

@@ -112,6 +112,52 @@ public sealed class ShellViewModelTests
     }
 
     [STATestMethod]
+    public void Editing_a_schema_folds_the_menu_and_gives_it_back()
+    {
+        var test = new TestShell();
+        var shell = new ShellViewModel(CorePages.All(), test.Appearance, test.Gallery) { WindowWidth = 1600 };
+        shell.ShowWorkspace();
+        Assert.IsTrue(shell.IsMenuVisible);
+
+        // L'éditeur s'ouvre : le menu se replie de lui-même, sans passer en mode concentration (rien n'est retenu).
+        shell.EditSchema(true);
+        Assert.IsFalse(shell.IsMenuVisible);
+        Assert.IsTrue(shell.IsMenuFolded);
+        Assert.IsFalse(shell.IsFocusMode, "Le mode concentration, retenu dans les réglages du poste, n'est pas touché.");
+        shell.EditSchema(false);
+        Assert.IsTrue(shell.IsMenuVisible);
+
+        // Rouvert à la main pendant l'édition : il reste ouvert, et le mode concentration n'a pas bougé.
+        shell.EditSchema(true);
+        shell.ToggleFocusMode();
+        Assert.IsTrue(shell.IsMenuVisible);
+        Assert.IsFalse(shell.IsFocusMode);
+        shell.EditSchema(false);
+        Assert.IsTrue(shell.IsMenuVisible);
+
+        // Changer de vue pendant l'édition rend le menu.
+        shell.EditSchema(true);
+        shell.Navigate(shell.MainNavigation.First(item => item != shell.Current));
+        Assert.IsTrue(shell.IsMenuVisible);
+
+        // En mode concentration, le menu était déjà masqué : il le reste après l'éditeur.
+        shell.ToggleFocusMode();
+        shell.EditSchema(true);
+        shell.EditSchema(false);
+        Assert.IsTrue(shell.IsFocusMode);
+        Assert.IsFalse(shell.IsMenuVisible);
+
+        // En fenêtre étroite, le menu est une barre d'onglets : elle ne se replie pas.
+        shell.ToggleFocusMode();
+        shell.WindowWidth = 500;
+        shell.EditSchema(true);
+        Assert.AreEqual(NavigationLayout.Tabs, shell.Layout);
+        Assert.IsTrue(shell.IsMenuVisible);
+        shell.ToggleFocusMode();
+        Assert.IsTrue(shell.IsMenuFoldedForEditing, "En onglets, le raccourci ne fait rien.");
+    }
+
+    [STATestMethod]
     public void A_hidden_menu_comes_back_as_tabs_in_a_narrow_window_and_hides_again_when_it_widens()
     {
         var test = new TestShell();

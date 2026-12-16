@@ -260,7 +260,10 @@ public sealed partial class SchemasPageTests
         scene.WaitFor("document.querySelector('[data-revue] .titre').textContent === 'Revue du schéma'");
         scene.Picture($"schemas-revue-moyen-{suffix}");
 
-        // Sous 1000 px, « Revue » est dans « Plus » : le fermer et le rouvrir par là.
+        // À 620 px et moins, « Revue » est dans « Plus » : le fermer et le rouvrir par là.
+        scene.Page.Width = 600;
+        TestShell.Flush();
+        scene.WaitFor("document.documentElement.clientWidth <= 620");
         Assert.AreEqual("none", TextOf(scene, "getComputedStyle(document.querySelector('[data-outil=revue]')).display"));
         scene.Script("document.querySelector('.ancre.plus > button').click()");
         scene.WaitFor("document.querySelector('[data-menu=revue]')?.getAttribute('aria-checked') === 'true'");

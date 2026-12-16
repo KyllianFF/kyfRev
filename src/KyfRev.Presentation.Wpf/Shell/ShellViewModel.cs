@@ -236,13 +236,16 @@ public sealed partial class ShellViewModel : ObservableObject, IForgetsVault, IS
     /// passe en onglets au bas de la fenêtre et son bouton quitte la barre de titre : le masquage ne compte plus, sans quoi rien ne
     /// permettrait de changer de vue. Le choix reste retenu, et reprend dès que la fenêtre retrouve un menu latéral.
     /// </summary>
-    public bool IsMenuVisible => !IsWelcome && !IsPresenting && (!IsFocusMode || Layout == NavigationLayout.Tabs);
+    public bool IsMenuVisible => !IsWelcome && !IsPresenting && (!IsMenuFolded || Layout == NavigationLayout.Tabs);
+
+    /// <summary>Le menu est replié : par le mode concentration, ou de lui-même pendant qu'un schéma se modifie.</summary>
+    public bool IsMenuFolded => IsFocusMode || IsMenuFoldedForEditing;
 
     /// <summary>Le bouton de la barre de titre peut masquer ou rendre le menu : en plein écran, il n'y a pas de menu à rendre.</summary>
     public bool CanToggleMenu => !IsFullScreen && Layout != NavigationLayout.Tabs;
 
     /// <summary>« Masquer le menu (Ctrl+Maj+F) » ou, quand il est masqué, « Afficher le menu (Ctrl+Maj+F) », avec la touche en vigueur.</summary>
-    public string MenuToggleLabel => ShortcutKeys.In(IsFocusMode ? ShellText.ExitFocusMode : ShellText.EnterFocusMode, "concentration");
+    public string MenuToggleLabel => ShortcutKeys.In(IsMenuFolded ? ShellText.ExitFocusMode : ShellText.EnterFocusMode, "concentration");
 
     /// <summary>Plein écran (F11) : la fenêtre occupe tout l'écran, sans barre de titre ni barre des tâches ; le menu reste, pour changer de vue.</summary>
     [ObservableProperty]
@@ -262,8 +265,21 @@ public sealed partial class ShellViewModel : ObservableObject, IForgetsVault, IS
 
     /// <summary>Mode concentration : le menu est masqué.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsMenuVisible), nameof(MenuToggleLabel))]
+    [NotifyPropertyChangedFor(nameof(IsMenuVisible), nameof(MenuToggleLabel), nameof(IsMenuFolded))]
     public partial bool IsFocusMode { get; set; }
+
+    /// <summary>
+    /// Un schéma se modifie (rangée 54, N1) : le menu se replie de lui-même pour laisser la place au plan, et revient quand
+    /// l'éditeur se ferme. Ce n'est pas le mode concentration : rien n'est retenu dans les réglages du poste. Rouvert à la
+    /// main pendant l'édition, il reste ouvert.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsMenuVisible), nameof(MenuToggleLabel), nameof(IsMenuFolded))]
+    public partial bool IsMenuFoldedForEditing { get; private set; }
+
+    /// <summary>L'éditeur de schémas s'ouvre (vrai) ou se ferme (faux) : le menu se replie, puis revient.</summary>
+    /// <param name="editing">Vrai quand l'éditeur s'ouvre.</param>
+    public void EditSchema(bool editing) => IsMenuFoldedForEditing = editing;
 
     /// <summary>Zoom de l'interface (1 : taille normale) : celui choisi, tant que l'écran de la fenêtre peut le tenir.</summary>
     [ObservableProperty]
@@ -563,10 +579,17 @@ public sealed partial class ShellViewModel : ObservableObject, IForgetsVault, IS
     [RelayCommand]
     public void ToggleFocusMode()
     {
-        if (Layout != NavigationLayout.Tabs)
+        if (Layout == NavigationLayout.Tabs)
         {
-            IsFocusMode = !IsFocusMode;
+            return;
         }
+        if (IsMenuFoldedForEditing)
+        {
+            // Replié pour l'éditeur de schémas : le rouvrir ne touche pas au mode concentration.
+            IsMenuFoldedForEditing = false;
+            return;
+        }
+        IsFocusMode = !IsFocusMode;
     }
 
     /// <summary>Passe du thème clair au thème sombre, ou l'inverse. Ce choix remplace « comme Windows » ; il se retrouve dans les Paramètres.</summary>
@@ -717,6 +740,7 @@ public sealed partial class ShellViewModel : ObservableObject, IForgetsVault, IS
     {
         // Changer de vue (un raccourci, la recherche) quitte la présentation : sans cela, le menu ne reviendrait pas.
         Present(false);
+        EditSchema(false);
         SelectedTab = TabNavigation.Contains(value) ? value : null;
         OnPropertyChanged(nameof(IsOverflowActive));
         if (_workspace)

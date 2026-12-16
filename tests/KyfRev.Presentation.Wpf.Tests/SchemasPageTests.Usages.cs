@@ -186,10 +186,7 @@ public sealed partial class SchemasPageTests
 
         // La criticité : trois mots entiers, et l'aide « déduite » sans coupure.
         SelectDevice(scene, "sp1", "Serveur Maquette 1");
-        // À l'étroit, le volet des propriétés s'ouvre par le menu « Plus ».
-        scene.Script("document.querySelector('.ancre.plus > button').click()");
-        scene.WaitFor("document.querySelector('.ancre.plus .menu') !== null");
-        scene.Script("[...document.querySelectorAll('.ancre.plus .menu button')].find((b) => b.textContent.trim() === 'Propriétés').click()");
+        // À l'étroit aussi, le tiroir des propriétés s'ouvre dès qu'un équipement est choisi.
         scene.WaitFor("document.querySelector('[data-criticite]') !== null");
         scene.Script("document.querySelector('[data-criticite]').scrollIntoView({ block: 'center' })");
         scene.WaitFor("[...document.querySelectorAll('[data-criticite] button')].every((b) => b.scrollWidth <= b.clientWidth && b.getBoundingClientRect().width >= 60)");

@@ -8,6 +8,10 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 ## [Non publié]
 
 ### Ajouté
+- Schémas, insertion rapide (planche 54C) : « / » sur le plan ouvre une ligne sous le pointeur ; quelques lettres, Entrée,
+  et l'équipement est posé là. S pose un switch et F un pare-feu sous le pointeur, quand rien n'est choisi. « Ajouter »
+  (A), dans la barre du bas, ouvre le catalogue : une tuile cliquée se pose au prochain clic sur le plan, Maj+clic la
+  pose tout de suite et garde le catalogue ouvert.
 - Thème « Ardoise » (planche 53A) : un quatrième choix dans Paramètres › Apparence et dans la palette de commandes, à
   côté de « Comme Windows », « Clair » et « Sombre ». Un sombre neutre, tirant sur le bleu : le saphir marque ce qui est
   choisi, l'émeraude ce qui est prévu ou réussi, l'ambre avertit, le corail alerte. Toute l'application le suit, schémas
@@ -428,6 +432,23 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   qui est mis de côté va dans `.suivi/corbeille/conflits/`.
 
 ### Modifié
+- Schémas, le cadre de l'éditeur (planches 54B à 54D) : le plan prend toute la fenêtre. L'en-tête flotte en deux îlots (à
+  gauche le retour, le titre, l'enregistrement, Annuler, Rétablir et la page ; à droite la vue, « Revue », « Présenter »,
+  « Exporter… » et « ⋯ »), et une seule barre en bas réunit les outils, « Réorganiser ▾ » (avec Espacer et Resserrer), le
+  zoom et « Affichage ▾ » (avec la grille) : la pilule du plan et la barre d'outils du haut n'en font plus qu'une. Le
+  plateau permanent du bas est retiré, dans les deux modes : « Ajouter » et « / » le remplacent. La bande des pages
+  s'ouvre depuis le nom de la page, dans l'en-tête. Le mode (Simplifié, Avancé), « Importer… », « Imprimer… », le plan
+  IP et les propriétés du schéma sont sous « ⋯ ». L'exercice de dépannage et la comparaison « de mémoire » gardent
+  leurs barres.
+- Schémas, le tiroir (planche 54D) : le volet de droite ne prend plus de place à côté du plan. Il s'ouvre par-dessus,
+  dès qu'un équipement ou un câble est choisi, et pour la revue, le découpage et la panne simulée. Échap ou la croix le
+  referme sans lâcher la sélection. Sans rien de choisi, il n'est plus là : les propriétés du schéma se demandent sous
+  « ⋯ ».
+- Schémas : pendant qu'un schéma se modifie, le menu de l'application se replie de lui-même et revient à la fermeture.
+  Son bouton le rouvre ; le mode concentration, retenu dans les réglages, n'est pas touché. En fenêtre étroite, la barre
+  d'onglets reste.
+- Schémas : « Présenter » passe de la touche F à la touche P (F pose un pare-feu). En présentation, Échap, P ou F en
+  sortent.
 - Schémas, image de fond (planche 53E) : elle se pose à 85 % si elle est claire, à 50 % si elle est foncée, mesuré à
   l'import (ce qui est transparent compte comme clair). Verrouillée, elle n'a plus de poignées et ne bouge plus aux
   flèches, même choisie : il faut la déverrouiller. Les images déjà posées gardent leur opacité.

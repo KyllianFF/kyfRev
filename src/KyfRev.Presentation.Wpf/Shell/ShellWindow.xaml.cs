@@ -652,7 +652,7 @@ public sealed partial class ShellWindow : Window
     /// <summary>Menu masqué, survoler son bouton le montre par-dessus la page.</summary>
     private void OnMenuButtonEnter(object sender, MouseEventArgs e)
     {
-        if (_shell.IsFocusMode && _shell.CanToggleMenu && !_shell.IsWelcome)
+        if (_shell.IsMenuFolded && _shell.CanToggleMenu && !_shell.IsWelcome)
         {
             _peekTimer?.Stop();
             OpenPeek();
@@ -766,7 +766,7 @@ public sealed partial class ShellWindow : Window
             _shell.Sharing?.Dismiss();
             _shell.SheetActions?.Dismiss();
         }
-        if (e.PropertyName is nameof(ShellViewModel.IsFocusMode) or nameof(ShellViewModel.IsFullScreen) or nameof(ShellViewModel.Layout))
+        if (e.PropertyName is nameof(ShellViewModel.IsMenuFolded) or nameof(ShellViewModel.IsFullScreen) or nameof(ShellViewModel.Layout))
         {
             ClosePeek();
         }

@@ -49,7 +49,7 @@ public sealed partial class SchemasPageTests
         string CardOf(string title) => card + System.Text.Json.JsonSerializer.Serialize(title) + "))";
 
         // Le plan IP : la ligne d'une adresse en cause prend la couleur d'alerte, et dit pourquoi.
-        scene.Script("[...document.querySelectorAll('button.outil')].find((b) => b.textContent.trim() === 'Plan IP').click()");
+        ChooseInMore(scene, "Plan IP");
         scene.WaitFor("document.querySelector('dialog.plan-ip tr[data-faute]') !== null");
         Assert.AreEqual(
             "autre sous-réseau que son lien|autre sous-réseau que son lien|masque différent",

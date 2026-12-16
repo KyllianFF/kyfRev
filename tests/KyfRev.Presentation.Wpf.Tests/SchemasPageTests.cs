@@ -275,18 +275,20 @@ public sealed partial class SchemasPageTests
         int Count(string selector) => int.Parse(scene.Script($"document.querySelectorAll('{selector}').length"), System.Globalization.CultureInfo.InvariantCulture);
         string Text(string expression) => JsonSerializer.Deserialize<string>(scene.Script(expression)) ?? string.Empty;
 
-        // Les deux modes, et le même plateau d'équipements en bas dans l'un comme dans l'autre.
-        scene.Script("document.querySelector('.segments.mode button[data-mode=\"simplifie\"]').click()");
-        scene.WaitFor("document.querySelector('.segments.mode button[data-mode=\"simplifie\"]').getAttribute('aria-pressed') === 'true'");
-        Assert.AreEqual(1, Count("footer.plateau"));
+        // Les deux modes, et le même catalogue d'équipements sous « Ajouter » dans l'un comme dans l'autre : plus de plateau en bas.
+        SchemaMode(scene, "simplifie");
+        Assert.AreEqual(0, Count("footer.plateau"));
+        OpenCatalogue(scene);
+        Assert.AreEqual(1, Count(".catalogue footer.plateau"));
         Assert.IsGreaterThanOrEqualTo(5, Count("footer.plateau .tuile"));
         Assert.IsGreaterThanOrEqualTo(Count("footer.plateau .tuile"), Count("footer.plateau .tuile svg"), "chaque tuile montre l'icône de l'équipement");
         StringAssert.StartsWith(Text("document.querySelector('.tuile[data-genre=\"type:switch\"]').getAttribute('aria-label')"), "Ajouter", StringComparison.Ordinal);
 
-        // Deux équipements posés depuis le plateau, au clavier : la tuile, puis Entrée.
+        // Deux équipements posés depuis le catalogue, au clavier : la tuile, puis Entrée ; il se referme à chaque fois.
         foreach (var genre in new[] { "type:switch-coeur", "type:switch" })
         {
             var before = Count("svg.canevas g.equipement");
+            OpenCatalogue(scene);
             scene.Script($"(() => {{ const tuile = document.querySelector('.tuile[data-genre=\"{genre}\"]'); tuile.focus(); tuile.click(); }})()");
             UiThread.Until(() => Count("svg.canevas g.equipement") == before + 1, TimeSpan.FromSeconds(15));
         }
@@ -395,7 +397,8 @@ public sealed partial class SchemasPageTests
         var bends = ((JsonArray)JsonNode.Parse(scene.Schemas.Read(id).Value.Text)!["liens"]!).Max(link => (link!["points"] as JsonArray)?.Count ?? 0);
         Assert.AreEqual(bends, Count("svg.canevas circle.passage"), "les points de passage du câble choisi se montrent, pour les tirer ou les retirer");
 
-        // Échap : sans la bulle, le nouveau tracé se voit. Puis le câble est repris au clavier pour la suite.
+        // Échap referme le tiroir, puis lâche le câble : sans la bulle, le nouveau tracé se voit. Puis le câble est repris au clavier pour la suite.
+        scene.Script("document.querySelector('svg.canevas').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }))");
         scene.Script("document.querySelector('svg.canevas').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }))");
         scene.WaitFor("document.querySelectorAll('svg.canevas g.lien.choisi').length === 0 && document.querySelector('.bulle') === null");
         scene.Picture($"schemas-simplifie-{(theme == ThemeKind.Dark ? "sombre" : "clair")}-trace");
@@ -447,10 +450,9 @@ public sealed partial class SchemasPageTests
         StringAssert.Contains(written, "\"trunk\"", StringComparison.Ordinal);
         StringAssert.Contains(written, "10,20,30", StringComparison.Ordinal);
 
-        // En avancé, le même schéma, ses ports, et le même plateau.
-        scene.Script("document.querySelector('.segments.mode button[data-mode=\"avance\"]').click()");
-        scene.WaitFor("document.querySelector('.segments.mode button[data-mode=\"avance\"]').getAttribute('aria-pressed') === 'true'");
-        Assert.AreEqual(1, Count("footer.plateau"));
+        // En avancé, le même schéma, ses ports, et le même « Ajouter ».
+        SchemaMode(scene, "avance");
+        Assert.AreEqual(1, Count("nav.outils [data-outil=ajouter]"));
         Assert.AreEqual(2, Count("svg.canevas g.equipement"));
         Assert.AreEqual(2, Count("svg.canevas g.lien .trait"));
         Assert.AreEqual(1, Count("svg.canevas g.lien ellipse"));
@@ -479,8 +481,7 @@ public sealed partial class SchemasPageTests
         scene.WaitFor("[...document.querySelectorAll('li.carte button')].some((b) => b.textContent.includes('Modifier'))");
         scene.Script("[...document.querySelectorAll('li.carte button')].find((b) => b.textContent.includes('Modifier')).click()");
         scene.WaitFor("document.querySelector('dialog[open] svg.canevas') !== null");
-        scene.Script("document.querySelector('.segments.mode button[data-mode=\"simplifie\"]').click()");
-        scene.WaitFor("document.querySelector('.segments.mode button[data-mode=\"simplifie\"]').getAttribute('aria-pressed') === 'true'");
+        SchemaMode(scene, "simplifie");
         var id = scene.Schemas.Schemas().Value.Single().Id;
         JsonNode Saved() => JsonNode.Parse(scene.Schemas.Read(id).Value.Text)!;
         JsonNode? Pose(string key) => Saved()["liens"]![0]!["poses"]?[key];
@@ -553,8 +554,7 @@ public sealed partial class SchemasPageTests
 
         // Mode avancé : les pastilles des ports se prennent de même, ici au clavier. Collée à son switch, celle-ci peut être
         // sous son icône (selon les polices, toute entière sur la machine de la CI) : le clavier l'atteint quand même.
-        scene.Script("document.querySelector('.segments.mode button[data-mode=\"avance\"]').click()");
-        scene.WaitFor("document.querySelector('.segments.mode button[data-mode=\"avance\"]').getAttribute('aria-pressed') === 'true'");
+        SchemaMode(scene, "avance");
         const string portLabel = "g.etiquette[data-etiquette=\"l_trunk|port-b\"]";
         scene.WaitFor($"document.querySelector('{portLabel}') !== null");
         void Key(string key, bool shift = false) =>
@@ -765,7 +765,7 @@ public sealed partial class SchemasPageTests
         int Devices() => int.Parse(scene.Script("document.querySelectorAll('svg.canevas g.equipement').length"), CultureInfo.InvariantCulture);
         void Import()
         {
-            scene.Script("[...document.querySelectorAll('dialog.editeur-topologie button')].find((bouton) => bouton.textContent.trim() === 'Importer…').click()");
+            ChooseInMore(scene, "Importer…");
             scene.WaitFor("document.querySelector('dialog.dialogue-import[open]') !== null");
         }
         void Answer(string button) =>
@@ -774,8 +774,7 @@ public sealed partial class SchemasPageTests
         scene.WaitFor("[...document.querySelectorAll('li.carte button')].some((b) => b.textContent.includes('Modifier'))");
         scene.Script("[...document.querySelectorAll('li.carte button')].find((b) => b.textContent.includes('Modifier')).click()");
         scene.WaitFor("document.querySelector('dialog[open] svg.canevas') !== null");
-        scene.Script("document.querySelector('.segments.mode button[data-mode=\"avance\"]').click()");
-        scene.WaitFor("document.querySelector('.segments.mode button[data-mode=\"avance\"]').getAttribute('aria-pressed') === 'true'");
+        SchemaMode(scene, "avance");
         Assert.AreEqual(1, Devices());
 
         // Le choix : dans un nouveau schéma (d'abord), ou à la place de celui-ci ; la fenêtre tient à 470 pixels.
@@ -848,8 +847,7 @@ public sealed partial class SchemasPageTests
         scene.WaitFor("[...document.querySelectorAll('li.carte button')].some((b) => b.textContent.includes('Modifier'))");
         scene.Script("[...document.querySelectorAll('li.carte button')].find((b) => b.textContent.includes('Modifier')).click()");
         scene.WaitFor("document.querySelector('dialog[open] svg.canevas') !== null");
-        scene.Script("document.querySelector('.segments.mode button[data-mode=\"avance\"]').click()");
-        scene.WaitFor("document.querySelector('.segments.mode button[data-mode=\"avance\"]').getAttribute('aria-pressed') === 'true'");
+        SchemaMode(scene, "avance");
     }
 
     private static string Tabs(IslandScene scene) =>
@@ -907,12 +905,13 @@ public sealed partial class SchemasPageTests
         string Pages() => string.Join('|', Saved()["pages"]!.AsArray().Select(page => page!["nom"]!.GetValue<string>()));
         int Count(string selector) => int.Parse(scene.Script($"document.querySelectorAll('{selector}').length"), CultureInfo.InvariantCulture);
         OpenEditor(scene);
+        OpenPages(scene);
 
-        // Les onglets, sous le plan et au-dessus du plateau : le nombre d'équipements de chacun, « + », le résumé à droite.
+        // Les onglets, dans leur fenêtre sous l'en-tête : le nombre d'équipements de chacun, « + », le résumé à droite.
         Assert.AreEqual("Étage 1*|Étage 2|Salle serveurs|Site distant", Tabs(scene));
         Assert.AreEqual("5|2|2|1", JsonSerializer.Deserialize<string>(scene.Script("[...document.querySelectorAll('.pages .onglet .nombre')].map((n) => n.textContent).join('|')")));
         Assert.AreEqual("4 pages · 10 équipements", JsonSerializer.Deserialize<string>(scene.Script("document.querySelector('.pages .resume').textContent")));
-        Assert.AreEqual("true", scene.Script("(() => { const p = document.querySelector('.pages').getBoundingClientRect(), c = document.querySelector('.corps').getBoundingClientRect(), t = document.querySelector('footer.plateau').getBoundingClientRect(); return p.top >= c.bottom - 1 && p.bottom <= t.top + 1; })()"));
+        Assert.AreEqual("true", scene.Script("(() => { const p = document.querySelector('.pages').getBoundingClientRect(), e = document.querySelector('header.entete .ilot.gauche').getBoundingClientRect(), b = document.querySelector('nav.outils').getBoundingClientRect(); return p.top >= e.bottom - 1 && p.bottom <= b.top + 1 && p.left >= 0 && p.right <= innerWidth; })()"));
         Assert.AreEqual(5, Count("svg.canevas g.equipement"));
         // Le câble vers l'étage 2 : un renvoi en pointillé, qui dit la page, l'équipement et le port d'en face.
         Assert.AreEqual(1, Count("svg.canevas g.renvoi"));
@@ -997,18 +996,16 @@ public sealed partial class SchemasPageTests
 
         // En mode simplifié, les mêmes onglets ; très large, ils restent à gauche et le résumé à droite.
         scene.Script("document.querySelectorAll('.pages .onglet')[1].click()");
-        scene.Script("document.querySelector('.segments.mode button[data-mode=\"simplifie\"]').click()");
-        scene.WaitFor("document.querySelector('.segments.mode button[data-mode=\"simplifie\"]').getAttribute('aria-pressed') === 'true'");
+        SchemaMode(scene, "simplifie");
         Assert.AreEqual(5, Count(".pages .onglet"));
         var before = scene.Script("document.documentElement.clientWidth");
         scene.Page.Width = 2400;
         TestShell.Flush();
         UiThread.Until(() => scene.Script("document.documentElement.clientWidth") != before, TimeSpan.FromSeconds(20));
-        Assert.AreEqual("true", scene.Script("(() => { const r = document.querySelector('.pages .resume').getBoundingClientRect(); return innerWidth - r.right < 16; })()"));
+        Assert.AreEqual("true", scene.Script("(() => { const r = document.querySelector('.pages .resume').getBoundingClientRect(), f = document.querySelector('.fenetre-pages').getBoundingClientRect(); return f.right - r.right < 20 && f.right <= innerWidth && f.left >= 0; })()"));
         scene.WaitFor("document.getAnimations().length === 0");
         scene.Picture($"schemas-pages-simplifie-tres-large-{suffix}");
-        scene.Script("document.querySelector('.segments.mode button[data-mode=\"avance\"]').click()");
-        scene.WaitFor("document.querySelector('.segments.mode button[data-mode=\"avance\"]').getAttribute('aria-pressed') === 'true'");
+        SchemaMode(scene, "avance");
 
         // Fenêtre étroite : un menu « Étage 1 ▾ », « 1 / 5 » et « + » ; il liste les pages et les actions de la page montrée.
         Narrow(scene);

@@ -74,21 +74,8 @@ public sealed partial class SchemasPageTests
     }
 
     /// <summary>Un vrai clic de la souris sur un élément de la page (bouton gauche, ou droit).</summary>
-    /// <summary>
-    /// Ouvre ou ferme le volet des propriétés : son bouton dans une fenêtre moyenne ; à 470 pixels (37D), « Plus » ›
-    /// « Propriétés ».
-    /// </summary>
-    private static void ToggleProperties(IslandScene scene)
-    {
-        if (scene.Script("getComputedStyle(document.querySelector('.bouton-volet')).display !== 'none'") == "true")
-        {
-            Press(scene, ".bouton-volet");
-            return;
-        }
-        Press(scene, ".ancre.plus > button");
-        scene.WaitFor("[...document.querySelectorAll('.menu[role=menu] button')].some((b) => b.textContent.trim() === 'Propriétés')");
-        scene.Script("[...document.querySelectorAll('.menu[role=menu] button')].find((b) => b.textContent.trim() === 'Propriétés').click()");
-    }
+    /// <summary>Referme le tiroir par sa croix (rangée 54) : ce qui est choisi le reste.</summary>
+    private static void CloseDrawer(IslandScene scene) => Press(scene, ".fermer-tiroir");
 
     private static void Press(IslandScene scene, string selector, string button = "left", int modifiers = 0)
     {
@@ -250,7 +237,6 @@ public sealed partial class SchemasPageTests
 
         // À 470 pixels, dans le tiroir des propriétés : la fenêtre tient dans la largeur.
         Narrow(scene);
-        ToggleProperties(scene);
         scene.WaitFor("document.querySelector('.volet.ouvert') !== null");
         scene.WaitFor("document.getAnimations().length === 0");
         Press(scene, ".proprietes .tete .plus");
@@ -328,7 +314,9 @@ public sealed partial class SchemasPageTests
         UiThread.Until(() => Access("d_sw2", "1/5") == 10, TimeSpan.FromSeconds(20));
         WaitForFocus(scene, Device("d_sw2"));
 
-        // Plusieurs équipements choisis : le menu agit sur eux tous, quand l'action a un sens.
+        // Plusieurs équipements choisis : le menu agit sur eux tous, quand l'action a un sens. « 0 » recadre le plan à côté du tiroir.
+        scene.Script("(() => { const plan = document.querySelector('svg.canevas'); plan.focus(); plan.dispatchEvent(new KeyboardEvent('keydown', { key: '0', bubbles: true, cancelable: true })); })()");
+        TestShell.Flush();
         Press(scene, Device("d_sw3") + " rect.pave", modifiers: 2);
         Assert.AreEqual(2, Count(scene, "svg.canevas g.equipement.choisi"));
         Press(scene, Device("d_sw3") + " rect.pave", "right");
@@ -359,8 +347,7 @@ public sealed partial class SchemasPageTests
         scene.WaitFor($"document.querySelector('{onPlan}') === null");
 
         // Mode simplifié : ce qui y a un sens, sans les ports ni la connexion par port.
-        scene.Script("document.querySelector('.segments.mode button[data-mode=\"simplifie\"]').click()");
-        scene.WaitFor("document.querySelector('.segments.mode button[data-mode=\"simplifie\"]').getAttribute('aria-pressed') === 'true'");
+        SchemaMode(scene, "simplifie");
         Press(scene, Device("d_ap") + " rect.pave", "right");
         scene.WaitFor($"document.querySelector('{onPlan}') !== null");
         Assert.AreEqual("Dupliquer|Copier|Verrouiller la place|Retirer…", Entries(scene, onPlan));
@@ -371,15 +358,14 @@ public sealed partial class SchemasPageTests
         Assert.AreEqual("Place verrouillée : l'équipement ne bouge plus sur le plan.", TextOf(scene, Announce));
 
         // À 470 pixels, en mode avancé : le menu reste entier dans la fenêtre.
-        scene.Script("document.querySelector('.segments.mode button[data-mode=\"avance\"]').click()");
-        scene.WaitFor("document.querySelector('.segments.mode button[data-mode=\"avance\"]').getAttribute('aria-pressed') === 'true'");
+        SchemaMode(scene, "avance");
         Narrow(scene);
         scene.Script("document.querySelector('svg.canevas').focus()");
         Key(scene, "0", "Digit0", 0x30);
         scene.WaitFor("document.getAnimations().length === 0");
         if (Count(scene, ".volet.ouvert") > 0)
         {
-            ToggleProperties(scene);
+            CloseDrawer(scene);
             scene.WaitFor("document.querySelector('.volet.ouvert') === null");
         }
         scene.Script("document.querySelector('svg.canevas').focus()");

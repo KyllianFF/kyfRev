@@ -151,8 +151,7 @@ public sealed partial class SchemasPageTests
         scene.WaitFor("[...document.querySelectorAll('li.carte button')].some((b) => b.textContent.includes('Modifier'))");
         scene.Script("[...document.querySelectorAll('li.carte button')].find((b) => b.textContent.includes('Modifier')).click()");
         scene.WaitFor("document.querySelector('dialog[open] svg.canevas') !== null");
-        scene.Script("document.querySelector('.segments.mode button[data-mode=\"avance\"]').click()");
-        scene.WaitFor("document.querySelector('.segments.mode button[data-mode=\"avance\"]').getAttribute('aria-pressed') === 'true'");
+        SchemaMode(scene, "avance");
         return scene.Schemas.Schemas().Value.Single().Id;
     }
 
@@ -188,6 +187,7 @@ public sealed partial class SchemasPageTests
         using var scene = new IslandScene(LyceeEnVolet(), theme: theme);
         var suffix = theme == ThemeKind.Dark ? "sombre" : "clair";
         var id = OpenInAdvancedMode(scene);
+        OpenPages(scene);
         JsonNode Saved() => JsonNode.Parse(scene.Schemas.Read(id).Value.Text)!;
         JsonNode Device(string device) => Saved()["equipements"]!.AsArray().Single(e => e!["id"]!.GetValue<string>() == device)!;
 
@@ -304,6 +304,7 @@ public sealed partial class SchemasPageTests
         using var scene = new IslandScene(LyceeEnVolet(), theme: theme);
         var suffix = theme == ThemeKind.Dark ? "sombre" : "clair";
         var id = OpenInAdvancedMode(scene);
+        OpenPages(scene);
         JsonNode Coeur() => JsonNode.Parse(scene.Schemas.Read(id).Value.Text)!["equipements"]!.AsArray().Single(e => e!["id"]!.GetValue<string>() == "d_coeur")!;
         JsonNode Port(string portId) => Coeur()["interfaces"]!.AsArray().Single(i => i!["id"]!.GetValue<string>() == portId)!;
 
@@ -406,11 +407,11 @@ public sealed partial class SchemasPageTests
         using var scene = new IslandScene(LyceeEnVolet(), theme: theme);
         var suffix = theme == ThemeKind.Dark ? "sombre" : "clair";
         OpenInAdvancedMode(scene);
+        OpenPages(scene);
         Narrow(scene);
 
-        // Le volet s'ouvre par « Propriétés » : un tiroir par le bas, toute la largeur, le plan visible au-dessus.
+        // Le volet s'ouvre dès qu'un équipement est choisi : un tiroir par le bas, toute la largeur, le plan visible au-dessus.
         SelectDevice(scene, "d_coeur", "Cœur");
-        scene.Script("document.querySelector('.bouton-volet').click()");
         scene.WaitFor("document.querySelector('.volet.ouvert') !== null");
         var box = TextOf(scene, "(() => { const v = document.querySelector('.volet').getBoundingClientRect(); const c = document.querySelector('.corps').getBoundingClientRect(); return [Math.round(v.left), Math.round(document.documentElement.clientWidth - v.right), Math.round(v.top - c.top), Math.round(c.bottom - v.bottom)].join(' '); })()")
             .Split(' ').Select(n => int.Parse(n, CultureInfo.InvariantCulture)).ToArray();
@@ -473,7 +474,7 @@ public sealed partial class SchemasPageTests
 
         // Très large : 460 pixels sur les ports, le plan prend le reste ; moyenne : 340, le tableau défile de côté ;
         // étroite : le volet s'ouvre par-dessus le plan, à 460 s'il tient.
-        foreach (var (width, theme, expected) in new[] { (2560d, ThemeKind.Light, 460), (940d, ThemeKind.Dark, 340), (760d, ThemeKind.Light, 460) })
+        foreach (var (width, theme, expected) in new[] { (2560d, ThemeKind.Light, 460), (940d, ThemeKind.Dark, 460), (760d, ThemeKind.Light, 460) })
         {
             var before = scene.Script("document.documentElement.clientWidth");
             scene.Page.Width = width;
@@ -482,8 +483,6 @@ public sealed partial class SchemasPageTests
             UiThread.Until(() => scene.Script("document.documentElement.clientWidth") != before, TimeSpan.FromSeconds(20));
             if (width < 860)
             {
-                scene.WaitFor("document.querySelector('.bouton-volet') !== null && getComputedStyle(document.querySelector('.bouton-volet')).display !== 'none'");
-                scene.Script("if (!document.querySelector('.volet.ouvert')) document.querySelector('.bouton-volet').click()");
                 scene.WaitFor("document.querySelector('.volet.ouvert') !== null");
             }
             scene.WaitFor(string.Create(CultureInfo.InvariantCulture, $"Math.round(document.querySelector('.volet').getBoundingClientRect().width) === {expected}"));
