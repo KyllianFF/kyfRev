@@ -695,15 +695,15 @@
               <span class="gestes">
                 {#if !editeur.fige && corrections.has(point.cle)}
                   {@const correction = corrections.get(point.cle)}
-                  <button type="button" class="bouton petit principal" data-geste="corriger-direct" title="{correction?.raison} Ctrl+Z défait." onclick={() => corrigerDUnGeste(point)}>{correction?.geste}</button>
+                  <button type="button" class="bouton petit contour" data-geste="corriger-direct" title="{correction?.raison} Ctrl+Z défait." onclick={() => corrigerDUnGeste(point)}>{correction?.geste}</button>
                 {/if}
                 {#if !editeur.fige}
                   {#each point.remedes ?? [] as remede, k (remede.nom)}
-                    <button type="button" class="bouton petit" class:principal={k === 0} data-geste="remede" title="Montre l'ajout sur le plan, en prévisualisation : rien n'est écrit avant « Appliquer »" onclick={() => ouvrirRemede(remede.genres)}>{remede.nom}</button>
+                    <button type="button" class="bouton petit" class:contour={k === 0} data-geste="remede" title="Montre l'ajout sur le plan, en prévisualisation : rien n'est écrit avant « Appliquer »" onclick={() => ouvrirRemede(remede.genres)}>{remede.nom}</button>
                   {/each}
                 {/if}
                 {#if point.decouper !== undefined && !editeur.fige}
-                  <button type="button" class="bouton petit principal" data-geste="decouper-point" title="Propose des pages d'après les rôles : rien n'est créé avant votre accord" onclick={() => ondecouper(point.decouper ?? "")}>Découper en pages…</button>
+                  <button type="button" class="bouton petit contour" data-geste="decouper-point" title="Propose des pages d'après les rôles : rien n'est créé avant votre accord" onclick={() => ondecouper(point.decouper ?? "")}>Découper en pages…</button>
                 {/if}
                 {#if point.objets[0]}
                   <button
@@ -1025,6 +1025,14 @@
     border-radius: 9px;
     color: var(--texte-secondaire);
     font-size: 11px;
+  }
+
+  /* La correction d'un point (56A) : une bordure fine à la couleur principale. Le seul bouton plein du tiroir est
+     celui qui attend un accord (« Demander à l'assistant », puis « Appliquer »). */
+  .gestes .bouton.contour {
+    border-color: var(--principale);
+    box-shadow: inset 0 0 0 0.5px var(--principale);
+    font-weight: 600;
   }
 
   .gestes .bouton.actif {

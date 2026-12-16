@@ -89,7 +89,8 @@ public sealed partial class SchemasPageTests
         // Aucun bouton de la barre n'est coupé par son bord.
         Assert.AreEqual("true", scene.Script("(() => { const b = document.querySelector('nav.outils').getBoundingClientRect(); return [...document.querySelectorAll('nav.outils .outil')].every((o) => { const r = o.getBoundingClientRect(); return r.width === 0 || (r.left >= b.left && r.right <= b.right); }); })()"));
         // « Ajuster » cadre le schéma entre l'en-tête et la barre : aucun équipement n'est dessous.
-        Assert.AreEqual("true", scene.Script("(() => { const haut = document.querySelector('.ilot.gauche').getBoundingClientRect().bottom, bas = document.querySelector('nav.outils').getBoundingClientRect().top; return [...document.querySelectorAll('svg.canevas g.equipement image, svg.canevas g.equipement .icone')].every((e) => { const r = e.getBoundingClientRect(); return r.height === 0 || (r.top >= haut - 1 && r.bottom <= bas + 1); }); })()"));
+        // Le cadrage suit la mise en place des barres : on l'attend, il n'est pas toujours fait à la première lecture.
+        scene.WaitFor("(() => { const haut = document.querySelector('.ilot.gauche').getBoundingClientRect().bottom, bas = document.querySelector('nav.outils').getBoundingClientRect().top; return [...document.querySelectorAll('svg.canevas g.equipement image, svg.canevas g.equipement .icone')].every((e) => { const r = e.getBoundingClientRect(); return r.height === 0 || (r.top >= haut - 1 && r.bottom <= bas + 1); }); })()");
         var tools = TextOf(scene, "[...document.querySelectorAll('nav.outils [data-outil]')].filter((b) => b.getBoundingClientRect().width > 0).map((b) => b.dataset.outil).join('|')");
         Assert.AreEqual(width < 600 ? "choisir|ajouter|cable|forme|texte" : "choisir|ajouter|cable|relation|forme|texte|reorganiser", tools);
         scene.Picture(name);

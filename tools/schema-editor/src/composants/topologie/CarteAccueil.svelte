@@ -6,14 +6,15 @@
   import Pin from "@lucide/svelte/icons/pin";
   import { pluriel } from "../../lib/format";
   import { type CarteSchema, quand } from "../../lib/topologie/accueil";
-  import { apercuSchema } from "../../lib/topologie/apercu";
+  import { vignetteSchema } from "../../lib/topologie/apercu";
   import type { Schema } from "../../lib/topologie/modele";
   import { pagesDe } from "../../lib/topologie/pages";
   import NomEditable from "./NomEditable.svelte";
 
-  // Une carte de l'accueil (31A) : la vignette, le nom, une ligne, de petites étiquettes. Un clic ouvre le détail ;
-  // « Modifier » et « ⋯ » paraissent au survol et quand la carte a le clavier ; la case (31B) aussi, et reste dès qu'un
-  // schéma est choisi. Les pages se voient en petits traits sur la vignette, qui les fait défiler au survol.
+  // Une carte de l'accueil (31A, 56B) : la vignette en 16:9, le nom et la date, de petites étiquettes. Un clic ouvre le
+  // détail ; au survol et quand la carte a le clavier, une bande au bas de la vignette donne les compteurs, « Modifier »
+  // et « ⋯ » ; la case (31B) aussi, et reste dès qu'un schéma est choisi. Sans survol possible, ou en fenêtre étroite,
+  // les compteurs restent écrits sous le nom. Les pages se voient en petits traits, et défilent au survol.
   let {
     carte,
     schema,
@@ -66,7 +67,7 @@
   });
   const dessin = $derived.by(() => {
     void imagesLues;
-    return schema && schema.equipements.length > 0 ? apercuSchema(schema, undefined, false, page) : "";
+    return schema && schema.equipements.length > 0 ? vignetteSchema(schema, page) : "";
   });
 
   function survoler() {
@@ -91,6 +92,13 @@
       .filter(Boolean)
       .join(" · "),
   );
+  /** Ce que la bande du survol dit : les compteurs, sans la date (elle est à côté du nom). */
+  const compte = $derived(
+    [pluriel(carte.equipements, "équipement"), carte.pages > 1 ? pluriel(carte.pages, "page") : "", carte.fiches > 0 ? `cité dans ${pluriel(carte.fiches, "fiche")}` : ""]
+      .filter(Boolean)
+      .join(" · "),
+  );
+  const date = $derived(carte.modifieLe ? quand(carte.modifieLe) : "");
 
   /** Un clic sur la carte, hors de ses boutons, de sa case et de son nom (qui attend de savoir s'il est double). */
   function cliquer(evenement: MouseEvent) {
@@ -168,6 +176,7 @@
       </span>
     {/if}
     <div class="survol">
+      <span class="compte" title={fiches.length > 0 ? `Cité dans : ${fiches.join(", ")}` : undefined}>{compte}</span>
       <button type="button" class="bouton principal petit" onclick={onmodifier}>
         <PenLine size={14} aria-hidden="true" /> Modifier
       </button>
@@ -184,12 +193,14 @@
     </div>
   </div>
   <div class="infos">
-    <NomEditable titre={carte.titre} {edition} onouvrir={onclic} {onrenommer} {onvalider} {onannuler} />
+    <div class="tete">
+      <NomEditable titre={carte.titre} {edition} onouvrir={onclic} {onrenommer} {onvalider} {onannuler} />
+      {#if date && !edition}<span class="date" aria-hidden="true">{date}</span>{/if}
+    </div>
     <p class="meta" id={`meta-${carte.id}`} title={meta}>{meta}</p>
-    {#if carte.etiquettes.length > 0 || carte.fiches > 0 || carte.points > 0}
+    {#if carte.etiquettes.length > 0 || carte.points > 0}
       <ul class="petites" aria-label="Étiquettes">
         {#each carte.etiquettes as e (e)}<li class="petite">{e}</li>{/each}
-        {#if carte.fiches > 0}<li class="petite" title={fiches.join(", ")}>Cité dans {pluriel(carte.fiches, "fiche")}</li>{/if}
         {#if carte.points > 0}<li class="petite a-verifier">{pluriel(carte.points, "point à vérifier", "points à vérifier")}</li>{/if}
       </ul>
     {/if}
@@ -203,11 +214,19 @@
     flex-direction: column;
     min-width: 0;
     overflow: hidden;
-    border: 1px solid var(--bordure);
+    /* Sans bordure (56B) : la carte se détache par sa teinte. Le filet transparent garde la place de l'anneau. */
+    border: 1px solid transparent;
     border-radius: var(--rayon-carte);
     background: var(--surface);
     cursor: pointer;
-    transition: box-shadow var(--duree);
+    transition:
+      box-shadow var(--duree),
+      background var(--duree);
+  }
+
+  .carte:hover,
+  .carte:focus-within {
+    background: var(--surface-2);
   }
 
   .carte.choisie {
@@ -217,7 +236,9 @@
 
   .vignette {
     position: relative;
-    border-bottom: 1px solid var(--bordure);
+    margin: 6px 6px 0;
+    overflow: hidden;
+    border-radius: calc(var(--rayon-carte) - 4px);
   }
 
   .apercu {
@@ -225,7 +246,8 @@
     align-items: center;
     justify-content: center;
     width: 100%;
-    height: 150px;
+    /* En 16:9 (56B) : la hauteur suit la largeur de la carte. */
+    aspect-ratio: 16 / 9;
     padding: 10px 12px 14px;
     border: none;
     background: var(--fond);
@@ -239,11 +261,6 @@
     max-height: 100%;
     width: auto;
     height: auto;
-  }
-
-  .carte:hover .apercu,
-  .apercu:focus-visible {
-    background: var(--surface-2);
   }
 
   .apercu:focus-visible {
@@ -308,13 +325,19 @@
     background: var(--principale);
   }
 
-  /* « Modifier » et « ⋯ » : au survol, et quand la carte a le clavier. */
+  /* La bande du survol : les compteurs, « Modifier » et « ⋯ », au survol et quand la carte a le clavier. Elle couvre
+     le bas de la vignette : la carte ne change pas de hauteur. */
   .survol {
     position: absolute;
-    right: 8px;
-    bottom: 8px;
+    right: 0;
+    bottom: 0;
+    left: 0;
     display: flex;
+    align-items: center;
     gap: 4px;
+    padding: 6px 6px 6px 10px;
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
+    backdrop-filter: blur(8px);
     opacity: 0;
     pointer-events: none;
     transition: opacity var(--duree);
@@ -326,7 +349,18 @@
     pointer-events: auto;
   }
 
+  .compte {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--texte-secondaire);
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .bouton.petit {
+    flex: none;
     height: 28px;
     padding: 0 10px;
     font-size: 12px;
@@ -346,10 +380,42 @@
     padding: 9px 12px 11px;
   }
 
+  .tete {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .tete > :global(:first-child) {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .date {
+    flex: none;
+    color: var(--texte-secondaire);
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  /* La ligne complète (compteurs et date) : lue par les lecteurs d'écran, et écrite là où rien ne se survole. */
   .meta {
+    display: none;
     margin: 0;
     color: var(--texte-secondaire);
     font-size: 12px;
+  }
+
+  @media (hover: none) {
+    .meta {
+      display: block;
+    }
+
+    .date,
+    .compte {
+      display: none;
+    }
   }
 
   .petites {
@@ -381,8 +447,16 @@
   /* Fenêtre étroite (31F) : deux cartes par ligne, une vignette plus basse, une seule ligne d'infos. */
   @media (max-width: 640px) {
     .apercu {
-      height: 104px;
       padding: 8px 8px 12px;
+    }
+
+    .date,
+    .compte {
+      display: none;
+    }
+
+    .vignette {
+      margin: 4px 4px 0;
     }
 
     .infos {
@@ -390,21 +464,17 @@
     }
 
     .meta {
+      display: block;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
 
+    /* Étroit : les deux boutons seuls, au coin, comme avant ; les compteurs sont sous le nom. */
     .survol {
-      right: 6px;
-      bottom: 6px;
-    }
-  }
-
-  /* Très large : des vignettes un peu plus hautes. */
-  @media (min-width: 1800px) {
-    .apercu {
-      height: 180px;
+      left: auto;
+      padding: 4px;
+      border-radius: var(--rayon) 0 0 0;
     }
   }
 </style>

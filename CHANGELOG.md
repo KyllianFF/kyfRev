@@ -451,6 +451,12 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   qui est mis de côté va dans `.suivi/corbeille/conflits/`.
 
 ### Modifié
+- Schémas, accueil : les vignettes sont en 16:9 (leur hauteur suit la largeur de la carte) et ne montrent plus ni
+  adresses ni ports, illisibles à cette taille ; les noms restent. La carte n'a plus de bordure. Au survol et au
+  clavier, une bande au bas de la vignette donne les compteurs, « Modifier » et « ⋯ » ; la date est à côté du nom.
+  En fenêtre étroite ou sans survol possible, les compteurs restent écrits sous le nom.
+- Schémas, Revue : un seul bouton plein dans le tiroir (« Demander à l'assistant », puis « Appliquer »). La
+  correction d'un point garde son texte et sa place, en bouton à bordure fine.
 - Schémas, le cadre de l'éditeur (planches 54B à 54D) : le plan prend toute la fenêtre. L'en-tête flotte en deux îlots (à
   gauche le retour, le titre, l'enregistrement, Annuler, Rétablir et la page ; à droite la vue, « Revue », « Présenter »,
   « Exporter… » et « ⋯ »), et une seule barre en bas réunit les outils, « Réorganiser ▾ » (avec Espacer et Resserrer), le
