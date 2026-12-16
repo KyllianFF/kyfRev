@@ -36,7 +36,7 @@ public sealed class OnlineReader : IOnlineReader, IDisposable
         _handler = handler ?? Handler();
         _client = new HttpClient(_handler, disposeHandler: true) { Timeout = timeout };
         _client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("kyfRev", version));
-        _client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("(https://github.com/KyllianFF/kyfRev-dotnet)"));
+        _client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("(https://github.com/KyllianFF/kyfRev)"));
         _client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         _maxBytes = maxBytes;
     }
