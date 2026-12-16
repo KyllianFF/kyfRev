@@ -324,7 +324,7 @@ public sealed partial class SchemasPageTests
         scene.Script("[...document.querySelectorAll('.barre-selection button')].find((b) => b.textContent.includes('Exporter')).click()");
         Expect(scene, "document.querySelector('dialog[open] h2')?.textContent === 'Exporter 2 schémas'");
         scene.Script("(() => { [...document.querySelectorAll('dialog[open] input[type=radio]')].find((c) => c.value === 'json').click(); document.querySelector('dialog[open] form').requestSubmit(); })()");
-        UiThread.Until(() => Directory.GetFiles(folder, "*.json").Length == 2, TimeSpan.FromSeconds(30));
+        WaitForFiles(folder, "*.json", 2);
         var files = string.Join('|', Directory.GetFiles(folder).Select(Path.GetFileName).Order(StringComparer.Ordinal));
         StringAssert.Contains(files, "SANOM Norvil", StringComparison.Ordinal);
         StringAssert.Contains(files, "Site distant Estville", StringComparison.Ordinal);

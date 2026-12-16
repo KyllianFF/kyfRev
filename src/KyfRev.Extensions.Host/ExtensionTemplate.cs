@@ -158,7 +158,7 @@ public static class ExtensionTemplate
 
         Pour la partager : donnez ce dossier ; on l'installe par « Installer depuis un dossier… ».
 
-        Le guide complet : https://github.com/KyllianFF/kyfRev-dotnet/blob/main/docs/extensions/guide.md
+        Le guide complet : https://github.com/KyllianFF/kyfRev/blob/main/docs/extensions/guide.md
 
         """;
 }

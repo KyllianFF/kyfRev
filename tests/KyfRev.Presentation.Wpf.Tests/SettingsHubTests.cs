@@ -51,7 +51,7 @@ public sealed class SettingsHubTests
         Assert.AreEqual(SettingsHubText.CheckUpdate, updates.CheckLabel);
         Assert.IsNull(updates.ExitLaunch, "rien ne s'installe d'ici");
         updates.OpenReleaseCommand.Execute(null);
-        Assert.AreEqual("https://github.com/KyllianFF/kyfRev-dotnet/releases/tag/v9.0.0", links.Opened.Single());
+        Assert.AreEqual("https://github.com/KyllianFF/kyfRev/releases/tag/v9.0.0", links.Opened.Single());
     }
 
     [TestMethod]

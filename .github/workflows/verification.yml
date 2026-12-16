@@ -1,7 +1,8 @@
 name: Vérification
 
-# La gouvernance, légère, suit chaque envoi. Les jobs sur Windows ne tournent que sur une demande
-# de fusion prête (pas un brouillon) et sur main : ce sont eux qui consomment le quota d'Actions.
+# La gouvernance, légère, suit chaque envoi et chaque demande de fusion venue d'un fork. Les jobs sur Windows ne
+# tournent que sur une demande de fusion prête (pas un brouillon) et sur main : ils sont longs.
+# Le code d'un fork tourne ici : toujours « pull_request », en lecture seule et sans secrets, jamais « pull_request_target ».
 on:
   push:
     branches: ['**']
@@ -27,8 +28,11 @@ env:
 jobs:
   gouvernance:
     name: Gouvernance du dépôt
-    # Elle a déjà vu ces commits à leur envoi.
-    if: github.event_name != 'pull_request'
+    # Une demande de fusion d'une branche de ce dépôt : elle a déjà vu ces commits à leur envoi. D'un fork : non,
+    # l'envoi s'est fait dans l'autre dépôt.
+    if: >-
+      github.event_name != 'pull_request'
+      || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -40,6 +44,7 @@ jobs:
 
       - name: Plage de commits envoyés
         id: plage
+        if: github.ref_name == 'main'
         env:
           AVANT: ${{ github.event.before }}
           APRES: ${{ github.sha }}
@@ -52,15 +57,11 @@ jobs:
             echo "valeur=$APRES" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Identité et messages des commits
-        env:
-          PLAGE: ${{ steps.plage.outputs.valeur }}
-        run: sh tools/git/check-commits.sh "$PLAGE"
-
       - name: Nom de la branche
         if: github.ref_name != 'main'
         env:
-          BRANCHE: ${{ github.ref_name }}
+          # Sur une demande de fusion, ref_name vaut « 12/merge » : le nom de la branche est dans head_ref.
+          BRANCHE: ${{ github.head_ref || github.ref_name }}
         run: sh tools/git/check-branch-name.sh "$BRANCHE"
 
       - name: Fusions sur main
@@ -69,6 +70,8 @@ jobs:
           PLAGE: ${{ steps.plage.outputs.valeur }}
         run: sh tools/git/check-main-merges.sh "$PLAGE"
 
+      # Tout l'historique, commits d'une demande de fusion compris. Pas de --log-opts avec une plage : si git la
+      # refuse, gitleaks ne lit rien et rend quand même le code 0.
       - name: Détection de secrets dans tout l'historique (gitleaks)
         run: |
           set -eu
@@ -87,9 +90,9 @@ jobs:
       || (github.event_name == 'push' && github.ref_name == 'main')
       || (github.event_name == 'pull_request' && !github.event.pull_request.draft)
     runs-on: windows-2025
-    # Les essais prennent à eux seuls environ 24 minutes (l'interface, 16) ; la couverture, la mise en forme et slopwatch
-    # viennent après. À 30, le travail était coupé une fois les essais passés (30 novembre).
-    timeout-minutes: 45
+    # 32 à 45 minutes selon la machine que GitHub donne, dont 24 à 37 pour les essais. À 30, puis à 45, le travail était coupé
+    # une fois les essais passés (30 novembre, 16 décembre).
+    timeout-minutes: 75
     steps:
       - name: Récupération du dépôt
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

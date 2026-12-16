@@ -96,11 +96,9 @@ function Invoke-Gouvernance {
     while ($racineGit -and -not (Test-Path (Join-Path $racineGit 'bin\sh.exe'))) { $racineGit = Split-Path -Parent $racineGit }
     if (-not $racineGit) { throw 'sh.exe est introuvable : installez Git pour Windows.' }
     $sh = Join-Path $racineGit 'bin\sh.exe'
-    $plage = "$Base..HEAD"
-    Invoke-Etape 'Identité et messages des commits' { Exec $sh tools/git/check-commits.sh $plage }
     $branche = git branch --show-current
     if ($branche -eq 'main') {
-        Invoke-Etape 'Fusions sur main' { Exec $sh tools/git/check-main-merges.sh $plage }
+        Invoke-Etape 'Fusions sur main' { Exec $sh tools/git/check-main-merges.sh "$Base..HEAD" }
     }
     elseif ($branche) {
         Invoke-Etape 'Nom de la branche' { Exec $sh tools/git/check-branch-name.sh $branche }

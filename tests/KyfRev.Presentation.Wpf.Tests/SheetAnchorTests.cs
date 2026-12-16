@@ -148,7 +148,7 @@ public sealed class SheetAnchorTests
             {
                 scene.Page.IsReviseOn = true;
                 Assert.IsTrue(page.IsCovered, "l'image de la lecture est posée avant que rien ne bouge");
-                TestShell.Flush();
+                UiThread.AsSoonAs(() => page.IsPinned);
                 Assert.IsTrue(scene.Page.Holes.HasHoles, "la barre des trous paraît et pousse la fiche");
                 Assert.AreEqual(before, scene.WindowTopOf(anchor), 1, "en révision, le bloc du haut n'a pas bougé dans la fenêtre");
                 if (scene.Page.ShowsOutline)
@@ -200,11 +200,10 @@ public sealed class SheetAnchorTests
             // la révision s'arrête ; il ne se voit pas (essai à l'écran : la barre rapetissait d'un coup, puis glissait).
             Assert.AreEqual(Visibility.Collapsed, page.HolesBar.Visibility);
             Assert.IsTrue(page.AreBarsCovered, "l'image des barres est à leur place");
-            TestShell.Flush();
-            Assert.IsTrue(page.IsPinned);
+            UiThread.AsSoonAs(() => page.IsPinned);
             // La lecture ne peut pas remonter plus haut que le début : le texte part de sa place d'avant et glisse jusqu'à la
             // sienne, en même temps que l'image de la barre monte (et non plus après elle).
-            UiThread.Until(() => page.SheetArea.RenderTransform is TranslateTransform);
+            UiThread.AsSoonAs(() => page.SheetArea.RenderTransform is TranslateTransform);
             Assert.IsInstanceOfType<TranslateTransform>(page.BarCover.RenderTransform, "l'image de la barre part en même temps");
             // L'image de la bascule glisse avec le texte : le bloc y est toujours là où il est dans la lecture, sans quoi le
             // fondu montre le texte deux fois (essai à l'écran).

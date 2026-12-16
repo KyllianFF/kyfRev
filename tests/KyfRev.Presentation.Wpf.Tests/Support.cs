@@ -1,6 +1,7 @@
 using System.IO;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
@@ -454,13 +455,51 @@ internal sealed class UiThread : IDisposable
         }
     }
 
+    /// <summary>
+    /// Comme <see cref="Until(Func{bool}, TimeSpan)"/>, pour un état bref : un glissement qui part, un fondu en cours. La condition
+    /// est relue après chaque opération du fil, et l'essai reprend la main aussitôt, avant l'image suivante. <c>Until</c>, lui, ne
+    /// relit qu'une fois le fil libre : sur une machine lente, les images passent devant, et l'animation est déjà finie.
+    /// </summary>
+    /// <param name="condition">Ne fait que lire : elle ne doit pas faire tourner le fil.</param>
+    /// <param name="patience">Dix secondes si rien n'est dit.</param>
+    public static void AsSoonAs(Func<bool> condition, TimeSpan? patience = null)
+    {
+        if (condition())
+        {
+            return;
+        }
+        var met = false;
+        var frame = new DispatcherFrame();
+        void Look(object? sender, DispatcherHookEventArgs e)
+        {
+            if (frame.Continue && condition())
+            {
+                met = true;
+                frame.Continue = false;
+            }
+        }
+        var limit = new DispatcherTimer(patience ?? TimeSpan.FromSeconds(10), DispatcherPriority.Send, (_, _) => frame.Continue = false, Dispatcher.CurrentDispatcher);
+        Dispatcher.CurrentDispatcher.Hooks.OperationCompleted += Look;
+        try
+        {
+            Dispatcher.PushFrame(frame);
+        }
+        finally
+        {
+            Dispatcher.CurrentDispatcher.Hooks.OperationCompleted -= Look;
+            limit.Stop();
+        }
+        Assert.IsTrue(met, "délai dépassé");
+    }
+
     public void Dispose() => SynchronizationContext.SetSynchronizationContext(_previous);
 }
 
 /// <summary>
 /// Un essai sur son propre fil STA, comme celui de MSTest, dont le nom le remplace ici ; mais, à la fin, le fil ferme son
 /// dispatcher. Sinon, c'est à la fin du fil que Windows défait le service de saisie (TSF), s'il y a servi : il rappelle alors
-/// le TextStore de WPF, en .NET, sur un fil que .NET a déjà quitté, et tout le processus plante.
+/// le TextStore de WPF, en .NET, sur un fil que .NET a déjà quitté, et tout le processus plante. Fermer le dispatcher ne suffit
+/// pas toujours : <see cref="TextInput"/> dit pourquoi, et rend ce qui reste.
 /// </summary>
 internal sealed class STATestMethodAttribute([CallerFilePath] string callerFilePath = "", [CallerLineNumber] int callerLineNumber = -1)
     : TestMethodAttribute(callerFilePath, callerLineNumber)
@@ -477,11 +516,53 @@ internal sealed class STATestMethodAttribute([CallerFilePath] string callerFileP
             var running = base.ExecuteAsync(testMethod);
             ((IAsyncResult)running).AsyncWaitHandle.WaitOne();
             Dispatcher.CurrentDispatcher.InvokeShutdown();
+            TextInput.Release();
             outcome.SetResult(running);
         });
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         return outcome.Task.Unwrap();
+    }
+}
+
+/// <summary>
+/// Le service de saisie (TSF) du fil. À l'arrêt du dispatcher, WPF ne le désactive que si plus aucun champ n'y est inscrit. Or un
+/// champ ramassé par le ramasse-miettes ne se désinscrit que par un message au dispatcher : arrivé trop tard pour être traité, ce
+/// message est abandonné, et le service reste actif. Si la fenêtre de l'essai a eu le focus, Windows prévient alors ce champ à la
+/// mort du fil, et le processus s'arrête.
+/// </summary>
+internal static class TextInput
+{
+    /// <summary>Rend les activations que WPF a laissées sur ce fil, tant qu'il est encore un fil .NET.</summary>
+    /// <returns>Leur nombre : zéro quand WPF a tout rendu.</returns>
+    public static int Release()
+    {
+        var released = 0;
+        if (TF_GetThreadMgr(out var manager) >= 0 && manager is not null)
+        {
+            while (manager.Deactivate() == 0)
+            {
+                released++;
+            }
+        }
+        return released;
+    }
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [DllImport("msctf.dll")]
+    private static extern int TF_GetThreadMgr(out IThreadManager? manager);
+
+    /// <summary>ITfThreadMgr, réduite à ses deux premières méthodes.</summary>
+    [ComImport]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    [Guid("aa80e801-2021-11d2-93e0-0060b067b86e")]
+    private interface IThreadManager
+    {
+        [PreserveSig]
+        int Activate(out int client);
+
+        [PreserveSig]
+        int Deactivate();
     }
 }
 

@@ -358,13 +358,18 @@ public sealed partial class SchemasPageTests
         }
     }
 
-    private static void SimulateFailure(IslandScene scene, string id)
-    {
-        scene.Script("document.querySelector('svg.canevas g.equipement[data-id=" + id + "]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 300, clientY: 300 }))");
-        scene.WaitFor("[...document.querySelectorAll('.menu button')].some((b) => b.textContent.includes('Simuler sa panne'))");
-        scene.Script("[...document.querySelectorAll('.menu button')].find((b) => b.textContent.includes('Simuler sa panne')).click()");
-        scene.WaitFor("document.querySelector('.bandeau-panne .interrupteur') !== null");
-    }
+    /// <summary>
+    /// « Simuler sa panne », par le clic droit. Les deux gestes se redonnent ensemble : un moteur qui vient d'ouvrir la page
+    /// annonce encore sa taille, et cette annonce referme le menu, avant ou après qu'on l'a vu.
+    /// </summary>
+    private static void SimulateFailure(IslandScene scene, string id) =>
+        UiThread.Until(() =>
+        {
+            RightClickUntilMenu(scene, "svg.canevas g.equipement[data-id=" + id + "]", 300, 300);
+            scene.Script("[...document.querySelectorAll('.menu button')].find((b) => b.textContent.includes('Simuler sa panne'))?.click()");
+            LetTwoFramesPass(scene);
+            return scene.Script("document.querySelector('.bandeau-panne .interrupteur') !== null") == "true";
+        }, TimeSpan.FromSeconds(30));
 
     [EngineTest]
     [DataRow(1920)]

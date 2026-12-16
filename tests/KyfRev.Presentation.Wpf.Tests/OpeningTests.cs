@@ -365,8 +365,7 @@ public sealed class OpeningTests
             Assert.IsFalse(opening.HasBegun, "elle attend que la fenêtre soit à l'écran");
 
             window.Show();
-            UiThread.Until(() => window.IsRendered);
-            TestShell.Flush();
+            UiThread.AsSoonAs(() => window.IsRendered);
 
             Assert.IsTrue(opening.HasBegun, "la fenêtre à l'écran, elle commence");
             var frame = (Grid)window.FindName("Frame");

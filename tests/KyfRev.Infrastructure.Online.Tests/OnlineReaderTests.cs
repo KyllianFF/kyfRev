@@ -24,7 +24,7 @@ public sealed class OnlineReaderTests
         var request = server.Requests.Single();
         Assert.AreEqual(HttpMethod.Get, request.Method);
         Assert.AreEqual(Address, request.RequestUri);
-        Assert.AreEqual("kyfRev/1.2.3 (https://github.com/KyllianFF/kyfRev-dotnet)", request.Headers.UserAgent.ToString());
+        Assert.AreEqual("kyfRev/1.2.3 (https://github.com/KyllianFF/kyfRev)", request.Headers.UserAgent.ToString());
         Assert.AreEqual("application/json", request.Headers.Accept.Single().MediaType);
         Assert.IsFalse(request.Headers.Contains("Cookie"));
     }

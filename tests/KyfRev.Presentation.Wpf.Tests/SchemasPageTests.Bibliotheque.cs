@@ -66,7 +66,7 @@ public sealed partial class SchemasPageTests
         scene.Picker.Answers.Enqueue(folder);
         scene.Script($"{LibraryButton}.click()");
         var library = Path.Combine(folder, "Icônes kyfRev.xml");
-        UiThread.Until(() => File.Exists(library), TimeSpan.FromSeconds(30));
+        WaitForFiles(folder, "*.xml", 1);
         scene.WaitFor("document.querySelector('dialog[open] .bibliotheque .faite') !== null");
         Assert.AreEqual($"Bibliothèque enregistrée : Exports\\Icônes kyfRev.xml", TextOf(scene, $"{LibraryStatus}.textContent.trim()"));
         Assert.AreEqual(library, TextOf(scene, "document.querySelector('dialog[open] .bibliotheque .faite').title"), "Le chemin entier reste au survol.");
@@ -104,7 +104,7 @@ public sealed partial class SchemasPageTests
         var first = File.ReadAllBytes(library);
         scene.Picker.Answers.Enqueue(folder);
         scene.Script($"{LibraryButton}.click()");
-        UiThread.Until(() => Directory.GetFiles(folder, "*.xml").Length == 2, TimeSpan.FromSeconds(30));
+        WaitForFiles(folder, "*.xml", 2);
         var second = Directory.GetFiles(folder, "*.xml").Single(file => file != library);
         scene.WaitFor($"document.querySelector('dialog[open] .bibliotheque .faite').title === {JsonSerializer.Serialize(second)}");
         CollectionAssert.AreEqual(first, File.ReadAllBytes(library));

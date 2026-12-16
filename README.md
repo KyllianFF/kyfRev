@@ -9,9 +9,9 @@ kyfRev est une application Windows pour écrire ses fiches de révision et les r
 des J. Elle s'adresse aux étudiants et à tous ceux qui préparent un examen ou une certification. Elle est gratuite, libre
 et en français, et vos fiches restent des fichiers ordinaires, rangés sur votre ordinateur.
 
-[Télécharger](https://github.com/KyllianFF/kyfRev-dotnet/releases) · [Guide](docs/guide-utilisateur.md) ·
+[Télécharger](https://github.com/KyllianFF/kyfRev/releases) · [Guide](docs/guide-utilisateur.md) ·
 [Journal des modifications](CHANGELOG.md) ·
-[![État des essais automatiques sur main](https://github.com/KyllianFF/kyfRev-dotnet/actions/workflows/verification.yml/badge.svg?branch=main)](https://github.com/KyllianFF/kyfRev-dotnet/actions/workflows/verification.yml)
+[![État des essais automatiques sur main](https://github.com/KyllianFF/kyfRev/actions/workflows/verification.yml/badge.svg?branch=main)](https://github.com/KyllianFF/kyfRev/actions/workflows/verification.yml)
 
 <p><picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/captures/readme/aujourdhui-sombre.png">
@@ -120,7 +120,7 @@ Il vous faut **Windows 11 en 64 bits**. L'installateur accepte aussi Windows 10,
 d'autre à préparer : WebView2, le composant de Microsoft qui affiche l'éditeur, est déjà dans Windows 11, et
 l'installateur l'ajoute s'il manque.
 
-1. Ouvrez la [page des versions](https://github.com/KyllianFF/kyfRev-dotnet/releases) et prenez l'un des deux fichiers de
+1. Ouvrez la [page des versions](https://github.com/KyllianFF/kyfRev/releases) et prenez l'un des deux fichiers de
    la plus récente :
 
    | Fichier | Ce qu'il fait | Où vont vos fiches |
@@ -193,7 +193,7 @@ demander pour ce coffre ». Les autres fiches, votre suivi et les fichiers de vo
 - [Chiffrement](docs/chiffrement.md) et [politique de sécurité](SECURITY.md)
 - [Plan du projet](docs/plan-de-refonte.md), avec ce qui reste à vérifier avant une version stable
 
-Un défaut, une idée : [ouvrez une issue](https://github.com/KyllianFF/kyfRev-dotnet/issues). Pour une faille de sécurité,
+Un défaut, une idée : [ouvrez une issue](https://github.com/KyllianFF/kyfRev/issues). Pour une faille de sécurité,
 passez par [le signalement privé](SECURITY.md).
 
 ## Développer
@@ -205,8 +205,8 @@ dans le dépôt, si bien que compiler kyfRev ne demande pas Node.
 Prérequis : Windows 11 (ou Windows 10 22H2), [PowerShell 7](https://learn.microsoft.com/powershell/),
 git, et le SDK .NET indiqué dans [global.json](global.json).
 
-Préparer le poste (identité git, crochets, outils figés et vérifiés). Ce script règle l'identité git du dépôt à la mienne,
-que les crochets exigent ; pour seulement compiler, il n'est pas nécessaire :
+Préparer le poste (crochets git, outils figés et vérifiés). Vos commits gardent votre identité : le script n'y touche pas, et
+dit comment la régler si elle manque. Pour seulement compiler, il n'est pas nécessaire :
 
 ```powershell
 pwsh tools/setup.ps1
@@ -254,7 +254,9 @@ pwsh tools/installer-tests.ps1 -Installateur $installateur
 Les tests du domaine comparent aussi l'implémentation C# au cœur Rust de la version 0.x, à
 partir de vecteurs de référence versionnés : voir [tools/reference-vectors](tools/reference-vectors/README.md).
 
-Les règles de contribution (branches, commits, fusions, versions) sont dans [CONTRIBUTING.md](CONTRIBUTING.md).
+**Les contributions sont bienvenues.** [CONTRIBUTING.md](CONTRIBUTING.md) dit comment signaler un défaut, préparer votre copie
+du dépôt et proposer une modification. Pour un changement visible ou important, commencez par
+[une issue](https://github.com/KyllianFF/kyfRev/issues/new/choose).
 
 ## Licence
 
