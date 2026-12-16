@@ -357,7 +357,7 @@ public sealed partial class SchemasPageTests
         scene.Picture($"schemas-export-couleurs-{suffix}");
         scene.Picker.Answers.Enqueue(folder);
         scene.Script("document.querySelector('dialog[aria-labelledby=titre-export] form').requestSubmit()");
-        UiThread.Until(() => Directory.GetFiles(folder, "*.svg").Length == 1, TimeSpan.FromSeconds(30));
+        WaitForFiles(folder, "*.svg", 1);
         var themed = File.ReadAllText(Directory.GetFiles(folder, "*.svg").Single());
         var background = TextOf(scene, "getComputedStyle(document.documentElement).getPropertyValue('--fond').trim()");
         Assert.AreNotEqual(string.Empty, background);
@@ -372,7 +372,7 @@ public sealed partial class SchemasPageTests
         Format("svg");
         scene.Picker.Answers.Enqueue(folder);
         scene.Script("document.querySelector('dialog[aria-labelledby=titre-export] form').requestSubmit()");
-        UiThread.Until(() => Directory.GetFiles(folder, "*.svg").Length == 2, TimeSpan.FromSeconds(30));
+        WaitForFiles(folder, "*.svg", 2);
         var light = Directory.GetFiles(folder, "*.svg").Select(File.ReadAllText).Single(text => text != themed);
         Assert.IsFalse(light.Contains("data-fond", StringComparison.Ordinal));
         Assert.IsFalse(light.Contains("var(--", StringComparison.Ordinal));
