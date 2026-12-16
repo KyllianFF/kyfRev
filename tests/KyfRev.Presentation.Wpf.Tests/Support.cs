@@ -263,12 +263,19 @@ internal sealed class TestVaults : IDisposable
         _hello = hello;
         _conversion = conversion ?? new VaultConversions(PasswordKeys.NewPbkdf2());
         Time = time ?? TimeProvider.System;
-        Root = Path.Combine(Path.GetTempPath(), "kyfrev-presentation", Guid.NewGuid().ToString("N"));
+        Root = Path.Combine(Home, "kyfrev-presentation", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Root);
         Planned = Path.Combine(Root, "Prévu", "Coffre");
         Locations = new FakeLocations(mode, mode == AppMode.Development ? null : Planned);
         App = NewApplication(Locations, Time, LocalData, _conversion, _hello);
     }
+
+    /// <summary>
+    /// Où vont les dossiers d'essai : le dossier temporaire ; le dossier public de Windows quand on garde des captures
+    /// (<c>KYFREV_CAPTURES</c>), car les Paramètres montrent le chemin du coffre, et celui du profil dirait de qui est le poste.
+    /// </summary>
+    private static string Home =>
+        Environment.GetEnvironmentVariable("KYFREV_CAPTURES") is { Length: > 0 } && Environment.GetEnvironmentVariable("PUBLIC") is { Length: > 0 } shared ? shared : Path.GetTempPath();
 
     /// <summary>La clé de récupération des coffres chiffrés des essais.</summary>
     public static string RecoveryKey => Shared.Value.Recovery;
