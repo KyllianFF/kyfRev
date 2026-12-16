@@ -49,6 +49,9 @@ public enum AssistantFailure
     /// <summary>La demande a été arrêtée.</summary>
     Stopped,
 
+    /// <summary>Le programme est trop ancien pour n'envoyer que ce que kyfRev lui donne.</summary>
+    Outdated,
+
     /// <summary>Une autre panne : <see cref="AssistantAnswer.Detail"/> la décrit.</summary>
     Failed,
 }

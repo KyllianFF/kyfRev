@@ -70,7 +70,9 @@ public sealed class ClaudeCode : IAssistantEngine
 
     /// <summary>
     /// Le lancement : une seule réponse, en JSON, sans aucun outil, sans serveur MCP, sans commande ni session gardée. Le
-    /// contenu confié passe par l'entrée du programme, jamais par sa ligne de commande.
+    /// contenu confié passe par l'entrée du programme, jamais par sa ligne de commande. « --safe-mode » écarte ce que la
+    /// personne a réglé pour son propre usage (consignes CLAUDE.md, mémoire, automatismes, extensions) : sans lui, cela
+    /// s'ajouterait à ce qui part, alors que kyfRev montre l'envoi mot pour mot. Il garde l'abonnement.
     /// </summary>
     internal static ProcessStartInfo Start(string program, AssistantRequest request)
     {
@@ -87,7 +89,7 @@ public sealed class ClaudeCode : IAssistantEngine
             // Hors de tout projet : aucun fichier de consignes d'un dossier n'entre dans la demande.
             WorkingDirectory = Path.GetTempPath(),
         };
-        foreach (var argument in new[] { "--print", "--output-format", "json", "--tools", "", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence", "--system-prompt", request.Instructions })
+        foreach (var argument in new[] { SafeMode, "--print", "--output-format", "json", "--tools", "", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence", "--system-prompt", request.Instructions })
         {
             start.ArgumentList.Add(argument);
         }
@@ -147,10 +149,17 @@ public sealed class ClaudeCode : IAssistantEngine
         }
     }
 
+    /// <summary>L'option qui n'ajoute rien à la demande. Une version qui ne la connaît pas refuse de partir : rien n'est envoyé.</summary>
+    private const string SafeMode = "--safe-mode";
+
     /// <summary>La panne que ces mots décrivent ; <paramref name="otherwise"/> s'ils n'en disent rien.</summary>
     internal static AssistantFailure Kind(string said, AssistantFailure otherwise)
     {
         bool Says(params string[] words) => words.Any(word => said.Contains(word, StringComparison.OrdinalIgnoreCase));
+        if (Says("unknown option"))
+        {
+            return AssistantFailure.Outdated;
+        }
         if (Says("/login", "not logged in", "log in", "authentication", "unauthorized", "invalid api key", "oauth"))
         {
             return AssistantFailure.NotSignedIn;
