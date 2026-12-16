@@ -133,7 +133,7 @@ public sealed class ExercisesSharingPaperTests
             try
             {
                 exercise.CorrectCommand.Execute(null);
-                UiThread.Until(() => correction.Clip is RectangleGeometry { HasAnimatedProperties: true });
+                UiThread.AsSoonAs(() => correction.Clip is RectangleGeometry { HasAnimatedProperties: true });
                 Assert.IsTrue(correction.IsVisible, "elle a pris sa place, et glisse depuis le haut");
                 UiThread.Until(() => correction.Clip is null);
                 Assert.AreEqual(1.0, correction.Opacity, 0.001);

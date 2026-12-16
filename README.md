@@ -137,6 +137,10 @@ l'installateur l'ajoute s'il manque.
 **Mettre à jour** : Paramètres › À propos › « Rechercher une mise à jour ». Installé, kyfRev télécharge la nouvelle version,
 vérifie que c'est bien celle annoncée et l'installe quand vous le décidez. La version portable ouvre la page où la prendre.
 
+<!-- À retirer dès qu'une version plus récente que la 1.1.0-beta.5 est publiée. -->
+La 1.1.0-beta.5 cherche encore les mises à jour et le catalogue des extensions à l'ancienne adresse du dépôt, qui ne répond
+plus. Pour passer à la version suivante, installez-la par-dessus, à la main, une seule fois.
+
 **Désinstaller** ne touche ni à vos fiches ni à vos sauvegardes.
 
 Si vous venez de la version 0.x, kyfRev reprend votre coffre sans conversion. Faites-en d'abord une copie :
@@ -205,8 +209,8 @@ dans le dépôt, si bien que compiler kyfRev ne demande pas Node.
 Prérequis : Windows 11 (ou Windows 10 22H2), [PowerShell 7](https://learn.microsoft.com/powershell/),
 git, et le SDK .NET indiqué dans [global.json](global.json).
 
-Préparer le poste (identité git, crochets, outils figés et vérifiés). Ce script règle l'identité git du dépôt à la mienne,
-que les crochets exigent ; pour seulement compiler, il n'est pas nécessaire :
+Préparer le poste (crochets git, outils figés et vérifiés). Vos commits gardent votre identité : le script n'y touche pas, et
+dit comment la régler si elle manque. Pour seulement compiler, il n'est pas nécessaire :
 
 ```powershell
 pwsh tools/setup.ps1
@@ -254,7 +258,9 @@ pwsh tools/installer-tests.ps1 -Installateur $installateur
 Les tests du domaine comparent aussi l'implémentation C# au cœur Rust de la version 0.x, à
 partir de vecteurs de référence versionnés : voir [tools/reference-vectors](tools/reference-vectors/README.md).
 
-Les règles de contribution (branches, commits, fusions, versions) sont dans [CONTRIBUTING.md](CONTRIBUTING.md).
+**Les contributions sont bienvenues.** [CONTRIBUTING.md](CONTRIBUTING.md) dit comment signaler un défaut, préparer votre copie
+du dépôt et proposer une modification. Pour un changement visible ou important, commencez par
+[une issue](https://github.com/KyllianFF/kyfRev/issues/new/choose).
 
 ## Licence
 

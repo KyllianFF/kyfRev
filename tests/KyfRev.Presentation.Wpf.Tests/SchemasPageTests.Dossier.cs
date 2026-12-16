@@ -375,7 +375,8 @@ public sealed partial class SchemasPageTests
         scene.Picker.Answers.Enqueue(folder);
         scene.Script("document.querySelector('dialog[open] form').requestSubmit()");
         var written = Path.Combine(folder, "Réseau du lycée — dossier technique");
-        UiThread.Until(() => File.Exists(Path.Combine(written, "images", "schema-1.png")) && File.Exists(Path.Combine(written, "Réseau du lycée — dossier technique.md")), TimeSpan.FromSeconds(30));
+        WaitForFiles(Path.Combine(written, "images"), "schema-1.png", 1);
+        WaitForFiles(written, "*.md", 1);
         var text = File.ReadAllText(Path.Combine(written, "Réseau du lycée — dossier technique.md"));
         StringAssert.Contains(text, "## 2. Plan d'adressage", StringComparison.Ordinal);
         StringAssert.Contains(text, "## 4. VLAN", StringComparison.Ordinal);

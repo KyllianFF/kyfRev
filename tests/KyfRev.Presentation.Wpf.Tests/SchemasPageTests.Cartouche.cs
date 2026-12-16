@@ -51,7 +51,7 @@ public sealed partial class SchemasPageTests
         // Sans nom saisi : le cartouche sort avec un tiret, et la date du jour.
         scene.Picker.Answers.Enqueue(folder);
         scene.Script("document.querySelector('dialog[aria-labelledby=titre-export] form').requestSubmit()");
-        UiThread.Until(() => Svgs().Length == 1, TimeSpan.FromSeconds(30));
+        WaitForFiles(folder, "*.svg", 1);
         var first = File.ReadAllText(Svgs().Single());
         StringAssert.Contains(first, "data-cartouche", StringComparison.Ordinal);
         StringAssert.Contains(first, ">Salle serveurs<", StringComparison.Ordinal);
@@ -69,7 +69,7 @@ public sealed partial class SchemasPageTests
         scene.Script("(() => { const champ = document.querySelector('" + box + " input[type=text]'); champ.value = 'Service réseau'; champ.dispatchEvent(new Event('input', { bubbles: true })); })()");
         scene.Picker.Answers.Enqueue(folder);
         scene.Script("document.querySelector('dialog[aria-labelledby=titre-export] form').requestSubmit()");
-        UiThread.Until(() => Svgs().Length == 2, TimeSpan.FromSeconds(30));
+        WaitForFiles(folder, "*.svg", 2);
         Assert.IsTrue(Svgs().Any(file => File.ReadAllText(file).Contains(">Service réseau<", StringComparison.Ordinal)));
 
         // Ni cartouche ni légende : l'image est le plan seul, plus courte.
@@ -79,7 +79,7 @@ public sealed partial class SchemasPageTests
         scene.Script("document.querySelectorAll('" + box + " input[type=checkbox]')[1].click()");
         scene.Picker.Answers.Enqueue(folder);
         scene.Script("document.querySelector('dialog[aria-labelledby=titre-export] form').requestSubmit()");
-        UiThread.Until(() => Svgs().Length == 3, TimeSpan.FromSeconds(30));
+        WaitForFiles(folder, "*.svg", 3);
         var bare = Svgs().Select(File.ReadAllText).Single(text => !text.Contains("data-cartouche", StringComparison.Ordinal));
         Assert.IsLessThan(first.Length, bare.Length);
 

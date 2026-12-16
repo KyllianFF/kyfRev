@@ -90,13 +90,21 @@ public sealed class UnansweredSyncTests
 
         public Task<bool> ReplaceExcerptAsync(string excerpt, string text) => Task.FromResult(false);
 
-        public Task<bool> SyncAsync()
+        /// <summary>Sa réponse est partie, et l'application ne l'a pas encore reprise ; rien : elle la reprend aussitôt.</summary>
+        public TaskCompletionSource? OnItsWay { get; set; }
+
+        public async Task<bool> SyncAsync()
         {
-            if (Answers)
+            var answers = Answers;
+            if (answers)
             {
                 Text = Written;
             }
-            return Task.FromResult(Answers);
+            if (OnItsWay is { } way)
+            {
+                await way.Task.ConfigureAwait(true);
+            }
+            return answers;
         }
 
         public void ReplaceAll(string text)
@@ -262,6 +270,54 @@ public sealed class UnansweredSyncTests
     }
 
     [STATestMethod]
+    public void A_save_asked_while_the_field_answers_is_not_forgotten()
+    {
+        using var ui = new UiThread();
+        using var vault = new ReadingVault(Body, passage: false);
+        var editor = new SheetEditorViewModel(vault.App.Sheets.Open(vault.SheetId).Value, vault.App.Editing, vault.App.Sheets, FakeEnvironment.Markdown());
+        var surface = new SlowSurface();
+        editor.Attach(surface, () => null);
+
+        // Rien de neuf : le champ répond son texte, et l'application ne l'a pas encore repris.
+        var way = new TaskCompletionSource();
+        surface.OnItsWay = way;
+        var first = editor.SaveAsync();
+        // Une frappe arrive là, et l'enregistrement qu'elle demande : ce texte-là ne l'a pas.
+        surface.Type("Suite.\n");
+        var second = editor.SaveAsync();
+        surface.OnItsWay = null;
+        way.SetResult();
+        UiThread.Until(() => first.IsCompleted && second.IsCompleted);
+
+        Assert.AreEqual(surface.Written, OnDisk(vault), "L'enregistrement demandé entre-temps n'a pas eu lieu.");
+        Assert.AreEqual(SaveState.Saved, editor.State);
+    }
+
+    [STATestMethod]
+    public void A_field_that_answers_too_late_is_asked_again()
+    {
+        using var ui = new UiThread();
+        using var vault = new ReadingVault(Body, passage: false);
+        var before = OnDisk(vault);
+        var editor = new SheetEditorViewModel(vault.App.Sheets.Open(vault.SheetId).Value, vault.App.Editing, vault.App.Sheets, FakeEnvironment.Markdown()) { SaveDelay = TimeSpan.FromMilliseconds(20) };
+        var surface = new SlowSurface();
+        editor.Attach(surface, () => null);
+
+        surface.Answers = false;
+        surface.Type("Suite.\n");
+        var saving = editor.SaveAsync();
+        UiThread.Until(() => saving.IsCompleted);
+
+        Assert.AreEqual(before, OnDisk(vault));
+        Assert.AreEqual(SaveState.Modified, editor.State, "Sans réponse du champ, rien ne dit que tout est enregistré.");
+
+        // Le champ répond enfin : sans autre frappe, son texte s'enregistre.
+        surface.Answers = true;
+        UiThread.Until(() => OnDisk(vault) == surface.Written);
+        UiThread.Until(() => editor.State == SaveState.Saved);
+    }
+
+    [STATestMethod]
     public void The_visual_text_says_whether_its_page_gave_the_last_keystrokes()
     {
         using var ui = new UiThread();
@@ -313,5 +369,25 @@ public sealed class UnansweredSyncTests
         // Une demande qui ne change rien au texte (son chargement) ne le rend pas en retard.
         visual.ReplaceAll(Body);
         Assert.IsTrue(Wait(visual.SyncAsync()));
+    }
+
+    [STATestMethod]
+    public void A_text_sent_before_an_insertion_does_not_stand_for_it()
+    {
+        using var ui = new UiThread();
+        using var visual = new VisualEditor(string.Empty, _ => Outcome.Refused<byte[]>("non"), new FakeSpelling(), FakeEnvironment.WebData);
+        visual.ReplaceAll(Body);
+        visual.Receive(new ReadyEvent());
+
+        // La page a envoyé d'elle-même son texte ; il arrive après la demande d'insertion, et ne l'a pas.
+        visual.Receive(new EditedEvent());
+        visual.InsertFormula("E=mc^2", block: false, position: null);
+        visual.Receive(new TextEvent(null, Body + "Suite.\n"));
+
+        var asked = visual.SyncAsync();
+        Assert.IsFalse(asked.IsCompleted, "La formule n'est pas dans ce texte : il se redemande.");
+        visual.Receive(new TextEvent(1, Body + "Suite.$E=mc^2$\n"));
+        Assert.IsTrue(Wait(asked));
+        Assert.AreEqual(Body + "Suite.$E=mc^2$\n", visual.Text);
     }
 }

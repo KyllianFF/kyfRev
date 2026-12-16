@@ -1,10 +1,17 @@
 #!/bin/sh
-# Refuse un commit dont l'auteur ou le committer n'est pas KyllianFF, ou dont le message
-# mentionne un co-auteur ou porte une adresse web en ligne finale.
+# Chacun valide sous sa propre identité. Un poste peut verrouiller la sienne avec la clé locale kyfrev.identite
+# (« Nom <courriel> ») : ce crochet refuse alors tout autre auteur ou committer, les co-auteurs et les adresses
+# web en ligne finale.
 set -eu
 
-racine=$(git rev-parse --show-toplevel)
-. "$racine/tools/git/rules.sh"
+exigee=$(git config --local --get kyfrev.identite || true)
+if [ -z "$exigee" ]; then
+    exit 0
+fi
+
+# Les règles viennent de l'arbre de ce crochet, pas de la branche ouverte : elle peut être celle d'un inconnu.
+depot=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+. "$depot/tools/git/rules.sh"
 
 identite_nom() {
     printf '%s\n' "$1" | sed 's/ <.*//'

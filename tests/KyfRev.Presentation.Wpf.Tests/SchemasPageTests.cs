@@ -635,7 +635,7 @@ public sealed partial class SchemasPageTests
         Assert.AreEqual("5", scene.Script("document.querySelectorAll('dialog[open] input[type=radio]').length"));
         Assert.AreEqual("true", scene.Script("document.querySelector('dialog[open] .en-clair') === null"), "un coffre en clair : rien à dire de l'export");
         scene.Script("(() => { const svg = [...document.querySelectorAll('dialog[open] input[type=radio]')].find((choix) => choix.value === 'svg'); svg.click(); document.querySelector('dialog[open] form').requestSubmit(); })()");
-        UiThread.Until(() => Directory.Exists(folder) && Directory.GetFiles(folder, "*.svg").Length == 1, TimeSpan.FromSeconds(30));
+        WaitForFiles(folder, "*.svg", 1);
         StringAssert.Contains(File.ReadAllText(Directory.GetFiles(folder, "*.svg").Single()), "<svg", StringComparison.Ordinal);
 
         // « Imprimer… » : la fenêtre « Imprimer » de l'application, sur une image fine du schéma ; l'îlot est recouvert le temps qu'elle est ouverte.
@@ -683,7 +683,7 @@ public sealed partial class SchemasPageTests
         Directory.CreateDirectory(folder);
         scene.Picker.Answers.Enqueue(folder);
         scene.Script("document.querySelector('dialog[open] form').requestSubmit()");
-        UiThread.Until(() => Directory.GetFiles(folder, "*.png").Length == 1, TimeSpan.FromSeconds(30));
+        WaitForFiles(folder, "*.png", 1);
 
         // « Copier l'image » : l'image est dans le presse-papiers, et l'annonce dit qu'elle y est en clair.
         Choose("Copier l");
@@ -721,7 +721,7 @@ public sealed partial class SchemasPageTests
         Directory.CreateDirectory(folder);
         scene.Picker.Answers.Enqueue(folder);
         scene.Script("document.querySelector('dialog[open] form').requestSubmit()");
-        UiThread.Until(() => Directory.GetFiles(folder, "*.drawio").Length == 1, TimeSpan.FromSeconds(30));
+        WaitForFiles(folder, "*.drawio", 1);
         StringAssert.StartsWith(File.ReadAllText(Directory.GetFiles(folder, "*.drawio").Single()), "<mxfile", StringComparison.Ordinal);
 
         // « Importer… » un fichier d'un autre outil : la fenêtre dit quoi faire d'un fichier Visio, puis le compte rendu.
@@ -882,6 +882,27 @@ public sealed partial class SchemasPageTests
             }
             return scene.Script(open) == "true";
         }, TimeSpan.FromSeconds(30));
+    }
+
+    /// <summary>
+    /// Attend que <paramref name="count"/> fichiers soient là, et finis : un fichier paraît dans son dossier dès que kyfRev
+    /// l'ouvre, avant d'avoir son contenu, et le lire à ce moment échoue.
+    /// </summary>
+    private static void WaitForFiles(string folder, string pattern, int count) =>
+        UiThread.Until(() => Directory.Exists(folder) && Directory.GetFiles(folder, pattern) is var files && files.Length == count && files.All(IsWritten), TimeSpan.FromSeconds(30));
+
+    /// <summary>Plus personne n'écrit dans ce fichier : il s'ouvre pour soi seul, et il n'est pas vide.</summary>
+    private static bool IsWritten(string file)
+    {
+        try
+        {
+            using var alone = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None);
+            return alone.Length > 0;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
     }
 
     private static void TabMenu(IslandScene scene, int rank)
@@ -1049,7 +1070,7 @@ public sealed partial class SchemasPageTests
         Directory.CreateDirectory(folder);
         scene.Picker.Answers.Enqueue(folder);
         scene.Script("document.querySelector('dialog[open] form').requestSubmit()");
-        UiThread.Until(() => Directory.GetFiles(folder, "*.drawio").Length == 1, TimeSpan.FromSeconds(30));
+        WaitForFiles(folder, "*.drawio", 1);
         var file = Directory.GetFiles(folder, "*.drawio").Single();
         var xml = File.ReadAllText(file);
         Assert.AreEqual(4, xml.Split("<diagram ").Length - 1);

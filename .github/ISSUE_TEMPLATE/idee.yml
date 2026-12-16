@@ -1,0 +1,40 @@
+name: "Proposer une idée"
+description: "Une nouvelle fonction, ou une façon de faire plus simple."
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Merci de votre idée. Si vous comptez la coder vous-même, attendez une réponse ici avant de commencer : l'apparence de
+        kyfRev se valide avant d'être codée. Cette page est **publique** : n'y mettez aucune donnée personnelle.
+
+  - type: textarea
+    id: besoin
+    attributes:
+      label: "Le besoin"
+      description: "Ce que vous cherchez à faire, et ce qui vous gêne aujourd'hui."
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposition
+    attributes:
+      label: "Votre proposition"
+      description: "Ce que vous imaginez : où cela se trouve, ce qui se passe au clic. Un croquis est bienvenu."
+    validations:
+      required: true
+
+  - type: textarea
+    id: autrement
+    attributes:
+      label: "Comment vous faites en attendant"
+      description: "Un détour dans kyfRev, une autre application, ou rien."
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: participation
+    attributes:
+      label: "Participer"
+      options:
+        - label: "Je veux bien y travailler, une fois l'idée validée."

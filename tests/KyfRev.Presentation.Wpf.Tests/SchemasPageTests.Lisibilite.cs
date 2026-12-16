@@ -163,7 +163,8 @@ public sealed partial class SchemasPageTests
         Settle(scene);
         scene.Picture($"schemas-lisibilite-detaille-{suffix}");
         scene.Script("document.querySelector('.editeur-topologie').dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true }))");
-        UiThread.Until(() => scene.Schemas.Read(id).Value.Text.Contains("densite", StringComparison.Ordinal), TimeSpan.FromSeconds(20));
+        // On attend la valeur enregistrée, pas seulement la clé : le schéma peut déjà porter une autre densité.
+        UiThread.Until(() => JsonNode.Parse(scene.Schemas.Read(id).Value.Text)?["affichage"]?["densite"]?.GetValue<string>() == "detaille", TimeSpan.FromSeconds(20));
         Assert.AreEqual("detaille", JsonNode.Parse(scene.Schemas.Read(id).Value.Text)!["affichage"]!["densite"]!.GetValue<string>());
         scene.Script("document.querySelector('nav.outils button[aria-label=Affichage]').click()");
         scene.WaitFor("document.querySelector('.menu-affichage [data-densite=equilibre]') !== null");

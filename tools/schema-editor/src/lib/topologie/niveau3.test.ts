@@ -49,6 +49,36 @@ describe("adresse en double", () => {
     });
   });
 
+  it("le même équipement redessiné sur une autre page n'est pas un doublon de lui-même", () => {
+    const schema = schemaVide("Trois sites");
+    const sur = (page: string, type: string, nom: string, adresse: string, mac?: string) => {
+      const e = poser(schema, type, nom);
+      e.page = page;
+      const { interface: id } = port(schema, e, adresse);
+      if (mac) (e.interfaces.find((i) => i.id === id) as Equipement["interfaces"][0]).macs = [mac];
+      return e;
+    };
+    // L'opérateur, dessiné sur chacune des trois pages, avec la même adresse et la même MAC.
+    const nuages = ["p1", "p2", "p3"].map((page) => sur(page, "internet", "Opérateur", "10.200.100.160", "00:11:22:33:44:55"));
+    expect(constats(schema, "adresse-double")).toEqual([]);
+    expect(constats(schema, "mac-double")).toEqual([]);
+    // Un autre équipement à cette adresse reste un doublon, et l'opérateur n'y est nommé qu'une fois.
+    const intrus = sur("p2", "serveur", "SRV 9", "10.200.100.160");
+    expect(constats(schema, "adresse-double")).toMatchObject([{ message: "Adresse 10.200.100.160 utilisée par Opérateur, SRV 9.", objets: [(nuages[0] as Equipement).id, intrus.id] }]);
+    // Deux homonymes sur la même page, ou d'un autre type : deux équipements, donc un doublon.
+    const memePage = schemaVide("Une page");
+    for (const nom of ["SW", "SW"]) port(memePage, poser(memePage, "switch", nom), "192.168.1.2/24");
+    expect(constats(memePage, "adresse-double")).toHaveLength(1);
+    const autreType = schemaVide("Deux types");
+    const routeur = poser(autreType, "routeur", "CŒUR");
+    routeur.page = "p2";
+    port(autreType, routeur, "192.168.1.2/24");
+    const commutateur = poser(autreType, "switch", "CŒUR");
+    commutateur.page = "p1";
+    port(autreType, commutateur, "192.168.1.2/24");
+    expect(constats(autreType, "adresse-double")).toHaveLength(1);
+  });
+
   it("dans deux VLAN distincts ce n'est pas un doublon ; dans le même, ou sans VLAN connu, si", () => {
     const schema = schemaVide("Essai");
     const [a, b, c] = [poser(schema, "pc", "PC 1"), poser(schema, "pc", "PC 2"), poser(schema, "pc", "PC 3")];

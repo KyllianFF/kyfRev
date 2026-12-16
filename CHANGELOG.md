@@ -7,6 +7,42 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 
 ## [Non publié]
 
+## [1.1.0-beta.7] - 2026-12-16
+
+### En bref
+Ce résumé part de la 1.1.0-beta.5 : la 1.1.0-beta.6, préparée le 29 novembre, n'a jamais été publiée, et
+[ses changements](https://github.com/KyllianFF/kyfRev/blob/main/CHANGELOG.md#110-beta6---2026-11-29) arrivent avec cette
+version. Le dépôt de kyfRev a changé d'adresse, et la beta.5 cherche encore à l'ancienne : installez cette version
+par-dessus, à la main, une seule fois.
+
+- Réviser : tapez votre réponse, kyfRev la compare à la bonne et montre l'écart. Avant d'afficher une réponse, il demande
+  si vous êtes « Sûr » ou « Hésitant » (Entrée l'affiche sans rien dire) ; sur un trou, « Hésitant » donne d'abord un indice.
+- Séance : ce que vous avez oublié revient en fin de séance, sans changer le calendrier. Cela se coupe dans Paramètres ›
+  Révisions.
+- Thème sombre : « Comme Windows » prend maintenant « Ardoise », un sombre neutre et bleuté, quand Windows est en sombre.
+  « Sombre » reste dans Paramètres › Apparence.
+- Lire, Réviser, Écrire : la fiche reste au même endroit d'un mode à l'autre, et une fiche en pages ne perd plus de texte
+  entre deux feuilles.
+- Coffre synchronisé entre plusieurs ordinateurs : kyfRev prévient quand un autre poste l'a ouvert et relit ce qu'il y
+  écrit. « Comparer et fusionner… », dans Santé du coffre, réunit deux versions d'une fiche en conflit.
+- Coffre chiffré : une fois verrouillé, il le reste après un redémarrage. Il peut s'ouvrir avec Windows Hello, et
+  « Renouveler toutes les clés… » le chiffre de nouveau si un mot de passe a pu être vu.
+- Écrire : une image se rogne à sa place dans le texte, et les pages se coupent comme dans un traitement de texte.
+  Insertion › Exercice ajoute un exercice de sous-réseau, VLSM, binaire ou hexadécimal, dont l'énoncé change à chaque
+  révision.
+- Statistiques : « Ce qui reste à chaque étape » montre à quelle étape vous oubliez le plus, et « Qui résistent » liste ce
+  que vous oubliez souvent.
+- Aujourd'hui : la colonne de droite se replie. Deux options, coupées au départ : un rappel du jour à l'heure choisie
+  (Paramètres › Démarrage et barre d'état), et la liste du jour dans un fichier du coffre, à cocher sur le téléphone
+  (Paramètres › Révisions).
+- Schémas réseau, un module à activer dans Paramètres › Modules et extensions : l'éditeur est refait, et le plan prend toute
+  la fenêtre. Un schéma peut avoir plusieurs pages, partir d'un modèle, s'échanger avec draw.io ou venir d'un fichier Visio.
+- Schémas réseau, en mode « Avancé » : « Revue » relève les incohérences et les points de sécurité, « Simuler une panne… »
+  montre ce qui s'arrête, « Réorganiser » range le plan.
+- Assistant facultatif, éteint au départ : il propose des reformulations, des mots à masquer ou à définir, et aide à dessiner
+  un schéma. Il passe par Claude Code, que vous installez et connectez vous-même. Ce que vous lui confiez part chez
+  Anthropic ; rien ne s'écrit sans votre accord.
+
 ### Ajouté
 - Schémas, « Configuration » : un switch, un cœur, un routeur ou un pare-feu a un onglet « Configuration » dans son
   tiroir : le squelette Cisco IOS de ce que le schéma sait de lui (nom d'hôte, VLAN, ports en accès ou en trunk, voix,
@@ -68,7 +104,7 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   se saisit, se déplace et se redimensionne, toujours sous tout ; reverrouillée, les clics la traversent de nouveau.
   Alt+clic la choisit toujours.
 - Schémas, mode présentation (planche 53B) : « Présenter » dans l'en-tête (sous « Plus » en fenêtre étroite), ou la touche
-  F. Le plan reste seul à l'écran, la fenêtre de kyfRev passe en plein écran sans barre de titre ni menu ; Échap ou F
+  P. Le plan reste seul à l'écran, la fenêtre de kyfRev passe en plein écran sans barre de titre ni menu ; Échap, P ou F
   ramène tout. Rien ne se modifie : glisser et la molette déplacent la vue, ← et → changent de page, un clic sur un
   équipement dit son nom, son adresse et son rôle, le clic droit propose « Simuler une panne ». Le cartouche de l'export
   se pose en haut à droite, la légende se montre avec L, les câbles font 2 px au moins et les noms sont un cran plus
@@ -93,8 +129,7 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   êtes connecté vous-même : kyfRev ne voit ni compte ni mot de passe, et le lance sans aucun outil (il ne lit aucun
   fichier, n'écrit rien, ne va pas sur le web). « Essayer » envoie une phrase d'essai, rien du coffre. Chaque coffre
   s'autorise à part, sur ce poste. Les cinq textes donnés à l'assistant (consignes communes, toute la fiche, un passage
-  choisi, schéma réseau, à propos de moi) se lisent, se récrivent et se rétablissent. Aucun bouton « Assistant » n'existe
-  encore dans les schémas : il vient avec un lot suivant.
+  choisi, schéma réseau, à propos de moi) se lisent, se récrivent et se rétablissent.
 - Assistant, fiche entière (rangées 47A et 47E) : en Écrire, dans un coffre qui l'autorise, un bouton « Assistant » au
   bout du ruban (sous « ⋯ » en fenêtre étroite) fait lire la fiche et ouvre un volet de propositions à côté d'elle, un
   tiroir sous elle quand la place manque. Quatre familles : reformuler, à masquer en révision, à définir (le mot rejoint
@@ -319,123 +354,6 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   bibliothèque depuis ») : les 52 types du catalogue, dans l'ordre de la palette, chacun avec l'image, le style et la
   taille (56 × 56, proportions gardées) de l'export .drawio, sous son nom. Une icône glissée dans draw.io garde son
   type : importée dans kyfRev, elle est reconnue. Le fichier .drawio d'un schéma ne change pas.
-
-### Corrigé
-- Schémas, câble en main : la consigne et son bouton « Reposer (Échap) » se voient en entier à toutes les tailles ; les
-  barres du haut les recouvraient. De même pour les consignes des outils Câble et Relation, et pour le bandeau de
-  « Simuler une panne » quand la barre des pages est ouverte ; la recherche (Ctrl+F) ne les cache plus non plus. Un équipement caché derrière la consigne du câble peut être
-  visé et cliqué.
-- Schémas, « Simuler une panne » : l'interrupteur « Trafic » du bandeau répond à la souris ; les clics le traversaient.
-- Schémas, Revue : les câbles et équipements dont parle une carte ressortent sur le plan, dans tous les thèmes ; ils s'effaçaient.
-- Schémas, quand la fenêtre rétrécit : si tout le dessin se voyait, le plan le recadre en entier, sans jamais le grossir,
-  à côté du tiroir s'il est ouvert (ce que le tiroir cachait ne compte pas comme hors de vue). Rendue à sa taille, la fenêtre retrouve le zoom d'avant, si l'on n'a pas touché au plan entre-temps. Si l'on avait
-  zoomé ou glissé vers une partie du dessin, le plan garde son milieu et son zoom. Avant, il gardait son coin
-  haut-gauche, et le dessin filait hors de la vue, par exemple en restaurant la fenêtre après l'avoir agrandie. Une page
-  qu'on retrouve suit la même règle si la fenêtre a changé de taille entre-temps ; sinon, elle revient comme on l'a
-  laissée. Ouvrir le tiroir ou l'élargir (onglet Ports) ne recadre pas le dessin : comme avant, il ne glisse que si ce
-  qui est choisi se retrouvait caché.
-- Schémas, cadrage entier : à l'entrée et à la sortie de la présentation, le plan se cadre entier une fois la fenêtre à
-  sa nouvelle taille ; ensuite, chaque page se cadre entière à sa première visite dans le nouveau mode. Le cadrage fait
-  à l'ouverture tombe juste, même avant que le plan ait sa taille.
-- Schémas, « Décrire » sur un schéma vide : le réseau se range comme le fait « Réorganiser ». Les câbles sont à angle
-  en peignes, les étiquettes épurées et les tailles par rôle quand le plan est dense, mais seulement là où rien n'a été
-  réglé à la main : des câbles courbes ou une densité d'étiquettes choisie restent tels quels. Sur un schéma déjà
-  dessiné, son tracé et ses étiquettes ne changent pas.
-- Schémas, « Réorganiser » et « Décrire » : dans une strate, ce qui est câblé derrière un équipement d'un rôle plus en
-  amont passe une ligne en dessous de lui : le pare-feu sous la CPE ou la box, la distribution sous le cœur, les
-  serveurs sous leur switch d'accès. Avant, toute la strate tenait sur une ligne, et le câble qui les relie la longeait.
-  Des équipements du même rôle câblés entre eux restent sur une ligne : deux cœurs, une paire de pare-feu, des switches
-  en chaîne, un modem et son routeur. Une paire déclarée en haute disponibilité aussi, câblée ou non. Les machines
-  hébergées restent sous leur hôte. Sur les grands sites, moins de câbles passent sur un équipement, et « Réorganiser »
-  prend moins d'une seconde là où il en prenait plusieurs.
-- Schémas, « Sécuriser » : le bastion d'une paire de pare-feu se pose à côté de celui de la paire qui est du côté voulu.
-  Avec la prévention en coupure (Haute Dispo), il partait en biais depuis le second, par-dessus son jumeau.
-- Lancement avec Windows : ouvrir une copie portable sur un poste où kyfRev est installé coupait le lancement du kyfRev
-  installé. Son réglage restait coché, mais il ne s'ouvrait plus avec la session tant qu'on ne l'avait pas relancé à la
-  main. Une copie où « Lancer kyfRev à l'ouverture de session » est décoché ne touche plus au lancement d'une autre.
-- Fiche en pages : quand il ne restait presque plus de place à la feuille (un volet ouvert dans une fenêtre minuscule),
-  son ajustement à la largeur tournait sans fin et l'application se fermait. La feuille s'arrête à sa plus petite échelle.
-- Fiche, de Lire à Réviser : le volet Plan n'est plus coupé en haut pendant que la bande du texte à trous paraît. Il
-  glissait bien vers sa nouvelle place, mais le bord haut du corps de la page le rognait pendant tout le trajet : son
-  titre et sa première ligne disparaissaient un instant, avec un vide à leur place. La découpe s'ouvre maintenant du
-  même pas que le glissement : le Plan reste entier, la bande semble le pousser. Le retour vers Lire ne change pas.
-- Schémas réseau, faisceau plus large que l'icône (planche 46A) : des câbles parallèles sont écartés de 16 px, et le côté de
-  l'icône d'un switch n'en fait que 29. À partir de trois câbles, ceux du bord passaient à côté de l'icône, filaient
-  jusqu'à la hauteur de son centre, et celui du bas barrait le nom de l'équipement. Les câbles se posent maintenant en
-  éventail : ils gardent leurs 16 px sur tout le trajet, et se rapprochent sur les 20 à 30 derniers pixels pour arriver
-  sur le côté de l'icône, à intervalles égaux, dans le même ordre. Chaque bout se règle à part (vers un serveur, étroit,
-  l'éventail ne se forme que de son côté), pour les câbles droits, coudés et courbes, et pour les traits d'un agrégat. Un
-  faisceau qui tient sur le côté ne change pas : deux câbles, ou quatre qui arrivent par le dessus d'un switch. Les
-  badges, les pilules et le cercle d'un agrégat restent où ils étaient. L'image exportée dessine les mêmes tracés ; dans
-  un export draw.io, chaque câble reste un seul connecteur, attaché aux deux équipements. Rien ne change dans le
-  fichier du schéma.
-- Changement de vue : la zone centrale ne reste plus vide pendant que la vue suivante se prépare (près d'une demi-seconde
-  à la première ouverture du Carnet). La vue quittée reste affichée, immobile, et s'en va d'un coup dès que la suivante
-  se voit nettement : ni image vide entre les deux (un éclair clair en thème clair), ni superposition. Des clics
-  rapprochés dans le menu ne laissent plus de vue à demi transparente ou décalée. Dans le Carnet, l'aperçu de la fiche choisie se construit une
-  fois la vue posée, pour que rien de lourd ne se mette en page pendant qu'elle monte.
-- Désinstallation en supprimant les réglages : une écriture que kyfRev n'avait pas finie (fermé net pendant qu'il
-  enregistrait ses préférences) laissait un fichier « .ecriture » dans le dossier des réglages ; il s'en va aussi.
-- Désinstallation avec « Lancer kyfRev à l'ouverture de session » allumé : Windows gardait l'ordre de lancer un programme
-  qui n'était plus là. Cet ordre s'en va aussi, que vous gardiez ou non vos réglages. Il reste s'il lance une autre copie
-  de kyfRev (portable, par exemple) et, après une installation pour tous, dans les comptes autres que celui qui
-  désinstalle.
-- Fiche en pages : du texte disparaissait en bas et en haut des feuilles, sous l'écart entre deux feuilles, et ne revenait
-  qu'en changeant la taille de la fenêtre ou le zoom. La mise en pages ne se stabilisait pas : elle se refaisait jusqu'à
-  sa limite, puis ne suivait plus le texte. Quatre causes, toutes corrigées : l'espace posé sur le premier élément d'une
-  liste ou le premier paragraphe d'une citation se fondait dans leur marge, et grandissait à chaque passe ; un bloc de
-  code coupé entre deux feuilles gardait son retour à la ligne, donc une ligne vide de plus ; l'en-tête d'un tableau répété
-  sur une autre feuille emportait l'espace ouvert au-dessus de l'original ; sur papier réglé, le haut d'une ligne se
-  mesurait sur sa première lettre (du gras le décalait). Si elle ne se stabilise toujours pas, elle reprend d'elle-même
-  une seconde plus tard.
-- Toutes les bascules entre Lire, Réviser et Écrire se font en fondu enchaîné, sans saut ni texte en double. L'image de la
-  fiche posée pendant la bascule n'est plus décalée vers la droite de la largeur du plan ; elle reste calée sur le texte
-  quand il glisse. L'éditeur ne se montre plus un instant à un autre endroit de la fiche avant de sauter au bon : il
-  attend d'avoir dessiné son texte à sa place. Vers Écrire, sa page reçoit l'image de la lecture qu'il remplace et l'efface
-  en fondu sur son texte : ce qui diffère d'un mode à l'autre (un exercice, une coupure de page) ne saute plus d'un coup.
-  Entre Réviser et Écrire, la fiche passe par Lire : les trous s'effacent sur place, puis l'éditeur vient (et l'inverse au
-  retour, Ctrl+E compris) ; la fiche à trous ne se fond plus directement dans l'éditeur. La fiche se garde à l'endroit où
-  l'on regarde, au tiers de l'écran, plutôt que sur le premier bloc en haut : ce qui diffère bouge loin de l'œil.
-- Lire ↔ Réviser en haut de la fiche : la barre du texte à trous ne rapetisse plus d'un coup ni ne part en deux temps. Quand
-  la révision s'arrête, l'image de ses barres monte en s'effaçant pendant que la fiche et le plan remontent, au même
-  instant, sur la même durée et la même courbe ; la mise en page ne change qu'une fois. Le plan n'est plus coupé en haut
-  après la bascule ; « Sûr mais oublié » paraît en glissant au lieu de surgir.
-- Écrire : une seule barre de défilement, au bord droit. La racine de la page ne défile plus (un menu ou une bulle qui
-  dépassait en bas la faisait déborder, et deux barres paraissaient côte à côte) ; seul le corps défile.
-- Juste après une bascule, « Aller à la page » ou un titre du plan n'est plus ramené en arrière : un saut demandé rend la
-  main tout de suite.
-- Insertion d'exercice : le type d'exercice reçoit le focus même quand la fenêtre n'est pas au premier plan (il l'a en
-  revenant).
-- Bascule vers Écrire et retour : plus de fiche vide ni de rectangle sombre. L'image de la lecture ne comprend plus
-  l'éditeur en attente, posé hors de l'écran ; au retour, l'éditeur ne se cache qu'une fois son image à l'écran ; à l'entrée,
-  la lecture reste dessous jusqu'à ce que la fenêtre de l'éditeur soit posée et dessinée.
-- Lire, Réviser, Écrire : la fiche reste au même endroit d'un mode à l'autre. Le paragraphe en haut de l'écran se
-  retrouve en haut de l'écran, au même haut, dans l'éditeur comme au retour en lecture (même relue parce que le texte a
-  changé, et même en haut de la fiche, où le texte glisse jusqu'à sa place au lieu de sauter) ; l'éditeur ne s'ouvre plus
-  en haut de la fiche. Entre Lire et Réviser, le texte ne bouge plus quand la barre du texte à trous paraît ou s'en va :
-  la lecture défile d'autant, et le plan glisse avec la barre. Plus d'image vide ni de ruban posé sur Réviser : la fiche
-  telle qu'elle était reste à l'écran le temps que l'autre mode se mette en place (trous dessinés, éditeur ouvert, fiche
-  relue), puis s'efface en fondu enchaîné ; animations réduites ou coupées, le passage est net. « Lire » et « Réviser »
-  depuis Écrire attendent que tout soit enregistré, et la lecture paraît directement dans le mode choisi.
-- Écrire : Ctrl+Z, Ctrl+Y et Ctrl+Maj+Z défont et refont la fiche même quand le clavier est resté sur un bouton du ruban
-  (un réglage d'exercice, une couleur) ; ils n'arrivaient pas à l'éditeur. Un champ du ruban garde les siens.
-- Réviser : 1 et 2 répondent à la bulle « Sûr, Hésitant, L'écrire » même quand elle n'a pas le clavier (une fenêtre
-  flottante ne le reçoit pas toujours) : c'est le texte qui répond pour elle, comme O et Échap. Sur un clavier français, la
-  touche 2 compte avec ou sans Maj (elle donne « é » sans Maj, et ce caractère ne s'écrit plus en plus) ; le caractère « 1 » ou
-  « 2 » d'un clavier virtuel répond aussi, dans une fiche comme sur la carte d'un passage ou d'une définition.
-- Paramètres : après « Révisions », la section ouverte ensuite restait couverte par la page des révisions, peinte à
-  l'écran alors qu'elle n'y était plus. Sa confirmation « Réglages enregistrés » changeait de forme au milieu du départ de
-  la page (pastille ou bande), ce que WPF ne redessine pas ; ce changement attend désormais la fin du départ.
-- Coffre synchronisé : quand les deux postes ont révisé la même fiche chacun de leur côté et que la synchronisation remplace
-  le fichier du suivi (sans copie de conflit), la relecture gardait le suivi d'ici, et la prochaine écriture d'ici effaçait
-  les révisions de l'autre poste. Les deux suivis se réunissent désormais sans perte, comme une copie de conflit (chaque
-  révision gardée une fois, l'étape attendue recalculée), à la relecture comme avant toute écriture, coffre chiffré compris ;
-  la réunion s'écrit (rien en lecture seule), un avis la dit, et « Pour information » dans Santé du coffre de quoi la
-  défaire. Si les deux histoires ne s'accordent pas, le suivi de l'autre poste est gardé en copie de conflit, que Santé du
-  coffre montre, au lieu d'être écrasé.
-- La jauge du téléchargement d'une mise à jour n'est plus prise pour une animation en boucle (le journal le signalait) :
-  le téléchargement et la conversion d'un coffre disent où ils en sont au rythme de l'interface, et une jauge qui change
-  encore pendant qu'elle avance repart de là où elle est.
 - Formules : ce que le dessin natif (WpfMath) ne connaît pas (`\boxed`, `\xrightarrow`…) est composé par KaTeX,
   celui de l'éditeur, dans la page cachée qui dessine déjà les schémas, puis montré en image à la taille et dans la couleur
   du texte. Il se redessine au changement de thème, l'impression l'attend et le dessine en thème clair, le partage et
@@ -449,14 +367,6 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   de la dernière version de chaque objet ; une copie d'avant remise à sa place est nommée au lieu de passer en silence, et
   « Garder cette version » la garde à la demande. Un index sans empreinte (écrit par une version d'avant) se lit comme
   avant.
-
-### Corrigé
-- Mise à jour : une annonce signée plus ancienne que la dernière vue sur ce poste (une copie d'avant, rejouée pour cacher
-  une mise à jour) est refusée, et la recherche dit pourquoi ; kyfRev continue comme avant. La dernière annonce prise est
-  retenue dans `annonce-vue.json`, parmi les données du poste.
-- Verrouillage : un coffre chiffré que ce qui s'écrit empêche de verrouiller (un conflit, un disque plein) ne reste plus
-  ouvert en silence, même de lui-même : un avis le dit, et il se verrouille une fois le texte enregistré.
-- Coffre chiffré : une réécriture dont l'index ne s'écrit pas garde le texte écrit (l'empreinte suit avec l'index suivant).
 - Sûr ou hésitant, avant de voir (32D), toujours demandé, sans réglage : avant chaque passage, définition ou partie masquée, « Sûr » (1) ou « Hésitant » (2) affiche la réponse,
   sans un clic de plus ; Entrée l'affiche sans rien dire. Dans une fiche à trous, la bulle d'un trou demande « Sûr »,
   « Hésitant » ou « L'écrire » (l'ancienne bulle « Vous le savez ? Oui, je l'écris / Non, montrer » n'existe plus), et 1
@@ -511,6 +421,8 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   qui est mis de côté va dans `.suivi/corbeille/conflits/`.
 
 ### Modifié
+- Contribuer : le dépôt est ouvert à tous. Chacun commite sous sa propre identité, et [CONTRIBUTING.md](https://github.com/KyllianFF/kyfRev/blob/main/CONTRIBUTING.md)
+  dit comment faire, du signalement d'un défaut à la fusion. Des modèles guident les issues et les demandes de fusion.
 - Mises à jour et catalogue d'extensions : le dépôt de kyfRev change d'adresse (`KyllianFF/kyfRev`), et kyfRev les cherche
   désormais là. Une version plus ancienne ne les trouve plus : installez celle-ci par-dessus, à la main, une seule fois.
 - Thème : le sombre que kyfRev prend de lui-même est « Ardoise », et non plus « Sombre ». « Comme Windows » le prend quand
@@ -556,12 +468,10 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 - Schémas : pendant qu'un schéma se modifie, le menu de l'application se replie de lui-même et revient à la fermeture.
   Son bouton le rouvre ; le mode concentration, retenu dans les réglages, n'est pas touché. En fenêtre étroite, la barre
   d'onglets reste.
-- Schémas : « Présenter » passe de la touche F à la touche P (F pose un pare-feu). En présentation, Échap, P ou F en
-  sortent.
 - Schémas, image de fond (planche 53E) : elle se pose à 85 % si elle est claire, à 50 % si elle est foncée, mesuré à
   l'import (ce qui est transparent compte comme clair). Verrouillée, elle n'a plus de poignées et ne bouge plus aux
   flèches, même choisie : il faut la déverrouiller. Les images déjà posées gardent leur opacité.
-- Schémas, barres du mode avancé (planche 53C). En haut, cinq outils, chacun avec sa lettre : « Sélection » (V),
+- Schémas, barres du mode avancé (planche 53C), une étape avant le cadre flottant décrit plus haut. En haut, cinq outils, chacun avec sa lettre : « Sélection » (V),
   « Connecter ▾ » (C), « Relation ▾ » (R), « Zone ▾ » (Z, zones puis formes) et « Texte et média ▾ » (T : texte, note,
   flèche, image). « Connecter des interfaces… » est en tête du menu « Connecter ». C et R gardent leur sens d'avant
   quand un équipement ou une étiquette est choisi. En bas, une seule pilule au centre du plan : chercher, main, zoom,
@@ -649,14 +559,151 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   connecteurs en câbles qui gardent leur tracé, images posées comme images. Le compte rendu « Avant de garder » fait
   choisir le type des formes inconnues (leur nom en propose un), « Les montrer sur le plan », et « Retenir ces choix pour
   les prochains imports Visio ». Un ancien .vsd reçoit la phrase qui dit de l'enregistrer en .vsdx. Pas d'export .vsdx.
-
-### Modifié
 - Schémas réseau : le compte rendu d'un import draw.io s'intitule « Avant de garder », comme celui des sorties de
   commandes, et un connecteur courbe de draw.io reste courbe au lieu d'être redressé en coudé.
 - Schémas réseau, à 470 pixels (37D) : la barre garde Choisir, Câble, Forme et Image… ; Texte, Relation, la vue, les
   câbles, Propriétés et Diagnostic passent sous « Plus ».
 
+### Corrigé
+- Écrire : une modification pouvait rester hors du disque alors que kyfRev affichait « Enregistré », jusqu'à la frappe
+  suivante ou la fermeture. Une demande d'enregistrement arrivée pendant la précédente n'est plus oubliée, et l'état reste
+  « Modifié » tant que l'éditeur n'a pas rendu son texte. Le défaut datait de la première bêta.
+- Extensions : répondre à une sélection demandée par une extension, à l'instant où son délai d'attente se renouvelait,
+  pouvait l'arrêter avec « pas de réponse ».
+- Schémas, câble en main : la consigne et son bouton « Reposer (Échap) » se voient en entier à toutes les tailles ; les
+  barres du haut les recouvraient. De même pour les consignes des outils Câble et Relation, et pour le bandeau de
+  « Simuler une panne » quand la barre des pages est ouverte ; la recherche (Ctrl+F) ne les cache plus non plus. Un équipement caché derrière la consigne du câble peut être
+  visé et cliqué.
+- Schémas, « Simuler une panne » : l'interrupteur « Trafic » du bandeau répond à la souris ; les clics le traversaient.
+- Schémas, Revue : les câbles et équipements dont parle une carte ressortent sur le plan, dans tous les thèmes ; ils s'effaçaient.
+- Schémas, quand la fenêtre rétrécit : si tout le dessin se voyait, le plan le recadre en entier, sans jamais le grossir,
+  à côté du tiroir s'il est ouvert (ce que le tiroir cachait ne compte pas comme hors de vue). Rendue à sa taille, la fenêtre retrouve le zoom d'avant, si l'on n'a pas touché au plan entre-temps. Si l'on avait
+  zoomé ou glissé vers une partie du dessin, le plan garde son milieu et son zoom. Avant, il gardait son coin
+  haut-gauche, et le dessin filait hors de la vue, par exemple en restaurant la fenêtre après l'avoir agrandie. Une page
+  qu'on retrouve suit la même règle si la fenêtre a changé de taille entre-temps ; sinon, elle revient comme on l'a
+  laissée. Ouvrir le tiroir ou l'élargir (onglet Ports) ne recadre pas le dessin : comme avant, il ne glisse que si ce
+  qui est choisi se retrouvait caché.
+- Schémas, cadrage entier : à l'entrée et à la sortie de la présentation, le plan se cadre entier une fois la fenêtre à
+  sa nouvelle taille ; ensuite, chaque page se cadre entière à sa première visite dans le nouveau mode. Le cadrage fait
+  à l'ouverture tombe juste, même avant que le plan ait sa taille.
+- Schémas, « Décrire » sur un schéma vide : le réseau se range comme le fait « Réorganiser ». Les câbles sont à angle
+  en peignes, les étiquettes épurées et les tailles par rôle quand le plan est dense, mais seulement là où rien n'a été
+  réglé à la main : des câbles courbes ou une densité d'étiquettes choisie restent tels quels. Sur un schéma déjà
+  dessiné, son tracé et ses étiquettes ne changent pas.
+- Schémas, « Réorganiser » et « Décrire » : dans une strate, ce qui est câblé derrière un équipement d'un rôle plus en
+  amont passe une ligne en dessous de lui : le pare-feu sous la CPE ou la box, la distribution sous le cœur, les
+  serveurs sous leur switch d'accès. Avant, toute la strate tenait sur une ligne, et le câble qui les relie la longeait.
+  Des équipements du même rôle câblés entre eux restent sur une ligne : deux cœurs, une paire de pare-feu, des switches
+  en chaîne, un modem et son routeur. Une paire déclarée en haute disponibilité aussi, câblée ou non. Les machines
+  hébergées restent sous leur hôte. Sur les grands sites, moins de câbles passent sur un équipement, et « Réorganiser »
+  prend moins d'une seconde là où il en prenait plusieurs.
+- Schémas, « Sécuriser » : le bastion d'une paire de pare-feu se pose à côté de celui de la paire qui est du côté voulu.
+  Avec la prévention en coupure (Haute Dispo), il partait en biais depuis le second, par-dessus son jumeau.
+- Lancement avec Windows : ouvrir une copie portable sur un poste où kyfRev est installé coupait le lancement du kyfRev
+  installé. Son réglage restait coché, mais il ne s'ouvrait plus avec la session tant qu'on ne l'avait pas relancé à la
+  main. Une copie où « Lancer kyfRev à l'ouverture de session » est décoché ne touche plus au lancement d'une autre.
+- Schémas, revue : un équipement redessiné sur plusieurs pages (même nom, même type : l'opérateur, par exemple) n'est
+  plus signalé comme un doublon d'adresse ou de MAC de lui-même. Deux homonymes sur une même page, ou un autre
+  équipement à la même adresse, le restent ; le point ne nomme plus qu'une fois l'équipement redessiné.
+- Fiche en pages : quand il ne restait presque plus de place à la feuille (un volet ouvert dans une fenêtre minuscule),
+  son ajustement à la largeur tournait sans fin et l'application se fermait. La feuille s'arrête à sa plus petite échelle.
+- Fiche, de Lire à Réviser : le volet Plan n'est plus coupé en haut pendant que la bande du texte à trous paraît. Il
+  glissait bien vers sa nouvelle place, mais le bord haut du corps de la page le rognait pendant tout le trajet : son
+  titre et sa première ligne disparaissaient un instant, avec un vide à leur place. La découpe s'ouvre maintenant du
+  même pas que le glissement : le Plan reste entier, la bande semble le pousser. Le retour vers Lire ne change pas.
+- Schémas réseau, faisceau plus large que l'icône (planche 46A) : des câbles parallèles sont écartés de 16 px, et le côté de
+  l'icône d'un switch n'en fait que 29. À partir de trois câbles, ceux du bord passaient à côté de l'icône, filaient
+  jusqu'à la hauteur de son centre, et celui du bas barrait le nom de l'équipement. Les câbles se posent maintenant en
+  éventail : ils gardent leurs 16 px sur tout le trajet, et se rapprochent sur les 20 à 30 derniers pixels pour arriver
+  sur le côté de l'icône, à intervalles égaux, dans le même ordre. Chaque bout se règle à part (vers un serveur, étroit,
+  l'éventail ne se forme que de son côté), pour les câbles droits, coudés et courbes, et pour les traits d'un agrégat. Un
+  faisceau qui tient sur le côté ne change pas : deux câbles, ou quatre qui arrivent par le dessus d'un switch. Les
+  badges, les pilules et le cercle d'un agrégat restent où ils étaient. L'image exportée dessine les mêmes tracés ; dans
+  un export draw.io, chaque câble reste un seul connecteur, attaché aux deux équipements. Rien ne change dans le
+  fichier du schéma.
+- Changement de vue : la zone centrale ne reste plus vide pendant que la vue suivante se prépare (près d'une demi-seconde
+  à la première ouverture du Carnet). La vue quittée reste affichée, immobile, et s'en va d'un coup dès que la suivante
+  se voit nettement : ni image vide entre les deux (un éclair clair en thème clair), ni superposition. Des clics
+  rapprochés dans le menu ne laissent plus de vue à demi transparente ou décalée. Dans le Carnet, l'aperçu de la fiche choisie se construit une
+  fois la vue posée, pour que rien de lourd ne se mette en page pendant qu'elle monte.
+- Désinstallation en supprimant les réglages : une écriture que kyfRev n'avait pas finie (fermé net pendant qu'il
+  enregistrait ses préférences) laissait un fichier « .ecriture » dans le dossier des réglages ; il s'en va aussi.
+- Désinstallation avec « Lancer kyfRev à l'ouverture de session » allumé : Windows gardait l'ordre de lancer un programme
+  qui n'était plus là. Cet ordre s'en va aussi, que vous gardiez ou non vos réglages. Il reste s'il lance une autre copie
+  de kyfRev (portable, par exemple) et, après une installation pour tous, dans les comptes autres que celui qui
+  désinstalle.
+- Fiche en pages : du texte disparaissait en bas et en haut des feuilles, sous l'écart entre deux feuilles, et ne revenait
+  qu'en changeant la taille de la fenêtre ou le zoom. La mise en pages ne se stabilisait pas : elle se refaisait jusqu'à
+  sa limite, puis ne suivait plus le texte. Quatre causes, toutes corrigées : l'espace posé sur le premier élément d'une
+  liste ou le premier paragraphe d'une citation se fondait dans leur marge, et grandissait à chaque passe ; un bloc de
+  code coupé entre deux feuilles gardait son retour à la ligne, donc une ligne vide de plus ; l'en-tête d'un tableau répété
+  sur une autre feuille emportait l'espace ouvert au-dessus de l'original ; sur papier réglé, le haut d'une ligne se
+  mesurait sur sa première lettre (du gras le décalait). Si elle ne se stabilise toujours pas, elle reprend d'elle-même
+  une seconde plus tard.
+- Toutes les bascules entre Lire, Réviser et Écrire se font en fondu enchaîné, sans saut ni texte en double. L'image de la
+  fiche posée pendant la bascule n'est plus décalée vers la droite de la largeur du plan ; elle reste calée sur le texte
+  quand il glisse. L'éditeur ne se montre plus un instant à un autre endroit de la fiche avant de sauter au bon : il
+  attend d'avoir dessiné son texte à sa place. Vers Écrire, sa page reçoit l'image de la lecture qu'il remplace et l'efface
+  en fondu sur son texte : ce qui diffère d'un mode à l'autre (un exercice, une coupure de page) ne saute plus d'un coup.
+  Entre Réviser et Écrire, la fiche passe par Lire : les trous s'effacent sur place, puis l'éditeur vient (et l'inverse au
+  retour, Ctrl+E compris) ; la fiche à trous ne se fond plus directement dans l'éditeur. La fiche se garde à l'endroit où
+  l'on regarde, au tiers de l'écran, plutôt que sur le premier bloc en haut : ce qui diffère bouge loin de l'œil.
+- Lire ↔ Réviser en haut de la fiche : la barre du texte à trous ne rapetisse plus d'un coup ni ne part en deux temps. Quand
+  la révision s'arrête, l'image de ses barres monte en s'effaçant pendant que la fiche et le plan remontent, au même
+  instant, sur la même durée et la même courbe ; la mise en page ne change qu'une fois. Le plan n'est plus coupé en haut
+  après la bascule ; « Sûr mais oublié » paraît en glissant au lieu de surgir.
+- Écrire : une seule barre de défilement, au bord droit. La racine de la page ne défile plus (un menu ou une bulle qui
+  dépassait en bas la faisait déborder, et deux barres paraissaient côte à côte) ; seul le corps défile.
+- Juste après une bascule, « Aller à la page » ou un titre du plan n'est plus ramené en arrière : un saut demandé rend la
+  main tout de suite.
+- Insertion d'exercice : le type d'exercice reçoit le focus même quand la fenêtre n'est pas au premier plan (il l'a en
+  revenant).
+- Bascule vers Écrire et retour : plus de fiche vide ni de rectangle sombre. L'image de la lecture ne comprend plus
+  l'éditeur en attente, posé hors de l'écran ; au retour, l'éditeur ne se cache qu'une fois son image à l'écran ; à l'entrée,
+  la lecture reste dessous jusqu'à ce que la fenêtre de l'éditeur soit posée et dessinée.
+- Lire, Réviser, Écrire : la fiche reste au même endroit d'un mode à l'autre. Le paragraphe en haut de l'écran se
+  retrouve en haut de l'écran, au même haut, dans l'éditeur comme au retour en lecture (même relue parce que le texte a
+  changé, et même en haut de la fiche, où le texte glisse jusqu'à sa place au lieu de sauter) ; l'éditeur ne s'ouvre plus
+  en haut de la fiche. Entre Lire et Réviser, le texte ne bouge plus quand la barre du texte à trous paraît ou s'en va :
+  la lecture défile d'autant, et le plan glisse avec la barre. Plus d'image vide ni de ruban posé sur Réviser : la fiche
+  telle qu'elle était reste à l'écran le temps que l'autre mode se mette en place (trous dessinés, éditeur ouvert, fiche
+  relue), puis s'efface en fondu enchaîné ; animations réduites ou coupées, le passage est net. « Lire » et « Réviser »
+  depuis Écrire attendent que tout soit enregistré, et la lecture paraît directement dans le mode choisi.
+- Écrire : Ctrl+Z, Ctrl+Y et Ctrl+Maj+Z défont et refont la fiche même quand le clavier est resté sur un bouton du ruban
+  (un réglage d'exercice, une couleur) ; ils n'arrivaient pas à l'éditeur. Un champ du ruban garde les siens.
+- Réviser : 1 et 2 répondent à la bulle « Sûr, Hésitant, L'écrire » même quand elle n'a pas le clavier (une fenêtre
+  flottante ne le reçoit pas toujours) : c'est le texte qui répond pour elle, comme O et Échap. Sur un clavier français, la
+  touche 2 compte avec ou sans Maj (elle donne « é » sans Maj, et ce caractère ne s'écrit plus en plus) ; le caractère « 1 » ou
+  « 2 » d'un clavier virtuel répond aussi, dans une fiche comme sur la carte d'un passage ou d'une définition.
+- Paramètres : après « Révisions », la section ouverte ensuite restait couverte par la page des révisions, peinte à
+  l'écran alors qu'elle n'y était plus. Sa confirmation « Réglages enregistrés » changeait de forme au milieu du départ de
+  la page (pastille ou bande), ce que WPF ne redessine pas ; ce changement attend désormais la fin du départ.
+- Coffre synchronisé : quand les deux postes ont révisé la même fiche chacun de leur côté et que la synchronisation remplace
+  le fichier du suivi (sans copie de conflit), la relecture gardait le suivi d'ici, et la prochaine écriture d'ici effaçait
+  les révisions de l'autre poste. Les deux suivis se réunissent désormais sans perte, comme une copie de conflit (chaque
+  révision gardée une fois, l'étape attendue recalculée), à la relecture comme avant toute écriture, coffre chiffré compris ;
+  la réunion s'écrit (rien en lecture seule), un avis la dit, et « Pour information » dans Santé du coffre de quoi la
+  défaire. Si les deux histoires ne s'accordent pas, le suivi de l'autre poste est gardé en copie de conflit, que Santé du
+  coffre montre, au lieu d'être écrasé.
+- La jauge du téléchargement d'une mise à jour n'est plus prise pour une animation en boucle (le journal le signalait) :
+  le téléchargement et la conversion d'un coffre disent où ils en sont au rythme de l'interface, et une jauge qui change
+  encore pendant qu'elle avance repart de là où elle est.
+- Mise à jour : une annonce signée plus ancienne que la dernière vue sur ce poste (une copie d'avant, rejouée pour cacher
+  une mise à jour) est refusée, et la recherche dit pourquoi ; kyfRev continue comme avant. La dernière annonce prise est
+  retenue dans `annonce-vue.json`, parmi les données du poste.
+- Verrouillage : un coffre chiffré que ce qui s'écrit empêche de verrouiller (un conflit, un disque plein) ne reste plus
+  ouvert en silence, même de lui-même : un avis le dit, et il se verrouille une fois le texte enregistré.
+- Coffre chiffré : une réécriture dont l'index ne s'écrit pas garde le texte écrit (l'empreinte suit avec l'index suivant).
+
+### Sécurité
+- Éditeur des fiches et schémas réseau : la bibliothèque DOMPurify, qui nettoie les formules, les SmartArt et les aperçus
+  de schémas avant de les afficher, passe en 3.5.1. Les deux failles corrigées (GHSA-hrxw-jjj6-2g2j et
+  GHSA-qm7q-q8h9-jg8q) ne touchaient pas kyfRev : elles portent sur l'option `SAFE_FOR_TEMPLATES`, qu'il n'utilise pas.
+  Mermaid garde sa propre copie (3.4.12) et n'utilise pas non plus cette option.
+
 ## [1.1.0-beta.6] - 2026-11-29
+
+Préparée ce jour-là, jamais publiée, donc sans étiquette : ses changements arrivent avec la 1.1.0-beta.7.
 
 ### Ajouté
 - Écrire, rogner une image à sa place (36A) : « Rogner » (onglet Image, clic droit) montre l'image entière là où elle est,
@@ -2212,8 +2259,9 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 - Le texte d'un champ de plusieurs lignes ne colle plus au bord haut.
 - Le libellé long d'une case à cocher était coupé : il passe maintenant à la ligne, en face de sa case.
 
-[Non publié]: https://github.com/KyllianFF/kyfRev/compare/v1.1.0-beta.6...HEAD
-[1.1.0-beta.6]: https://github.com/KyllianFF/kyfRev/compare/v1.1.0-beta.5...v1.1.0-beta.6
+[Non publié]: https://github.com/KyllianFF/kyfRev/compare/v1.1.0-beta.7...HEAD
+[1.1.0-beta.7]: https://github.com/KyllianFF/kyfRev/compare/v1.1.0-beta.5...v1.1.0-beta.7
+[1.1.0-beta.6]: https://github.com/KyllianFF/kyfRev/compare/v1.1.0-beta.5...2fc487210730fb1811d46c702d7f6fe6ffede0c8
 [1.1.0-beta.5]: https://github.com/KyllianFF/kyfRev/compare/v1.1.0-beta.4...v1.1.0-beta.5
 [1.1.0-beta.4]: https://github.com/KyllianFF/kyfRev/compare/v1.1.0-beta.3...v1.1.0-beta.4
 [1.1.0-beta.3]: https://github.com/KyllianFF/kyfRev/compare/v1.1.0-beta.2...v1.1.0-beta.3

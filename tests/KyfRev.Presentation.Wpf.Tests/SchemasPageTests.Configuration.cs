@@ -80,7 +80,7 @@ public sealed partial class SchemasPageTests
         // « Enregistrer (.txt)… » : le fichier, en ASCII, sous le nom de l'équipement.
         scene.Picker.Answers.Enqueue(folder);
         scene.Script("document.querySelector('[data-geste=enregistrer-configuration]').click()");
-        UiThread.Until(() => File.Exists(Path.Combine(folder, "SW 1.txt")), TimeSpan.FromSeconds(30));
+        WaitForFiles(folder, "SW 1.txt", 1);
         var written = File.ReadAllText(Path.Combine(folder, "SW 1.txt"));
         Assert.AreEqual(skeleton.Replace("\r\n", "\n", StringComparison.Ordinal), written.Replace("\r\n", "\n", StringComparison.Ordinal));
         Assert.IsTrue(written.All(c => c < 128), "rien hors ASCII");
@@ -118,7 +118,7 @@ public sealed partial class SchemasPageTests
         Assert.AreEqual("Exporter 6 fichiers…", TextOf(scene, "document.querySelector('dialog[open] button[type=submit]').textContent.trim()"));
         scene.Picker.Answers.Enqueue(folder);
         scene.Script("document.querySelector('dialog[open] form').requestSubmit()");
-        UiThread.Until(() => Directory.GetFiles(folder, "*.txt").Length == 6, TimeSpan.FromSeconds(30));
+        WaitForFiles(folder, "*.txt", 6);
         Assert.AreEqual("SW 1.txt|SW 2.txt|SW 3.txt|SW 4.txt|SwitchTST01.txt|SwitchTST02.txt", string.Join('|', Directory.GetFiles(folder, "*.txt").Select(Path.GetFileName).Order(StringComparer.Ordinal)));
         Assert.AreEqual(before, scene.Schemas.Read(id).Value.Text);
     }
