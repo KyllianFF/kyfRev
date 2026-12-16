@@ -246,7 +246,7 @@
     padding: 0;
     border: none;
     background: none;
-    color: var(--principale);
+    color: var(--principale-texte);
     font: inherit;
     text-align: left;
     text-decoration: underline;

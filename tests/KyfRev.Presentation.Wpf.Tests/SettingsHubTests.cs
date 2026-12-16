@@ -719,6 +719,47 @@ public sealed class SettingsHubTests
         Assert.IsFalse(vault.Hub().OffersRestore, "sans les préférences de l'ordinateur, rien n'est proposé");
     }
 
+    /// <summary>« Rétablir les réglages d'origine », un bouton discret écrit dans la couleur principale : il se lit en « Ardoise » au repos, sous la souris et enfoncé.</summary>
+    [STATestMethod]
+    [DataRow(1000)]
+    [DataRow(470)]
+    public void The_button_that_restores_a_section_reads_in_slate_under_the_mouse_and_under_the_click(int width)
+    {
+        using var ui = new UiThread();
+        using var vault = new DataVault();
+        var test = new TestShell();
+        test.Design.Theme = ThemeKind.Slate;
+        var hub = vault.Hub(new MachineSettings(new MemoryMachinePreferences { Stored = new MachinePreferences { ReducedMotion = true } }));
+        hub.OnNavigatedTo();
+        var host = new Border { Width = width, Height = 540, Child = new SettingsHubPage { DataContext = hub } };
+        host.Resources.MergedDictionaries.Add(test.Design.Dictionary);
+        host.SetResourceReference(Border.BackgroundProperty, DesignKeys.Brush(ColorRole.Background));
+        var window = new Window { Content = new Canvas { Children = { host } }, Left = -10000, Top = -10000, Width = 1100, Height = 800, ShowActivated = false };
+        window.Show();
+        TestShell.Flush();
+        try
+        {
+            var restore = Named<Button>(window, "RestoreButton");
+            Assert.IsTrue(restore.IsVisible && restore.IsEnabled);
+            double Measure(string state)
+            {
+                host.Capture($"retablir-ardoise-{width}-{state}");
+                return ButtonStates.Contrast(restore, restore.Foreground);
+            }
+
+            var resting = Measure("repos");
+            ButtonStates.Hover(restore);
+            var hovered = Measure("survol");
+            ButtonStates.Press(restore);
+            var pressed = Measure("enfonce");
+            Assert.IsTrue(Math.Min(resting, Math.Min(hovered, pressed)) >= ContrastRequirements.Text, $"au repos {resting:0.00}, sous la souris {hovered:0.00}, enfoncé {pressed:0.00}");
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     [STATestMethod]
     public void The_view_shows_what_the_search_found_and_offers_to_restore_a_section()
     {

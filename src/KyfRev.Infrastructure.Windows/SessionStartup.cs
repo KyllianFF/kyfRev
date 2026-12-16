@@ -4,7 +4,8 @@ namespace KyfRev.Infrastructure.Windows;
 
 /// <summary>
 /// kyfRev lancé à l'ouverture de la session Windows : une valeur à son nom dans la clé « Run » du compte, rien pour les
-/// autres comptes, rien qui demande d'être administrateur. Retirée quand on ne le veut plus.
+/// autres comptes, rien qui demande d'être administrateur. Retirée quand on ne le veut plus, si c'est bien ce programme
+/// qu'elle lance : un kyfRev installé et une copie portable partagent la même valeur.
 /// </summary>
 public sealed class SessionStartup
 {
@@ -45,15 +46,23 @@ public sealed class SessionStartup
 
     /// <summary>
     /// Inscrit kyfRev pour qu'il se lance avec la session (dans la barre d'état si <paramref name="inTray"/>), ou l'en retire.
-    /// Sans programme connu (un essai hors d'un exécutable), rien n'est inscrit.
+    /// Sans programme connu (un essai hors d'un exécutable), rien n'est inscrit ni retiré.
     /// </summary>
+    /// <remarks>
+    /// Il n'y a qu'une inscription par compte : une copie où l'option est allumée la prend à chaque appel (à son lancement,
+    /// puis quand un réglage change), même à une autre. C'est ce qui fait suivre un kyfRev installé qui change de dossier.
+    /// Éteinte, l'option ne retire que l'inscription du programme qui tourne ; celle d'une autre copie reste.
+    /// </remarks>
     /// <returns>Vrai si la clé dit maintenant ce qui est voulu.</returns>
     public bool Apply(bool enabled, bool inTray)
     {
         if (!enabled)
         {
-            using var existing = _root.OpenSubKey(_key, writable: true);
-            existing?.DeleteValue(ValueName, throwOnMissingValue: false);
+            if (LaunchesThisProgram(Command))
+            {
+                using var existing = _root.OpenSubKey(_key, writable: true);
+                existing?.DeleteValue(ValueName, throwOnMissingValue: false);
+            }
             return true;
         }
         if (string.IsNullOrEmpty(_application))
@@ -69,4 +78,13 @@ public sealed class SessionStartup
         run.SetValue(ValueName, command, RegistryValueKind.String);
         return true;
     }
+
+    /// <summary>
+    /// La commande lance le programme qui tourne, avec ou sans option derrière. Le guillemet fermant compte : sans lui, un
+    /// chemin plus long qui commence pareil passerait pour le sien.
+    /// </summary>
+    private bool LaunchesThisProgram(string? command) =>
+        !string.IsNullOrEmpty(_application)
+        && command is not null
+        && command.StartsWith($"\"{_application}\"", StringComparison.OrdinalIgnoreCase);
 }

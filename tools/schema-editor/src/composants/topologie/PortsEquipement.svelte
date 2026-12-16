@@ -1173,7 +1173,7 @@
 
   .mode-trunk {
     border-color: var(--principale);
-    color: var(--principale);
+    color: var(--principale-texte);
     font-weight: 600;
   }
 

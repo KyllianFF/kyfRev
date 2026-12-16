@@ -31,9 +31,9 @@ export type Simulation = {
   vers: string[];
 };
 
-type Etat = { vivants: Set<string>; arretes: Set<string>; morceau: Map<string, number> };
+export type Etat = { vivants: Set<string>; arretes: Set<string>; morceau: Map<string, number> };
 
-function contexteDe(schema: Schema) {
+export function contexteDe(schema: Schema) {
   const equipements = schema.equipements.filter(actif);
   const ids = new Set(equipements.map((e) => e.id));
   const liens = schema.liens.filter((l) => actif(l) && ids.has(l.a.equipement) && ids.has(l.b.equipement) && l.a.equipement !== l.b.equipement);
@@ -48,10 +48,10 @@ function contexteDe(schema: Schema) {
   const repere: Repere = dehors.length > 0 ? "exterieur" : sources.length > 0 ? "coeur" : "reste";
   return { equipements, liens, hotes, sources, repere };
 }
-type Contexte = ReturnType<typeof contexteDe>;
+export type Contexte = ReturnType<typeof contexteDe>;
 
 /** L'état du réseau une fois ces éléments tombés : qui vit encore, et dans quel morceau de câbles. */
-function etatDe({ equipements, liens, hotes, sources, repere }: Contexte, pannes: ReadonlySet<string>): Etat {
+export function etatDe({ equipements, liens, hotes, sources, repere }: Contexte, pannes: ReadonlySet<string>): Etat {
   // Tombé : mis en panne, ou hébergé par des hôtes tous tombés.
   const arretes = new Set(equipements.filter((e) => pannes.has(e.id)).map((e) => e.id));
   for (let change = true; change; ) {

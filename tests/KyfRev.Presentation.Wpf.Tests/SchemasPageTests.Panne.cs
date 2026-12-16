@@ -159,6 +159,19 @@ public sealed partial class SchemasPageTests
     private static void ChooseOnPlan(IslandScene scene, string id) =>
         scene.Script("(() => { const e = document.querySelector('svg.canevas [data-id=\"" + id + "\"]'); e.focus(); e.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true })); })()");
 
+    /// <summary>
+    /// Le mode de création, sous « ⋯ » depuis la rangée 54 : le menu s'ouvre, le mode se choisit, et le menu se referme.
+    /// </summary>
+    private static void SchemaMode(IslandScene scene, string mode)
+    {
+        var button = "document.querySelector('.segments.mode button[data-mode=\"" + mode + "\"]')";
+        scene.Script("document.querySelector('.ancre.plus > button').click()");
+        scene.WaitFor(button + " !== null");
+        // Déjà dans ce mode : le menu ne se referme pas de lui-même.
+        scene.Script("(() => { const b = " + button + "; if (b.getAttribute('aria-pressed') === 'true') document.querySelector('.ancre.plus > button').click(); else b.click(); })()");
+        scene.WaitFor("document.querySelector('.ancre.plus .menu') === null && document.querySelector('nav.outils').classList.contains('avance') === " + (mode == "avance" ? "true" : "false"));
+    }
+
     private static void Settle(IslandScene scene) => scene.WaitFor("document.getAnimations().length === 0");
 
     [EngineTest]
@@ -280,7 +293,7 @@ public sealed partial class SchemasPageTests
         OpenEditor(scene);
 
         // « Importer… » › « Des sorties de commandes » : la zone de texte, et ce que kyfRev y lit.
-        scene.Script("[...document.querySelectorAll('.entete button')].find((b) => b.textContent.trim() === 'Importer…').click()");
+        ChooseInMore(scene, "Importer…");
         scene.WaitFor("document.querySelector('dialog.dialogue-import[open]') !== null");
         scene.Script("document.querySelector('dialog.dialogue-import input[value=commandes]').click()");
         Assert.AreEqual("Coller les sorties…", TextOf(scene, "document.querySelector('dialog.dialogue-import button[type=submit]').textContent.trim()"));
@@ -316,7 +329,7 @@ public sealed partial class SchemasPageTests
         Assert.AreEqual("true", scene.Script("(() => { const b = [...document.querySelectorAll('dialog.compte-rendu-commandes button')].find((x) => x.textContent.trim() === 'Garder').getBoundingClientRect(); return b.bottom <= innerHeight && b.right <= innerWidth; })()"));
         Settle(scene);
         scene.Picture($"schemas-commandes-compte-rendu-etroit-{suffix}");
-        scene.Page.Width = 1300;
+        ResizePage(scene, 1300);
 
         // Garder : la borne et son câble, le trunk, et la configuration jointe au switch, datée, dans l'onglet Inventaire.
         scene.Script("[...document.querySelectorAll('dialog.compte-rendu-commandes button')].find((b) => b.textContent.trim() === 'Garder').click()");
@@ -363,7 +376,6 @@ public sealed partial class SchemasPageTests
         scene.Script("document.querySelector('svg.canevas').focus()");
         scene.Script("document.querySelector('svg.canevas').dispatchEvent(new KeyboardEvent('keydown', { key: '0', bubbles: true, cancelable: true }))");
         ChooseOnPlan(scene, "d_sw2");
-        scene.Script("document.querySelector('.bouton-volet').click()");
         scene.WaitFor("getComputedStyle(document.querySelector('.volet')).display !== 'none'");
         const string clear = "(() => { const e = document.querySelector('svg.canevas g.equipement[data-id=\"d_sw2\"]').getBoundingClientRect(), v = document.querySelector('.volet').getBoundingClientRect(); return e.right + 24 <= v.left + 1.5; })()";
         scene.WaitFor(clear);

@@ -21,6 +21,8 @@ public sealed partial class SchemasPageTests
         var suffix = theme == ThemeKind.Dark ? "sombre" : "clair";
         OpenInAdvancedMode(scene);
         scene.WaitFor("document.querySelectorAll('svg.canevas g.lien').length === 19");
+        // Le plan se cadre à sa première mesure : sans elle, le point visé ne serait plus sous le pointeur.
+        FramePlan(scene);
         Settle(scene);
 
         // Au repos : l'ombre fine de toujours, l'icône à sa place.

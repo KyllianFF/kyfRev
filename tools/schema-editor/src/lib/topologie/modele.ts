@@ -552,6 +552,14 @@ export type Ensemble = {
  * rectangulaire ou elliptique (largeur × hauteur, texte en légende), flèche
  * (de `position` à `vers`, texte au milieu).
  */
+/** Le genre d'une note, dessinée en encart (57B). « info » ne s'écrit pas : c'est le genre par défaut. */
+export type GenreEncart = "attention" | "routage";
+export const GENRES_ENCART: { valeur: GenreEncart | "info"; nom: string; signe: string }[] = [
+  { valeur: "info", nom: "Info", signe: "i" },
+  { valeur: "attention", nom: "Attention", signe: "!" },
+  { valeur: "routage", nom: "Routage", signe: "↳" },
+];
+
 export type FormeAnnotation = "note" | "texte" | "rectangle" | "ellipse" | "fleche" | FormeLibre | "image";
 export const FORMES_ANNOTATION: { valeur: FormeAnnotation; nom: string }[] = [
   { valeur: "note", nom: "Note" },
@@ -598,6 +606,10 @@ export type Annotation = {
   vers?: Point;
   /** Taille du texte (texte libre). */
   taille?: number;
+  /** Une note (57B) : son genre, quand ce n'est pas « Info » ; il donne la couleur de sa barre et son titre. */
+  genre?: GenreEncart;
+  /** Une note repliée en pastille ; la clé n'est écrite que si elle l'est. */
+  replie?: true;
   /** Une forme (37C) : la couleur de son remplissage ; absente, le fond du plan. */
   remplissage?: string;
   /**

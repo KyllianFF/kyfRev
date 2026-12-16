@@ -17,6 +17,7 @@
   import {
     adresseAffichee,
     blocDuNom,
+    badgeDeZone,
     boiteDe,
     coteDe,
     COULEUR_MAINTENANCE,
@@ -99,8 +100,30 @@
   } from "../../lib/topologie/simplifie";
   import { type Branchement, branchementDe, cablesDuFaisceau, enEvidence } from "../../lib/topologie/lisibilite";
   import type { Repere } from "../../lib/topologie/pannes";
+  import { CABLES_ANIMES_MAX, flecheDuTrafic } from "../../lib/topologie/trafic";
   import type { TonEcart } from "../../lib/topologie/memoire";
-  import { adoucir, type Boite, DUREE_GLISSEMENT, englobante, glissement, partieVisible } from "../../lib/topologie/recadrage";
+  import {
+    adoucir,
+    auMilieu,
+    type Boite,
+    type Cadrage,
+    cadrageAGarder,
+    cadrageApresLaFenetre,
+    cadrageAuRetour,
+    type CadrageGarde,
+    cadrageSuivi,
+    type Camera,
+    dessinEntier,
+    DUREE_GLISSEMENT,
+    englobante,
+    type EtatDuPlan,
+    glissement,
+    memeTaille,
+    partieCadree,
+    partieVisible,
+    type Taille,
+    zoomEntier,
+  } from "../../lib/topologie/recadrage";
   import { agregatDe, champsDe, configDuBout, estTrunk, texteTrunk } from "../../lib/topologie/vlans";
   import { VUES, vue as vueDe } from "../../lib/topologie/vues";
   import Bulle from "./Bulle.svelte";
@@ -123,6 +146,8 @@
     outil = $bindable("choisir"),
     branchement = $bindable(null),
     pose = $bindable(null),
+    marges = { haut: 0, bas: 0 },
+    ouvertEnHaut,
     genreRelation = "dependance",
     formeOutil = "rectangle",
     onconnecter,
@@ -133,11 +158,15 @@
     onavance,
     onmenu,
     recouvrement,
+    phrase,
     reperes = [],
     halo = null,
     alertes = null,
     panne = null,
     onpanne,
+    trafic = null,
+    traficPropose = false,
+    ontrafic,
     lecture = false,
     onrepere,
     ecarts = null,
@@ -150,6 +179,13 @@
     outil?: Outil;
     /** Tuile du plateau cliquée : le prochain clic sur le plan la pose. */
     pose?: string | null;
+    /** Ce que l'en-tête et la barre flottants (54B) recouvrent du plan, en haut et en bas : « Ajuster » cadre entre les deux. */
+    marges?: { haut: number; bas: number };
+    /**
+     * Ce qui s'est ouvert en haut du plan, sous l'en-tête (la barre des pages, la recherche, la phrase de « Décrire »), dans
+     * les coordonnées de la fenêtre : les consignes se posent dessous.
+     */
+    ouvertEnHaut?: () => DOMRect[];
     /** Genre de la relation que trace l'outil Relation. */
     genreRelation?: GenreRelation;
     /** Ce que dessine l'outil « Forme » (37C) : une zone ou une forme. */
@@ -184,6 +220,8 @@
      * se garde visible dans ce qu'il laisse voir (36F). Rien : le plan est vu en entier.
      */
     recouvrement?: () => DOMRect | null;
+    /** La phrase de « Décrire », posée en haut du plan (59A), dans les coordonnées de la fenêtre : le dessin se cadre dessous. */
+    phrase?: () => DOMRect | null;
     /** Des repères numérotés sur des objets du plan (les fautes désignées d'un exercice de dépannage, 34B). */
     reperes?: Repere[];
     /** Ce que la carte survolée de la revue concerne (52A) : équipements entourés, câbles accentués. */
@@ -196,6 +234,11 @@
     lecture?: boolean;
     /** En simulation, un clic sur un équipement ou un câble le met en panne ; Maj+clic l'ajoute aux autres. */
     onpanne?: ((id: string, ajouter: boolean) => void) | undefined;
+    /** Le trafic (58A) : les câbles empruntés vers l'extérieur, ceux en secours, les équipements qui prennent le relais. */
+    trafic?: { sens: ReadonlyMap<string, string>; secours: ReadonlySet<string>; relais: ReadonlySet<string> } | null;
+    /** L'interrupteur « Trafic » du bandeau de la simulation. */
+    traficPropose?: boolean;
+    ontrafic?: (() => void) | undefined;
     /** Un repère du plan vient d'être désigné : la revue ouvre sa carte. */
     onrepere?: ((objet: string) => void) | undefined;
     /** Les places proposées par la revue (49B) : chaque équipement déplacé se voit en tirets là où il irait. */
@@ -211,6 +254,8 @@
   const schema = $derived(editeur.vuePage);
   /** La prévisualisation de « Sécuriser » (51C) : ce qui est ajouté se montre en pointillés verts, ce qui est rebranché en gris. */
   const marques = $derived(editeur.apercu?.marques ?? null);
+  /** Ce que la prévisualisation de « Sécuriser » déplace, avec l'ancienne place : un contour y reste (55B, M1). */
+  const anciennesPlaces = $derived(editeur.apercu?.deplaces ?? null);
   // Le mode simplifié dessine la vue simplifiée, sans changer la vue du schéma.
   const v = $derived(vueDe(simplifie ? "simplifiee" : schema.vue));
   const dessine = $derived(simplifie ? epurer(schema) : schema);
@@ -239,7 +284,7 @@
   /** La largeur de la barre posée sur le plan : elle reste dans le cadre, même près d'un bord (petite fenêtre). */
   let largeurBarre = $state(0);
   let hauteur = $state(600);
-  let camera = $state({ x: -400, y: -300, zoom: 1 });
+  let camera = $state<Camera>({ x: -400, y: -300, zoom: 1 });
   let espace = $state(false);
   const plan = $derived(espace || main);
 
@@ -247,16 +292,94 @@
     zoom = camera.zoom;
   });
 
-  // Chaque page garde son cadrage : on la retrouve comme on l'a laissée ; une page jamais vue est cadrée entière.
-  const cameras = new Map<string, { x: number; y: number; zoom: number }>();
+  // Chaque page garde son cadrage : on la retrouve comme on l'a laissée ; une page jamais vue est cadrée entière. L'état
+  // du plan est gardé avec : si la fenêtre a changé de taille entre-temps, la page suit la même règle que celle qu'on
+  // regardait.
+  const cameras = new Map<string, CadrageGarde>();
+  /**
+   * La page montrée a été cadrée sur la vraie taille du plan : par « Tout voir » fait sur une taille lue à l'écran (à la
+   * première mesure de l'observateur, ou plus tôt), ou en reprenant son cadrage gardé. Jusque-là, son cadrage est celui
+   * par défaut, fait pour une taille supposée (800 × 600) : quittée avant, elle ne le garde pas.
+   */
+  let cadree = false;
   let pageAffichee = untrack(() => editeur.pageMontree);
   /** L'objet à amener au centre une fois la page changée (un renvoi suivi, une recherche). */
   let aMontrer: string | null = null;
+  /** La taille de la fenêtre, en pixels : elle dit si c'est la fenêtre, ou seulement le plan, qui a changé de taille. */
+  const tailleDeLaFenetre = (): Taille => ({ largeur: window.innerWidth, hauteur: window.innerHeight });
+  /** La taille de la fenêtre quand `largeur` et `hauteur` ont été mesurées. */
+  let fenetre = tailleDeLaFenetre();
+  const etatDuPlan = (): EtatDuPlan => ({ plan: { largeur, hauteur }, fenetre });
+
+  /** Ce qui recouvre le plan (le volet par-dessus, le tiroir), en pixels depuis son coin. */
+  function couvert(): Boite | null {
+    const cadre = svg?.getBoundingClientRect();
+    const r = recouvrement?.() ?? null;
+    return cadre && r ? { x: r.left - cadre.left, y: r.top - cadre.top, largeur: r.width, hauteur: r.height } : null;
+  }
+  /** La place des consignes et du bandeau de la simulation : leur haut (celui du style hors du cadre flottant), ce que le tiroir leur prend à droite. */
+  let placeDesConsignes = $state<{ haut: number | null; droite: number; serree: boolean }>({ haut: null, droite: 0, serree: false });
+  /**
+   * Pose les consignes et le bandeau sous ce qui est ouvert en haut du cadre flottant (l'en-tête, que `marges` compte déjà
+   * pour le cadrage, et ce qui s'est ouvert dessous), au milieu de ce que le tiroir laisse voir du plan : la même mesure que
+   * pour le cadrage. En présentation, rien de cela ne flotte, et le bandeau est en bas.
+   */
+  export function placerLesConsignes(): void {
+    const cadre = svg?.getBoundingClientRect();
+    if (!cadre || cadre.width <= 0) return;
+    const bas = (ouvertEnHaut?.() ?? []).filter((r) => r.height > 0).map((r) => r.bottom - cadre.top + 4);
+    const vu = partieVisible({ x: 0, y: 0, largeur: cadre.width, hauteur: cadre.height }, lecture ? null : couvert());
+    placeDesConsignes = {
+      haut: marges.haut > 0 ? Math.max(marges.haut, ...bas) + 4 : null,
+      droite: cadre.width - vu.largeur,
+      serree: vu.largeur < 200,
+    };
+  }
+  const styleDesConsignes = $derived(`${placeDesConsignes.haut === null ? "" : `top: ${placeDesConsignes.haut}px; `}--droite: ${placeDesConsignes.droite}px`);
+  /** Le bandeau de la simulation ; en présentation, il est en bas, au-dessus de la pilule. */
+  let bandeau = $state<HTMLDivElement>();
+  /** Ce qui est posé sous l'en-tête, en pixels : le bandeau de la simulation, la phrase de « Décrire ». Rien n'y est cadré. */
+  function poseSousLEntete(): number {
+    const cadre = svg?.getBoundingClientRect();
+    if (!cadre) return 0;
+    const bas = [lecture ? undefined : bandeau?.getBoundingClientRect(), phrase?.()].map((r) => (r && r.height > 0 ? r.bottom + 2 - cadre.top - marges.haut : 0));
+    return Math.max(0, ...bas);
+  }
+  /** La partie du plan qu'on voit, où tout le dessin se cadre : entre l'en-tête et la barre, à côté du tiroir. */
+  const partieVue = (): Boite => partieCadree({ largeur, hauteur }, couvert(), marges, poseSousLEntete());
+
+  /** Le cadre du dessin de la page (équipements, noms, cadres, textes, points de passage), sans air ; rien si elle est vide. */
+  const leDessin = (): Boite | null =>
+    schema.equipements.length + schema.groupes.length + schema.annotations.length === 0 ? null : cadreDuSchema(schema, 0);
+
+  // Toute caméra se pose par l'une de ces deux fonctions, qui arrêtent le glissement en cours (36F) : il ramènerait sinon
+  // le plan là où il allait.
+  /** Ce que le cadrage garde tant que le plan ne bouge que tout seul ; rien de gardé après un cadrage voulu. */
+  const VOULU = { entier: false, avant: null };
+  let suite: Omit<Cadrage, "camera"> = VOULU;
+  /** Un cadrage voulu : un zoom, un glissement, une recherche, un clic sur la mini-carte. */
+  function cadrerSur(voulue: Camera): void {
+    cancelAnimationFrame(glisse);
+    camera = voulue;
+    suite = VOULU;
+  }
+  /** Un cadrage que personne n'a demandé : la fenêtre a changé de taille, ou la sélection passait sous le tiroir. */
+  function suivreSeul(cadrage: Cadrage): void {
+    cancelAnimationFrame(glisse);
+    ({ camera, ...suite } = cadrage);
+  }
+  const cadrageCourant = (): Cadrage => cadrageSuivi({ camera, ...suite }, partieCadree({ largeur, hauteur }, null, marges), leDessin());
+
   $effect(() => {
     const ici = editeur.pageMontree;
     if (ici === pageAffichee) return;
     untrack(() => {
-      cameras.set(pageAffichee, { ...camera });
+      // L'état du plan tel que l'observateur l'a donné : la même mesure au départ et au retour, sans quoi un écart entre
+      // deux façons de mesurer ferait glisser le dessin. Une page quittée avant d'avoir été cadrée ne garde rien.
+      const garde = cadrageAGarder(cadree, cadrageCourant(), etatDuPlan());
+      if (garde) cameras.set(pageAffichee, garde);
+      else cameras.delete(pageAffichee);
+      cadree = false;
       pageAffichee = ici;
       const cible = aMontrer;
       aMontrer = null;
@@ -270,7 +393,11 @@
       // Une page jamais vue est cadrée entière : ce qu'on y cherche y est déjà ; une page revue, son cadrage d'avant, l'objet ramené au centre.
       if (!connue) toutVoir();
       else {
-        camera = connue;
+        // La fenêtre a changé de taille depuis (réduite sur une autre page) : la même règle qu'au redimensionnement, sinon
+        // le dessin filerait hors de la vue. Seul le plan a changé (le volet élargi par l'onglet Ports) : le cadrage
+        // revient tel quel, le dessin ne glisse pas.
+        suivreSeul(cadrageAuRetour(connue, { ...etatDuPlan(), vue: partieVue() }, leDessin()));
+        cadree = true;
         if (cible) amenerAuCentre(cible);
       }
     });
@@ -286,7 +413,8 @@
   }
 
   type Geste =
-    | { genre: "plan"; depart: Point; camera: { x: number; y: number } }
+    /** Le plan pris à la main ; `dernier` : le pointeur au mouvement précédent. */
+    | { genre: "plan"; dernier: Point }
     | { genre: "rectangle"; depart: Point; courant: Point; ajouter: boolean }
     | {
         genre: "deplacement";
@@ -707,20 +835,47 @@
     ),
   );
 
+  /** Jusqu'à quand un changement de taille recadre le plan entier, quoi qu'on en voyait avant. */
+  let recadrerJusqua = 0;
+  /** Le temps laissé à la fenêtre pour prendre sa nouvelle taille : une seconde ne suffisait pas à une machine chargée. */
+  const RECADRER_PENDANT = 3000;
+
+  /**
+   * La fenêtre va changer de taille d'elle-même (le plein écran de la présentation, pris ou quitté) : sa nouvelle taille
+   * arrive après le recadrage demandé, d'autant plus tard que la machine est chargée. Chaque changement des trois
+   * secondes qui suivent recadre donc le plan entier : le plan change déjà de taille quand les barres disparaissent ou
+   * reviennent, et le plein écran peut arriver en plusieurs étapes après. Les pages oublient aussi leur cadrage gardé :
+   * vues dans l'autre mode, elles garderaient un zoom fait pour une autre taille ; elles se cadrent entières à leur
+   * prochaine visite.
+   */
+  export function toutVoirApresLeRedimensionnement(): void {
+    recadrerJusqua = performance.now() + RECADRER_PENDANT;
+    cameras.clear();
+  }
+
   onMount(() => {
     if (!svg) return;
-    // Le schéma est cadré dès que le plan connaît sa vraie taille (avant, il se cadrerait sur une taille supposée).
-    let mesure = false;
     const observateur = new ResizeObserver(([entree]) => {
       if (!entree) return;
+      const [avant, trouve] = [etatDuPlan(), cadrageCourant()];
       largeur = entree.contentRect.width;
       hauteur = entree.contentRect.height;
-      if (!mesure && largeur > 0 && hauteur > 0) {
-        mesure = true;
+      fenetre = tailleDeLaFenetre();
+      if (!cadree && largeur > 0 && hauteur > 0) {
+        // La page montrée est cadrée dès que le plan connaît sa vraie taille (avant, elle se cadrerait sur une taille
+        // supposée). Déjà cadrée plus tôt sur la taille lue à l'écran, elle ne l'est pas une seconde fois.
         toutVoir();
-      } else if (mesure) {
-        // La fenêtre (ou le volet à côté du plan) a changé de taille : la sélection reste visible, sans attendre (36F).
-        garderVisible(false);
+      } else if (cadree && performance.now() < recadrerJusqua) {
+        // La fenêtre prend ou quitte le plein écran de la présentation : le plan se cadre entier à sa nouvelle taille.
+        toutVoir();
+      } else if (cadree) {
+        // La fenêtre a changé de taille : le dessin reste entier s'il l'était, sinon ce qui était au milieu y reste. Seul
+        // le plan a changé (le volet ouvert, élargi par l'onglet Ports) : le dessin ne bouge pas.
+        const [dessin, vue] = [leDessin(), partieVue()];
+        if (!memeTaille(avant.fenetre, fenetre)) suivreSeul(cadrageApresLaFenetre(trouve, avant, { ...etatDuPlan(), vue }, dessin));
+        // La sélection reste visible, sans attendre (36F). Le dessin entier la montre déjà : glisser pour les 24 px d'air
+        // autour d'elle en sortirait un bout de l'autre côté.
+        if (!dessin || !dessinEntier(dessin, camera, vue)) garderVisible(false);
       }
     });
     observateur.observe(svg);
@@ -760,20 +915,41 @@
     if (dessin.x < camera.x || dessin.y < camera.y || dessin.x + dessin.largeur > droite || dessin.y + dessin.hauteur > bas) toutVoir();
   }
 
-  /** Cadre le schéma entier. */
+  /** Cadre tout le dessin dans ce qu'on voit du plan. */
   export function toutVoir(): void {
-    if (schema.equipements.length + schema.groupes.length + schema.annotations.length === 0) {
-      camera = { x: -largeur / 2, y: -hauteur / 2, zoom: 1 };
+    // La taille du plan telle qu'il est à l'écran : avant sa première mesure, l'observateur n'a donné que la taille
+    // supposée (800 × 600), et un « Tout voir » demandé si tôt se cadrait sur elle. Elle devient la taille connue : le
+    // signal de l'observateur qui suit, s'il dit la même, ne décale pas une seconde fois un cadrage déjà juste. Sans
+    // taille lue (le plan pas encore posé, ou caché), le cadrage est fait pour une taille supposée : la page n'est pas
+    // cadrée pour autant, et le sera à la première vraie mesure.
+    const cadre = svg?.getBoundingClientRect();
+    const reelle = cadre !== undefined && cadre.width > 0 && cadre.height > 0;
+    if (reelle) [largeur, hauteur] = [cadre.width, cadre.height];
+    cadree = reelle;
+    fenetre = tailleDeLaFenetre();
+    const dessin = leDessin();
+    if (!dessin) {
+      cadrerSur({ x: -largeur / 2, y: -hauteur / 2, zoom: 1 });
       return;
     }
-    // Le cadre du dessin (équipements, noms, cadres, textes, points de passage), avec un peu d'air autour.
-    const c = cadreDuSchema(schema);
-    const zoom = Math.max(0.15, Math.min(1.5, (largeur / c.largeur) * 0.94, (hauteur / c.hauteur) * 0.94));
-    camera = {
-      x: c.x - (largeur / zoom - c.largeur) / 2,
-      y: c.y - (hauteur / zoom - c.hauteur) / 2,
-      zoom,
-    };
+    // Un petit dessin ne grossit pas au-delà de 150 %.
+    const vue = partieVue();
+    cadrerSur(auMilieu(dessin, vue, Math.min(1.5, zoomEntier(dessin, vue))));
+    // Entier parce qu'on l'a demandé, même si le plan, tout petit, n'en laisse pas la place entre l'en-tête et la barre.
+    suite = { entier: true, avant: null };
+  }
+
+  /**
+   * Le point du plan sous le pointeur, et sa place dans la fenêtre (54C : « / », S et F posent là) ; rien si le pointeur
+   * n'est pas sur le plan.
+   */
+  export function sousLePointeur(): { plan: Point; fenetre: Point } | null {
+    const cadre = svg?.getBoundingClientRect();
+    if (!cadre || !survolDuPlan) return null;
+    const { clientX: x, clientY: y } = survolDuPlan;
+    if (x < cadre.left || x > cadre.right || y < cadre.top || y > cadre.bottom) return null;
+    const ici = dansLePlan(survolDuPlan);
+    return { plan: { x: aimanter(ici.x), y: aimanter(ici.y) }, fenetre: { x, y } };
   }
 
   // --- Garder la sélection visible (36F) ---------------------------------------------------------------------------------
@@ -843,7 +1019,8 @@
     if (d.x === 0 && d.y === 0) return;
     const depart = { x: camera.x, y: camera.y };
     const arrivee = { x: camera.x + d.x / z, y: camera.y + d.y / z };
-    cancelAnimationFrame(glisse);
+    // Le plan glisse tout seul : s'il montrait tout le dessin, c'est encore ce qu'on a choisi.
+    suivreSeul(cadrageCourant());
     const reduit = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (!anime || reduit) {
       camera = { ...camera, ...arrivee };
@@ -905,7 +1082,7 @@
       : null;
     const [lv, hv] = vu && vu.largeur > 0 && vu.hauteur > 0 ? [vu.largeur, vu.hauteur] : [largeur, hauteur];
     const zoom = Math.max(0.15, Math.min(1, (lv / w) * 0.7, (hv / h) * 0.7));
-    camera = { x: x - (lv / zoom - w) / 2, y: y - (hv / zoom - h) / 2, zoom };
+    cadrerSur({ x: x - (lv / zoom - w) / 2, y: y - (hv / zoom - h) / 2, zoom });
   }
 
   function amenerAuCentre(id: string): void {
@@ -920,7 +1097,7 @@
           ? { x: cadre.x + cadre.largeur / 2, y: cadre.y + cadre.hauteur / 2 }
           : null);
     if (!p) return;
-    camera = { ...camera, x: p.x - largeur / camera.zoom / 2, y: p.y - hauteur / camera.zoom / 2 };
+    cadrerSur({ ...camera, x: p.x - largeur / camera.zoom / 2, y: p.y - hauteur / camera.zoom / 2 });
   }
 
   export function zoomer(facteur: number, autour?: Point): void {
@@ -929,11 +1106,11 @@
       x: camera.x + largeur / camera.zoom / 2,
       y: camera.y + hauteur / camera.zoom / 2,
     };
-    camera = {
+    cadrerSur({
       zoom: nouveau,
       x: pivot.x - ((pivot.x - camera.x) * camera.zoom) / nouveau,
       y: pivot.y - ((pivot.y - camera.y) * camera.zoom) / nouveau,
-    };
+    });
   }
 
   /** Taille réelle (100 %), autour du centre du champ. */
@@ -943,7 +1120,9 @@
 
   /** Fait glisser le champ de `dx`, `dy` pixels d'écran. */
   export function deplacer(dx: number, dy: number): void {
-    camera = { ...camera, x: camera.x + dx / camera.zoom, y: camera.y + dy / camera.zoom };
+    // Le moteur rejoue parfois un mouvement sur place : ce n'est pas un glissement.
+    if (dx === 0 && dy === 0) return;
+    cadrerSur({ ...camera, x: camera.x + dx / camera.zoom, y: camera.y + dy / camera.zoom });
   }
 
   /**
@@ -969,6 +1148,12 @@
   /** Clavier du plan, quand rien n'est choisi : flèches pour le parcourir, + − 0 1 pour le zoom, H pour la main. */
   function clavierDuPlan(evenement: KeyboardEvent) {
     if (evenement.defaultPrevented || evenement.ctrlKey || evenement.metaKey || evenement.altKey) return;
+    const seul = editeur.selection.length === 1 ? editeur.selection[0] : undefined;
+    if (evenement.key === "F2" && seul && schema.equipements.some((e) => e.id === seul)) {
+      evenement.preventDefault();
+      renommerSurLePlan(seul);
+      return;
+    }
     const pas = evenement.shiftKey ? 400 : 80;
     if (evenement.key.startsWith("Arrow") && editeur.selection.length === 0) {
       evenement.preventDefault();
@@ -998,6 +1183,8 @@
   // amené près du bord du plan le fait glisser, sans lâcher.
   const BORD = 40;
   let dernierPointeur: { clientX: number; clientY: number } | null = null;
+  /** Où est le pointeur, geste ou non (54C). */
+  let survolDuPlan: { clientX: number; clientY: number } | null = null;
   /**
    * Alt maintenu (D54), comme dans les logiciels de dessin : tout ce qui se
    * déplace, se redimensionne ou coulisse (équipements, zones, annotations,
@@ -1084,8 +1271,7 @@
       tirage = null;
       geste = {
         genre: "plan",
-        depart: { x: evenement.clientX, y: evenement.clientY },
-        camera: { x: camera.x, y: camera.y },
+        dernier: { x: evenement.clientX, y: evenement.clientY },
       };
       return;
     }
@@ -1449,6 +1635,7 @@
   }
 
   function mouvement(evenement: PointerEvent) {
+    survolDuPlan = { clientX: evenement.clientX, clientY: evenement.clientY };
     if (editeur.cable) pointeur = dansLePlan(evenement);
     if (tirage) {
       tirage.courant = dansLePlan(evenement);
@@ -1461,11 +1648,9 @@
     }
     if (!geste) return;
     if (geste.genre === "plan") {
-      camera = {
-        ...camera,
-        x: geste.camera.x - (evenement.clientX - geste.depart.x) / camera.zoom,
-        y: geste.camera.y - (evenement.clientY - geste.depart.y) / camera.zoom,
-      };
+      // D'un mouvement au suivant, jamais depuis le départ : la fenêtre a pu recadrer le plan pendant qu'on le tenait.
+      deplacer(geste.dernier.x - evenement.clientX, geste.dernier.y - evenement.clientY);
+      geste.dernier = { x: evenement.clientX, y: evenement.clientY };
       return;
     }
     dernierPointeur = { clientX: evenement.clientX, clientY: evenement.clientY };
@@ -2045,7 +2230,7 @@
   // --- Texte en place : un texte libre naît sous l'outil Texte, et se modifie au double-clic ---
 
   /** Le texte en cours de saisie : `id` nul pour un texte qui n'existe pas encore. */
-  let edition = $state<{ id: string | null; position: Point; valeur: string; taille: number } | null>(null);
+  let edition = $state<{ id: string | null; position: Point; valeur: string; taille: number; equipement?: true } | null>(null);
   let champTexte = $state<HTMLInputElement>();
   const TAILLE_TEXTE = 15;
 
@@ -2069,12 +2254,12 @@
     edition = {
       id: n.id,
       position: zone
-        ? { x: n.position.x + 8, y: n.position.y + 4 }
+        ? { x: (badgeDeZone(n)?.x0 ?? n.position.x + 12) + 8, y: n.position.y - 9 }
         : estForme(n)
           ? { x: c.x + 8, y: c.y + c.hauteur / 2 - 10 }
           : { ...n.position },
       valeur: n.texte.split("\n")[0] ?? "",
-      taille: zone || estForme(n) ? 13 : (n.taille ?? 16),
+      taille: zone ? 12 : estForme(n) ? 13 : (n.taille ?? 16),
     };
     void tick().then(() => {
       champTexte?.focus();
@@ -2082,10 +2267,64 @@
     });
   }
 
+  /** Renommer un équipement là où son nom est écrit (57C) : double-clic, ou F2 quand il est choisi. */
+  function renommerSurLePlan(id: string) {
+    const e = schema.equipements.find((x) => x.id === id);
+    if (!e || outil !== "choisir" || editeur.fige || editeur.cable || pose || onpanne) return;
+    edition = { id, position: { x: e.position.x, y: ligneDuNom(boiteDe(e, 0), 0) - 13 }, valeur: e.nom, taille: 13, equipement: true };
+    editeur.selection = [id];
+    void tick().then(() => {
+      champTexte?.focus();
+      champTexte?.select();
+    });
+  }
+
+  /** Le nom saisi est posé. Vide, il est refusé : le champ reste ouvert si on le demande, sinon l'ancien nom reste. */
+  function validerNom(saisie: { id: string; valeur: string }, rester: boolean): boolean {
+    const nom = saisie.valeur.trim();
+    const avant = schema.equipements.find((x) => x.id === saisie.id);
+    if (!avant) {
+      edition = null;
+      return false;
+    }
+    if (!nom) {
+      editeur.annonce = "Un équipement doit avoir un nom.";
+      if (!rester) {
+        edition = null;
+        rendreLaMain(saisie.id);
+      }
+      return false;
+    }
+    edition = null;
+    if (nom !== avant.nom) {
+      editeur.agir((s) => {
+        const e = s.equipements.find((x) => x.id === saisie.id);
+        if (e) e.nom = nom;
+      }, `Renommé : ${nom}.`);
+    }
+    return true;
+  }
+
+  /** Tab : le nom est posé, et celui de l'équipement suivant de la page s'ouvre (Maj+Tab : le précédent). */
+  function nomSuivant(recul: boolean) {
+    const saisie = edition;
+    if (!saisie?.equipement || saisie.id === null) return;
+    const i = visibles.findIndex((e) => e.id === saisie.id);
+    if (!validerNom({ id: saisie.id, valeur: saisie.valeur }, true)) return;
+    const suivant = visibles[(i + (recul ? -1 : 1) + visibles.length) % visibles.length];
+    if (suivant && visibles.length > 1) renommerSurLePlan(suivant.id);
+    else rendreLaMain(saisie.id);
+  }
+
   /** Entrée, ou le champ quitté : le texte est posé (un texte vide n'est pas gardé). */
   function validerTexte() {
     const saisie = edition;
     if (!saisie) return;
+    if (saisie.equipement && saisie.id !== null) {
+      // Entrée garde le champ ouvert sur un nom vide ; le champ quitté rend l'ancien nom.
+      if (validerNom({ id: saisie.id, valeur: saisie.valeur }, document.activeElement === champTexte)) rendreLaMain(saisie.id);
+      return;
+    }
     edition = null;
     const texte = saisie.valeur.trim();
     if (saisie.id === null) {
@@ -2125,6 +2364,21 @@
   }
 
   /** Échap : rien n'est gardé de la saisie. */
+  /** Le clic sur la barre d'une note, ou sur sa pastille : repliée ou rouverte. Un clic qui finit un déplacement ne compte pas. */
+  let placeAuClic: Point | null = null;
+  function replierNote(n: Annotation) {
+    const depart = placeAuClic;
+    placeAuClic = null;
+    if (depart && (Math.abs(depart.x - n.position.x) > 1 || Math.abs(depart.y - n.position.y) > 1)) return;
+    const id = n.id;
+    editeur.agir((s) => {
+      const note = s.annotations.find((x) => x.id === id);
+      if (!note) return;
+      if (note.replie) delete note.replie;
+      else note.replie = true;
+    }, n.replie ? "Note rouverte." : "Note repliée en pastille : son texte revient au survol.");
+  }
+
   function annulerTexte() {
     const saisie = edition;
     edition = null;
@@ -2240,7 +2494,7 @@
     const matrice = carte?.getScreenCTM();
     if (!carte || !matrice) return;
     const p = new DOMPoint(evenement.clientX, evenement.clientY).matrixTransform(matrice.inverse());
-    camera = { ...camera, x: p.x - largeur / camera.zoom / 2, y: p.y - hauteur / camera.zoom / 2 };
+    cadrerSur({ ...camera, x: p.x - largeur / camera.zoom / 2, y: p.y - hauteur / camera.zoom / 2 });
   }
 
   function appuiSurCarte(evenement: PointerEvent) {
@@ -2563,6 +2817,8 @@
   class:effacer={outil === "effacer"}
   class:simplifie
   class:lecture
+  class:trafic-montre={trafic !== null}
+  class:trafic-fige={trafic !== null && trafic.sens.size > CABLES_ANIMES_MAX}
   class:foyer={evidence !== undefined}
   role="application"
   aria-label="Plan du schéma réseau : faites glisser un équipement du plateau, ou choisissez-le puis cliquez ici. Tab passe d'un objet à l'autre, Entrée le choisit, Suppr retire la sélection, Ctrl+Z annule. Se déplacer : molette ou deux doigts, flèches, Espace ou H et glisser ; zoom : Ctrl+molette ou pincer, + et −, 0 pour tout voir ; Alt maintenu pendant un déplacement : sans grille ni aimantation. Une étiquette se prend et se tire ; sa poignée la fait pivoter par crans de 15° (R au clavier, Alt : au degré près)"
@@ -2760,6 +3016,8 @@
       class:alerte={alertes?.liens.has(t.lien.id)}
       class:chemin-critique={alertes?.chemins?.has(t.lien.id)}
       class:cable-mort={panne?.cables.has(t.lien.id)}
+      class:chemin-trafic={trafic?.sens.has(t.lien.id)}
+      class:secours={trafic?.secours.has(t.lien.id)}
       class:ecart-manquant={ecarts?.get(t.lien.id) === "manquant"}
       class:ecart-faux={ecarts?.get(t.lien.id) === "faux"}
       class:relie={survole !== null && (t.lien.a.equipement === survole || t.lien.b.equipement === survole)}
@@ -2782,14 +3040,14 @@
       <!-- Le câble choisi, seul en surbrillance : un halo sous son trait (ses traits, pour un agrégat). -->
       {#if choisis.has(t.lien.id)}
         {#each t.brins ?? [t.trace] as brin, k (k)}
-          <path class="halo" d={cheminDe(brin)} style="stroke-width: {t.trait.epaisseur + 8}px" />
+          <path class="halo-choisi" d={t.chemins?.[k] ?? cheminDe(brin)} style="stroke-width: {t.trait.epaisseur + 8}px" />
         {/each}
       {/if}
       <!-- Un trait par câble : ceux d'un agrégat se voient tous, sous leur cercle. -->
       {#each t.brins ?? [t.trace] as brin, k (k)}
         <path
           class="trait"
-          d={cheminDe(brin)}
+          d={t.chemins?.[k] ?? cheminDe(brin)}
           fill="none"
           stroke={t.trait.couleur}
           stroke-width={lecture ? Math.max(2, t.trait.epaisseur) : t.trait.epaisseur}
@@ -2798,6 +3056,14 @@
           stroke-linejoin="round"
         />
       {/each}
+      {#if trafic?.sens.has(t.lien.id) && !panne?.cables.has(t.lien.id)}
+        <!-- Le sens du trafic (58B) : des tirets qui avancent ; une flèche fixe quand rien ne doit bouger. -->
+        {@const versB = trafic.sens.get(t.lien.id) === t.lien.b.equipement}
+        {#each t.brins ?? [t.trace] as brin, k (k)}
+          <path class="flux" class:inverse={!versB} d={t.chemins?.[k] ?? cheminDe(brin)} />
+        {/each}
+        <path class="fleche-trafic" d={flecheDuTrafic(t.trace, versB)} />
+      {/if}
       {#if t.cercle}
         <g pointer-events="none">{@html dessinerMarque(t.cercle, t.trait.couleur)}</g>
       {/if}
@@ -2983,6 +3249,24 @@
       {/if}
     {/each}
   {/if}
+  {#if anciennesPlaces}
+    {#each visibles as e (e.id)}
+      {@const ancienne = anciennesPlaces.get(e.id)}
+      {#if ancienne}
+        {@const b = boiteDe(e, 0)}
+        <rect
+          class="ancienne-place"
+          data-ancienne-place={e.id}
+          x={b.x0 - 6 + ancienne.x - e.position.x}
+          y={b.y0 - 6 + ancienne.y - e.position.y}
+          width={b.x1 - b.x0 + 12}
+          height={b.y1 - b.y0 + 12}
+          rx="8"
+          pointer-events="none"
+        />
+      {/if}
+    {/each}
+  {/if}
   {#each visibles as e (e.id)}
     {@const def = definition(e.type)}
     {@const couleur = couleurDe(e)}
@@ -2996,9 +3280,11 @@
       class:verrouille={e.verrou}
       class:estompe={trouves !== null && !trouves.has(e.id)}
       class:vif={evidence?.nets.has(e.id)}
+      class:designe={aura?.has(e.id)}
       class:depart={tirage?.depart === e.id}
       class:cible={cibleDuTirage?.id === e.id}
       class:en-panne={panne?.pannes.has(e.id)}
+      class:relais={trafic?.relais.has(e.id)}
       class:coupe={panne?.coupes.has(e.id)}
       class:ecart-manquant={ecarts?.get(e.id) === "manquant"}
       class:ecart-faux={ecarts?.get(e.id) === "faux"}
@@ -3006,11 +3292,19 @@
       role="button"
       tabindex="0"
       aria-label="{e.nom}, {def.nom}{adresse ? `, ${adresse}` : ''}{e.verrou ? ', verrouillé' : ''}"
+      class:en-saisie={edition?.equipement && edition.id === e.id}
       onpointerdown={(ev) => appuiSurObjet(ev, e.id)}
+      ondblclick={() => renommerSurLePlan(e.id)}
       oncontextmenu={(ev) => clicDroitSurEquipement(ev, e.id)}
       onpointerenter={() => (survole = e.id)}
       onpointerleave={() => (survole = null)}
-      onkeydown={(ev) => toucheSurObjet(ev, e.id)}
+      onkeydown={(ev) => {
+        if (ev.key === "F2" && ev.target === ev.currentTarget) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          renommerSurLePlan(e.id);
+        } else toucheSurObjet(ev, e.id);
+      }}
     >
       <title>{e.nom} — {def.nom}{e.verrou ? " (verrouillé)" : ""}</title>
       <rect
@@ -3058,6 +3352,11 @@
         {#if fautive !== undefined && !(adresse && fautive.split("/")[0] === adresse.split("/")[0])}
           <text x={e.position.x} y={ligneDuNom(b, 1) + (adresse ? 14 : 0)} class="adresse fautive" data-alerte={e.id}>{fautive}</text>
         {/if}
+        {#if trafic?.relais.has(e.id)}
+          <text x={e.position.x} y={ligneDuNom(b, 1) + (adresse ? 14 : 0)} class="note-trafic" data-relais={e.id}>prend le relais</text>
+        {:else if trafic && panne?.coupes.has(e.id)}
+          <text x={e.position.x} y={ligneDuNom(b, 1) + (adresse ? 14 : 0)} class="note-trafic sans-chemin" data-sans-chemin={e.id}>plus de chemin</text>
+        {/if}
       </g>
       {#if e.replie}
         <text x={b.x1 + 2} y={b.y0 + 8} class="replie">+</text>
@@ -3096,12 +3395,23 @@
       onkeydown={(ev) => toucheSurObjet(ev, n.id)}
     >
       {@html dessinerAnnotation(n.texte || n.forme ? n : { ...n, texte: "Annotation" })}
+      {#if !n.forme && n.replie}
+        <!-- Une note repliée (57B) : son texte revient au survol et au clavier, à côté de la pastille. -->
+        <g class="note-depliee" aria-hidden="true">{@html dessinerAnnotation({ ...n, replie: undefined, position: { x: n.position.x + 28, y: n.position.y } })}</g>
+      {/if}
       {#if n.forme === "fleche"}
         {@const vers = n.vers ?? { x: n.position.x + 120, y: n.position.y }}
         <line x1={n.position.x} y1={n.position.y} x2={vers.x} y2={vers.y} class="prise-fleche" />
       {:else}
         {@const c = cadreAnnotation(n)}
         <rect x={c.x} y={c.y} width={c.largeur} height={c.hauteur} class="prise-note" />
+        {#if !n.forme && !editeur.fige && outil === "choisir"}
+          <!-- Un clic sur la barre replie la note en pastille ; un clic sur la pastille la rouvre. -->
+          <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+          <rect x={c.x} y={c.y} width={n.replie ? c.largeur : 8} height={c.hauteur} class="prise-barre" onpointerdown={() => (placeAuClic = { ...n.position })} onclick={() => replierNote(n)}>
+            <title>{n.replie ? "Rouvrir la note" : "Replier la note en pastille"}</title>
+          </rect>
+        {/if}
       {/if}
     </g>
   {/each}
@@ -3282,15 +3592,29 @@
 </svg>
 
 {#if panne}
-  <p class="consigne-cable consigne-outil" class:au-dessus-de-la-pilule={lecture} role="status" data-bandeau-panne><b>Simulation.</b> {panne.resume}</p>
+  <div bind:this={bandeau} class="consigne-cable consigne-outil bandeau-panne" class:au-dessus-de-la-pilule={lecture} class:serree={placeDesConsignes.serree} style={styleDesConsignes}>
+    <p role="status" data-bandeau-panne><b>Simulation.</b> {panne.resume}</p>
+    {#if traficPropose && ontrafic}
+      <button type="button" class="interrupteur" role="switch" aria-checked={trafic !== null} data-geste="trafic" title="Montrer par où passe le trafic, et qui prend le relais (T)" onclick={ontrafic}><span class="glissiere" aria-hidden="true"></span>Trafic</button>
+    {/if}
+  </div>
 {:else if consigneCable}
-  <div class="consigne-cable" role="status">
+  <div class="consigne-cable" role="status" class:serree={placeDesConsignes.serree} style={styleDesConsignes}>
     <Cable size={16} aria-hidden="true" />
     <span>{consigneCable}</span>
     <button type="button" class="bouton petit" onclick={() => (editeur.cable = null)}>Reposer (Échap)</button>
   </div>
 {:else if consigneOutil}
-  <p class="consigne-cable consigne-outil" role="status">{consigneOutil}</p>
+  <p class="consigne-cable consigne-outil" role="status" class:serree={placeDesConsignes.serree} style={styleDesConsignes}>{consigneOutil}</p>
+{/if}
+
+{#if trafic}
+  <!-- La légende du trafic (58A) : trois traits. En fenêtre étroite, le tiroir la porte. -->
+  <ul class="legende-trafic" class:lecture data-legende-trafic aria-label="Légende du trafic">
+    <li><svg viewBox="0 0 34 8" aria-hidden="true"><path class="chemin" d="M1 4H33" /></svg>Chemin vers l'extérieur</li>
+    <li><svg viewBox="0 0 34 8" aria-hidden="true"><path class="secours" d="M1 4H33" /></svg>En secours, prêt</li>
+    <li><svg viewBox="0 0 34 8" aria-hidden="true"><path class="coupe" d="M1 4H33" /></svg>Coupé</li>
+  </ul>
 {/if}
 
 {#if edition}
@@ -3298,8 +3622,9 @@
   <input
     bind:this={champTexte}
     class="texte-en-place"
+    class:nom-en-place={edition.equipement}
     style="left: {ou.x}px; top: {ou.y}px; font-size: {Math.max(11, edition.taille * camera.zoom)}px"
-    aria-label={edition.id === null ? "Texte à poser sur le plan" : "Texte"}
+    aria-label={edition.equipement ? "Nom de l'équipement" : edition.id === null ? "Texte à poser sur le plan" : "Texte"}
     placeholder={edition.id === null ? "Texte" : ""}
     maxlength="200"
     autocomplete="off"
@@ -3313,6 +3638,9 @@
       } else if (e.key === "Escape") {
         e.preventDefault();
         annulerTexte();
+      } else if (e.key === "Tab" && edition?.equipement) {
+        e.preventDefault();
+        nomSuivant(e.shiftKey);
       }
     }}
     onblur={validerTexte}
@@ -3695,6 +4023,221 @@
   }
 
   /* En présentation (53B), le haut est au cartouche : le bandeau de la simulation se pose au-dessus de la pilule. */
+  /* Le trafic (58A) : le chemin vers l'extérieur, le secours prêt ; un câble mort reste rouge. */
+  .lien.chemin-trafic:not(.cable-mort) > .trait {
+    stroke: var(--succes);
+    stroke-width: calc(var(--epaisseur) + 0.8px);
+    opacity: 1;
+  }
+
+  .lien.secours:not(.cable-mort) > .trait {
+    stroke: var(--texte-secondaire);
+    stroke-dasharray: 2 7;
+    opacity: 0.75;
+  }
+
+  /* Le mouvement (58B) : de fins tirets avancent vers l'extérieur ; l'ancien chemin s'éteint, le nouveau s'allume. */
+  .canevas.trafic-montre .lien > .trait {
+    transition:
+      stroke 200ms ease,
+      stroke-width 200ms ease;
+  }
+
+  .flux {
+    fill: none;
+    stroke: var(--surface);
+    stroke-width: 2px;
+    stroke-dasharray: 3 13;
+    stroke-linecap: round;
+    pointer-events: none;
+    animation: flux-du-trafic 1.4s linear infinite;
+  }
+
+  .flux.inverse {
+    animation-direction: reverse;
+  }
+
+  .fleche-trafic {
+    display: none;
+    fill: var(--succes);
+    stroke: var(--surface);
+    stroke-width: 1px;
+    pointer-events: none;
+  }
+
+  /* Plan chargé : les tirets s'arrêtent, les flèches donnent le sens. */
+  .canevas.trafic-fige .flux {
+    display: none;
+  }
+
+  .canevas.trafic-fige .fleche-trafic {
+    display: inline;
+  }
+
+  /* Le câble qui tombe bat deux fois, puis reste rouge, immobile. */
+  .lien.cable-mort > .trait {
+    animation: battement-de-panne 0.6s ease-in-out 2;
+  }
+
+  @keyframes flux-du-trafic {
+    to {
+      stroke-dashoffset: -16;
+    }
+  }
+
+  @keyframes battement-de-panne {
+    50% {
+      opacity: 0.25;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .canevas.trafic-montre .lien > .trait {
+      transition: none;
+    }
+
+    .flux {
+      display: none;
+      animation: none;
+    }
+
+    .fleche-trafic {
+      display: inline;
+    }
+
+    .lien.cable-mort > .trait {
+      animation: none;
+    }
+  }
+
+  .equipement.relais .nom {
+    fill: var(--succes);
+  }
+
+  .note-trafic {
+    font-size: 11.5px;
+    font-weight: 700;
+    text-anchor: middle;
+    pointer-events: none;
+    fill: var(--succes);
+    paint-order: stroke;
+    stroke: var(--fond, var(--surface));
+    stroke-width: 3px;
+    stroke-linejoin: round;
+  }
+
+  .note-trafic.sans-chemin {
+    fill: var(--texte);
+    font-weight: 600;
+  }
+
+  .bandeau-panne p {
+    margin: 0;
+  }
+
+  .interrupteur {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 7px;
+    padding: 3px 6px;
+    border: 0;
+    border-radius: var(--rayon);
+    background: none;
+    color: var(--texte);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .interrupteur:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+  }
+
+  .interrupteur .glissiere {
+    position: relative;
+    width: 30px;
+    height: 17px;
+    border-radius: 9px;
+    background: var(--bordure);
+  }
+
+  .interrupteur .glissiere::after {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    background: var(--surface);
+    content: "";
+  }
+
+  .interrupteur[aria-checked="true"] .glissiere {
+    background: var(--succes);
+  }
+
+  .interrupteur[aria-checked="true"] .glissiere::after {
+    left: 15px;
+  }
+
+  .legende-trafic {
+    position: absolute;
+    bottom: 68px;
+    left: 12px;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0;
+    padding: 8px 11px;
+    border: 1px solid var(--bordure);
+    border-radius: var(--rayon);
+    background: var(--surface);
+    color: var(--texte);
+    font-size: 12px;
+    list-style: none;
+    pointer-events: none;
+  }
+
+  .legende-trafic li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .legende-trafic svg {
+    flex: none;
+    width: 34px;
+    height: 8px;
+  }
+
+  .legende-trafic path {
+    fill: none;
+    stroke-width: 2.4;
+  }
+
+  .legende-trafic .chemin {
+    stroke: var(--succes);
+  }
+
+  .legende-trafic .secours {
+    stroke: var(--texte-secondaire);
+    stroke-dasharray: 2 7;
+  }
+
+  .legende-trafic .coupe {
+    stroke: var(--retard);
+    stroke-dasharray: 5 6;
+  }
+
+  @media (max-width: 720px) {
+    .legende-trafic {
+      display: none;
+    }
+  }
+
   .consigne-cable.au-dessus-de-la-pilule {
     top: auto;
     bottom: 64px;
@@ -3705,7 +4248,6 @@
     padding: 6px 12px;
     border-color: var(--bordure);
     color: var(--texte);
-    pointer-events: none;
   }
 
   .texte-en-place {
@@ -3723,6 +4265,12 @@
     font-weight: 600;
     line-height: 1.3;
     field-sizing: content;
+  }
+
+  .texte-en-place.nom-en-place {
+    transform: translateX(-50%);
+    margin-left: 0;
+    text-align: center;
   }
 
   .texte-en-place:focus-visible {
@@ -3811,15 +4359,16 @@
   .consigne-cable {
     position: absolute;
     top: 10px;
-    /* Centrée sans « left: 50% », qui ne lui laissait que la moitié de la largeur : en fenêtre étroite, elle s'étirait en hauteur. */
-    right: 12px;
+    /* Centrée sans « left: 50% », qui ne lui laissait que la moitié de la largeur : en fenêtre étroite, elle s'étirait en
+       hauteur. À côté du tiroir ouvert par-dessus le plan, pas dessous (`placerLesConsignes`). */
+    right: calc(12px + var(--droite));
     left: 12px;
     z-index: 3;
     display: flex;
     align-items: center;
     gap: 8px;
     width: fit-content;
-    max-width: calc(100% - 24px);
+    max-width: calc(100% - 24px - var(--droite));
     margin: 0 auto;
     padding: 6px 8px 6px 12px;
     border: 1px solid var(--focus);
@@ -3827,6 +4376,18 @@
     background: var(--surface);
     box-shadow: 0 4px 12px rgb(0 0 0 / 0.15);
     font-size: 13px;
+    /* Elle ne prend que les clics de son bouton : un équipement caché derrière elle se vise quand même. */
+    pointer-events: none;
+  }
+
+  .consigne-cable button {
+    pointer-events: auto;
+  }
+
+  /* Une panne simulée depuis l'onglet Ports garde le tiroir large, qui ne laisse presque rien d'une fenêtre à peine plus large
+     qu'étroite : « Trafic » passe sous le texte, au lieu de dépasser sur le tiroir. */
+  .consigne-cable.serree {
+    flex-wrap: wrap;
   }
 
   /* Une consigne longue passe à la ligne ; l'icône et le bouton, eux, restent d'un seul tenant. */
@@ -3967,7 +4528,7 @@
   }
 
   .equipement.choisi .nom {
-    fill: var(--principale);
+    fill: var(--principale-texte);
     font-weight: 700;
   }
 
@@ -4159,9 +4720,10 @@
     transition: opacity 120ms ease-out 60ms;
   }
 
-  .canevas.foyer .lien:not(.vif),
+  /* Ce que désigne la carte survolée de la revue (« .halo », « .designe ») reste plein, même quand un autre objet est choisi. */
+  .canevas.foyer .lien:not(.vif, .halo),
   .canevas.foyer .relation:not(.vif),
-  .canevas.foyer .equipement:not(.vif),
+  .canevas.foyer .equipement:not(.vif, .designe),
   .canevas.foyer .etiquette:not(.vif) {
     opacity: 0.25;
   }
@@ -4245,8 +4807,9 @@
     filter: drop-shadow(0 0 3px var(--focus));
   }
 
-  /* Le halo du câble choisi : sa couleur de repère, sous son trait, sans cadre autour. */
-  .halo {
+  /* Le halo du câble choisi : sa couleur de repère, sous son trait, sans cadre autour. Son nom n'est qu'à lui : un câble
+     désigné par la revue est un « .lien.halo », qui prendrait sinon ce voile et pâlirait au lieu de ressortir. */
+  .halo-choisi {
     fill: none;
     stroke: var(--focus);
     stroke-linecap: round;
@@ -4266,6 +4829,14 @@
     stroke-dasharray: 6 4;
     fill: var(--succes-fond);
     fill-opacity: 0.6;
+  }
+
+  .ancienne-place {
+    fill: none;
+    stroke: var(--texte-secondaire);
+    stroke-width: 1.5;
+    stroke-dasharray: 3 4;
+    opacity: 0.75;
   }
 
   .lien.apercu-ajout .trait {
@@ -4320,8 +4891,29 @@
   }
 
   /* Le dessin d'une annotation ne prend pas le pointeur : sa prise (invisible) le fait. */
-  .annotation :global(:not(.prise-zone, .prise-fleche, .prise-note, .prise-objet)) {
+  .annotation :global(:not(.prise-zone, .prise-fleche, .prise-note, .prise-objet, .prise-barre)) {
     pointer-events: none;
+  }
+
+  .prise-barre {
+    fill: transparent;
+    cursor: pointer;
+  }
+
+  /* Une note repliée (57B) : le texte n'est là qu'au survol et au clavier. */
+  .note-depliee {
+    display: none;
+  }
+
+  .annotation:hover .note-depliee,
+  .annotation:focus-visible .note-depliee,
+  .annotation.choisi .note-depliee {
+    display: inline;
+  }
+
+  /* Le nom en cours de saisie (57C) : le champ le remplace. */
+  .equipement.en-saisie .nom {
+    visibility: hidden;
   }
 
   .prise-note,

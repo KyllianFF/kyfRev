@@ -6,6 +6,7 @@
     type Annotation,
     COULEURS_ANNOTATION,
     FORMES_ANNOTATION,
+    GENRES_ENCART,
     FORMES_LIBRES,
     GENRES_GROUPE,
     GENRES_RELATION,
@@ -201,7 +202,7 @@
 <aside class="panneau" class:equipement={equipement !== undefined} aria-label="Propriétés">
   {#if equipement}
     {#key equipement.id}
-      <ProprietesEquipement {editeur} {equipement} {onaction} bind:onglet />
+      <ProprietesEquipement {editeur} {equipement} {onaction} {onmontrer} bind:onglet />
     {/key}
   {:else if lien}
     {#key lien.id}
@@ -329,6 +330,19 @@
           </optgroup>
         </select>
       </label>
+      {#if forme === "note"}
+        <!-- Une note est un encart (57B) : son genre donne la couleur de sa barre et son titre. -->
+        <label>
+          <span>Genre</span>
+          <select class="champ" data-champ="genre-note" value={annotation.genre ?? "info"} onchange={(e) => { const v = e.currentTarget.value; modifierAnnotation((n) => { if (v === "attention" || v === "routage") n.genre = v; else delete n.genre; }); }}>
+            {#each GENRES_ENCART as g (g.valeur)}<option value={g.valeur}>{g.nom}</option>{/each}
+          </select>
+        </label>
+        <label class="case large">
+          <input type="checkbox" data-champ="replier-note" checked={annotation.replie === true} onchange={(e) => { const replie = e.currentTarget.checked; modifierAnnotation((n) => { if (replie) n.replie = true; else delete n.replie; }); }} />
+          <span>Repliée en pastille (le texte revient au survol)</span>
+        </label>
+      {/if}
       {#if forme === "texte"}
         <label>
           <span>Taille du texte</span>

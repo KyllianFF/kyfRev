@@ -34,6 +34,7 @@ public sealed partial class SchemasPageTests
         using var scene = new IslandScene(SalleAPannes(), theme: theme);
         var suffix = theme == ThemeKind.Dark ? "sombre" : "clair";
         var id = OpenInAdvancedMode(scene);
+        OpenPages(scene);
         var before = scene.Schemas.Read(id).Value.Text;
 
         // « Réorganiser » › « Découper en pages… » : la proposition, dans le volet. Rien n'est écrit.
@@ -152,6 +153,7 @@ public sealed partial class SchemasPageTests
     {
         using var scene = new IslandScene(SalleChargee());
         var id = OpenInAdvancedMode(scene);
+        OpenPages(scene);
         var before = scene.Schemas.Read(id).Value.Text;
         const string card = "[...document.querySelectorAll('[data-revue] li')].find((li) => li.textContent.includes('porte 21 équipements'))";
 

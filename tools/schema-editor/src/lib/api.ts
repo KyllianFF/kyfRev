@@ -2,6 +2,7 @@
 // sous son numéro. L'îlot ne voit ni le coffre ni le disque : il n'a que ces méthodes.
 
 import { type EtatFin, finir } from "./fin";
+import type { OperationProposee } from "./topologie/intention";
 import type { ResultatEnregistrement } from "./generes/ResultatEnregistrement";
 import type { SchemaLu } from "./generes/SchemaLu";
 import type { SchemaResume } from "./generes/SchemaResume";
@@ -171,21 +172,28 @@ export const api = {
       | { etat: "panne"; titre: string; aide: string }
     >("revueSchema", titre, description, elements),
   /**
-   * « Sécuriser ce schéma » (rangée 49C) : sur la même description, l'assistant propose pour chaque niveau des ajouts pris
-   * dans une liste fermée. L'éditeur les vérifie et les dessine lui-même.
+   * « Sécuriser ce schéma » (rangées 49C et 55) : sur une description sans adresse ni place, et avec les types du
+   * catalogue, l'assistant écrit pour chaque niveau une intention en six opérations. L'éditeur les vérifie, les place et
+   * les dessine lui-même.
    */
-  securiserSchema: (titre: string, description: string) =>
+  securiserSchema: (titre: string, description: string, types: string[]) =>
     appeler<
-      | { etat: "ok"; niveaux: Record<"essentiel" | "standard" | "renforce", { genre: string; raison: string }[]> }
+      | { etat: "ok"; niveaux: Record<"essentiel" | "standard" | "renforce", OperationProposee[]> }
       | { etat: "annule" }
       | { etat: "panne"; titre: string; aide: string }
-    >("securiserSchema", titre, description),
+    >("securiserSchema", titre, description, types),
   /**
    * « Réorganiser » avec l'assistant (rangée 51) : sur la même description, il recommande une des dix topologies et dit
    * pourquoi. L'éditeur place lui-même les équipements.
    */
   topologieSchema: (titre: string, description: string) =>
     appeler<{ etat: "ok"; topologie: string; raison: string } | { etat: "annule" } | { etat: "panne"; titre: string; aide: string }>("topologieSchema", titre, description),
+  /**
+   * « Décrire un réseau en une phrase » (rangée 59) : la phrase, les noms et types déjà sur la page, et les types du
+   * catalogue. L'assistant dit quoi poser et comment le câbler ; l'éditeur vérifie, place et montre l'aperçu lui-même.
+   */
+  decrireReseau: (titre: string, phrase: string, existants: string, types: string[]) =>
+    appeler<{ etat: "ok"; description: unknown } | { etat: "annule" } | { etat: "panne"; titre: string; aide: string }>("decrireReseau", titre, phrase, existants, types),
   arreterRevueSchema: () => appeler<null>("arreterRevueSchema"),
   editeurFerme: () => appeler<null>("editeurFerme"),
   /** L'issue d'un schéma refait de mémoire (34C), pour la révision de la fiche d'où il a été ouvert ; écrite à la fermeture. */
@@ -204,6 +212,11 @@ export const api = {
    * revient comme elle était. Sans réponse de l'application, le plan se présente dans la fenêtre telle qu'elle est.
    */
   presenterSchema: (presente: boolean) => appeler<null>("presenterSchema", presente),
+  /**
+   * L'éditeur s'ouvre (vrai) ou se ferme (faux) : l'application replie son menu pendant qu'un schéma se modifie (rangée 54),
+   * puis le rend. Sans réponse, la fenêtre reste telle qu'elle est.
+   */
+  editerSchema: (ouvert: boolean) => appeler<null>("editerSchema", ouvert),
   /** Les fiches du coffre qui citent ce schéma, avec leur texte, pour l'annexe d'un dossier technique (35A). */
   fichesDuSchema: (schema: string) => appeler<{ titre: string; corps: string }[]>("fichesDuSchema", schema),
   /**

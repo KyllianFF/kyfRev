@@ -40,6 +40,7 @@ internal sealed class SchemaIsland : UserControl, IDisposable
         ("--pastille-fiche-texte", "Kyf.Brush.PillSheetText"),
         ("--lien", "Kyf.Brush.Link"),
         ("--principale", "Kyf.Brush.Primary"),
+        ("--principale-texte", "Kyf.Brush.PrimaryText"),
         ("--principale-survol", "Kyf.Brush.PrimaryHover"),
         ("--sur-principale", "Kyf.Brush.OnPrimary"),
         ("--graphique-1", "Kyf.Brush.Primary"),

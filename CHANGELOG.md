@@ -8,12 +8,59 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 ## [Non publié]
 
 ### Ajouté
+- Schémas, « Configuration » : un switch, un cœur, un routeur ou un pare-feu a un onglet « Configuration » dans son
+  tiroir : le squelette Cisco IOS de ce que le schéma sait de lui (nom d'hôte, VLAN, ports en accès ou en trunk, voix,
+  agrégats, description vers l'équipement d'en face, adresses, passerelle, DNS), à copier ou à enregistrer en .txt.
+  Trois lignes en tête disent ce qui manque (mots de passe, AAA, routage, spanning-tree) ; rien n'est inventé pour
+  combler, les accents sont retirés, les références de secrets ne sortent jamais. Avec une configuration jointe, l'onglet
+  montre les écarts sur ce que le schéma sait seulement, et « Montrer » amène le câble en cause au centre du plan.
+- Schémas, « Exporter… » : un format « Configuration (texte) », un fichier .txt par équipement choisi, avec un aperçu.
+- Schémas, « Décrire… » : on écrit le réseau en une phrase (« deux pare-feu vers Internet, deux cœurs, trois switchs
+  d'accès reliés aux deux cœurs… »). L'assistant dit quoi poser et quoi relier, l'application vérifie chaque nom et
+  chaque type, range les équipements par rôle comme « Réorganiser », à droite de ce qui est déjà sur la page, et montre
+  le tout en pointillés. Le tiroir dit ce qui a été compris et ce qui ne l'a pas été. « Appliquer » (ou Ctrl+Entrée)
+  pose tout d'un coup, un Ctrl+Z retire tout ; rien n'est écrit avant. Sans assistant sur le poste, l'application lit
+  elle-même les nombres et les types, et pose sans câbles. On y arrive par « Ajouter », par « / » dès que la saisie
+  fait plus de trois mots, et depuis un plan vide.
+- Schémas, « Simuler une panne » : un interrupteur « Trafic » (touche T) montre par où chaque équipement joint
+  l'extérieur. Le chemin est en vert, les câbles doublés non empruntés en pointillés gris, les câbles morts en rouge.
+  Quand un équipement ou un câble tombe, le chemin se recalcule : le plan marque qui « prend le relais », et le tiroir
+  dit qui est relayé et par où, qui ne change pas, et ce qui couvrirait un équipement resté sans chemin. « Montrer »
+  ne garde allumés que les chemins d'une carte. Le chemin est déduit des câbles (le plus court) : le schéma ne sait
+  rien de HSRP, de STP ni du routage, et le tiroir le rappelle. Rien n'est écrit dans le schéma.
+- Schémas, « Présenter » : un bouton « Trafic » (touche T) montre les mêmes chemins et leurs secours.
+- Schémas, « Trafic » : de fins tirets avancent sur les chemins, dans le sens du trafic ; un câble qui tombe bat deux
+  fois puis reste rouge. Quand Windows demande des animations réduites, ou au-delà de 150 câbles empruntés, rien ne
+  bouge : une pointe de flèche donne le sens sur chaque câble.
+- Schémas, « Sécuriser » en deux temps (planches 55A à 55C) : l'assistant ne choisit plus dans une liste fermée et ne
+  place rien. Il écrit une intention en six opérations (ajouter, insérer, doubler, zone, VLAN, relier), sur tous les
+  types du catalogue, en désignant les équipements par leur nom ; l'application vérifie chaque opération, la place et
+  la relie. Ni adresse, ni sous-réseau, ni position ne lui sont envoyés. Ce qui sort des douze ajouts connus porte
+  « proposé par l'assistant » et n'est jamais gardé d'office. Ce que l'application refuse (type hors catalogue,
+  équipement introuvable, doublon) est rangé sous « Non retenu », avec la raison.
+- Schémas, placement des ajouts (planche 55B) : seuls le rang et la colonne qui gênent s'écartent ; les places données
+  à la main restent. Pendant la prévisualisation, chaque équipement déplacé garde un contour pointillé à son ancienne
+  place. « Réorganiser toute la page » est proposé dans le pied du volet, jamais fait d'office. Sur un plan dessiné de
+  côté, avec des zones : une colonne s'ouvre pour ce qui se met en coupure et la zone s'élargit ; un double se pose du
+  côté où aucun câble de son original ne court, à l'écart de son nom, et entre dans sa zone ; un ajout « à côté » ne se
+  pose ni sur un câble ni dans le cadre d'une zone, et son câble n'enjambe personne ; un câble prévu contourne
+  l'équipement qu'il aurait traversé, ou reprend le tracé du câble qu'il double. Les câbles tirés en parallèle entre
+  le pare-feu et le cœur passent tous par la prévention d'intrusion.
+- Schémas, volet « Sécuriser » (planche 55C) : chaque carte se garde ou s'écarte (« Gardé », ou Espace sur la carte), le
+  plan se replace aussitôt ; une carte qui s'appuie sur un ajout écarté le dit. « Montrer » cadre l'ajout et ses
+  voisins. Le pied dit ce qu'« Appliquer » fera (ajouts, équipements déplacés, « rien n'est écrit »). Entrée applique,
+  Échap annule. Les règles de l'application passent par le même chemin : avec une prévention d'intrusion en coupure,
+  aucun second câble ne la contourne plus du pare-feu au cœur.
+- Schémas, insertion rapide (planche 54C) : « / » sur le plan ouvre une ligne sous le pointeur ; quelques lettres, Entrée,
+  et l'équipement est posé là. S pose un switch et F un pare-feu sous le pointeur, quand rien n'est choisi. « Ajouter »
+  (A), dans la barre du bas, ouvre le catalogue : une tuile cliquée se pose au prochain clic sur le plan, Maj+clic la
+  pose tout de suite et garde le catalogue ouvert.
 - Thème « Ardoise » (planche 53A) : un quatrième choix dans Paramètres › Apparence et dans la palette de commandes, à
   côté de « Comme Windows », « Clair » et « Sombre ». Un sombre neutre, tirant sur le bleu : le saphir marque ce qui est
   choisi, l'émeraude ce qui est prévu ou réussi, l'ambre avertit, le corail alerte. Toute l'application le suit, schémas
   compris. « Sombre » (Veillée) ne change pas. Le bouton de thème de la barre de titre revient au sombre que l'on avait.
-  Windows ne choisit jamais « Ardoise » de lui-même. Pour tenir le contraste, les liens prennent un saphir plus clair
-  que les boutons, et le bord des champs est plus clair que le filet des panneaux.
+  « Comme Windows » prend « Ardoise » quand Windows est en sombre. Pour tenir le contraste, les liens prennent un saphir
+  plus clair que les boutons, et le bord des champs est plus clair que le filet des panneaux.
 - Schémas, tracé d'une relation (planche 53E) : l'équipement survolé prend un halo à la couleur d'accent et le fil
   s'accroche à son bord, avec un point : on voit où la flèche finira avant de cliquer. Au clavier, Tab passe d'une cible
   possible à l'autre, dans l'ordre de lecture du plan (Maj+Tab revient), et Entrée pose la relation.
@@ -274,6 +321,38 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   type : importée dans kyfRev, elle est reconnue. Le fichier .drawio d'un schéma ne change pas.
 
 ### Corrigé
+- Schémas, câble en main : la consigne et son bouton « Reposer (Échap) » se voient en entier à toutes les tailles ; les
+  barres du haut les recouvraient. De même pour les consignes des outils Câble et Relation, et pour le bandeau de
+  « Simuler une panne » quand la barre des pages est ouverte ; la recherche (Ctrl+F) ne les cache plus non plus. Un équipement caché derrière la consigne du câble peut être
+  visé et cliqué.
+- Schémas, « Simuler une panne » : l'interrupteur « Trafic » du bandeau répond à la souris ; les clics le traversaient.
+- Schémas, Revue : les câbles et équipements dont parle une carte ressortent sur le plan, dans tous les thèmes ; ils s'effaçaient.
+- Schémas, quand la fenêtre rétrécit : si tout le dessin se voyait, le plan le recadre en entier, sans jamais le grossir,
+  à côté du tiroir s'il est ouvert (ce que le tiroir cachait ne compte pas comme hors de vue). Rendue à sa taille, la fenêtre retrouve le zoom d'avant, si l'on n'a pas touché au plan entre-temps. Si l'on avait
+  zoomé ou glissé vers une partie du dessin, le plan garde son milieu et son zoom. Avant, il gardait son coin
+  haut-gauche, et le dessin filait hors de la vue, par exemple en restaurant la fenêtre après l'avoir agrandie. Une page
+  qu'on retrouve suit la même règle si la fenêtre a changé de taille entre-temps ; sinon, elle revient comme on l'a
+  laissée. Ouvrir le tiroir ou l'élargir (onglet Ports) ne recadre pas le dessin : comme avant, il ne glisse que si ce
+  qui est choisi se retrouvait caché.
+- Schémas, cadrage entier : à l'entrée et à la sortie de la présentation, le plan se cadre entier une fois la fenêtre à
+  sa nouvelle taille ; ensuite, chaque page se cadre entière à sa première visite dans le nouveau mode. Le cadrage fait
+  à l'ouverture tombe juste, même avant que le plan ait sa taille.
+- Schémas, « Décrire » sur un schéma vide : le réseau se range comme le fait « Réorganiser ». Les câbles sont à angle
+  en peignes, les étiquettes épurées et les tailles par rôle quand le plan est dense, mais seulement là où rien n'a été
+  réglé à la main : des câbles courbes ou une densité d'étiquettes choisie restent tels quels. Sur un schéma déjà
+  dessiné, son tracé et ses étiquettes ne changent pas.
+- Schémas, « Réorganiser » et « Décrire » : dans une strate, ce qui est câblé derrière un équipement d'un rôle plus en
+  amont passe une ligne en dessous de lui : le pare-feu sous la CPE ou la box, la distribution sous le cœur, les
+  serveurs sous leur switch d'accès. Avant, toute la strate tenait sur une ligne, et le câble qui les relie la longeait.
+  Des équipements du même rôle câblés entre eux restent sur une ligne : deux cœurs, une paire de pare-feu, des switches
+  en chaîne, un modem et son routeur. Une paire déclarée en haute disponibilité aussi, câblée ou non. Les machines
+  hébergées restent sous leur hôte. Sur les grands sites, moins de câbles passent sur un équipement, et « Réorganiser »
+  prend moins d'une seconde là où il en prenait plusieurs.
+- Schémas, « Sécuriser » : le bastion d'une paire de pare-feu se pose à côté de celui de la paire qui est du côté voulu.
+  Avec la prévention en coupure (Haute Dispo), il partait en biais depuis le second, par-dessus son jumeau.
+- Lancement avec Windows : ouvrir une copie portable sur un poste où kyfRev est installé coupait le lancement du kyfRev
+  installé. Son réglage restait coché, mais il ne s'ouvrait plus avec la session tant qu'on ne l'avait pas relancé à la
+  main. Une copie où « Lancer kyfRev à l'ouverture de session » est décoché ne touche plus au lancement d'une autre.
 - Schémas, revue : un équipement redessiné sur plusieurs pages (même nom, même type : l'opérateur, par exemple) n'est
   plus signalé comme un doublon d'adresse ou de MAC de lui-même. Deux homonymes sur une même page, ou un autre
   équipement à la même adresse, le restent ; le point ne nomme plus qu'une fois l'équipement redessiné.
@@ -431,6 +510,51 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   qui est mis de côté va dans `.suivi/corbeille/conflits/`.
 
 ### Modifié
+- Thème : le sombre que kyfRev prend de lui-même est « Ardoise », et non plus « Sombre ». « Comme Windows » le prend quand
+  Windows est en sombre. Depuis le clair, le bouton de thème de la barre de titre y mène aussi ; si vous aviez choisi
+  « Sombre », il y revient, tant que kyfRev est ouvert. « Sombre » reste dans Paramètres › Apparence et dans la palette de
+  commandes. Un thème déjà choisi à la main ne change pas, le contraste élevé non plus.
+- Thème « Ardoise » : le rouge d'erreur, et le bleu quand il sert de texte (tuile « Aujourd'hui », boutons discrets), sont
+  plus clairs et se lisent mieux, au survol aussi. Le tableau « Encre » prend des tons neutres au lieu de l'ivoire et du
+  brun. Dans le code, les nombres passent au turquoise et ne se confondent plus avec les mots-clés. « Clair », « Sombre »
+  et le contraste élevé gardent leurs couleurs.
+- Schémas, « Simuler une panne » : le bandeau de la simulation passe sous l'en-tête du plan, qui le recouvrait en
+  partie.
+- Schémas, zones : le nom d'une zone est un badge posé sur sa bordure, et son fond est plus léger ; rien ne passe
+  plus sur le nom.
+- Schémas, notes : une note est un encart, avec une barre de couleur et un titre selon son genre (Info, Attention,
+  Routage, au choix dans le tiroir). Les notes déjà posées deviennent des « Info », sans rien réécrire. Un clic sur
+  la barre replie la note en pastille ; son texte revient au survol et au clavier, un clic la rouvre.
+- Schémas : un double-clic sur un équipement, ou F2 quand il est choisi, ouvre son nom à sa place sur le plan. Entrée
+  valide, Échap annule, Tab passe au suivant ; un nom vide est refusé.
+- Schémas, « Réorganiser » : les équipements glissent jusqu'à leur place au lieu d'y sauter, comme pour « Espacer ».
+  Rien ne glisse quand Windows demande des animations réduites.
+- Schémas, câbles « à angle » : leurs coins sont arrondis, et un câble horizontal qui en croise un vertical passe
+  par-dessus en un petit pont. Rien n'est déplacé : mêmes tracés, mêmes étiquettes. Les câbles droits et courbes ne
+  changent pas. L'image, le SVG et le PDF exportés portent les mêmes coins et les mêmes ponts.
+- Schémas, accueil : les vignettes sont en 16:9 (leur hauteur suit la largeur de la carte) et ne montrent plus ni
+  adresses ni ports, illisibles à cette taille ; les noms restent. La carte n'a plus de bordure. Au survol et au
+  clavier, une bande au bas de la vignette donne les compteurs, « Modifier » et « ⋯ » ; la date est à côté du nom.
+  En fenêtre étroite ou sans survol possible, les compteurs restent écrits sous le nom.
+- Schémas, Revue : un seul bouton plein dans le tiroir (« Demander à l'assistant », puis « Appliquer »). La
+  correction d'un point garde son texte et sa place, en bouton à bordure fine.
+- Schémas, le cadre de l'éditeur (planches 54B à 54D) : le plan prend toute la fenêtre. L'en-tête flotte en deux îlots (à
+  gauche le retour, le titre, l'enregistrement, Annuler, Rétablir et la page ; à droite la vue, « Revue », « Présenter »,
+  « Exporter… » et « ⋯ »), et une seule barre en bas réunit les outils, « Réorganiser ▾ » (avec Espacer et Resserrer), le
+  zoom et « Affichage ▾ » (avec la grille) : la pilule du plan et la barre d'outils du haut n'en font plus qu'une. Le
+  plateau permanent du bas est retiré, dans les deux modes : « Ajouter » et « / » le remplacent. La bande des pages
+  s'ouvre depuis le nom de la page, dans l'en-tête. Le mode (Simplifié, Avancé), « Importer… », « Imprimer… », le plan
+  IP et les propriétés du schéma sont sous « ⋯ ». L'exercice de dépannage et la comparaison « de mémoire » gardent
+  leurs barres.
+- Schémas, le tiroir (planche 54D) : le volet de droite ne prend plus de place à côté du plan. Il s'ouvre par-dessus,
+  dès qu'un équipement ou un câble est choisi, et pour la revue, le découpage et la panne simulée. Échap ou la croix le
+  referme sans lâcher la sélection. Sans rien de choisi, il n'est plus là : les propriétés du schéma se demandent sous
+  « ⋯ ».
+- Schémas : pendant qu'un schéma se modifie, le menu de l'application se replie de lui-même et revient à la fermeture.
+  Son bouton le rouvre ; le mode concentration, retenu dans les réglages, n'est pas touché. En fenêtre étroite, la barre
+  d'onglets reste.
+- Schémas : « Présenter » passe de la touche F à la touche P (F pose un pare-feu). En présentation, Échap, P ou F en
+  sortent.
 - Schémas, image de fond (planche 53E) : elle se pose à 85 % si elle est claire, à 50 % si elle est foncée, mesuré à
   l'import (ce qui est transparent compte comme clair). Verrouillée, elle n'a plus de poignées et ne bouge plus aux
   flèches, même choisie : il faut la déverrouiller. Les images déjà posées gardent leur opacité.

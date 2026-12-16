@@ -11,9 +11,15 @@
   // cliquée, elle se pose au prochain clic sur le plan ; au clavier, Entrée la pose au centre de la vue.
   let {
     avance = false,
+    fenetre = false,
     pose = $bindable(null),
     onposer,
+    onchoisi,
   }: {
+    /** Dans la fenêtre « Ajouter » (54C) : les tuiles en grille, et Maj+clic pose tout de suite. */
+    fenetre?: boolean;
+    /** Une tuile vient d'être prise ou posée ; « garde » : Maj était tenu, la fenêtre reste ouverte. */
+    onchoisi?: (garde: boolean) => void;
     /** Mode avancé : les cadres, notes et modèles de topologie s'ajoutent aux familles. */
     avance?: boolean;
     /** La tuile cliquée, qui attend un clic sur le plan (« type:switch »…). */
@@ -24,6 +30,11 @@
 
   let famille = $state<FamillePlateau>("tous");
   let recherche = $state("");
+  let champRecherche = $state<HTMLInputElement>();
+  // Dans la fenêtre « Ajouter », on tape tout de suite le nom de l'équipement.
+  onMount(() => {
+    if (fenetre) champRecherche?.focus();
+  });
   const familles = $derived(famillesDuPlateau(avance));
   const tuiles = $derived(tuilesDuPlateau(famille, recherche));
   /** La tuile qui reçoit la tabulation : une seule, les flèches passent aux autres. */
@@ -128,14 +139,18 @@
 
   /** Un clic de souris arme la tuile (le prochain clic sur le plan la pose) ; Entrée la pose au centre. */
   function activer(evenement: MouseEvent, genre: string) {
-    if (evenement.detail === 0) {
+    if (evenement.detail === 0 || (fenetre && evenement.shiftKey)) {
       pose = null;
       onposer(genre);
-    } else pose = pose === genre ? null : genre;
+      onchoisi?.(evenement.shiftKey);
+    } else {
+      pose = pose === genre ? null : genre;
+      if (pose !== null) onchoisi?.(false);
+    }
   }
 </script>
 
-<footer class="plateau" class:avance aria-label="Équipements à poser">
+<footer class="plateau" class:avance class:fenetre aria-label="Équipements à poser">
   <div class="tete">
     <!-- svelte-ignore a11y_interactive_supports_focus -->
     <div
@@ -170,6 +185,7 @@
       {#each familles as f (f.valeur)}<option value={f.valeur}>{f.nom}</option>{/each}
     </select>
     <input
+      bind:this={champRecherche}
       class="champ recherche"
       type="search"
       aria-label="Chercher un équipement"
@@ -417,6 +433,45 @@
 
   .fleche.droite {
     right: 0;
+  }
+
+  /* La fenêtre « Ajouter » (54C) : la recherche d'abord, les familles dans une liste, les tuiles en grille. */
+  .plateau.fenetre {
+    padding: 0;
+    border: none;
+    background: none;
+  }
+
+  .plateau.fenetre .familles {
+    display: none;
+  }
+
+  .plateau.fenetre .famille-etroite {
+    display: block;
+    flex: 0 1 190px;
+    order: 2;
+  }
+
+  .plateau.fenetre .recherche {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+    margin-left: 0;
+  }
+
+  .plateau.fenetre .tuiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+    align-content: start;
+    height: auto;
+    max-height: min(264px, 42vh);
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+
+  .plateau.fenetre .fleche {
+    display: none;
   }
 
   /* Mode avancé : neuf familles ne tiennent pas à côté de la recherche dans une fenêtre moyenne. */

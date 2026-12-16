@@ -25,6 +25,9 @@
     titre,
     vide = false,
     nombre = 1,
+    configurables = [],
+    apercuConfig,
+    onconfigs,
     onvalider,
     onfermer,
   }: {
@@ -34,13 +37,24 @@
     vide?: boolean;
     /** Plusieurs schémas choisis sur l'accueil (31B) : un fichier par schéma, dans le même dossier. */
     nombre?: number;
+    /** Les équipements dont la configuration s'exporte (59B) : rien, et le format n'est pas offert. */
+    configurables?: { id: string; nom: string; type: string }[];
+    /** Le squelette d'un équipement, pour l'aperçu. */
+    apercuConfig?: (id: string) => string;
+    /** « Configuration (texte) » : un fichier par équipement choisi. */
+    onconfigs?: (ids: string[]) => void;
     /** Le format choisi ; pour draw.io, les icônes aussi ; pour une image, ce que la feuille porte (52E). */
     onvalider: (format: FormatExport, icones: IconesDrawio, feuille: Feuille) => void;
     onfermer: () => void;
   } = $props();
 
   let dialogue: HTMLDialogElement;
-  let format = $state<FormatExport>(untrack(() => (vide ? "json" : "png")));
+  let format = $state<FormatExport | "config">(untrack(() => (vide ? "json" : "png")));
+  /** Les équipements dont la configuration sort : tous au départ. */
+  let choisis = $state<string[]>(untrack(() => configurables.map((c) => c.id)));
+  const config = $derived(format === "config");
+  const apercu = $derived(config && choisis[0] && apercuConfig ? apercuConfig(choisis[0]) : "");
+  const image = $derived(format !== "config" && estImage(format));
   let icones = $state<IconesDrawio>("kyfrev");
   /** Cartouche et légende d'une image (52E) : la légende comme toujours, le cartouche à la demande. */
   let feuille = $state<Feuille>({ ...FEUILLE_IMAGE, etabliPar: lireEtabliPar() });
@@ -83,12 +97,16 @@
 
 <dialog
   bind:this={dialogue}
+  class:large={config}
   aria-labelledby="titre-export"
   aria-describedby="schema-export"
   onclose={() => {
     if (valide) {
-      if (estImage(format) && feuille.cartouche) retenirEtabliPar(feuille.etabliPar);
-      onvalider(format, icones, $state.snapshot(feuille));
+      if (format === "config") onconfigs?.([...choisis]);
+      else {
+        if (estImage(format) && feuille.cartouche) retenirEtabliPar(feuille.etabliPar);
+        onvalider(format, icones, $state.snapshot(feuille));
+      }
     }
     onfermer();
   }}
@@ -148,13 +166,42 @@
           </div>
         {/if}
       {/each}
+      {#if configurables.length > 0 && nombre === 1}
+        <label class="choix">
+          <input type="radio" name="format-export" value="config" bind:group={format} data-format="config" />
+          <span class="nom">Configuration (texte)</span>
+          <span class="aide">Squelette Cisco IOS de ce que le schéma sait : un fichier .txt par équipement.</span>
+        </label>
+        {#if config}
+          <div class="configs">
+            <fieldset class="equipements" data-configurables={configurables.length}>
+              <legend>Équipements · {choisis.length} sur {configurables.length}</legend>
+              {#each configurables as c (c.id)}
+                <label class="equipement-config">
+                  <input type="checkbox" value={c.id} bind:group={choisis} />
+                  <span>{c.nom}</span>
+                  <span class="type">{c.type}</span>
+                </label>
+              {/each}
+            </fieldset>
+            {#if apercu}
+              <div class="apercu-config">
+                <span class="legende">Aperçu · {configurables.find((c) => c.id === choisis[0])?.nom}</span>
+                <pre data-apercu-config>{apercu}</pre>
+              </div>
+            {/if}
+          </div>
+        {/if}
+      {/if}
     </fieldset>
-    {#if estImage(format)}<OptionsDeFeuille bind:feuille groupe="export" couleurs={!estPdf(format)} />{/if}
+    {#if image && format !== "config"}<OptionsDeFeuille bind:feuille groupe="export" couleurs={!estPdf(format)} />{/if}
     {#if vide}<p class="note">Ce schéma est vide : il n'a pas d'image, seul son modèle s'exporte.</p>{/if}
     {#if chiffre}<p class="en-clair" role="note">{AVIS_EXPORT_EN_CLAIR}</p>{/if}
     <div class="actions">
       <button type="button" class="bouton" onclick={() => dialogue.close()}>Annuler</button>
-      <button type="submit" class="bouton principal">{estPdf(format) ? "Ouvrir « Imprimer »…" : "Choisir le dossier…"}</button>
+      <button type="submit" class="bouton principal" disabled={config && choisis.length === 0}>
+        {format === "config" ? `Exporter ${choisis.length} fichier${choisis.length > 1 ? "s" : ""}…` : estPdf(format) ? "Ouvrir « Imprimer »…" : "Choisir le dossier…"}
+      </button>
     </div>
   </form>
 </dialog>
@@ -316,7 +363,7 @@
     display: flex;
     align-items: flex-start;
     gap: 7px;
-    color: var(--principale);
+    color: var(--principale-texte);
   }
 
   .faite :global(svg) {
@@ -341,6 +388,79 @@
     border-radius: var(--rayon);
     background: var(--avertissement-fond);
     font-size: 13px;
+  }
+
+  dialog.large {
+    width: min(720px, calc(100vw - 32px));
+  }
+
+  .configs {
+    display: grid;
+    grid-template-columns: minmax(180px, 220px) minmax(0, 1fr);
+    gap: 12px;
+    padding: 4px 0 4px 12px;
+  }
+
+  @media (max-width: 620px) {
+    .configs {
+      grid-template-columns: minmax(0, 1fr);
+      padding-left: 0;
+    }
+  }
+
+  .equipements {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    max-height: 260px;
+    overflow-y: auto;
+  }
+
+  .equipements legend {
+    margin-bottom: 4px;
+    color: var(--texte-secondaire);
+    font-size: 12px;
+  }
+
+  .equipement-config {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 30px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+
+  .equipement-config .type {
+    margin-left: auto;
+    color: var(--texte-secondaire);
+    font-size: 11px;
+  }
+
+  .apercu-config {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .legende {
+    color: var(--texte-secondaire);
+    font-size: 12px;
+  }
+
+  .apercu-config pre {
+    max-height: 260px;
+    margin: 0;
+    padding: 8px 10px;
+    overflow: auto;
+    border: 1px solid var(--bordure);
+    border-radius: var(--rayon);
+    background: var(--fond);
+    font-family: var(--police-code);
+    font-size: 11.5px;
+    line-height: 1.45;
+    white-space: pre;
   }
 
   .actions {

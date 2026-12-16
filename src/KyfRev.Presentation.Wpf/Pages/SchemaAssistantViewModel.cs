@@ -93,14 +93,36 @@ public sealed partial class SchemaAssistantViewModel : ObservableObject, IDispos
     }
 
     /// <summary>
-    /// « Sécuriser ce schéma » (rangée 49C) : l'assistant propose, pour chacun des trois niveaux, des ajouts pris dans une
-    /// liste fermée. Rend « ok » avec ces ajouts, que l'éditeur vérifie et dessine lui-même ; « annule » ou « panne » comme
-    /// pour la revue.
+    /// « Sécuriser ce schéma » (rangées 49C et 55) : l'assistant écrit, pour chacun des trois niveaux, une intention en six
+    /// opérations, sans aucune coordonnée. Rend « ok » avec ces opérations, que l'éditeur vérifie, place et dessine
+    /// lui-même ; « annule » ou « panne » comme pour la revue.
     /// </summary>
     /// <param name="title">Le titre du schéma.</param>
-    /// <param name="description">Sa description : noms, types, adresses, VLAN et liens.</param>
-    public Task<JsonObject> HardenAsync(string title, string description) =>
-        AskAsync(title, description, AssistantSchemaHardening.Request, Additions);
+    /// <param name="description">Sa description : noms, types, rôles, VLAN et liens, sans adresse ni place.</param>
+    /// <param name="types">Les types du catalogue de l'éditeur, parmi lesquels l'assistant choisit.</param>
+    public Task<JsonObject> HardenAsync(string title, string description, IReadOnlyList<string> types)
+    {
+        ArgumentNullException.ThrowIfNull(types);
+        return AskAsync(title, description, (custom, about, described) => AssistantSchemaHardening.Request(custom, about, described, types), Operations);
+    }
+
+    /// <summary>
+    /// « Décrire un réseau en une phrase » (rangée 59, lot 6A) : l'assistant dit quels équipements la phrase décrit, par type
+    /// et par nom, et comment ils se câblent, sans aucune place. Rend « ok » avec cette description, que l'éditeur vérifie,
+    /// place et montre en aperçu ; « annule » ou « panne » comme pour la revue.
+    /// </summary>
+    /// <param name="title">Le titre du schéma.</param>
+    /// <param name="sentence">La phrase.</param>
+    /// <param name="existing">Ce qui est déjà sur la page : noms et types, sans adresse ni place.</param>
+    /// <param name="types">Les types du catalogue de l'éditeur, parmi lesquels l'assistant choisit.</param>
+    public Task<JsonObject> DescribeAsync(string title, string sentence, string existing, IReadOnlyList<string> types)
+    {
+        ArgumentNullException.ThrowIfNull(sentence);
+        ArgumentNullException.ThrowIfNull(existing);
+        ArgumentNullException.ThrowIfNull(types);
+        // Ce qui part se compte en entier avant l'envoi : la phrase, et les noms de ce qui est déjà sur la page.
+        return AskAsync(title, (sentence + "\n\n" + existing).Trim(), (custom, about, _) => AssistantSchemaDescription.Request(custom, about, sentence, existing, types), Described);
+    }
 
     /// <summary>
     /// « Réorganiser » avec l'assistant (rangée 51) : il recommande une topologie prise dans une liste fermée, et dit
@@ -197,21 +219,19 @@ public sealed partial class SchemaAssistantViewModel : ObservableObject, IDispos
             ? new JsonObject { ["etat"] = Done, ["topologie"] = layout.Topology, ["raison"] = layout.Reason }
             : null;
 
-    private static JsonObject? Additions(string answer)
+    private static JsonObject? Described(string answer) =>
+        AssistantSchemaDescription.Read(answer) is { } description ? new JsonObject { ["etat"] = Done, ["description"] = description } : null;
+
+    private static JsonObject? Operations(string answer)
     {
-        if (AssistantSchemaHardening.Read(answer) is not { } additions)
+        if (AssistantSchemaHardening.Read(answer) is not { } operations)
         {
             return null;
         }
         var levels = new JsonObject();
         foreach (var level in AssistantSchemaHardening.Levels)
         {
-            var list = new JsonArray();
-            foreach (var addition in additions.Where(addition => addition.Level == level))
-            {
-                list.Add(new JsonObject { ["genre"] = addition.Kind, ["raison"] = addition.Reason });
-            }
-            levels[level] = list;
+            levels[level] = new JsonArray([.. operations.Where(operation => operation.Level == level).Select(operation => (JsonNode)operation.Operation)]);
         }
         return new JsonObject { ["etat"] = Done, ["niveaux"] = levels };
     }

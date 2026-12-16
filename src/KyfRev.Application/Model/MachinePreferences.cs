@@ -3,16 +3,19 @@ namespace KyfRev.Application.Model;
 /// <summary>Thème choisi par l'utilisateur.</summary>
 public enum ThemePreference
 {
-    /// <summary>Comme Windows (clair ou sombre).</summary>
+    /// <summary>Comme Windows : clair, ou « Ardoise » quand Windows est en sombre.</summary>
     System,
 
     /// <summary>Toujours clair.</summary>
     Light,
 
-    /// <summary>Toujours sombre.</summary>
+    /// <summary>Toujours sombre, en « Sombre » : le sombre chaud, le vert pour ce qui est choisi.</summary>
     Dark,
 
-    /// <summary>Toujours sombre, en « Ardoise » : un sombre neutre, le bleu pour ce qui est choisi.</summary>
+    /// <summary>
+    /// Toujours sombre, en « Ardoise » : un sombre neutre, le bleu pour ce qui est choisi. C'est le sombre par défaut, celui
+    /// de « comme Windows » et du bouton de thème tant qu'on n'a pas choisi « Sombre ».
+    /// </summary>
     Slate,
 }
 

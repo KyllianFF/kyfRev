@@ -43,6 +43,12 @@ public enum ColorRole
     /// <summary>Texte et icône sur la couleur principale.</summary>
     OnPrimary,
 
+    /// <summary>
+    /// Un texte écrit dans la couleur principale (un bouton discret, une étape en cours) : la même couleur, dans la nuance qui
+    /// se lit aussi sous la souris. Les traits, les fonds, les cases et les icônes prennent <see cref="Primary"/>.
+    /// </summary>
+    PrimaryText,
+
     /// <summary>Liens.</summary>
     Link,
 

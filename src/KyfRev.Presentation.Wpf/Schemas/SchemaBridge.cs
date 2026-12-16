@@ -47,10 +47,17 @@ internal sealed partial class SchemaBridge(SchemaUseCases schemas, IFolderPicker
     internal Action<bool>? Present { get; init; }
 
     /// <summary>
+    /// L'éditeur de schémas ouvert ou fermé (rangée 54, N1) : « editerSchema » demande à la fenêtre de replier son menu (vrai),
+    /// puis de le rendre (faux). Rien : l'appel est accepté, et la fenêtre ne change pas.
+    /// </summary>
+    internal Action<bool>? Editing { get; init; }
+
+    /// <summary>
     /// L'assistant (rangée 47C) : « assistantSchema » dit s'il peut servir dans ce coffre et qui répond ; « revueSchema » lui
     /// confie la description d'un schéma (titre, texte, identifiants de ses éléments) et rend ses constats ; « arreterRevueSchema »
-    /// arrête la demande ; « securiserSchema » (rangée 49C) lui demande, sur la même description, les ajouts de chaque niveau de
-    /// sécurité. Rien : l'îlot n'offre que ce qu'il calcule lui-même.
+    /// arrête la demande ; « securiserSchema » (rangées 49C et 55) lui demande, sur une description sans adresse et avec les types
+    /// du catalogue, les opérations de chaque niveau de sécurité ; « decrireReseau » (rangée 59) lui confie une phrase, les noms
+    /// et types déjà sur la page et ceux du catalogue, et rend ce qu'elle décrit. Rien : l'îlot n'offre que ce qu'il calcule lui-même.
     /// </summary>
     internal KyfRev.Presentation.Wpf.Pages.SchemaAssistantViewModel? Assistant { get; init; }
 
@@ -293,11 +300,18 @@ internal sealed partial class SchemaBridge(SchemaUseCases schemas, IFolderPicker
                 }
                 return (await Assistant.ReviewAsync(reviewed, described, named.Select(name => Text(name)!).ToHashSet(StringComparer.Ordinal)).ConfigureAwait(true), null);
             case "securiserSchema":
-                if (Assistant is null)
+                if (Assistant is null || args.Count < 3 || args[2] is not JsonArray types || types.Count > AssistantSchemaHardening.MaximumTypes || types.Any(type => Text(type) is null))
                 {
                     throw new ArgumentException(SchemaText.BadCall);
                 }
-                return (await Assistant.HardenAsync(Argument(args, 0), Argument(args, 1)).ConfigureAwait(true), null);
+                return (await Assistant.HardenAsync(Argument(args, 0), Argument(args, 1), [.. types.Select(type => Text(type)!)]).ConfigureAwait(true), null);
+            case "decrireReseau":
+                if (Assistant is null || args.Count < 4 || args[3] is not JsonArray offered || offered.Count > AssistantSchemaHardening.MaximumTypes || offered.Any(type => Text(type) is null)
+                    || Argument(args, 1).Length > AssistantSchemaDescription.MaximumSentence)
+                {
+                    throw new ArgumentException(SchemaText.BadCall);
+                }
+                return (await Assistant.DescribeAsync(Argument(args, 0), Argument(args, 1), Argument(args, 2), [.. offered.Select(type => Text(type)!)]).ConfigureAwait(true), null);
             case "topologieSchema":
                 if (Assistant is null)
                 {
@@ -310,6 +324,11 @@ internal sealed partial class SchemaBridge(SchemaUseCases schemas, IFolderPicker
             case "presenterSchema":
                 Present?.Invoke(args.Count > 0 && args[0] is JsonValue presentFlag && presentFlag.TryGetValue<bool>(out var presenting)
                     ? presenting
+                    : throw new ArgumentException(SchemaText.BadCall));
+                return (null, null);
+            case "editerSchema":
+                Editing?.Invoke(args.Count > 0 && args[0] is JsonValue editFlag && editFlag.TryGetValue<bool>(out var editing)
+                    ? editing
                     : throw new ArgumentException(SchemaText.BadCall));
                 return (null, null);
             case "coffreChiffre":

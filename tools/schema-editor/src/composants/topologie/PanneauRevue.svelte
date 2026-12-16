@@ -4,18 +4,19 @@
   import Check from "@lucide/svelte/icons/check";
   import { aChoisir, correctionDuPoint } from "../../lib/topologie/corrections";
   import type { EditeurSchema } from "../../lib/topologie/etat.svelte";
+  import { TYPES } from "../../lib/topologie/catalogue";
+  import type { OperationProposee } from "../../lib/topologie/intention";
   import type { Point, Schema } from "../../lib/topologie/modele";
   import { relier } from "../../lib/topologie/operations";
   import {
     type Ajout,
-    type AjoutPropose,
+    ajoutsDeLAssistant,
     ajoutsParRegles,
-    ajoutsVerifies,
     apercuDe,
     appliquerAjouts,
     type CarteAjout,
     copieSecurisee,
-    type GenreAjout,
+    type NonRetenu,
     NIVEAUX,
     type NiveauDeSecurite,
     nomDuNiveau,
@@ -103,12 +104,14 @@
   let survol = $state<string | null>(null);
   /** Les points corrigés depuis l'ouverture du volet : repliés en « Corrigé » tant qu'un Ctrl+Z ne les ramène pas. */
   let faits = $state<{ cle: string; titre: string }[]>([]);
-  /** « Sécuriser ce schéma » (49C) : le niveau choisi, et ce que l'assistant a proposé pour chacun, s'il a été demandé. */
+  /** « Sécuriser ce schéma » (49C, 55) : le niveau choisi, et l'intention de l'assistant pour chacun, s'il a été demandé. */
   let securiser = $state(false);
   let niveau = $state<NiveauDeSecurite>("standard");
-  let proposes = $state<Record<NiveauDeSecurite, AjoutPropose[]> | null>(null);
-  /** Les ajouts écartés de la prévisualisation (« Ignorer ») : ils reviennent avec « Rétablir », ou au prochain passage. */
+  let proposes = $state.raw<Record<NiveauDeSecurite, OperationProposee[]> | null>(null);
+  /** Les ajouts écartés de la prévisualisation, par leur clé : leur carte reste, « Garder » les ramène. */
   let ignores = $state<string[]>([]);
+  /** « Réorganiser toute la page » (55B, P1) : proposé dans le pied, jamais fait d'office. */
+  let toutRanger = $state(false);
   let etatAjouts = $state<Etat>({ genre: "repos" });
   let etroit = $state(false);
   let racine = $state<HTMLElement>();
@@ -159,7 +162,7 @@
   });
   // La prévisualisation (51C) : le plan montre le schéma tel qu'il serait ; rien n'est écrit avant « Appliquer ».
   $effect(() => {
-    editeur.apercu = apercu ? { schema: apercu.schema, marques: apercu.marques } : null;
+    editeur.apercu = apercu ? { schema: apercu.schema, marques: apercu.marques, deplaces: apercu.deplaces } : null;
   });
   $effect(() => onapercu(disposition?.places ?? null));
 
@@ -312,30 +315,75 @@
     onrange();
   }
 
-  /** Les ajouts du niveau : ceux de l'assistant, vérifiés par l'éditeur, sinon ceux de ses règles. */
-  const ajouts = $derived<Ajout[]>(
-    !securiser ? [] : proposes ? ajoutsVerifies(editeur.schema, proposes[niveau], ignores) : ajoutsParRegles(editeur.schema, niveau, ignores),
-  );
+  /** L'intention du niveau, vérifiée par l'éditeur : celle de l'assistant, sinon celle des règles. `sauf` : ce qui est écarté. */
+  const intention = (schema: Schema, pour: NiveauDeSecurite, sauf: readonly string[]): { ajouts: Ajout[]; nonRetenus: NonRetenu[] } =>
+    proposes ? ajoutsDeLAssistant(schema, proposes[pour], sauf) : { ajouts: ajoutsParRegles(schema, pour, sauf), nonRetenus: [] };
+  /** Tout ce qui est proposé pour le niveau, écarté ou non : une carte chacun, et ce qui n'a pas été retenu (55C, R1). */
+  const candidats = $derived(securiser ? intention(editeur.schema, niveau, []) : { ajouts: [], nonRetenus: [] });
+  /** Ce qui est gardé : c'est cela que le plan montre, et qu'« Appliquer » écrit. */
+  const ajouts = $derived<Ajout[]>(securiser ? intention(editeur.schema, niveau, ignores).ajouts : []);
+  const comment = $derived({ ranger: toutRanger, page: editeur.pageMontree });
   /** Le calque : les ajouts dessinés sur le schéma tel qu'il serait, et leurs cartes numérotées comme sur le plan. */
-  const apercu = $derived(securiser && ajouts.length > 0 ? apercuDe(editeur.schema, ajouts) : null);
+  const apercu = $derived(securiser && ajouts.length > 0 ? apercuDe(editeur.schema, ajouts, comment) : null);
   const cartes = $derived<CarteAjout[]>(apercu?.cartes ?? []);
-  const numeroDe = (genre: GenreAjout) => cartes.find((c) => c.genre === genre)?.numero;
+  /** Une ligne du volet : gardée (dessinée sur le plan), écartée, ou sans appui parce que ce dont elle dépend est écarté. */
+  type Ligne = { ajout: Ajout; carte?: CarteAjout; etat: "garde" | "ecarte" | "depend" };
+  const lignes = $derived<Ligne[]>(
+    candidats.ajouts.map((ajout) => {
+      const carte = cartes.find((c) => c.cle === ajout.cle);
+      return carte ? { ajout, carte, etat: "garde" } : { ajout, etat: ignores.includes(ajout.cle) ? "ecarte" : "depend" };
+    }),
+  );
+  /** Ce qu'« Appliquer » fera, en une ligne : ce qui s'ajoute, et ce qui change de place. */
+  const bilan = $derived.by(() => {
+    if (!apercu) return "";
+    const nouveaux = (ids: { id: string }[]) => ids.filter((x) => apercu.marques.get(x.id) === "ajout").length;
+    const [equipements, zones, cables] = [nouveaux(apercu.schema.equipements), nouveaux(apercu.schema.groupes), nouveaux(apercu.schema.liens)];
+    const vlans = apercu.schema.vlans.length - editeur.schema.vlans.length;
+    const faits = [equipements > 0 ? pluriel(equipements, "équipement") : "", zones > 0 ? pluriel(zones, "zone") : "", vlans > 0 ? `${vlans} VLAN` : ""].filter(Boolean);
+    if (faits.length === 0 && cables > 0) faits.push(pluriel(cables, "câble"));
+    const deplaces = apercu.deplaces.size;
+    return [faits.join(", "), deplaces > 0 ? `${deplaces} déplacé${deplaces > 1 ? "s" : ""}` : "", "rien n'est écrit"].filter(Boolean).join(" · ");
+  });
 
-  /** Écrit des ajouts sur le schéma, d'un seul geste : un Ctrl+Z les retire tous. */
-  function appliquerLesAjouts(genres: GenreAjout[], annonce: string) {
-    editeur.selection = [];
-    editeur.appliquerDeLApercu((s) => void appliquerAjouts(s, genres), annonce);
-  }
-  function appliquerLaCarte(carte: CarteAjout) {
-    const avec = carte.avec.length > 0 ? ", avec le pare-feu dont il a besoin" : "";
-    appliquerLesAjouts([carte.genre], `« ${carte.titre} » appliqué${avec} : en « prévu » sur le schéma. Ctrl+Z pour le retirer.`);
-  }
+  /** Écrit sur le schéma ce qui est gardé, d'un seul geste : un Ctrl+Z retire tout. */
   function toutAppliquer() {
-    const n = cartes.length;
-    appliquerLesAjouts(cartes.map((c) => c.genre), `${n} ajout${n > 1 ? "s" : ""} appliqué${n > 1 ? "s" : ""}, en « prévu » sur le schéma. Ctrl+Z pour ${n > 1 ? "les" : "le"} retirer.`);
+    const [n, gardes, ainsi] = [cartes.length, ajouts, comment];
+    if (n === 0) return;
+    editeur.selection = [];
+    toutRanger = false;
+    editeur.appliquerDeLApercu((s) => void appliquerAjouts(s, gardes, ainsi), `${n} ajout${n > 1 ? "s" : ""} appliqué${n > 1 ? "s" : ""}, en « prévu » sur le schéma. Ctrl+Z pour ${n > 1 ? "les" : "le"} retirer.`);
+  }
+  /** Garde ou écarte un ajout : le plan se replace aussitôt, et ce qui en dépendait s'en va avec lui. */
+  function basculer(ligne: Ligne) {
+    if (ligne.etat === "depend") return;
+    ignores = ligne.etat === "garde" ? [...ignores, ligne.ajout.cle] : ignores.filter((cle) => cle !== ligne.ajout.cle);
+  }
+  /** « Montrer » : l'ajout et ce à quoi il se relie, dans le champ. */
+  function montrerLAjout(carte: CarteAjout) {
+    if (!apercu || !carte.ancre) return;
+    const voisins = apercu.schema.liens.flatMap((l) => (l.a.equipement === carte.ancre ? [l.b.equipement] : l.b.equipement === carte.ancre ? [l.a.equipement] : []));
+    oncadrer([carte.ancre, ...voisins].filter((id) => apercu.schema.equipements.some((e) => e.id === id)));
+  }
+  /** Sur une carte : Espace garde ou écarte, Entrée applique ; Échap, partout dans le volet, annule la prévisualisation. */
+  function toucheSurLaCarte(evenement: KeyboardEvent, ligne: Ligne) {
+    if (evenement.target !== evenement.currentTarget) return;
+    if (evenement.key === " ") {
+      evenement.preventDefault();
+      basculer(ligne);
+    } else if (evenement.key === "Enter") {
+      evenement.preventDefault();
+      toutAppliquer();
+    }
+  }
+  function toucheDansSecuriser(evenement: KeyboardEvent) {
+    if (evenement.key !== "Escape") return;
+    evenement.stopPropagation();
+    quitterSecuriser();
   }
   function quitterSecuriser() {
     securiser = false;
+    toutRanger = false;
     ignores = [];
   }
   function dupliquer() {
@@ -345,13 +393,17 @@
   async function demanderAjouts() {
     if (etatAjouts.genre === "encours" || etat.genre === "encours") return;
     const numero = ++demande;
-    const { texte } = decrireSchema(editeur.schema);
+    // Ce qui part : des noms, des types, des rôles, des liens et des VLAN. Ni adresse ni place (55A).
+    const { texte } = decrireSchema(editeur.schema, { nomsSeuls: true });
     etatAjouts = { genre: "encours" };
     try {
-      const reponse = await api.securiserSchema(editeur.schema.titre, texte);
+      const reponse = await api.securiserSchema(editeur.schema.titre, texte, TYPES.map((t) => `${t.type} (${t.nom})`));
       if (numero !== demande) return;
       if (reponse.etat === "ok") {
         proposes = reponse.niveaux;
+        // Ce qui sort des douze ajouts connus n'est jamais gardé d'office : c'est à vous de le cocher (L1).
+        const libres = NIVEAUX.flatMap((n) => ajoutsDeLAssistant(editeur.schema, reponse.niveaux[n.valeur] ?? []).ajouts.filter((a) => a.libre).map((a) => a.cle));
+        ignores = [...new Set([...ignores, ...libres])];
         etatAjouts = { genre: "fait" };
       } else if (reponse.etat === "panne") {
         etatAjouts = { genre: "panne", titre: reponse.titre, aide: reponse.aide };
@@ -367,13 +419,14 @@
   /** Le remède d'un point critique (52B) : la prévisualisation du profil Standard, réduite à ces ajouts-là. */
   function ouvrirRemede(genres: readonly string[]) {
     ouvrirSecuriser("standard");
-    ignores = ajoutsParRegles(editeur.schema, "standard", []).map((a) => a.genre).filter((g) => !genres.includes(g));
+    ignores = intention(editeur.schema, "standard", []).ajouts.map((a) => a.cle).filter((cle) => !genres.includes(cle));
   }
 
   function ouvrirSecuriser(profil?: NiveauDeSecurite) {
     fermerCorrection();
     editeur.selection = [];
     toutCorriger = false;
+    toutRanger = false;
     if (profil) niveau = profil;
     securiser = true;
   }
@@ -381,7 +434,8 @@
   const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? "s" : ""}`;
 </script>
 
-<div class="panneau panneau-revue" data-revue bind:this={racine}>
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="panneau panneau-revue" data-revue bind:this={racine} onkeydown={(ev) => (securiser ? toucheDansSecuriser(ev) : undefined)}>
   {#if securiser}
     <header>
       <h3 class="titre">Sécuriser ce schéma</h3>
@@ -396,45 +450,52 @@
     </div>
     <p class="aide">{NIVEAUX.find((n) => n.valeur === niveau)?.resume}</p>
 
-    {#if apercu && cartes.length > 0}
-      <div class="tout" data-apercu>
-        <button type="button" class="bouton petit principal" data-geste="tout-appliquer-ajouts" onclick={toutAppliquer}>Tout appliquer</button>
-        <button type="button" class="bouton petit" data-geste="annuler-apercu" onclick={quitterSecuriser}>Annuler la prévisualisation</button>
-      </div>
-    {/if}
     <div class="defile">
-    {#if !apercu || cartes.length === 0}
+    {#if lignes.length === 0}
       <p class="aide vide" data-ajouts="0">Ce schéma a déjà ce que ce profil ajouterait, ou n'a pas d'équipement réseau où l'ajouter.</p>
     {:else}
       <p class="aide" data-apercu-etat>
-        Sur le plan, en pointillés verts : rien n'est écrit tant que vous n'appliquez pas.{#if apercu.descendu}{" "}Ce qui est sous l'ajout descend d'un rang pour lui faire place.{/if}
+        Sur le plan, en pointillés verts : rien n'est écrit tant que vous n'appliquez pas.{#if apercu?.descendu}{" "}Ce qui est sous l'ajout descend d'un rang pour lui faire place.{/if}{#if apercu && apercu.deplaces.size > 0}{" "}Ce qui change de place garde un contour pointillé à son ancienne place.{/if}
       </p>
       <ol class="points ajouts" data-ajouts={cartes.length}>
-        {#each cartes as carte (carte.genre)}
-          <li data-ajout={carte.genre}>
-            <span class="numero prevu" class:sans={!carte.numero} aria-hidden="true">{carte.numero ?? "+"}</span>
+        {#each lignes as ligne (ligne.ajout.cle)}
+          {@const garde = ligne.etat === "garde"}
+          <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+          <li data-ajout={ligne.ajout.cle} data-etat={ligne.etat} class:ecarte={!garde} tabindex="0" onkeydown={(ev) => toucheSurLaCarte(ev, ligne)}>
+            <span class="numero prevu" class:sans={!ligne.carte?.numero} aria-hidden="true">{ligne.carte?.numero ?? (garde ? "+" : "–")}</span>
             <div class="textes">
-              <span class="texte">{carte.titre}</span>
-              <span class="detail">{carte.raison}</span>
-              {#if !carte.numero}
-                <span class="detail">Sans dessin sur le plan : il s'ajoute aux VLAN du schéma.</span>
+              <span class="texte">{ligne.ajout.titre}</span>
+              {#if ligne.ajout.libre}
+                <span class="origine" data-origine="assistant">proposé par l'assistant</span>
               {/if}
-              <details class="pourquoi">
-                <summary>Pourquoi cette recommandation ?</summary>
-                <dl>
-                  <dt>Risque couvert</dt>
-                  <dd>{carte.pourquoi.risque}</dd>
-                  <dt>Point de panne unique</dt>
-                  <dd>{carte.pourquoi.spof}</dd>
-                  <dt>VLAN et routage</dt>
-                  <dd>{carte.pourquoi.reseau}</dd>
-                </dl>
-              </details>
+              {#if ligne.ajout.raison}
+                <span class="detail">{ligne.ajout.raison}</span>
+              {/if}
+              {#if garde && !ligne.carte?.numero}
+                <span class="detail">Sans dessin sur le plan : il s'ajoute aux VLAN du schéma.</span>
+              {:else if ligne.etat === "depend"}
+                <span class="detail">Il s'appuie sur un ajout que vous avez écarté.</span>
+              {/if}
+              {#if ligne.ajout.pourquoi}
+                <details class="pourquoi">
+                  <summary>Pourquoi cette recommandation ?</summary>
+                  <dl>
+                    <dt>Risque couvert</dt>
+                    <dd>{ligne.ajout.pourquoi.risque}</dd>
+                    <dt>Point de panne unique</dt>
+                    <dd>{ligne.ajout.pourquoi.spof}</dd>
+                    <dt>VLAN et routage</dt>
+                    <dd>{ligne.ajout.pourquoi.reseau}</dd>
+                  </dl>
+                </details>
+              {/if}
               <span class="gestes">
-                <button type="button" class="bouton petit principal" data-geste="appliquer-ajout" onclick={() => appliquerLaCarte(carte)}>Appliquer sur le schéma</button>
-                <button type="button" class="bouton petit" data-geste="ignorer-ajout" onclick={() => (ignores = [...ignores, carte.genre])}>Ignorer</button>
-                {#if carte.avec[0] && numeroDe(carte.avec[0])}
-                  <span class="detail lie">avec le n° {numeroDe(carte.avec[0])}</span>
+                <button type="button" class="bouton petit" class:actif={garde} data-geste="garder-ajout" aria-pressed={garde} disabled={ligne.etat === "depend"} onclick={() => basculer(ligne)}>
+                  {#if garde}<Check size={13} aria-hidden="true" /> Gardé{:else}Garder{/if}
+                </button>
+                {#if ligne.carte?.ancre}
+                  {@const carte = ligne.carte}
+                  <button type="button" class="bouton petit" data-geste="montrer-ajout" onclick={() => montrerLAjout(carte)}>Montrer</button>
                 {/if}
               </span>
             </div>
@@ -442,7 +503,19 @@
         {/each}
       </ol>
     {/if}
-
+    {#if candidats.nonRetenus.length > 0}
+      <section class="non-retenus" data-non-retenus={candidats.nonRetenus.length} aria-label="Non retenu">
+        <h4>Non retenu · {candidats.nonRetenus.length}</h4>
+        <ul>
+          {#each candidats.nonRetenus as refus, rang (rang)}
+            <li>
+              <span class="texte">{refus.titre}</span>
+              <span class="detail">{refus.raison}</span>
+            </li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
 
     <div class="assistant" data-etat={assistant?.disponible ? etatAjouts.genre : "absent"}>
       {#if !assistant?.disponible}
@@ -451,26 +524,40 @@
         <p class="aide" aria-busy="true">L'assistant lit le schéma…</p>
         <button type="button" class="bouton petit" onclick={arreter}>Arrêter</button>
       {:else if etatAjouts.genre === "panne"}
-        <p class="panne" role="alert"><strong>{etatAjouts.titre}</strong> {etatAjouts.aide} Les ajouts ci-dessous viennent des règles de l'application.</p>
+        <p class="panne" role="alert"><strong>{etatAjouts.titre}</strong> {etatAjouts.aide} Les ajouts ci-dessus viennent des règles de l'application.</p>
         <button type="button" class="bouton petit" onclick={() => void demanderAjouts()}>Réessayer</button>
       {:else if etatAjouts.genre === "fait"}
-        <p class="aide">Choisi et expliqué par l'assistant ; vérifié, placé et relié par l'application.</p>
+        <p class="aide">L'assistant dit quoi ajouter et à quoi le relier ; l'application vérifie, place et relie.</p>
         <button type="button" class="bouton petit discret" onclick={() => void demanderAjouts()}>Redemander</button>
       {:else}
-        <p class="aide">Proposé par les règles de l'application. L'assistant peut choisir et expliquer pour ce schéma-ci.</p>
+        <p class="aide">Proposé par les règles de l'application. L'assistant peut dire quoi ajouter pour ce schéma-ci : il ne reçoit ni adresse ni place.</p>
         <button type="button" class="bouton petit" data-geste="demander-ajouts" onclick={() => void demanderAjouts()}>Demander à l'assistant</button>
       {/if}
     </div>
 
-    <div class="creer">
-      {#if ignores.length > 0}
-        <button type="button" class="lien" data-geste="retablir-ajouts" onclick={() => (ignores = [])}>Rétablir {ignores.length > 1 ? `les ${ignores.length} ajouts ignorés` : "l'ajout ignoré"}</button>
-      {/if}
-      {#if ajouts.length > 0}
+    {#if ajouts.length > 0}
+      <div class="creer">
         <button type="button" class="lien" data-geste="copie" title="Crée un autre schéma avec ces ajouts : celui-ci reste tel quel" onclick={dupliquer}>Dupliquer vers une variante…</button>
-      {/if}
+      </div>
+    {/if}
     </div>
-    </div>
+    {#if apercu && cartes.length > 0}
+      <div class="pied" data-apercu>
+        <p class="detail" data-bilan>{bilan}</p>
+        <div class="gestes">
+          <button type="button" class="bouton petit principal" data-geste="tout-appliquer-ajouts" onclick={toutAppliquer}>Appliquer</button>
+          <button type="button" class="bouton petit" data-geste="annuler-apercu" onclick={quitterSecuriser}>Annuler</button>
+          <button
+            type="button"
+            class="bouton petit"
+            class:actif={toutRanger}
+            data-geste="ranger-la-page"
+            aria-pressed={toutRanger}
+            title="Range aussi tout le reste de la page, comme « Réorganiser » : vos places faites à la main changent"
+            onclick={() => (toutRanger = !toutRanger)}>Réorganiser toute la page</button>
+        </div>
+      </div>
+    {/if}
   {:else}
   <header>
     {#if etroit && montres.length > 0}
@@ -608,15 +695,15 @@
               <span class="gestes">
                 {#if !editeur.fige && corrections.has(point.cle)}
                   {@const correction = corrections.get(point.cle)}
-                  <button type="button" class="bouton petit principal" data-geste="corriger-direct" title="{correction?.raison} Ctrl+Z défait." onclick={() => corrigerDUnGeste(point)}>{correction?.geste}</button>
+                  <button type="button" class="bouton petit contour" data-geste="corriger-direct" title="{correction?.raison} Ctrl+Z défait." onclick={() => corrigerDUnGeste(point)}>{correction?.geste}</button>
                 {/if}
                 {#if !editeur.fige}
                   {#each point.remedes ?? [] as remede, k (remede.nom)}
-                    <button type="button" class="bouton petit" class:principal={k === 0} data-geste="remede" title="Montre l'ajout sur le plan, en prévisualisation : rien n'est écrit avant « Appliquer »" onclick={() => ouvrirRemede(remede.genres)}>{remede.nom}</button>
+                    <button type="button" class="bouton petit" class:contour={k === 0} data-geste="remede" title="Montre l'ajout sur le plan, en prévisualisation : rien n'est écrit avant « Appliquer »" onclick={() => ouvrirRemede(remede.genres)}>{remede.nom}</button>
                   {/each}
                 {/if}
                 {#if point.decouper !== undefined && !editeur.fige}
-                  <button type="button" class="bouton petit principal" data-geste="decouper-point" title="Propose des pages d'après les rôles : rien n'est créé avant votre accord" onclick={() => ondecouper(point.decouper ?? "")}>Découper en pages…</button>
+                  <button type="button" class="bouton petit contour" data-geste="decouper-point" title="Propose des pages d'après les rôles : rien n'est créé avant votre accord" onclick={() => ondecouper(point.decouper ?? "")}>Découper en pages…</button>
                 {/if}
                 {#if point.objets[0]}
                   <button
@@ -913,9 +1000,95 @@
     color: var(--texte-secondaire);
   }
 
-  .gestes .lie {
-    align-self: center;
-    margin-left: auto;
+  /* Une carte écartée, ou sans appui : elle reste lisible, en retrait, pour pouvoir la reprendre. */
+  .ajouts li.ecarte .texte,
+  .ajouts li.ecarte .detail {
+    color: var(--texte-secondaire);
+  }
+
+  .ajouts li.ecarte .numero.prevu {
+    border: 1px solid var(--bordure);
+    background: none;
+    color: var(--texte-secondaire);
+  }
+
+  .ajouts li:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+    border-radius: var(--rayon);
+  }
+
+  .origine {
+    justify-self: start;
+    padding: 0 7px;
+    border: 1px solid var(--bordure);
+    border-radius: 9px;
+    color: var(--texte-secondaire);
+    font-size: 11px;
+  }
+
+  /* La correction d'un point (56A) : une bordure fine à la couleur principale. Le seul bouton plein du tiroir est
+     celui qui attend un accord (« Demander à l'assistant », puis « Appliquer »). */
+  .gestes .bouton.contour {
+    border-color: var(--principale);
+    box-shadow: inset 0 0 0 0.5px var(--principale);
+    font-weight: 600;
+  }
+
+  .gestes .bouton.actif {
+    border-color: var(--succes);
+    color: var(--succes);
+  }
+
+  .gestes .bouton :global(svg) {
+    vertical-align: -2px;
+  }
+
+  .non-retenus {
+    display: grid;
+    flex: none;
+    gap: 6px;
+  }
+
+  .non-retenus h4 {
+    margin: 0;
+    color: var(--texte-secondaire);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .non-retenus ul {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .non-retenus li {
+    display: grid;
+    gap: 2px;
+    padding-left: 10px;
+    border-left: 2px solid var(--bordure);
+  }
+
+  .non-retenus .texte {
+    color: var(--texte-secondaire);
+  }
+
+  /* Le pied : ce qu'« Appliquer » fera, toujours en vue sous ce qui défile. */
+  .pied {
+    display: grid;
+    flex: none;
+    gap: 6px;
+    padding-top: 10px;
+    border-top: 1px solid var(--bordure);
+  }
+
+  .pied .gestes {
+    margin: 0;
   }
 
   .creer .lien {
@@ -1108,10 +1281,18 @@
       order: 5;
     }
 
-    /* « Sécuriser » en tiroir : dans l'ordre où on le lit, les profils et « Tout appliquer » d'abord. */
-    .puces.profils,
-    .tout[data-apercu] {
+    /* « Sécuriser » en tiroir : dans l'ordre où on le lit ; le pied reste collé au bas de la feuille. */
+    .puces.profils {
       order: 0;
+    }
+
+    .pied {
+      position: sticky;
+      bottom: -14px;
+      order: 6;
+      margin-bottom: -14px;
+      padding-bottom: 14px;
+      background: var(--surface);
     }
 
     .defile {

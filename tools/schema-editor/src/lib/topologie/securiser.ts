@@ -1,13 +1,15 @@
-// « Sécuriser ce schéma » (rangées 49C et 51C) : trois profils, chacun une liste d'ajouts expliqués. La liste vient des
-// règles ci-dessous, ou de l'assistant quand il est là : dans les deux cas c'est l'application qui la vérifie, place les
-// équipements et les relie. Les ajouts se montrent d'abord sur le plan, en prévisualisation : rien n'est écrit avant
-// « Appliquer ». Tout ce qui est ajouté est « prévu », sans adresse : un schéma de principe.
+// « Sécuriser ce schéma » (rangées 49C, 51C et 55) : trois profils, chacun une liste d'ajouts expliqués. La liste vient
+// des règles ci-dessous, ou de l'assistant quand il est là. Dans les deux cas elle se dit en opérations sans coordonnées
+// (voir intention.ts) : c'est l'application qui les vérifie, place les équipements et les relie. Les ajouts se montrent
+// d'abord sur le plan, en prévisualisation : rien n'est écrit avant « Appliquer ». Tout ce qui est ajouté est « prévu »,
+// sans adresse : un schéma de principe.
 
 import { definition } from "./catalogue";
 import { ecrireSchema, lireSchema } from "./format";
-import type { Equipement, Extremite, Lien, Point, Schema } from "./modele";
-import { equipementDe, nouvelId } from "./modele";
-import { ajouterInterface, connecter, creerEquipement, interfaceIndisponible, rebrancher, relier } from "./operations";
+import { type Chantier, estExterieur, estUnRefus, executer, jumeauxDe, liensDe, type Operation, type OperationProposee, OPERATIONS_MAX, titreDeLOperation, verifier, voisinDe } from "./intention";
+import type { Equipement, Lien, Point, Schema } from "./modele";
+import { equipementDe } from "./modele";
+import { reorganiser } from "./reorganiser";
 
 export type NiveauDeSecurite = "essentiel" | "standard" | "renforce";
 /**
@@ -25,7 +27,7 @@ export const nomDuNiveau = (niveau: NiveauDeSecurite): string => {
   return n.valeur === "essentiel" ? n.nom : `${n.nom} (${n.precision})`;
 };
 
-/** Ce qui peut s'ajouter. L'assistant ne choisit que dans cette liste : rien d'autre ne se dessine. */
+/** Les douze ajouts que les règles connaissent. L'assistant peut en proposer d'autres, dans les six opérations (55A). */
 export type GenreAjout =
   | "pare-feu"
   | "vlan-invites"
@@ -40,8 +42,12 @@ export type GenreAjout =
   | "coeur-double"
   | "annuaire-double";
 
-/** L'ordre où les ajouts se dessinent : chacun s'appuie sur les précédents. */
-const ORDRE: GenreAjout[] = ["pare-feu", "vlan-invites", "vlan-gestion", "dmz", "bastion", "lien-double", "annuaire-double", "ids", "ips", "pare-feu-ha", "wan-double", "coeur-double"];
+/**
+ * L'ordre où les ajouts se dessinent : chacun s'appuie sur les précédents. Ce qui se met en coupure vient d'abord (le
+ * pare-feu, la prévention, la paire), puis ce qui se pose de côté : une zone ou un bastion se relient ainsi aux deux
+ * pare-feu, et rien ne contourne la prévention.
+ */
+const ORDRE: GenreAjout[] = ["pare-feu", "ips", "pare-feu-ha", "vlan-invites", "vlan-gestion", "dmz", "bastion", "lien-double", "annuaire-double", "ids", "wan-double", "coeur-double"];
 
 const TEXTES: Record<GenreAjout, { titre: string; raison: string }> = {
   "pare-feu": { titre: "Un pare-feu en tête", raison: "Tout ce qui entre et sort passe par un seul point, où il est filtré." },
@@ -130,17 +136,20 @@ const POURQUOI: Record<GenreAjout, Pourquoi> = {
   },
 };
 
-export type Ajout = { genre: GenreAjout; titre: string; raison: string; pourquoi: Pourquoi };
+/**
+ * Un ajout proposé. `cle` le désigne : son genre quand c'est un des douze, sinon un nom tiré de l'opération. `libre` :
+ * proposé par l'assistant hors des douze, donc jamais gardé d'office (55A, L1).
+ */
+export type Ajout = { cle: string; genre: GenreAjout | null; titre: string; raison: string; pourquoi: Pourquoi | null; libre: boolean; proposee?: OperationProposee };
+/** Ce que l'application n'a pas retenu d'une intention, et pourquoi (55C, R1). */
+export type NonRetenu = { titre: string; raison: string };
 
 // --- Lire le schéma ---------------------------------------------------------------------------------------------------
 
 const estReseau = (e: Equipement) => definition(e.type).categorie === "reseau";
-const estExterieur = (e: Equipement) => definition(e.type).categorie === "contexte";
 const COEURS = new Set(["switch-coeur", "switch-distribution", "switch"]);
 const SORTIES = new Set(["routeur", "cpe", "modem", "sd-wan", "cato-socket"]);
 
-const liensDe = (schema: Schema, id: string) => schema.liens.filter((l) => l.a.equipement === id || l.b.equipement === id);
-const voisinDe = (l: Lien, id: string) => (l.a.equipement === id ? l.b.equipement : l.a.equipement);
 
 /** Le plus relié d'une liste ; à égalité, le premier du schéma. */
 function plusRelie(schema: Schema, candidats: Equipement[]): Equipement | null {
@@ -221,252 +230,238 @@ function utile(schema: Schema, genre: GenreAjout): boolean {
   }
 }
 
-// --- Dessiner ---------------------------------------------------------------------------------------------------------
+// --- Dire quoi ajouter : les douze ajouts, en opérations --------------------------------------------------------------
 
-const ECART = 150;
-
-/**
- * La place la plus proche de `voulue` où rien n'est posé, en s'écartant vers la droite puis vers le bas. `large` : la
- * place d'une zone autour de l'équipement, pas seulement la sienne.
- */
-function placeLibre(schema: Schema, voulue: Point, page: string | undefined, large = false): Point {
-  const [dx, dy] = large ? [ECART + 40, ECART - 10] : [ECART - 30, ECART - 50];
-  const pris = (p: Point) => schema.equipements.some((e) => e.page === page && Math.abs(e.position.x - p.x) < dx && Math.abs(e.position.y - p.y) < dy);
-  for (let tour = 0; tour < 40; tour++) {
-    for (const [dx, dy] of [[tour, 0], [-tour, 0], [tour, 1], [-tour, 1]] as const) {
-      const p = { x: Math.round(voulue.x + dx * ECART), y: Math.round(voulue.y + dy * ECART) };
-      if (!pris(p)) return p;
-    }
-  }
-  return voulue;
-}
-
-function prevu(schema: Schema, type: string, nom: string, voulue: Point, modele: Equipement | null, role: string, large = false): Equipement {
-  const e = creerEquipement(schema, type, placeLibre(schema, voulue, modele?.page, large));
-  e.nom = schema.equipements.some((x) => x.id !== e.id && x.nom === nom) ? `${nom} (prévu)` : nom;
-  e.statut = "prevu";
-  e.role = role;
-  if (modele?.page) e.page = modele.page;
-  return e;
-}
-
-/** Un port où brancher un câble : le premier libre, sinon un nouveau. */
-function port(schema: Schema, e: Equipement): Extremite {
-  const libre = e.interfaces.find((i) => interfaceIndisponible(schema, { equipement: e.id, interface: i.id }) === null);
-  return { equipement: e.id, interface: (libre ?? ajouterInterface(schema, e.id)).id };
-}
-
-function cabler(schema: Schema, a: Equipement, b: Equipement, description: string): Lien {
-  return connecter(schema, port(schema, a), port(schema, b), { statut: "prevu", description });
-}
-
-const milieu = (a: Point, b: Point): Point => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
-
-/** Pose `nouveau` en coupure sur le câble entre `de` et `vers` : le câble va à lui, un second en repart. */
-function enCoupure(schema: Schema, lien: Lien, vers: Equipement, nouveau: Equipement, description: string): void {
-  rebrancher(schema, lien.id, lien.a.equipement === vers.id ? "a" : "b", port(schema, nouveau));
-  cabler(schema, nouveau, vers, description);
-}
-
-function vlanLibre(schema: Schema, voulu: number): number {
-  let n = voulu;
-  while (schema.vlans.some((v) => v.numero === n)) n++;
-  return n;
-}
-
-/** La hauteur d'un rang : ce dont le plan descend pour qu'un équipement s'insère entre deux rangs. */
-const RANG = 160;
+/** Un équipement et ceux qui le doublent : une patte de plus se relie à toute la paire. */
+const avecSesDoubles = (schema: Schema, e: Equipement): string[] => [e.id, ...jumeauxDe(schema, e.id).map((j) => j.id)];
 
 /**
- * Fait de la place sous `seuil` sur une page : tout ce qui est plus bas descend de `dy` (équipements, zones, notes,
- * points de passage des câbles) ; une zone à cheval s'allonge d'autant.
+ * Ce que chaque ajout demande au schéma tel qu'il est : des opérations sans aucune coordonnée, les mêmes que celles que
+ * l'assistant peut écrire. C'est intention.ts qui les place.
  */
-function faireLaPlace(schema: Schema, seuil: number, dy: number, page: string | undefined): void {
-  const ici = (x: { page?: string }) => x.page === page;
-  const descendre = (p: Point) => {
-    if (p.y >= seuil) p.y += dy;
-  };
-  const sur = new Set(schema.equipements.filter(ici).map((e) => e.id));
-  for (const e of schema.equipements.filter(ici)) descendre(e.position);
-  for (const g of schema.groupes.filter(ici)) {
-    if (g.position.y >= seuil) g.position.y += dy;
-    else if (g.position.y + g.taille.hauteur > seuil) g.taille.hauteur += dy;
-  }
-  for (const n of schema.annotations.filter(ici)) {
-    descendre(n.position);
-    if (n.vers) descendre(n.vers);
-  }
-  for (const l of schema.liens) if (sur.has(l.a.equipement)) l.points.forEach(descendre);
-  for (const x of schema.relations) if (sur.has(x.de)) x.points.forEach(descendre);
-}
-
-const DESSINS: Record<GenreAjout, (schema: Schema) => void> = {
+const OPERATIONS_DE: Record<GenreAjout, (schema: Schema) => Operation[]> = {
   "pare-feu": (schema) => {
     const [sortie, coeur] = [sortieDe(schema), coeurDe(schema)];
-    // Vers l'intérieur : tous les câbles de la sortie qui ne quittent pas le site, celui du cœur d'abord. Aucun ne doit
-    // contourner le pare-feu.
+    // Vers l'intérieur : le câble de la sortie qui ne quitte pas le site, celui du cœur d'abord.
     const dedans = sortie
       ? liensDe(schema, sortie.id)
           .filter((l) => !estExterieur(equipementDe(schema, voisinDe(l, sortie.id)) as Equipement))
           .sort((a, b) => Number(voisinDe(b, sortie.id) === coeur?.id) - Number(voisinDe(a, sortie.id) === coeur?.id))
       : [];
-    const [premier, ...autres] = dedans;
-    const suivant = premier && sortie ? equipementDe(schema, voisinDe(premier, sortie.id)) : undefined;
-    if (sortie && premier && suivant) {
-      const dessous = dedans.map((l) => (equipementDe(schema, voisinDe(l, sortie.id)) as Equipement).position.y);
-      const haut = Math.min(...dessous);
-      let place = milieu(sortie.position, suivant.position);
-      // Un plan rangé de haut en bas : s'il n'y a pas un rang libre sous la sortie, tout ce qui est dessous descend.
-      if (haut > sortie.position.y + 40) {
-        // Un rang et demi suffit à loger un équipement ; en dessous, on en ouvre deux.
-        const ecart = haut - sortie.position.y;
-        const ouvert = ecart < 1.5 * RANG ? 2 * RANG : ecart;
-        if (ouvert > ecart) faireLaPlace(schema, sortie.position.y + 40, ouvert - ecart, sortie.page);
-        place = { x: sortie.position.x, y: Math.round(sortie.position.y + ouvert / 2) };
-      }
-      const fw = prevu(schema, "pare-feu", "FW", place, sortie, "Filtrage en tête");
-      enCoupure(schema, premier, suivant, fw, "Vers le réseau interne");
-      // Les autres câbles vers l'intérieur partent désormais du pare-feu.
-      for (const l of autres) rebrancher(schema, l.id, l.a.equipement === sortie.id ? "a" : "b", port(schema, fw));
-      return;
+    const suivant = sortie && dedans[0] ? equipementDe(schema, voisinDe(dedans[0], sortie.id)) : undefined;
+    if (sortie && suivant) {
+      return [{ op: "inserer", type: "pare-feu", nom: "FW", role: "Filtrage en tête", entre: [sortie.id, suivant.id], amont: sortie.id, description: "Vers le réseau interne", sansContournement: true }];
     }
     const pres = (sortie ?? coeur) as Equipement;
-    const fw = prevu(schema, "pare-feu", "FW", { x: pres.position.x, y: pres.position.y - ECART }, pres, "Filtrage en tête");
-    cabler(schema, fw, pres, "Vers le réseau interne");
+    return [{ op: "ajouter", type: "pare-feu", nom: "FW", role: "Filtrage en tête", relieA: [pres.id], description: "Vers le réseau interne", indice: { genre: "dessus" } }];
   },
-  "vlan-invites": (schema) => {
-    schema.vlans.push({ id: nouvelId("v"), numero: vlanLibre(schema, 90), nom: "Invités (prévu)", description: "Isolé du réseau interne : Internet seulement.", sousReseaux: [] });
-  },
-  "vlan-gestion": (schema) => {
-    schema.vlans.push({ id: nouvelId("v"), numero: vlanLibre(schema, 99), nom: "Gestion (prévu)", description: "Administration des équipements, à part du trafic des utilisateurs.", sousReseaux: [] });
-  },
-  dmz: (schema) => {
-    const fw = pareFeuDe(schema) as Equipement;
-    const sw = prevu(schema, "switch", "SW-DMZ", { x: fw.position.x + 2 * ECART, y: fw.position.y }, fw, "Serveurs joignables d'Internet", true);
-    cabler(schema, fw, sw, "Patte DMZ du pare-feu");
-    schema.groupes.push({
-      id: nouvelId("g"),
-      ...(fw.page ? { page: fw.page } : {}),
-      nom: "DMZ (prévue)",
-      genre: "zone",
-      membres: [sw.id],
-      position: { x: sw.position.x - 90, y: sw.position.y - 80 },
-      taille: { largeur: 180, hauteur: 170 },
-    });
-  },
+  "vlan-invites": () => [{ op: "vlan", nom: "Invités", description: "Isolé du réseau interne : Internet seulement.", numero: 90 }],
+  "vlan-gestion": () => [{ op: "vlan", nom: "Gestion", description: "Administration des équipements, à part du trafic des utilisateurs.", numero: 99 }],
+  dmz: (schema) => [
+    { op: "zone", nom: "DMZ", derriere: (pareFeuDe(schema) as Equipement).id, membres: [{ type: "switch", nom: "SW-DMZ", role: "Serveurs joignables d'Internet" }], description: "Patte DMZ du pare-feu" },
+  ],
   bastion: (schema) => {
     const [fw, coeur] = [pareFeuDe(schema) as Equipement, coeurDe(schema)];
-    const bastion = prevu(schema, "serveur", "Bastion", { x: fw.position.x - 2 * ECART, y: fw.position.y }, fw, "Bastion d'administration");
-    cabler(schema, fw, bastion, "Patte d'administration du pare-feu");
-    if (coeur) relier(schema, { genre: "administration", de: bastion.id, vers: coeur.id, statut: "prevu", nom: "Administration par le bastion" });
+    return [
+      {
+        op: "ajouter",
+        type: "serveur",
+        nom: "Bastion",
+        role: "Bastion d'administration",
+        relieA: avecSesDoubles(schema, fw),
+        description: "Patte d'administration du pare-feu",
+        indice: { genre: "cote", sens: -1, pas: 2 },
+        ...(coeur ? { relations: [{ genre: "administration" as const, vers: coeur.id, nom: "Administration par le bastion" }] } : {}),
+      },
+    ];
   },
   "wan-double": (schema) => {
     const sortie = sortieDe(schema) as Equipement;
-    const acces = equipementDe(schema, liensDe(schema, sortie.id).map((l) => voisinDe(l, sortie.id)).find((id) => estExterieur(equipementDe(schema, id) as Equipement)) as string) as Equipement;
-    const second = prevu(schema, acces.type, "Second accès WAN", { x: acces.position.x + ECART, y: acces.position.y }, acces, "Second opérateur");
-    cabler(schema, second, sortie, "Second lien WAN, par un autre opérateur");
+    const acces = liensDe(schema, sortie.id).map((l) => voisinDe(l, sortie.id)).find((id) => estExterieur(equipementDe(schema, id) as Equipement)) as string;
+    return [{ op: "doubler-lien", entre: [acces, sortie.id], nom: "Second accès WAN", role: "Second opérateur", description: "Second lien WAN, par un autre opérateur" }];
   },
-  "lien-double": (schema) => {
-    cabler(schema, pareFeuDe(schema) as Equipement, coeurDe(schema) as Equipement, "Second lien, à agréger au premier (LACP)");
-  },
-  ids: (schema) => {
-    const coeur = coeurDe(schema) as Equipement;
-    const sonde = prevu(schema, "equipement-reseau", "IDS", { x: coeur.position.x - ECART, y: coeur.position.y }, coeur, "Détection d'intrusion (IDS)");
-    cabler(schema, coeur, sonde, "Port miroir : copie du trafic");
-  },
+  "lien-double": (schema) => [
+    { op: "doubler-lien", entre: [(pareFeuDe(schema) as Equipement).id, (coeurDe(schema) as Equipement).id], nom: "", role: "", description: "Second lien, à agréger au premier (LACP)" },
+  ],
+  ids: (schema) => [
+    {
+      op: "ajouter",
+      type: "equipement-reseau",
+      nom: "IDS",
+      role: "Détection d'intrusion (IDS)",
+      relieA: [(coeurDe(schema) as Equipement).id],
+      description: "Port miroir : copie du trafic",
+      indice: { genre: "cote", sens: -1, pas: 1 },
+    },
+  ],
   ips: (schema) => {
     const [coeur, fw] = [coeurDe(schema) as Equipement, pareFeuDe(schema)];
-    const amont = fw ? liensDe(schema, fw.id).find((l) => voisinDe(l, fw.id) === coeur.id) : undefined;
-    const pres = fw ?? coeur;
-    const ips = prevu(schema, "equipement-reseau", "IPS", fw ? milieu(fw.position, coeur.position) : { x: coeur.position.x - ECART, y: coeur.position.y }, pres, "Prévention d'intrusion (IPS), en coupure");
-    if (amont) enCoupure(schema, amont, coeur, ips, "Trafic filtré vers le cœur");
-    else cabler(schema, ips, coeur, "En coupure devant le cœur");
+    const role = "Prévention d'intrusion (IPS), en coupure";
+    if (fw && liensDe(schema, fw.id).some((l) => voisinDe(l, fw.id) === coeur.id)) {
+      return [{ op: "inserer", type: "equipement-reseau", nom: "IPS", role, entre: [fw.id, coeur.id], amont: fw.id, description: "Trafic filtré vers le cœur", sansContournement: true }];
+    }
+    return [{ op: "ajouter", type: "equipement-reseau", nom: "IPS", role, relieA: [coeur.id], description: "En coupure devant le cœur", indice: { genre: "cote", sens: -1, pas: 1 } }];
   },
   "pare-feu-ha": (schema) => {
     const fw = pareFeuDe(schema) as Equipement;
-    const voisins = [...new Set(liensDe(schema, fw.id).map((l) => voisinDe(l, fw.id)))];
-    const second = prevu(schema, "pare-feu", `${fw.nom}-2`, { x: fw.position.x + ECART, y: fw.position.y }, fw, "Second pare-feu, haute disponibilité");
-    relier(schema, { genre: "haute-disponibilite", de: fw.id, vers: second.id, statut: "prevu", nom: "Actif / passif" });
-    for (const id of voisins) cabler(schema, second, equipementDe(schema, id) as Equipement, "Lien doublé");
+    return [{ op: "doubler", quoi: fw.id, nom: `${fw.nom}-2`, role: "Second pare-feu, haute disponibilité", mode: "Actif / passif", paire: true }];
   },
   "annuaire-double": (schema) => {
     const premier = annuaireSeul(schema) as Equipement;
     const clients = [...new Set(schema.relations.filter((r) => r.genre === "authentification" && r.vers === premier.id).map((r) => r.de))];
-    const voisin = equipementDe(schema, liensDe(schema, premier.id).map((l) => voisinDe(l, premier.id))[0] ?? "");
-    const second = prevu(schema, premier.type, `${premier.nom}-2`, { x: premier.position.x + ECART, y: premier.position.y }, premier, "Second serveur d'authentification");
-    relier(schema, { genre: "haute-disponibilite", de: premier.id, vers: second.id, statut: "prevu", nom: "Annuaire répliqué" });
-    if (voisin) cabler(schema, second, voisin, "Lien du second annuaire");
-    for (const client of clients) relier(schema, { genre: "authentification", de: client, vers: second.id, statut: "prevu" });
+    const voisin = liensDe(schema, premier.id).map((l) => voisinDe(l, premier.id))[0];
+    return [
+      {
+        op: "doubler",
+        quoi: premier.id,
+        nom: `${premier.nom}-2`,
+        role: "Second serveur d'authentification",
+        mode: "Annuaire répliqué",
+        voisins: voisin ? [voisin] : [],
+        relations: clients.map((de) => ({ genre: "authentification" as const, de })),
+        paire: true,
+      },
+    ];
   },
   "coeur-double": (schema) => {
     const coeur = coeurDe(schema) as Equipement;
     const voisins = [...new Set(liensDe(schema, coeur.id).map((l) => voisinDe(l, coeur.id)))]
       .map((id) => equipementDe(schema, id) as Equipement)
       .filter((e) => estReseau(e) && !/\bids\b/i.test(e.nom));
-    const second = prevu(schema, coeur.type, `${coeur.nom}-2`, { x: coeur.position.x + ECART, y: coeur.position.y }, coeur, "Second cœur");
-    relier(schema, { genre: "haute-disponibilite", de: coeur.id, vers: second.id, statut: "prevu", nom: "Cœurs redondants" });
-    cabler(schema, coeur, second, "Lien entre les deux cœurs");
-    for (const e of voisins) cabler(schema, second, e, "Lien doublé");
+    return [{ op: "doubler", quoi: coeur.id, nom: `${coeur.nom}-2`, role: "Second cœur", mode: "Cœurs redondants", voisins: voisins.map((e) => e.id), entreEux: "Lien entre les deux cœurs", paire: true }];
   },
 };
 
-// --- Proposer, vérifier, créer ----------------------------------------------------------------------------------------
+/** Auquel des douze ajouts une opération de l'assistant revient, si elle revient à l'un d'eux. */
+function genreDe(schema: Schema, o: Operation): GenreAjout | null {
+  const dit = "nom" in o ? `${o.nom} ${"role" in o ? o.role : ""}` : "";
+  switch (o.op) {
+    case "ajouter":
+    case "inserer":
+      if (o.type === "pare-feu") return "pare-feu";
+      if (/\bips\b/i.test(dit)) return "ips";
+      if (/\bids\b/i.test(dit)) return "ids";
+      return o.op === "ajouter" && /bastion/i.test(dit) ? "bastion" : null;
+    case "zone":
+      return /dmz/i.test(o.nom) ? "dmz" : null;
+    case "vlan":
+      return /invit|guest|visiteur/i.test(o.nom) ? "vlan-invites" : /gestion|admin|management|mgmt/i.test(o.nom) ? "vlan-gestion" : null;
+    case "doubler": {
+      const original = equipementDe(schema, o.quoi) as Equipement;
+      if (original.type === "pare-feu") return "pare-feu-ha";
+      if (original.id === coeurDe(schema)?.id) return "coeur-double";
+      return original.id === annuaireSeul(schema)?.id ? "annuaire-double" : null;
+    }
+    case "doubler-lien": {
+      const [a, b] = o.entre.map((id) => equipementDe(schema, id) as Equipement) as [Equipement, Equipement];
+      if (estExterieur(a) !== estExterieur(b)) return "wan-double";
+      return [pareFeuDe(schema)?.id, coeurDe(schema)?.id].every((id) => id === a.id || id === b.id) ? "lien-double" : null;
+    }
+    case "relier":
+      return null;
+  }
+}
 
+/** Ce dont un ajout a besoin pour se dessiner, s'il n'est pas déjà sur le schéma. */
+const REQUIERT: Partial<Record<GenreAjout, GenreAjout>> = { dmz: "pare-feu", bastion: "pare-feu", "lien-double": "pare-feu", "pare-feu-ha": "pare-feu" };
+
+// --- Proposer, vérifier, dessiner -------------------------------------------------------------------------------------
+
+/** Ce qu'on demande de dessiner : un des douze ajouts, ou une opération de l'assistant. */
+type Demande = { genre: GenreAjout | null; proposee?: OperationProposee };
+type Fait = { cle: string; genre: GenreAjout | null; proposee?: OperationProposee };
 /** Ce qu'un dessin a fait au schéma : ce qui est nouveau, par ajout, et les câbles existants qu'il a rebranchés. */
-type Suivi = { nouveaux: Map<string, GenreAjout>; rebranches: Set<string> };
+type Suivi = { nouveaux: Map<string, string>; rebranches: Set<string> };
 
 const boutsDe = (l: Lien) => `${l.a.equipement}/${l.a.interface}|${l.b.equipement}/${l.b.interface}`;
 const idsDe = (schema: Schema) => [...schema.equipements, ...schema.liens, ...schema.groupes, ...schema.relations, ...schema.vlans].map((x) => x.id);
+const RAISON_MAX = 240;
+const propre = (texte: unknown, max: number) => (typeof texte === "string" ? texte.replace(/\s+/g, " ").trim().slice(0, max) : "");
+const cleLibre = (p: OperationProposee) => `libre:${propre(p.op, 12)}:${(propre(p.nom, 40) || propre(p.quoi, 40) || (p.entre ?? []).map((n) => propre(n, 40)).join("+")).toLowerCase()}`;
 
-/** Dessine les ajouts possibles parmi `genres`, dans l'ordre, sur ce schéma ; rend ceux qui ont été dessinés. */
-function dessiner(schema: Schema, genres: readonly GenreAjout[], suivi?: Suivi): GenreAjout[] {
-  const faits: GenreAjout[] = [];
-  for (const genre of ORDRE) {
-    if (!genres.includes(genre) || !utile(schema, genre)) continue;
-    // La prévention en coupure remplace la sonde : jamais les deux.
-    if (genre === "ids" && genres.includes("ips")) continue;
+/**
+ * Dessine sur ce schéma ce qui peut l'être parmi `demandes` : les douze ajouts dans leur ordre, les opérations de
+ * l'assistant dans le sien. Rend ce qui a été dessiné, et ce qui a été refusé avec sa raison. `sauf` : les clés de ce
+ * qu'on ne veut pas ; ce qui en dépendait n'est alors pas dessiné non plus.
+ */
+function dessiner(schema: Schema, demandes: readonly Demande[], sauf: readonly string[] = [], suivi?: Suivi): { faits: Fait[]; refus: NonRetenu[] } {
+  const chantier: Chantier = { nouveaux: new Set() };
+  const [faits, refus]: [Fait[], NonRetenu[]] = [[], []];
+  const ordonnees = demandes.some((d) => d.proposee) ? demandes : ORDRE.flatMap((g) => demandes.filter((d) => d.genre === g));
+  for (const d of ordonnees) {
+    let [genre, operations]: [GenreAjout | null, Operation[]] = [d.genre, []];
+    if (d.proposee) {
+      const refuser = (raison: string) => refus.push({ titre: titreDeLOperation(d.proposee as OperationProposee), raison });
+      const o = verifier(schema, d.proposee);
+      if (estUnRefus(o)) {
+        refuser(o.refus);
+        continue;
+      }
+      genre = genreDe(schema, o);
+      if (genre && !utile(schema, genre)) {
+        const requis = REQUIERT[genre];
+        refuser(requis && !pareFeuDe(schema) ? "Il lui faut d'abord un pare-feu." : "Le schéma l'a déjà.");
+        continue;
+      }
+      if (o.op === "vlan" && genre) o.numero = genre === "vlan-invites" ? 90 : 99;
+      operations = [o];
+    } else if (!genre || !utile(schema, genre) || (genre === "ids" && demandes.some((x) => x.genre === "ips"))) {
+      // La prévention en coupure remplace la sonde : jamais les deux.
+      continue;
+    }
+    const cle = genre ?? cleLibre(d.proposee as OperationProposee);
+    if (faits.some((f) => f.cle === cle)) {
+      refus.push({ titre: titreDeLOperation(d.proposee as OperationProposee), raison: "Proposé deux fois." });
+      continue;
+    }
+    if (sauf.includes(cle)) continue;
+    if (!d.proposee) operations = OPERATIONS_DE[genre as GenreAjout](schema);
     const connus = new Set(idsDe(schema));
     const bouts = new Map(schema.liens.map((l) => [l.id, boutsDe(l)]));
-    DESSINS[genre](schema);
-    faits.push(genre);
+    for (const o of operations) executer(schema, o, chantier);
+    faits.push({ cle, genre, ...(d.proposee ? { proposee: d.proposee } : {}) });
     if (!suivi) continue;
-    for (const id of idsDe(schema)) if (!connus.has(id)) suivi.nouveaux.set(id, genre);
+    for (const id of idsDe(schema)) if (!connus.has(id)) suivi.nouveaux.set(id, cle);
     for (const l of schema.liens) if (bouts.has(l.id) && bouts.get(l.id) !== boutsDe(l) && !suivi.nouveaux.has(l.id)) suivi.rebranches.add(l.id);
   }
-  return faits;
+  return { faits, refus };
 }
 
 const copieDe = (schema: Schema): Schema => lireSchema(ecrireSchema(schema)).schema;
 
+const ajoutDe = (f: Fait): Ajout => ({
+  cle: f.cle,
+  genre: f.genre,
+  titre: f.genre ? TEXTES[f.genre].titre : titreDeLOperation(f.proposee as OperationProposee),
+  raison: propre(f.proposee?.raison, RAISON_MAX) || (f.genre ? TEXTES[f.genre].raison : ""),
+  pourquoi: f.genre ? POURQUOI[f.genre] : null,
+  libre: f.genre === null,
+  ...(f.proposee ? { proposee: f.proposee } : {}),
+});
+
+/** Ceux des douze ajouts qui manquent à ce schéma, parmi `genres` : par les règles de l'application. */
+export function ajoutsChoisis(schema: Schema, genres: readonly GenreAjout[], sauf: readonly string[] = []): Ajout[] {
+  return dessiner(copieDe(schema), genres.map((genre) => ({ genre })), sauf).faits.map(ajoutDe);
+}
+
 /** Les ajouts d'un niveau pour ce schéma, par les règles de l'application : seuls ceux qui lui manquent. */
 export function ajoutsParRegles(schema: Schema, niveau: NiveauDeSecurite, sauf: readonly string[] = []): Ajout[] {
-  return dessiner(copieDe(schema), PAR_NIVEAU[niveau].filter((g) => !sauf.includes(g))).map((genre) => ({ genre, ...TEXTES[genre], pourquoi: POURQUOI[genre] }));
+  return ajoutsChoisis(schema, PAR_NIVEAU[niveau], sauf);
 }
-
-/** Ce que l'assistant a rendu pour un niveau : des genres de la liste, chacun avec sa raison. */
-export type AjoutPropose = { genre: string; raison: string };
-
-const RAISON_MAX = 240;
 
 /**
- * La liste de l'assistant, vérifiée : seuls les genres connus et utiles à ce schéma restent, une fois chacun, dans
- * l'ordre où ils se dessinent ; sa raison est gardée (bornée), sinon celle de l'application.
+ * L'intention de l'assistant pour un niveau, vérifiée contre le schéma : ce qui se dessine devient un ajout, ce qui ne
+ * tient pas est rendu à part, avec sa raison. Au-delà de douze opérations, la suite n'est pas lue.
  */
-export function ajoutsVerifies(schema: Schema, proposes: readonly AjoutPropose[], sauf: readonly string[] = []): Ajout[] {
-  const raisons = new Map<GenreAjout, string>();
-  for (const p of proposes) {
-    const genre = ORDRE.find((g) => g === p.genre);
-    if (genre && !sauf.includes(genre) && !raisons.has(genre)) raisons.set(genre, p.raison.trim().slice(0, RAISON_MAX));
-  }
-  return dessiner(copieDe(schema), [...raisons.keys()]).map((genre) => ({
-    genre,
-    titre: TEXTES[genre].titre,
-    raison: raisons.get(genre) || TEXTES[genre].raison,
-    pourquoi: POURQUOI[genre],
-  }));
+export function ajoutsDeLAssistant(schema: Schema, proposees: readonly OperationProposee[], sauf: readonly string[] = []): { ajouts: Ajout[]; nonRetenus: NonRetenu[] } {
+  const lues = proposees.slice(0, OPERATIONS_MAX);
+  const { faits, refus } = dessiner(copieDe(schema), lues.map((proposee) => ({ genre: null, proposee })), sauf);
+  const deTrop = proposees.length - lues.length;
+  if (deTrop > 0) refus.push({ titre: `${deTrop} opération${deTrop > 1 ? "s" : ""} de plus`, raison: `Au-delà de ${OPERATIONS_MAX}, elles ne sont pas lues.` });
+  return { ajouts: faits.map(ajoutDe), nonRetenus: refus };
 }
 
-// --- La prévisualisation sur le plan (51C) ----------------------------------------------------------------------------
+// --- La prévisualisation sur le plan (51C, 55) ------------------------------------------------------------------------
 
 /** Comment un élément du calque se montre : ajouté (pointillés verts) ou câble existant rebranché (pointillés gris). */
 export type MarqueApercu = "ajout" | "rebranche";
@@ -488,40 +483,66 @@ export type Apercu = {
   cartes: CarteAjout[];
   /** Le plan a dû descendre pour faire place à un ajout. */
   descendu: boolean;
+  /** Les équipements qui étaient là et qui changent de place, avec leur ancienne place (55B, M1). */
+  deplaces: Map<string, Point>;
 };
 
-/** Ce dont un ajout a besoin pour se dessiner, s'il n'est pas déjà sur le schéma. */
-const REQUIERT: Partial<Record<GenreAjout, GenreAjout>> = { dmz: "pare-feu", bastion: "pare-feu", "lien-double": "pare-feu", "pare-feu-ha": "pare-feu" };
+/** Ce qu'on fait de plus que dessiner : ranger toute la page, seulement si c'est demandé (55B, P1). */
+export type FaconDAppliquer = { ranger?: boolean; page?: string | undefined };
+
+/** Range toute une page comme le ferait « Réorganiser », les places seulement. */
+function rangerLaPage(schema: Schema, page: string | undefined): void {
+  const rangee = reorganiser(schema, page);
+  if (!rangee) return;
+  for (const e of schema.equipements) {
+    const place = rangee.places.get(e.id);
+    if (place && !e.verrou) e.position = { x: place.x, y: place.y };
+  }
+}
+
+const demandesDe = (ajouts: readonly Ajout[]): Demande[] => ajouts.map((a) => ({ genre: a.proposee ? null : a.genre, ...(a.proposee ? { proposee: a.proposee } : {}) }));
 
 /** Le calque de prévisualisation : les ajouts dessinés sur une copie, et ce qui les distingue du schéma. */
-export function apercuDe(schema: Schema, ajouts: readonly Ajout[]): Apercu {
+export function apercuDe(schema: Schema, ajouts: readonly Ajout[], facon: FaconDAppliquer = {}): Apercu {
   const copie = copieDe(schema);
   // La copie relue n'a pas d'identifiant de moins : c'est le même schéma, que le plan montre à la place de l'autre.
   const suivi: Suivi = { nouveaux: new Map(), rebranches: new Set() };
-  const avant = new Map(schema.equipements.map((e) => [e.id, e.position.y]));
-  const faits = dessiner(copie, ajouts.map((a) => a.genre), suivi);
+  const avant = new Map(schema.equipements.map((e) => [e.id, { x: e.position.x, y: e.position.y }]));
+  const { faits } = dessiner(copie, demandesDe(ajouts), [], suivi);
+  const descendu = copie.equipements.some((e) => avant.has(e.id) && avant.get(e.id)?.y !== e.position.y);
+  if (facon.ranger) rangerLaPage(copie, facon.page);
   const marques = new Map<string, MarqueApercu>();
   for (const id of suivi.nouveaux.keys()) marques.set(id, "ajout");
   for (const id of suivi.rebranches) marques.set(id, "rebranche");
   let numero = 0;
-  const cartes = ajouts
-    .filter((a) => faits.includes(a.genre))
-    .map((a): CarteAjout => {
-      const siens = [...suivi.nouveaux].filter(([, g]) => g === a.genre).map(([id]) => id);
-      const ancre = copie.equipements.find((e) => siens.includes(e.id))?.id ?? copie.liens.find((l) => siens.includes(l.id))?.id;
-      const requis = REQUIERT[a.genre];
-      const avec = requis && faits.includes(requis) ? [requis] : [];
-      return ancre ? { ...a, numero: ++numero, ancre, avec } : { ...a, avec };
-    });
-  const descendu = copie.equipements.some((e) => avant.has(e.id) && avant.get(e.id) !== e.position.y);
-  return { schema: copie, marques, cartes, descendu };
+  const cartes = faits.flatMap((f): CarteAjout[] => {
+    const a = ajouts.find((x) => x.cle === f.cle);
+    if (!a) return [];
+    const siens = [...suivi.nouveaux].filter(([, cle]) => cle === f.cle).map(([id]) => id);
+    const ancre = copie.equipements.find((e) => siens.includes(e.id))?.id ?? copie.liens.find((l) => siens.includes(l.id))?.id;
+    const requis = a.genre && !a.proposee ? REQUIERT[a.genre] : undefined;
+    const avec = requis && faits.some((x) => x.cle === requis) ? [requis] : [];
+    return [ancre ? { ...a, numero: ++numero, ancre, avec } : { ...a, avec }];
+  });
+  const deplaces = new Map<string, Point>();
+  for (const e of copie.equipements) {
+    const ancienne = avant.get(e.id);
+    if (ancienne && (Math.abs(ancienne.x - e.position.x) > 1 || Math.abs(ancienne.y - e.position.y) > 1)) deplaces.set(e.id, ancienne);
+  }
+  return { schema: copie, marques, cartes, descendu, deplaces };
 }
 
-/** Écrit des ajouts sur le schéma lui-même, ceux dont ils ont besoin compris ; rend ceux qui ont été dessinés. */
-export function appliquerAjouts(schema: Schema, genres: readonly GenreAjout[]): GenreAjout[] {
-  const voulus = new Set<GenreAjout>(genres);
-  for (const g of genres) if (REQUIERT[g]) voulus.add(REQUIERT[g] as GenreAjout);
-  return dessiner(schema, [...voulus]);
+/**
+ * Écrit des ajouts sur le schéma lui-même ; un des douze, donné par son seul genre, emmène celui dont il a besoin. Rend
+ * les clés de ceux qui ont été dessinés.
+ */
+export function appliquerAjouts(schema: Schema, quoi: readonly (GenreAjout | Ajout)[], facon: FaconDAppliquer = {}): string[] {
+  const ajouts = quoi.filter((x): x is Ajout => typeof x !== "string");
+  const voulus = new Set<GenreAjout>(quoi.filter((x): x is GenreAjout => typeof x === "string"));
+  for (const g of [...voulus]) if (REQUIERT[g]) voulus.add(REQUIERT[g] as GenreAjout);
+  const { faits } = dessiner(schema, [...demandesDe(ajouts), ...[...voulus].map((genre) => ({ genre }))]);
+  if (facon.ranger) rangerLaPage(schema, facon.page);
+  return faits.map((f) => f.cle);
 }
 
 export type CopieSecurisee = { schema: Schema; equipements: number; liens: number };
@@ -533,11 +554,8 @@ export type CopieSecurisee = { schema: Schema; equipements: number; liens: numbe
 export function copieSecurisee(schema: Schema, niveau: NiveauDeSecurite, ajouts: readonly Ajout[]): CopieSecurisee {
   const copie = copieDe(schema);
   const [equipements, liens] = [copie.equipements.length, copie.liens.length];
-  dessiner(copie, ajouts.map((a) => a.genre));
+  dessiner(copie, demandesDe(ajouts));
   copie.id = "";
   copie.titre = `${schema.titre || "Schéma"} · ${nomDuNiveau(niveau)}`;
   return { schema: copie, equipements: copie.equipements.length - equipements, liens: copie.liens.length - liens };
 }
-
-/** Ce que l'assistant doit savoir de la liste : les genres permis, en clair. */
-export const GENRES_PERMIS: { genre: GenreAjout; titre: string }[] = ORDRE.map((genre) => ({ genre, titre: TEXTES[genre].titre }));

@@ -1,5 +1,9 @@
 using System.IO;
+using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Windows;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
 using System.Windows.Threading;
 using KyfRev.Application;
 using KyfRev.Application.Model;
@@ -77,11 +81,18 @@ internal sealed class FakeChrome : IWindowChrome
 /// <summary>Une coquille assemblée comme dans l'application, avec des préférences de Windows simulées.</summary>
 internal sealed class TestShell
 {
-    public TestShell(bool dark = false)
+    /// <summary>La coquille, en clair tant que rien ne demande le sombre.</summary>
+    /// <param name="dark">« Sombre » est choisi, comme dans les Paramètres : c'est ce thème-là que l'essai regarde.</param>
+    /// <param name="darkWindows">Windows est en sombre ; sans autre choix, kyfRev est « comme Windows ».</param>
+    public TestShell(bool dark = false, bool darkWindows = false)
     {
-        System = new FakeAppearance { PrefersDarkTheme = dark };
+        System = new FakeAppearance { PrefersDarkTheme = darkWindows };
         Design = new DesignResources(ThemeKind.Light, reducedMotion: false);
         Appearance = new AppearanceController(Design, System, Chrome);
+        if (dark)
+        {
+            Appearance.Preference = ThemePreference.Dark;
+        }
         Gallery = new GalleryPageViewModel(Appearance);
         Shell = new ShellViewModel(CorePages.All(), Appearance, Gallery);
     }
@@ -100,6 +111,38 @@ internal sealed class TestShell
 
     /// <summary>Exécute ce qui attend sur le fil de l'interface.</summary>
     public static void Flush() => Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.ApplicationIdle, () => { });
+}
+
+/// <summary>
+/// Un bouton sous la souris, ou enfoncé, sans toucher à la vraie souris : c'est son style qui répond, comme à l'écran, et l'essai
+/// lit les couleurs qu'il donne.
+/// </summary>
+internal static class ButtonStates
+{
+    private static readonly DependencyPropertyKey MouseOver = (DependencyPropertyKey)typeof(UIElement).GetField("IsMouseOverPropertyKey", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
+    private static readonly MethodInfo SetIsPressed = typeof(ButtonBase).GetMethod("SetIsPressed", BindingFlags.Instance | BindingFlags.NonPublic)!;
+
+    public static void Hover(ButtonBase button, bool over = true)
+    {
+        button.SetValue(MouseOver, over);
+        TestShell.Flush();
+    }
+
+    public static void Press(ButtonBase button, bool pressed = true)
+    {
+        SetIsPressed.Invoke(button, [pressed]);
+        TestShell.Flush();
+    }
+
+    /// <summary>Le contraste de ce texte sur le fond de ce bouton ; sur celui de la page quand le bouton n'a pas de fond.</summary>
+    public static double Contrast(ButtonBase button, Brush text)
+    {
+        var ground = button.Background is SolidColorBrush { Color.A: byte.MaxValue } own ? own : (SolidColorBrush)button.FindResource("Kyf.Brush.Background");
+        return Token(text).ContrastWith(Token(ground));
+    }
+
+    /// <summary>La couleur d'un pinceau uni, en jeton.</summary>
+    public static TokenColor Token(Brush brush) => ((SolidColorBrush)brush).Color is var color ? new TokenColor(color.A, color.R, color.G, color.B) : default;
 }
 
 /// <summary>Racine du dépôt : le dossier qui contient la solution.</summary>

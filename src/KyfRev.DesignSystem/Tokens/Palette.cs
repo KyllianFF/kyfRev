@@ -91,6 +91,9 @@ public static class Palette
     /// <summary>Les nombres d'un bloc de code, sur fond sombre.</summary>
     public static TokenColor CodeNumberDark { get; } = TokenColor.FromHex("#8fbce8");
 
+    /// <summary>Les nombres d'un bloc de code en « Ardoise » : un turquoise, les mots-clés y étant déjà bleus.</summary>
+    public static TokenColor CodeNumberSlate { get; } = TokenColor.FromHex("#5fd3c4");
+
     /// <summary>Les noms de fonction d'un bloc de code, sur fond clair.</summary>
     public static TokenColor CodeTitleLight { get; } = TokenColor.FromHex("#6a3f9e");
 
@@ -99,7 +102,8 @@ public static class Palette
 
     /// <summary>
     /// Les thèmes de tableau, en clair puis en sombre : fond et texte de l'en-tête, bande, traits. L'en-tête tient le
-    /// contraste d'un texte ; la bande aussi, sous le texte du thème.
+    /// contraste d'un texte ; la bande aussi, sous le texte du thème. « Encre » est fait des neutres du thème : il a ses
+    /// couleurs en « Ardoise », là où l'ivoire et le brun de « Sombre » détonnent.
     /// </summary>
     public static ImmutableArray<TableColors> TableThemes { get; } =
     [
@@ -107,7 +111,7 @@ public static class Palette
         new("Amber", new("#93540f", "#ffffff", "#fbf3e6", "#f0d3a8"), new("#eba458", "#1d1a14", "#30291e", "#5c4426")),
         new("Slate", new("#1f5f99", "#ffffff", "#ecf2f8", "#c9d8e8"), new("#8fbce8", "#12202e", "#232a31", "#37495b")),
         new("Plum", new("#6a3f9e", "#ffffff", "#f4eefa", "#ddd0ec"), new("#c4a8ea", "#1e1430", "#2b2533", "#4a3d5c")),
-        new("Ink", new("#1d2822", "#ffffff", "#e3e8e0", "#1d2822"), new("#efe9dc", "#191714", "#2e2a24", "#efe9dc")),
+        new("Ink", new("#1d2822", "#ffffff", "#e3e8e0", "#1d2822"), new("#efe9dc", "#191714", "#2e2a24", "#efe9dc"), new("#e6e9ef", "#0f1115", "#1e222b", "#e6e9ef")),
     ];
 
     /// <summary>Neutres et couleurs fonctionnelles du thème clair, « Jour ».</summary>
@@ -150,7 +154,8 @@ public static class Palette
 
     /// <summary>
     /// Neutres et couleurs fonctionnelles du thème « Ardoise » (planche 53A) : un sombre neutre, tirant sur le bleu.
-    /// L'émeraude dit « prévu » et « réussi », l'ambre avertit, le corail alerte. Le contour des contrôles est plus clair
+    /// L'émeraude dit « prévu » et « réussi », l'ambre avertit, le corail alerte (assez clair pour se lire sur un bouton
+    /// survolé ou enfoncé). Le contour des contrôles est plus clair
     /// que le filet de la planche (#262b36), qui ne se voit pas comme bord de champ.
     /// </summary>
     public static ThemeNeutrals Slate { get; } = new(
@@ -163,7 +168,7 @@ public static class Palette
         Text: TokenColor.FromHex("#e6e9ef"),
         TextSecondary: TokenColor.FromHex("#a3acba"),
         OnPrimary: TokenColor.FromHex("#0f1115"),
-        Critical: TokenColor.FromHex("#ef4444"),
+        Critical: TokenColor.FromHex("#f87171"),
         CriticalBackground: TokenColor.FromHex("#281416"),
         Warning: TokenColor.FromHex("#f59e0b"),
         WarningBackground: TokenColor.FromHex("#33280f"),
@@ -189,7 +194,8 @@ public sealed record TableShades(TokenColor Header, TokenColor HeaderText, Token
 /// <param name="Name">Son nom.</param>
 /// <param name="Light">En thème clair.</param>
 /// <param name="Dark">En thème sombre.</param>
-public sealed record TableColors(string Name, TableShades Light, TableShades Dark);
+/// <param name="Slate">En « Ardoise » ; rien quand ce sont celles du thème sombre.</param>
+public sealed record TableColors(string Name, TableShades Light, TableShades Dark, TableShades? Slate = null);
 
 /// <summary>Une gamme de dix nuances, de 50 (la plus claire) à 900 (la plus foncée).</summary>
 public sealed class ColorRamp

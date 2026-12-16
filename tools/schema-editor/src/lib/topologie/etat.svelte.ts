@@ -10,7 +10,7 @@ import { api, messageErreur } from "../api";
 import type { EtatFin } from "../fin";
 import { diagnostiquer } from "./diagnostic";
 import { ecrireSchema, erreursStructurelles, lireSchema } from "./format";
-import type { Extremite, IdVue, Schema, Support } from "./modele";
+import type { Extremite, IdVue, Point, Schema, Support } from "./modele";
 import { schemaVide } from "./modele";
 import { avecEnsembles, degrouper, ensemblesDe, groupables, grouper, Refus } from "./operations";
 import {
@@ -94,7 +94,7 @@ export class EditeurSchema {
    * La prévisualisation de « Sécuriser » (51C) : le schéma tel qu'il serait avec les ajouts, que le plan montre à la place
    * du schéma sans que rien soit écrit, et ce qui s'y distingue. Tant qu'elle est là, le plan ne se modifie pas.
    */
-  apercu = $state.raw<{ schema: Schema; marques: ReadonlyMap<string, "ajout" | "rebranche"> } | null>(null);
+  apercu = $state.raw<{ schema: Schema; marques: ReadonlyMap<string, "ajout" | "rebranche">; deplaces?: ReadonlyMap<string, Point> } | null>(null);
 
   /**
    * Une copie en mémoire (34B, 34C) : elle ne s'enregistre jamais. Figée pour un dépannage ; modifiable pour refaire un schéma

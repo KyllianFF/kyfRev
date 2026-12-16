@@ -29,7 +29,7 @@ public static class ContrastRequirements
     /// <summary>Les paires exigées.</summary>
     public static ImmutableArray<ContrastRequirement> All { get; } =
     [
-        .. Over([ColorRole.Text, ColorRole.TextSecondary, ColorRole.Link], Grounds, Text),
+        .. Over([ColorRole.Text, ColorRole.TextSecondary, ColorRole.Link, ColorRole.PrimaryText, ColorRole.Critical], Grounds, Text),
         .. Over([ColorRole.Text], [ColorRole.CriticalBackground, ColorRole.WarningBackground, ColorRole.SuccessBackground, ColorRole.InfoBackground], Text),
         .. Over([ColorRole.OnPrimary], [ColorRole.Primary, ColorRole.PrimaryHover, ColorRole.PrimaryPressed], Text),
         new(ColorRole.PillSheetText, ColorRole.PillSheetBackground, Text),
@@ -54,12 +54,36 @@ public static class ContrastRequirements
         new(ColorRole.Warning, ColorRole.WarningBackground, Text),
         new(ColorRole.Success, ColorRole.SuccessBackground, Text),
         new(ColorRole.Info, ColorRole.InfoBackground, Text),
-        .. Over([ColorRole.Critical, ColorRole.Warning, ColorRole.Success], [ColorRole.Background, ColorRole.Surface], Text),
+        .. Over([ColorRole.Warning, ColorRole.Success], [ColorRole.Background, ColorRole.Surface], Text),
         .. Over([ColorRole.CodeKeyword, ColorRole.CodeString, ColorRole.CodeNumber, ColorRole.CodeTitle], [ColorRole.SurfaceAlt], Text),
         .. Over(
             [ColorRole.ControlBorder, ColorRole.Focus, ColorRole.Primary, ColorRole.MarkerSheet, ColorRole.MarkerPassage, ColorRole.MarkerReminder],
             Grounds,
             Graphic),
+    ];
+
+    /// <summary>
+    /// Les paires tenues dans les thèmes de kyfRev (clair, sombre, ardoise), mais pas en contraste élevé : le bouton de ce qui ne
+    /// s'annule pas, enfoncé, dont le fond est celui des séparateurs ; « Fermer », qui rougit sous la souris ; le titre d'une
+    /// tuile choisie.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Défaut connu du contraste élevé, à corriger : <see cref="ColorRole.Critical"/> et <see cref="ColorRole.Divider"/> y sont la
+    /// même couleur de Windows (<see cref="SystemColor.WindowText"/>), <see cref="ColorRole.PrimaryText"/> et
+    /// <see cref="ColorRole.NavigationActiveBackground"/> aussi (<see cref="SystemColor.Highlight"/>). Le contraste y est de 1:1 :
+    /// ce texte ne se voit pas. Une fois le défaut corrigé, ces deux paires rejoignent <see cref="All"/>.
+    /// </para>
+    /// <para>
+    /// « Fermer » y écrit <see cref="SystemColor.HighlightText"/> sur <see cref="SystemColor.WindowText"/> : deux couleurs
+    /// différentes, mais une paire que Windows ne garantit pas.
+    /// </para>
+    /// </remarks>
+    public static ImmutableArray<ContrastRequirement> OwnThemes { get; } =
+    [
+        new(ColorRole.Critical, ColorRole.Divider, Text),
+        new(ColorRole.OnPrimary, ColorRole.Critical, Text),
+        new(ColorRole.PrimaryText, ColorRole.NavigationActiveBackground, Text),
     ];
 
     private static IEnumerable<ContrastRequirement> Over(ColorRole[] foregrounds, ColorRole[] backgrounds, double minimum) =>

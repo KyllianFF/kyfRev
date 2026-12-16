@@ -101,6 +101,7 @@ public sealed partial class SchemasPageViewModel : ObservableObject, ILeaving, I
     {
         // Un îlot fermé en pleine présentation ne dira plus de la quitter : la fenêtre revient d'elle-même.
         Present?.Invoke(false);
+        Editing?.Invoke(false);
         Island?.Dispose();
         Island = null;
     }
@@ -171,6 +172,7 @@ public sealed partial class SchemasPageViewModel : ObservableObject, ILeaving, I
         OpenSheetAt = (sheet, start, end) => _opener.OpenSheetAt(sheet, start, end),
         PickImage = () => PickImageFile(),
         Present = Present,
+        Editing = Editing,
         Assistant = Assistant,
     };
 
@@ -198,6 +200,12 @@ public sealed partial class SchemasPageViewModel : ObservableObject, ILeaving, I
     /// elle était. Rien : le schéma se présente dans la fenêtre telle qu'elle est.
     /// </summary>
     public Action<bool>? Present { get; init; }
+
+    /// <summary>
+    /// L'éditeur ouvert ou fermé (rangée 54, N1) : la fenêtre replie son menu pendant qu'un schéma se modifie, puis le rend.
+    /// Rien : la fenêtre ne change pas.
+    /// </summary>
+    public Action<bool>? Editing { get; init; }
 
     /// <summary>Dit si le coffre ouvert est chiffré : l'îlot prévient alors que ce qui sort d'un schéma est en clair. Rien : il ne prévient pas.</summary>
     public Func<bool>? IsEncrypted { get; init; }
@@ -245,6 +253,7 @@ public sealed partial class SchemasPageViewModel : ObservableObject, ILeaving, I
     private void EditorClosed()
     {
         Present?.Invoke(false);
+        Editing?.Invoke(false);
         var (back, outcome, recall) = (_back, _memoryOutcome, _memoryRecall);
         (_back, _memoryOutcome, _memoryRecall) = (null, null, null);
         back?.Invoke();

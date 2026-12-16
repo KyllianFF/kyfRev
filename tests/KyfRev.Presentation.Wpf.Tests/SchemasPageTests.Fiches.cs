@@ -60,7 +60,7 @@ public sealed partial class SchemasPageTests
             UiThread.Until(() => opener.Opened.Contains(sheet));
 
             // « Plus » › « Marquer dans les fiches… » : le réglage du schéma, VLAN non par défaut.
-            Script("[...document.querySelectorAll('button')].find((b) => b.innerText.trim() === 'Plus').click()");
+            Script("document.querySelector('.ancre.plus > button').click()");
             Script("[...document.querySelectorAll('[role=menuitem]')].find((b) => b.innerText.includes('Marquer dans les fiches')).click()");
             WaitFor("document.querySelector('.dialogue-marquage[open]') !== null");
             Assert.AreEqual("true", Script("[...document.querySelectorAll('.dialogue-marquage input[type=checkbox]')].map((c) => c.checked).join() === 'true,true,false'"), "noms et adresses, VLAN non");

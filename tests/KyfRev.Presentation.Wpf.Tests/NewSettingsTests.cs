@@ -3,6 +3,7 @@ using System.Windows;
 using KyfRev.Application.Model;
 using KyfRev.Application.Ports;
 using KyfRev.Application.UseCases;
+using KyfRev.DesignSystem.Tokens;
 using KyfRev.Infrastructure.Windows;
 using KyfRev.Presentation.Wpf.Editing;
 using KyfRev.Presentation.Wpf.Pages;
@@ -208,6 +209,30 @@ public sealed class NewSettingsTests
         Assert.AreEqual(Visibility.Visible, resources[NewSettings.ResourceKey]);
         Assert.ThrowsExactly<ArgumentNullException>(() => NewSettings.AreShown(null!, first));
         Assert.ThrowsExactly<ArgumentNullException>(() => NewSettings.Show(null!, true));
+    }
+
+    /// <summary>Le sombre par défaut est « Ardoise » ; ce qui était déjà retenu sur ce poste ne change pas pour autant.</summary>
+    [STATestMethod]
+    [DataRow("sombre", ThemePreference.Dark, ThemeKind.Dark)]
+    [DataRow("ardoise", ThemePreference.Slate, ThemeKind.Slate)]
+    [DataRow("clair", ThemePreference.Light, ThemeKind.Light)]
+    [DataRow("systeme", ThemePreference.System, ThemeKind.Slate)]
+    public void The_theme_already_kept_is_found_again_after_a_restart(string written, ThemePreference preference, ThemeKind theme)
+    {
+        using var folder = new TempFolder();
+        new MachineSettings(new MachinePreferencesFile(folder.Path)).Update(_ => new MachinePreferences { Theme = preference, Zoom = 1.25 });
+        var file = Path.Combine(folder.Path, "preferences.json");
+        var before = File.ReadAllText(file);
+        StringAssert.Contains(before, $"\"theme\": \"{written}\"", StringComparison.Ordinal);
+
+        // kyfRev s'ouvre de nouveau, Windows en sombre.
+        var test = new TestShell(darkWindows: true);
+        var machine = new MachineSettings(new MachinePreferencesFile(folder.Path));
+        machine.Follow(test.Appearance, test.Shell);
+
+        Assert.AreEqual((preference, theme), (test.Appearance.Preference, test.Design.Theme));
+        Assert.AreEqual(preference, machine.Current.Theme);
+        Assert.AreEqual(before, File.ReadAllText(file), "l'ouverture ne récrit pas le choix");
     }
 
     [STATestMethod]

@@ -1,6 +1,6 @@
 <script lang="ts" module>
-  /** Les quatre onglets du volet d'un équipement (30C). */
-  export type OngletEquipement = "general" | "ports" | "reseau" | "inventaire";
+  /** Les onglets du volet d'un équipement (30C) ; « Configuration » pour ceux qui ont des ports réglés (59B). */
+  export type OngletEquipement = "general" | "ports" | "reseau" | "inventaire" | "configuration";
 </script>
 
 <script lang="ts">
@@ -18,6 +18,8 @@
   import ChoixTaille from "./ChoixTaille.svelte";
   import ChoixType from "./ChoixType.svelte";
   import ConfigsJointes from "./ConfigsJointes.svelte";
+  import ConfigurationEquipement from "./ConfigurationEquipement.svelte";
+  import { estConfigurable } from "../../lib/topologie/configIos";
   import DialogueProfil from "./DialogueProfil.svelte";
   import FichesEquipement from "./FichesEquipement.svelte";
   import MenuEquipement from "./MenuEquipement.svelte";
@@ -30,6 +32,7 @@
     editeur,
     equipement,
     onaction,
+    onmontrer,
     onglet = $bindable("general"),
   }: {
     editeur: EditeurSchema;
@@ -37,6 +40,8 @@
     /** Une entrée de « ⋯ » : les mêmes que le clic droit sur l'équipement, faites au même endroit. */
     onaction: (action: ActionEquipement, ids: string[], origine: HTMLElement | null) => void;
     onglet?: OngletEquipement;
+    /** Amène un objet au centre du plan : le câble d'un écart de configuration. */
+    onmontrer?: (id: string) => void;
   } = $props();
 
   const schema = $derived(editeur.schema);
@@ -47,12 +52,15 @@
   const FEMININS = new Set(["imprimante", "camera-ip", "machine-virtuelle", "baie", "baie-stockage", "prise-reseau", "bibliotheque-bandes"]);
   const article = $derived(def.nom.startsWith("Équipement") ? "cet" : FEMININS.has(def.type) ? "une" : "un");
   const adresses = $derived(equipement.interfaces.reduce((n, i) => n + i.adresses.length, 0));
-  const ONGLETS: { id: OngletEquipement; nom: string }[] = [
+  const ONGLETS = $derived<{ id: OngletEquipement; nom: string }[]>([
     { id: "general", nom: "Général" },
     { id: "ports", nom: "Ports" },
     { id: "reseau", nom: "Réseau" },
     { id: "inventaire", nom: "Inventaire" },
-  ];
+    ...(estConfigurable(equipement) ? [{ id: "configuration" as const, nom: "Configuration" }] : []),
+  ]);
+  /** L'onglet montré : « Configuration », choisi sur un switch, n'existe pas sur un serveur. */
+  const montre = $derived<OngletEquipement>(ONGLETS.some((o) => o.id === onglet) ? onglet : "general");
   const compte = (id: OngletEquipement) =>
     id === "ports" ? equipement.interfaces.length : id === "reseau" ? adresses : undefined;
 
@@ -136,13 +144,14 @@
 
   let listeOnglets = $state<HTMLDivElement>();
   let corps = $state<HTMLDivElement>();
-  // Un autre onglet se lit depuis son début.
+  // Un autre onglet se lit depuis son début ; dans un tiroir étroit, la barre défile jusqu'à lui (« Configuration », le cinquième).
   $effect(() => {
-    void onglet;
+    void montre;
     if (corps) corps.scrollTop = 0;
+    listeOnglets?.querySelector<HTMLElement>("[role=tab][aria-selected=true]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
   });
   function clavierDesOnglets(evenement: KeyboardEvent) {
-    const rang = ONGLETS.findIndex((o) => o.id === onglet);
+    const rang = ONGLETS.findIndex((o) => o.id === montre);
     const vers =
       evenement.key === "ArrowRight"
         ? (rang + 1) % ONGLETS.length
@@ -246,9 +255,9 @@
         role="tab"
         id="onglet-equipement-{o.id}"
         data-onglet={o.id}
-        aria-selected={onglet === o.id}
+        aria-selected={montre === o.id}
         aria-controls="contenu-equipement"
-        tabindex={onglet === o.id ? 0 : -1}
+        tabindex={montre === o.id ? 0 : -1}
         onclick={() => (onglet = o.id)}
       >
         {o.nom}{#if n !== undefined}<span class="compte">{n}</span>{/if}
@@ -256,8 +265,8 @@
     {/each}
   </div>
 
-  <div bind:this={corps} class="corps" id="contenu-equipement" role="tabpanel" aria-labelledby="onglet-equipement-{onglet}" data-onglet={onglet}>
-    {#if onglet === "general"}
+  <div bind:this={corps} class="corps" id="contenu-equipement" role="tabpanel" aria-labelledby="onglet-equipement-{montre}" data-onglet={montre}>
+    {#if montre === "general"}
       <div class="champs">
         <label>
           <span>Nom</span>
@@ -340,10 +349,12 @@
         <span>Description</span>
         <textarea class="champ" rows="3" value={equipement.description ?? ""} placeholder="Notes libres…" onchange={(e) => ecrireTexte("description", e.currentTarget.value)}></textarea>
       </label>
-    {:else if onglet === "ports"}
+    {:else if montre === "ports"}
       <PortsEquipement {editeur} {equipement} {changer} />
-    {:else if onglet === "reseau"}
+    {:else if montre === "reseau"}
       <ReseauEquipement {editeur} {equipement} />
+    {:else if montre === "configuration"}
+      <ConfigurationEquipement {editeur} {equipement} {onmontrer} />
     {:else}
       <ConfigsJointes {editeur} {equipement} />
       <div class="champs">

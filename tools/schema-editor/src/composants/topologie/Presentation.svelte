@@ -26,6 +26,8 @@
     onsimuler,
     onfermerMenu,
     onquitter,
+    trafic = false,
+    ontrafic,
   }: {
     cartouche: Cartouche;
     /** La légende de la page, quand elle est montrée ; rien sinon. */
@@ -48,6 +50,9 @@
     onsimuler: () => void;
     onfermerMenu: () => void;
     onquitter: () => void;
+    /** « Trafic » (58C) : les chemins vers l'extérieur et leurs secours, sur le plan présenté. */
+    trafic?: boolean;
+    ontrafic?: () => void;
   } = $props();
 
   const cases = $derived([
@@ -138,6 +143,10 @@
   <button type="button" class="niveau" aria-label="Zoom {Math.round(zoom * 100)} % : revenir à la taille réelle" title="Taille réelle (1)" onclick={onreelle}>{Math.round(zoom * 100)} %</button>
   <button type="button" class="carre" aria-label="Zoom avant" title="Zoom avant (+)" onclick={() => onzoomer(1.25)}><ZoomIn size={16} aria-hidden="true" /></button>
   <button type="button" class="carre" aria-label="Tout voir" title="Ajuster : tout voir (0)" onclick={onajuster}><Maximize size={16} aria-hidden="true" /></button>
+  {#if ontrafic}
+    <span class="filet" aria-hidden="true"></span>
+    <button type="button" aria-pressed={trafic} data-geste="trafic" title="Montrer par où passe le trafic (T)" onclick={ontrafic}>Trafic</button>
+  {/if}
   <span class="filet" aria-hidden="true"></span>
   <button type="button" data-geste="quitter-presentation" title="Quitter la présentation (Échap, ou F)" onclick={onquitter}>Quitter <kbd>Échap</kbd></button>
 </div>
@@ -372,7 +381,8 @@
     gap: 2px;
   }
 
-  .vues button[aria-pressed="true"] {
+  .vues button[aria-pressed="true"],
+  .pilule > button[aria-pressed="true"] {
     background: var(--principale);
     color: var(--sur-principale);
     font-weight: 600;

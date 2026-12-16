@@ -8,8 +8,9 @@ namespace KyfRev.Presentation.Wpf.Tests;
 // l'inverse exact. Deux boutons au bas du plan, deux entrées de « Réorganiser », et de « Plus » en fenêtre étroite.
 public sealed partial class SchemasPageTests
 {
-    private const string SpreadButton = ".pied [data-geste=espacer]";
-    private const string TightenButton = ".pied [data-geste=resserrer]";
+    // Depuis la rangée 54, les deux gestes sont dans « Réorganiser ▾ », dans la barre du bas.
+    private const string SpreadButton = ".menu-reorganiser [data-geste=espacer]";
+    private const string TightenButton = ".menu-reorganiser [data-geste=resserrer]";
 
     /// <summary>Les places écrites dans le coffre : « id:x,y », dans l'ordre du fichier.</summary>
     private static string SavedPlaces(IslandScene scene, string id) =>
@@ -20,9 +21,14 @@ public sealed partial class SchemasPageTests
     private static void ClickAndSave(IslandScene scene, string id, string selector)
     {
         var before = scene.Schemas.Read(id).Value.Text;
+        if (selector.StartsWith(".menu-reorganiser", StringComparison.Ordinal))
+        {
+            scene.Script("if (!document.querySelector('.menu-reorganiser')) document.querySelector('nav.outils [data-outil=reorganiser]').click()");
+            scene.WaitFor("document.querySelector('" + selector + "') !== null && !document.querySelector('" + selector + "').disabled");
+        }
         scene.Script("document.querySelector('" + selector + "').click()");
         UiThread.Until(() => scene.Schemas.Read(id).Value.Text != before, TimeSpan.FromSeconds(20));
-        scene.WaitFor("!document.querySelector('" + SpreadButton + "').disabled");
+        scene.WaitFor("document.querySelector('.menu-reorganiser') === null");
         Settle(scene);
     }
 
@@ -40,7 +46,7 @@ public sealed partial class SchemasPageTests
         var size = scene.Script("document.querySelector('svg.canevas g.equipement[data-id=esxi] .icone').getBoundingClientRect().width / document.querySelector('svg.canevas').getBoundingClientRect().width");
         scene.Picture($"schemas-espacer-avant-{suffix}");
 
-        // « Espacer », au bas du plan : toute la page s'écarte de son centre de 18 %, et la consigne le dit.
+        // « Espacer », sous « Réorganiser ▾ » : toute la page s'écarte de son centre de 18 %, et la consigne le dit.
         ClickAndSave(scene, id, SpreadButton);
         Assert.AreEqual("Page espacée de 18 %. Ctrl+Z pour annuler.Annuler", TextOf(scene, Announce).Replace("\n", string.Empty, StringComparison.Ordinal).Replace("  ", string.Empty, StringComparison.Ordinal).Trim());
         var spread = SavedPlaces(scene, id);
@@ -87,7 +93,7 @@ public sealed partial class SchemasPageTests
         scene.Picture($"schemas-espacer-menu-{suffix}");
         scene.Script("document.querySelector('[data-outil=reorganiser]').click()");
 
-        // Fenêtre étroite : les deux gestes sont sous « ⋯ », dans la pilule du bas.
+        // Fenêtre étroite : les deux gestes sont sous « ⋯ », dans la barre du bas.
         scene.Page.Width = 470;
         scene.Page.Height = 540;
         TestShell.Flush();
@@ -95,7 +101,7 @@ public sealed partial class SchemasPageTests
         Settle(scene);
         Assert.AreEqual("0", scene.Script("document.documentElement.scrollWidth - document.documentElement.clientWidth"), "Pas de défilement de côté.");
         scene.Picture($"schemas-espacer-etroit-{suffix}");
-        scene.Script("document.querySelector('.pied [data-geste=pilule-plus]').click()");
+        scene.Script("document.querySelector('nav.outils [data-geste=pilule-plus]').click()");
         scene.WaitFor("document.querySelector('.menu-pilule [data-menu=espacer]') !== null");
         Assert.AreEqual(1, Count(scene, ".menu-pilule [data-menu=resserrer]"));
     }

@@ -132,12 +132,12 @@ public sealed partial class SchemasPageTests
         scene.WaitFor("!document.querySelector('svg.canevas').classList.contains('foyer')");
 
         // « Épuré » : plus de badge de port ; seul un trunk garde son badge court, avec ses ports s'il n'est pas seul.
-        scene.Script("document.querySelector('.pied button[aria-label=Affichage]').click()");
+        scene.Script("document.querySelector('nav.outils button[aria-label=Affichage]').click()");
         scene.WaitFor("document.querySelector('.menu-affichage [data-densite=epure]') !== null");
         scene.Script("document.querySelector('.menu-affichage [data-densite=epure]').click()");
         scene.WaitFor(Pastilles + ".length === 2");
         CollectionAssert.AreEquivalent(ParallelesEnEpure, JsonSerializer.Deserialize<string[]>(TextOf(scene, "JSON.stringify(" + Pastilles + ")")));
-        scene.Script("document.querySelector('.pied button[aria-label=Affichage]').click()");
+        scene.Script("document.querySelector('nav.outils button[aria-label=Affichage]').click()");
         scene.WaitFor("document.querySelector('.menu-affichage') === null");
         Settle(scene);
         scene.Picture($"schemas-paralleles-epure-{suffix}");
