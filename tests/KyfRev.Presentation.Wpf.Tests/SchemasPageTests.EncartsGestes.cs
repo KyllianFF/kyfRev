@@ -122,13 +122,13 @@ public sealed partial class SchemasPageTests
     public void Reorganise_slides_the_devices_to_their_place_unless_motion_is_reduced(bool reduced)
     {
         using var scene = new IslandScene(SalleServeursEmmelee(), theme: ThemeKind.Light);
+        scene.SetReducedMotion(reduced);
         var id = OpenInAdvancedMode(scene);
         scene.WaitFor("document.querySelectorAll('svg.canevas .equipement').length > 3");
-        if (reduced)
-        {
-            scene.Script("window.matchMedia = (q) => ({ matches: q.includes('reduce'), media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} })");
-        }
 
+        // Le glissement dure 220 ms : un moteur lent n'y place parfois aucune image, et l'essai ne voyait que les deux bouts.
+        // L'horloge de la page avance ici dix fois moins vite ; les images gardent leur cadence, il en tombe toujours dedans.
+        scene.Script("(() => { const now = performance.now.bind(performance), image = window.requestAnimationFrame.bind(window), depart = now(), ralentie = (t) => depart + (t - depart) / 10; performance.now = () => ralentie(now()); window.requestAnimationFrame = (f) => image((t) => f(ralentie(t))); })()");
         // Les places du premier équipement, relevées à chaque image.
         scene.Script("window.__places = new Set(); (function releve() { const n = document.querySelector('svg.canevas .equipement .nom'); if (n) window.__places.add(n.getAttribute('x') + ',' + n.getAttribute('y')); window.__releve = requestAnimationFrame(releve); })()");
         var before = scene.Schemas.Read(id).Value.Text;
