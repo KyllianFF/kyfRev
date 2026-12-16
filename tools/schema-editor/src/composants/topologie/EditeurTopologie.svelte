@@ -18,6 +18,7 @@
   import { traficDe, traficDeCeuxLa } from "../../lib/topologie/trafic";
   import { apercuDeLaDescription, type Description, descriptionDeLAssistant, existantsDeLaPage, lirePhrase, poser, resumeDeLaPose } from "../../lib/topologie/description";
   import MessageSquareText from "@lucide/svelte/icons/message-square-text";
+  import { equipementsConfigurables, fichierDuSquelette, squeletteIos, typeDe } from "../../lib/topologie/configIos";
   import { type Disposition, DISPOSITIONS, dispositionDe, nomDeLaDisposition, nomDeLaTopologie, nomReconnu, type Topologie, TOPOLOGIES } from "../../lib/topologie/topologies";
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
@@ -1693,6 +1694,21 @@
     }
   }
 
+  /** « Configuration (texte) » (59B) : un squelette par équipement choisi, dans un même dossier. */
+  async function exporterConfigs(ids: string[]) {
+    const equipements = ids.flatMap((id) => editeur.schema.equipements.find((e) => e.id === id) ?? []);
+    if (equipements.length === 0) return;
+    const dossier = await api.choisirDossier(`Dossier où enregistrer ${equipements.length > 1 ? "les configurations" : "la configuration"}`);
+    if (!dossier) return;
+    const le = new Date();
+    try {
+      for (const e of equipements) await api.exporterSchema(dossier, fichierDuSquelette(e), new TextEncoder().encode(squeletteIos(editeur.schema, e, le)));
+      editeur.annonce = `${equipements.length} configuration${equipements.length > 1 ? "s enregistrées" : " enregistrée"} : ${dossier}`;
+    } catch (e) {
+      editeur.annonce = `Export impossible : ${messageErreur(e)}`;
+    }
+  }
+
   /** « Imprimer… » : d'abord ce que la feuille porte (52E), puis la fenêtre « Imprimer » de l'application. */
   function demanderImpression() {
     menu = null;
@@ -2923,6 +2939,12 @@
   <DialogueExport
     titre={schema.titre}
     vide={estVide(editeur.vuePage)}
+    configurables={equipementsConfigurables(editeur.schema).map((e) => ({ id: e.id, nom: e.nom, type: typeDe(e) }))}
+    apercuConfig={(id) => {
+      const e = editeur.schema.equipements.find((x) => x.id === id);
+      return e ? squeletteIos(editeur.schema, e, new Date()) : "";
+    }}
+    onconfigs={(ids) => void exporterConfigs(ids)}
     onvalider={(format, icones, feuille) => void exporter(format, icones, feuille)}
     onfermer={() => (exportOuvert = false)}
   />

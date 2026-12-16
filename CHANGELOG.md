@@ -8,6 +8,13 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 ## [Non publié]
 
 ### Ajouté
+- Schémas, « Configuration » : un switch, un cœur, un routeur ou un pare-feu a un onglet « Configuration » dans son
+  tiroir : le squelette Cisco IOS de ce que le schéma sait de lui (nom d'hôte, VLAN, ports en accès ou en trunk, voix,
+  agrégats, description vers l'équipement d'en face, adresses, passerelle, DNS), à copier ou à enregistrer en .txt.
+  Trois lignes en tête disent ce qui manque (mots de passe, AAA, routage, spanning-tree) ; rien n'est inventé pour
+  combler, les accents sont retirés, les références de secrets ne sortent jamais. Avec une configuration jointe, l'onglet
+  montre les écarts sur ce que le schéma sait seulement, et « Montrer » amène le câble en cause au centre du plan.
+- Schémas, « Exporter… » : un format « Configuration (texte) », un fichier .txt par équipement choisi, avec un aperçu.
 - Schémas, « Décrire… » : on écrit le réseau en une phrase (« deux pare-feu vers Internet, deux cœurs, trois switchs
   d'accès reliés aux deux cœurs… »). L'assistant dit quoi poser et quoi relier, l'application vérifie chaque nom et
   chaque type, range les équipements par rôle comme « Réorganiser », à droite de ce qui est déjà sur la page, et montre

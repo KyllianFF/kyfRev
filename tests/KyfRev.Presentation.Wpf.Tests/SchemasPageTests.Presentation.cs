@@ -335,7 +335,7 @@ public sealed partial class SchemasPageTests
 
         scene.Script("document.querySelector('button.outil[title^=Exporter]').click()");
         scene.WaitFor("document.querySelector('" + clear + "') !== null");
-        Assert.AreEqual("Image PNG|Image SVG|PDF|draw.io|Modèle complet", TextOf(scene, "[...document.querySelectorAll('dialog[aria-labelledby=titre-export] .choix .nom')].map((n) => n.textContent.trim()).join('|')"));
+        Assert.AreEqual("Image PNG|Image SVG|PDF|draw.io|Modèle complet|Configuration (texte)", TextOf(scene, "[...document.querySelectorAll('dialog[aria-labelledby=titre-export] .choix .nom')].map((n) => n.textContent.trim()).join('|')"));
         Assert.AreEqual("true", scene.Script("document.querySelector('" + clear + "').checked"), "« Fond clair » est coché au départ.");
 
         // PDF : la fenêtre « Imprimer » ; ni dossier à choisir, ni couleurs (une feuille est toujours claire).
