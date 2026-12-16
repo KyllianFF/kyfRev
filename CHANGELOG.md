@@ -654,6 +654,12 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 - Schémas réseau, à 470 pixels (37D) : la barre garde Choisir, Câble, Forme et Image… ; Texte, Relation, la vue, les
   câbles, Propriétés et Diagnostic passent sous « Plus ».
 
+### Sécurité
+- Éditeur des fiches et schémas réseau : la bibliothèque DOMPurify, qui nettoie les formules, les SmartArt et les aperçus
+  de schémas avant de les afficher, passe en 3.5.1. Les deux failles corrigées (GHSA-hrxw-jjj6-2g2j et
+  GHSA-qm7q-q8h9-jg8q) ne touchaient pas kyfRev : elles portent sur l'option `SAFE_FOR_TEMPLATES`, qu'il n'utilise pas.
+  Mermaid garde sa propre copie (3.4.12) et n'utilise pas non plus cette option.
+
 ## [1.1.0-beta.6] - 2026-11-29
 
 ### Ajouté
