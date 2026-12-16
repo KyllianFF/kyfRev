@@ -376,6 +376,10 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   fois la vue posée, pour que rien de lourd ne se mette en page pendant qu'elle monte.
 - Désinstallation en supprimant les réglages : une écriture que kyfRev n'avait pas finie (fermé net pendant qu'il
   enregistrait ses préférences) laissait un fichier « .ecriture » dans le dossier des réglages ; il s'en va aussi.
+- Désinstallation avec « Lancer kyfRev à l'ouverture de session » allumé : Windows gardait l'ordre de lancer un programme
+  qui n'était plus là. Cet ordre s'en va aussi, que vous gardiez ou non vos réglages. Il reste s'il lance une autre copie
+  de kyfRev (portable, par exemple) et, après une installation pour tous, dans les comptes autres que celui qui
+  désinstalle.
 - Fiche en pages : du texte disparaissait en bas et en haut des feuilles, sous l'écart entre deux feuilles, et ne revenait
   qu'en changeant la taille de la fenêtre ou le zoom. La mise en pages ne se stabilisait pas : elle se refaisait jusqu'à
   sa limite, puis ne suivait plus le texte. Quatre causes, toutes corrigées : l'espace posé sur le premier élément d'une
