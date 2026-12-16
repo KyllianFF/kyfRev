@@ -55,8 +55,8 @@ internal sealed partial class SchemaBridge(SchemaUseCases schemas, IFolderPicker
     /// <summary>
     /// L'assistant (rangée 47C) : « assistantSchema » dit s'il peut servir dans ce coffre et qui répond ; « revueSchema » lui
     /// confie la description d'un schéma (titre, texte, identifiants de ses éléments) et rend ses constats ; « arreterRevueSchema »
-    /// arrête la demande ; « securiserSchema » (rangée 49C) lui demande, sur la même description, les ajouts de chaque niveau de
-    /// sécurité. Rien : l'îlot n'offre que ce qu'il calcule lui-même.
+    /// arrête la demande ; « securiserSchema » (rangées 49C et 55) lui demande, sur une description sans adresse et avec les types
+    /// du catalogue, les opérations de chaque niveau de sécurité. Rien : l'îlot n'offre que ce qu'il calcule lui-même.
     /// </summary>
     internal KyfRev.Presentation.Wpf.Pages.SchemaAssistantViewModel? Assistant { get; init; }
 
@@ -299,11 +299,11 @@ internal sealed partial class SchemaBridge(SchemaUseCases schemas, IFolderPicker
                 }
                 return (await Assistant.ReviewAsync(reviewed, described, named.Select(name => Text(name)!).ToHashSet(StringComparer.Ordinal)).ConfigureAwait(true), null);
             case "securiserSchema":
-                if (Assistant is null)
+                if (Assistant is null || args.Count < 3 || args[2] is not JsonArray types || types.Count > AssistantSchemaHardening.MaximumTypes || types.Any(type => Text(type) is null))
                 {
                     throw new ArgumentException(SchemaText.BadCall);
                 }
-                return (await Assistant.HardenAsync(Argument(args, 0), Argument(args, 1)).ConfigureAwait(true), null);
+                return (await Assistant.HardenAsync(Argument(args, 0), Argument(args, 1), [.. types.Select(type => Text(type)!)]).ConfigureAwait(true), null);
             case "topologieSchema":
                 if (Assistant is null)
                 {
