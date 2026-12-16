@@ -50,3 +50,16 @@ Chaque copie retient la dernière annonce qu'elle a prise (`annonce-vue.json`, p
 signée plus ancienne : une version plus ancienne, ou la même annoncée un jour plus tôt. C'est ce qui empêche de rejouer une
 vieille annonce pour cacher une mise à jour. Une annonce ne se retire donc pas en remettant la précédente : les copies qui ont
 vu la nouvelle la refuseraient. Pour revenir sur une version, en annoncer une plus récente.
+
+## 4. Mettre le README à jour
+
+Dans la même demande de fusion que l'annonce, et pas avant : tant que la version n'est pas publiée, le README l'annoncerait à
+tort.
+
+1. La note du haut : le numéro et la date de la version publiée. Pour une version stable, retirer aussi « préversion » et la
+   phrase qui dit qu'il n'y en a pas encore.
+2. Les mentions « prochaine version » (les chercher sans tenir compte des majuscules) : retirer celles des fonctions qui sont
+   dans la version publiée, d'après sa section du CHANGELOG.
+3. Les captures de `docs/captures/readme`, si l'application a changé d'allure : les mêmes vues, en clair et en « Ardoise », avec
+   un contenu inventé, et leurs textes alternatifs. Si elles montrent la version publiée, retirer de la note du haut la phrase
+   qui dit le contraire.
