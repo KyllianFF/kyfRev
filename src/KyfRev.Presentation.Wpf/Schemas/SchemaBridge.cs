@@ -56,7 +56,8 @@ internal sealed partial class SchemaBridge(SchemaUseCases schemas, IFolderPicker
     /// L'assistant (rangée 47C) : « assistantSchema » dit s'il peut servir dans ce coffre et qui répond ; « revueSchema » lui
     /// confie la description d'un schéma (titre, texte, identifiants de ses éléments) et rend ses constats ; « arreterRevueSchema »
     /// arrête la demande ; « securiserSchema » (rangées 49C et 55) lui demande, sur une description sans adresse et avec les types
-    /// du catalogue, les opérations de chaque niveau de sécurité. Rien : l'îlot n'offre que ce qu'il calcule lui-même.
+    /// du catalogue, les opérations de chaque niveau de sécurité ; « decrireReseau » (rangée 59) lui confie une phrase, les noms
+    /// et types déjà sur la page et ceux du catalogue, et rend ce qu'elle décrit. Rien : l'îlot n'offre que ce qu'il calcule lui-même.
     /// </summary>
     internal KyfRev.Presentation.Wpf.Pages.SchemaAssistantViewModel? Assistant { get; init; }
 
@@ -304,6 +305,13 @@ internal sealed partial class SchemaBridge(SchemaUseCases schemas, IFolderPicker
                     throw new ArgumentException(SchemaText.BadCall);
                 }
                 return (await Assistant.HardenAsync(Argument(args, 0), Argument(args, 1), [.. types.Select(type => Text(type)!)]).ConfigureAwait(true), null);
+            case "decrireReseau":
+                if (Assistant is null || args.Count < 4 || args[3] is not JsonArray offered || offered.Count > AssistantSchemaHardening.MaximumTypes || offered.Any(type => Text(type) is null)
+                    || Argument(args, 1).Length > AssistantSchemaDescription.MaximumSentence)
+                {
+                    throw new ArgumentException(SchemaText.BadCall);
+                }
+                return (await Assistant.DescribeAsync(Argument(args, 0), Argument(args, 1), Argument(args, 2), [.. offered.Select(type => Text(type)!)]).ConfigureAwait(true), null);
             case "topologieSchema":
                 if (Assistant is null)
                 {

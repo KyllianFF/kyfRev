@@ -16,6 +16,8 @@
   import { type ChoixDeDecoupage, decouper } from "../../lib/topologie/decouper";
   import { resumeDeLaPanne, simuler } from "../../lib/topologie/simulation";
   import { traficDe, traficDeCeuxLa } from "../../lib/topologie/trafic";
+  import { apercuDeLaDescription, type Description, descriptionDeLAssistant, existantsDeLaPage, lirePhrase, poser, resumeDeLaPose } from "../../lib/topologie/description";
+  import MessageSquareText from "@lucide/svelte/icons/message-square-text";
   import { type Disposition, DISPOSITIONS, dispositionDe, nomDeLaDisposition, nomDeLaTopologie, nomReconnu, type Topologie, TOPOLOGIES } from "../../lib/topologie/topologies";
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
@@ -41,7 +43,7 @@
   import { onMount, tick } from "svelte";
   import { api, messageErreur } from "../../lib/api";
   import { inscrireEditeur } from "../../lib/fin";
-  import { definition } from "../../lib/topologie/catalogue";
+  import { definition, TYPES } from "../../lib/topologie/catalogue";
   import { affichageDe, COTE, estVerrouillee, traitDuSupport } from "../../lib/topologie/dessin";
   import { EditeurSchema } from "../../lib/topologie/etat.svelte";
   import { chargerImage, clarteDe } from "../../lib/topologie/images";
@@ -117,6 +119,8 @@
   import PanneauRevue from "./PanneauRevue.svelte";
   import PanneauDecoupage from "./PanneauDecoupage.svelte";
   import PanneauSimulation from "./PanneauSimulation.svelte";
+  import PanneauDecrire from "./PanneauDecrire.svelte";
+  import ChampDecrire from "./ChampDecrire.svelte";
   import Presentation from "./Presentation.svelte";
   import { ficheDe, legendeDe, nomDeLaVue, pageVoisine, pointsDeSecurite, vueDeDepart, vueDuModele, type VuePresentee } from "../../lib/topologie/presentation";
   import PanneauProprietes from "./PanneauProprietes.svelte";
@@ -439,7 +443,7 @@
     !flottant
       ? voletOuvert
       : !tiroirEcarte &&
-        (voletOuvert || revueOuverte || decoupageOuvert || pannes !== null || (editeur.selection.length > 0 && outil === "choisir" && !editeur.cable)),
+        (voletOuvert || revueOuverte || decoupageOuvert || pannes !== null || decrire !== null || (editeur.selection.length > 0 && outil === "choisir" && !editeur.cable)),
   );
   $effect(() => {
     const choisis = editeur.selection.length;
@@ -472,6 +476,7 @@
   let insertion = $state<{ x: number; y: number; plan?: Point } | null>(null);
 
   function ouvrirInsertion() {
+    void connaitreLAssistant();
     const ici = canevas?.sousLePointeur();
     const borner = (n: number, max: number) => Math.round(Math.max(10, Math.min(max, n)));
     menu = null;
@@ -853,6 +858,112 @@
     void pannes;
     traficDeCeux = null;
   });
+  // --- Décrire un réseau en une phrase (59A, lot 6A) : un aperçu sur le plan ; rien n'est écrit avant « Appliquer » ---
+  type EtatDecrire = { genre: "repos" } | { genre: "encours" } | { genre: "fait"; description: Description } | { genre: "panne"; titre: string; aide: string };
+  let decrire = $state<{ phrase: string; etat: EtatDecrire } | null>(null);
+  let hauteurChampDecrire = $state(0);
+  let demandeDecrire = 0;
+  const apercuDecrire = $derived(
+    decrire?.etat.genre === "fait" ? apercuDeLaDescription(editeur.schema, decrire.etat.description, editeur.pageMontree) : null,
+  );
+  $effect(() => {
+    if (decrire === null) return;
+    editeur.apercu = apercuDecrire ? { schema: apercuDecrire.schema, marques: apercuDecrire.marques } : null;
+  });
+  /** L'assistant de ce poste, demandé une fois : « / » et « Décrire » disent qui lira la phrase. */
+  async function connaitreLAssistant() {
+    if (assistantSchema) return assistantSchema;
+    try {
+      assistantSchema = await api.assistantSchema();
+    } catch {
+      assistantSchema = { disponible: false, moteur: "" };
+    }
+    return assistantSchema;
+  }
+  /** Ouvre « Décrire » ; une phrase déjà tapée (dans « / ») est lue tout de suite. */
+  function ouvrirDecrire(phrase = "") {
+    menu = null;
+    insertion = null;
+    pagesOuvertes = false;
+    revueOuverte = false;
+    decoupageOuvert = false;
+    editeur.selection = [];
+    decrire = { phrase, etat: { genre: "repos" } };
+    void connaitreLAssistant();
+    if (phrase.trim()) void lireLaPhrase();
+  }
+  function fermerDecrire() {
+    if (decrire === null) return;
+    if (decrire.etat.genre === "encours") void api.arreterRevueSchema();
+    demandeDecrire++;
+    decrire = null;
+    editeur.apercu = null;
+    canevas?.focus();
+  }
+  /** L'aperçu arrive : le plan le cadre sous la phrase, et le lecteur d'écran lit ce qui est proposé. */
+  function annoncerDecrire() {
+    if (!apercuDecrire || !decrire || decrire.etat.genre !== "fait") return;
+    const pas = decrire.etat.description.nonRepris.length + apercuDecrire.pose.refus.length;
+    const geste = decrire.etat.description.lecteur === "application" ? "Poser" : "Appliquer";
+    editeur.annonce = `${resumeDeLaPose(apercuDecrire.pose)} : proposé${pas > 0 ? ` ; ${pas} élément${pas > 1 ? "s" : ""} pas repris` : ""}. Rien n'est écrit avant « ${geste} ».`;
+    // Le tiroir peut encore glisser : le plan se cadre une fois sa place connue.
+    void Promise.allSettled((volet?.getAnimations({ subtree: true }) ?? []).map((x) => x.finished)).then(() =>
+      requestAnimationFrame(() => requestAnimationFrame(() => canevas?.toutVoir(hauteurChampDecrire + 8))),
+    );
+  }
+  /** Sans assistant (D1) : l'application lit les nombres et les types, et pose sans câbles. */
+  function lireSansAssistant() {
+    if (!decrire) return;
+    demandeDecrire++;
+    decrire.etat = { genre: "fait", description: lirePhrase(decrire.phrase, editeur.schema.equipements.map((e) => e.nom)) };
+    void tick().then(annoncerDecrire);
+  }
+  async function lireLaPhrase() {
+    if (!decrire || !decrire.phrase.trim()) return;
+    const numero = ++demandeDecrire;
+    const assistant = await connaitreLAssistant();
+    if (numero !== demandeDecrire || !decrire) return;
+    if (!assistant.disponible) {
+      lireSansAssistant();
+      return;
+    }
+    decrire.etat = { genre: "encours" };
+    editeur.annonce = "L'assistant lit la phrase…";
+    try {
+      const reponse = await api.decrireReseau(
+        editeur.schema.titre,
+        decrire.phrase.trim().slice(0, 1200),
+        existantsDeLaPage(editeur.schema, editeur.pageMontree),
+        TYPES.map((t) => `${t.type} (${t.nom})`),
+      );
+      if (numero !== demandeDecrire || !decrire) return;
+      if (reponse.etat === "ok") {
+        decrire.etat = { genre: "fait", description: descriptionDeLAssistant(reponse.description) };
+        void tick().then(annoncerDecrire);
+      } else if (reponse.etat === "panne") decrire.etat = { genre: "panne", titre: reponse.titre, aide: reponse.aide };
+      else decrire.etat = { genre: "repos" };
+    } catch (erreur) {
+      if (numero === demandeDecrire && decrire) decrire.etat = { genre: "panne", titre: "La demande n'a pas abouti.", aide: messageErreur(erreur) };
+    }
+  }
+  function arreterDecrire() {
+    if (!decrire) return;
+    void api.arreterRevueSchema();
+    demandeDecrire++;
+    decrire.etat = { genre: "repos" };
+  }
+  /** Pose d'un seul geste ce que l'aperçu montre : un Ctrl+Z retire le tout. */
+  function appliquerDecrire() {
+    if (!decrire || decrire.etat.genre !== "fait" || !apercuDecrire) return;
+    const p = apercuDecrire.pose;
+    if (p.equipements + p.cables + p.relations + p.zones + p.vlans === 0) return;
+    const [description, page, resume] = [decrire.etat.description, editeur.pageMontree, resumeDeLaPose(p)];
+    if (!editeur.appliquerDeLApercu((s) => void poser(s, description, page), `${resume} : posés. Ctrl+Z retire le tout.`)) return;
+    demandeDecrire++;
+    decrire = null;
+    editeur.apercu = null;
+    requestAnimationFrame(() => canevas?.toutVoir());
+  }
   const calquePanne = $derived(
     simulation
       ? {
@@ -1395,6 +1506,12 @@
         evenement.preventDefault();
         basculerTrafic();
       }
+      return;
+    }
+    // « Décrire » se ferme d'un Échap, sans rien poser.
+    if (decrire && !saisie && evenement.key === "Escape" && !menu && !menuEquipement) {
+      evenement.preventDefault();
+      fermerDecrire();
       return;
     }
     // La proposition de découpage se ferme d'un Échap, comme un menu.
@@ -2236,6 +2353,10 @@
       {#if menu === "catalogue"}
         <!-- Le catalogue (54C) : le plateau d'avant, dans une fenêtre qui se referme une fois la tuile prise. -->
         <div class="catalogue" role="dialog" aria-label="Ajouter un équipement">
+          <button type="button" class="entree-decrire" data-geste="decrire" onclick={() => ouvrirDecrire()}>
+            <MessageSquareText size={18} aria-hidden="true" />
+            <span><b>Décrire…</b> le réseau en une phrase : ce qui manque est posé et relié d'un coup</span>
+          </button>
           <Plateau
             fenetre
             avance={!simplifie}
@@ -2568,8 +2689,25 @@
             }}
           />
         {/if}
-        {#if editeur.vuePage.equipements.length === 0 && !pose && !exercice}
-          <p class="invite">{#if flottant}Commencez par « Ajouter », en bas (A) : choisissez un équipement, puis cliquez sur le plan. Ou tapez / sur le plan.{:else}Ce schéma est vide.{/if}</p>
+        {#if decrire}
+          <ChampDecrire
+            bind:phrase={decrire.phrase}
+            bind:hauteur={hauteurChampDecrire}
+            assistant={assistantSchema?.disponible === true}
+            encours={decrire.etat.genre === "encours"}
+            onlire={() => void lireLaPhrase()}
+            onappliquer={appliquerDecrire}
+            onfermer={fermerDecrire}
+          />
+        {:else if editeur.vuePage.equipements.length === 0 && !pose && !exercice}
+          <div class="invite">
+            <p>{#if flottant}Commencez par « Ajouter », en bas (A) : choisissez un équipement, puis cliquez sur le plan. Ou tapez / sur le plan.{:else}Ce schéma est vide.{/if}</p>
+            {#if flottant && !editeur.fige}
+              <button type="button" class="bouton" data-geste="decrire" onclick={() => ouvrirDecrire()}>
+                <MessageSquareText size={16} aria-hidden="true" />Décrire le réseau en une phrase…
+              </button>
+            {/if}
+          </div>
         {/if}
       </div>
       {#if !simplifie || comparaison}
@@ -2617,6 +2755,17 @@
                 if (objets) canevas?.cadrer(objets);
               }}
               onquitter={quitterSimulation}
+            />
+          {:else if decrire}
+            <PanneauDecrire
+              etat={decrire.etat}
+              apercu={apercuDecrire}
+              assistant={assistantSchema?.disponible === true}
+              onappliquer={appliquerDecrire}
+              onredemander={() => void lireLaPhrase()}
+              onsansassistant={lireSansAssistant}
+              onarreter={arreterDecrire}
+              onfermer={fermerDecrire}
             />
           {:else if decoupageOuvert}
             <PanneauDecoupage schema={editeur.schema} page={editeur.pageMontree} fige={editeur.fige} oncreer={creerLesPages} onfermer={() => (decoupageOuvert = false)} />
@@ -2681,6 +2830,8 @@
           canevas?.focus();
         }}
         onfermer={() => (insertion = null)}
+        ondecrire={(phrase) => ouvrirDecrire(phrase)}
+        assistant={assistantSchema?.disponible === true}
       />
     {/if}
   {/if}
@@ -3638,12 +3789,27 @@
     position: absolute;
     top: 40%;
     left: 50%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
     width: min(420px, calc(100% - 32px));
     transform: translate(-50%, -50%);
     margin: 0;
     color: var(--texte-secondaire);
     text-align: center;
     pointer-events: none;
+  }
+
+  .invite p {
+    margin: 0;
+  }
+
+  .invite .bouton {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    pointer-events: auto;
   }
 
   .lien-texte {
@@ -4176,6 +4342,35 @@
     width: min(580px, 100%);
     padding: 10px;
     animation: monter 150ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  .entree-decrire {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 40px;
+    padding: 6px 12px;
+    border: 1px solid var(--bordure);
+    border-radius: 10px;
+    background: var(--fond);
+    color: var(--texte-secondaire);
+    font: inherit;
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .entree-decrire b {
+    color: var(--texte);
+  }
+
+  .entree-decrire:hover {
+    background: var(--actif);
+  }
+
+  .entree-decrire:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
   }
 
   .aide-catalogue {
