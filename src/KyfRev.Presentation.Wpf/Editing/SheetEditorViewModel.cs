@@ -931,7 +931,21 @@ public sealed partial class SheetEditorViewModel : ObservableObject
             await SaveAsync().ConfigureAwait(true);
             synced = await surface.SyncAsync().ConfigureAwait(true);
         }
+        AskAgainUnless(synced);
         return synced && Full(surface.Text) == _saved;
+    }
+
+    /// <summary>
+    /// Le champ n'a pas donné son texte à temps : il l'enverra peut-être plus tard, sans autre frappe. L'enregistrement se
+    /// redemande au bout du délai habituel, tant que l'éditeur est là.
+    /// </summary>
+    private void AskAgainUnless(bool synced)
+    {
+        if (!synced && !_released)
+        {
+            _saveTimer.Stop();
+            _saveTimer.Start();
+        }
     }
 
     /// <summary>Prépare le premier rendu, ou le refait.</summary>
@@ -1102,16 +1116,18 @@ public sealed partial class SheetEditorViewModel : ObservableObject
     {
         try
         {
+            bool synced;
             do
             {
                 _again = false;
+                synced = true;
                 string current;
                 if (_left is { } left)
                 {
                     // Parti du champ partagé : le texte qu'il y avait laissé, pas celui de la fiche qui l'occupe.
                     current = left;
                 }
-                else if (await _surface!.SyncAsync().ConfigureAwait(true) || !_released)
+                else if ((synced = await _surface!.SyncAsync().ConfigureAwait(true)) || !_released)
                 {
                     current = Full(_surface.Text);
                 }
@@ -1128,7 +1144,8 @@ public sealed partial class SheetEditorViewModel : ObservableObject
                 }
                 if (current == _saved && !_mustWrite)
                 {
-                    break;
+                    // Rien de neuf dans ce texte ; une modification arrivée depuis a pu redemander un enregistrement.
+                    continue;
                 }
                 _mustWrite = false;
                 State = SaveState.Saving;
@@ -1152,7 +1169,8 @@ public sealed partial class SheetEditorViewModel : ObservableObject
                 Problem = null;
             }
             while (_again);
-            State = Full(_surface!.Text) == _saved ? SaveState.Saved : SaveState.Modified;
+            State = synced && Full(_surface!.Text) == _saved ? SaveState.Saved : SaveState.Modified;
+            AskAgainUnless(synced);
         }
         finally
         {

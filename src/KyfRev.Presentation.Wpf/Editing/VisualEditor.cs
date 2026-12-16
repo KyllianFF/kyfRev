@@ -128,6 +128,9 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
     private bool _stale;
     private bool _themeQueued;
     private int _lastSync;
+
+    /// <summary>La dernière demande du texte partie avant la dernière insertion ; rien quand un texte reçu la comprend.</summary>
+    private int? _syncBeforeEdit;
     private bool _covered;
     private bool _configured;
     private bool _disposed;
@@ -640,6 +643,7 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
     {
         Text = text;
         _stale = false;
+        _syncBeforeEdit = null;
         if (!_textShown)
         {
             // La patience court depuis le texte demandé : une réserve attend sa fiche sans se montrer.
@@ -837,7 +841,12 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
                 break;
             case TextEvent text:
                 Text = text.Markdown;
-                _stale = false;
+                // Parti de la page avant la dernière insertion, il ne l'a pas : seul un texte demandé après elle la comprend.
+                if (_syncBeforeEdit is not { } before || text.Id > before)
+                {
+                    _syncBeforeEdit = null;
+                    _stale = false;
+                }
                 if (text.Id is { } id && _syncs.TryGetValue(id, out var answered))
                 {
                     answered.TrySetResult();
@@ -1459,6 +1468,7 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
         {
             // Une insertion ou une mise en forme change le texte : il faudra le relire avant de dire qu'il est enregistré.
             _stale = true;
+            _syncBeforeEdit = _lastSync;
         }
         if (_ready)
         {

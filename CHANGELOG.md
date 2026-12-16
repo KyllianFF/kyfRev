@@ -565,6 +565,9 @@ par-dessus, à la main, une seule fois.
   câbles, Propriétés et Diagnostic passent sous « Plus ».
 
 ### Corrigé
+- Écrire : une modification pouvait rester hors du disque alors que kyfRev affichait « Enregistré », jusqu'à la frappe
+  suivante ou la fermeture. Une demande d'enregistrement arrivée pendant la précédente n'est plus oubliée, et l'état reste
+  « Modifié » tant que l'éditeur n'a pas rendu son texte. Le défaut datait de la première bêta.
 - Schémas, câble en main : la consigne et son bouton « Reposer (Échap) » se voient en entier à toutes les tailles ; les
   barres du haut les recouvraient. De même pour les consignes des outils Câble et Relation, et pour le bandeau de
   « Simuler une panne » quand la barre des pages est ouverte ; la recherche (Ctrl+F) ne les cache plus non plus. Un équipement caché derrière la consigne du câble peut être
