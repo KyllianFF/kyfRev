@@ -165,11 +165,24 @@ export function diagnostiquer(schema: Schema): Constat[] {
   // Une adresse partagée au sein d'une paire haute disponibilité n'est pas un doublon.
   const grappes = grappesHauteDispo(schema);
   const partagee = (ids: string[]) => new Set(ids.map((id) => grappes.get(id) ?? id)).size === 1;
+  // Le même équipement redessiné sur une autre page (même nom, même type : l'opérateur, un cœur rappelé d'une page à
+  // l'autre) porte la même adresse sans que ce soit un doublon : on n'en garde qu'un. Sur une même page, deux
+  // homonymes restent deux équipements.
+  const parId = new Map(schema.equipements.map((e) => [e.id, e]));
+  const unParEquipement = (ids: string[]) =>
+    ids.filter((id, rang) => {
+      const e = parId.get(id) as Equipement;
+      const nom = e.nom.trim().toLowerCase();
+      return !ids.slice(0, rang).some((autre) => {
+        const a = parId.get(autre) as Equipement;
+        return nom !== "" && a.page !== e.page && a.type === e.type && a.nom.trim().toLowerCase() === nom;
+      });
+    });
   for (const [cle, tous] of adresses) {
     // Dans le même VLAN, ou sans VLAN connu : la même adresse dans deux VLAN distincts n'est pas un doublon.
     const vlans = vlansDe.get(cle);
     const memeVlan = (a: string, b: string) => vlans?.get(a) === undefined || vlans.get(b) === undefined || vlans.get(a) === vlans.get(b);
-    const ids = tous.filter((a) => tous.some((b) => b !== a && memeVlan(a, b)));
+    const ids = unParEquipement(tous.filter((a) => tous.some((b) => b !== a && memeVlan(a, b))));
     if (ids.length > 1 && !partagee(ids)) {
       const adresse = ecrites.get(cle) ?? cle;
       constats.push({
@@ -182,7 +195,8 @@ export function diagnostiquer(schema: Schema): Constat[] {
       });
     }
   }
-  for (const [mac, ids] of macs) {
+  for (const [mac, toutes] of macs) {
+    const ids = unParEquipement(toutes);
     if (ids.length > 1 && !partagee(ids)) {
       constats.push({
         niveau: "avertissement",

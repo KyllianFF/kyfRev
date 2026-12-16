@@ -353,6 +353,9 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 - Lancement avec Windows : ouvrir une copie portable sur un poste où kyfRev est installé coupait le lancement du kyfRev
   installé. Son réglage restait coché, mais il ne s'ouvrait plus avec la session tant qu'on ne l'avait pas relancé à la
   main. Une copie où « Lancer kyfRev à l'ouverture de session » est décoché ne touche plus au lancement d'une autre.
+- Schémas, revue : un équipement redessiné sur plusieurs pages (même nom, même type : l'opérateur, par exemple) n'est
+  plus signalé comme un doublon d'adresse ou de MAC de lui-même. Deux homonymes sur une même page, ou un autre
+  équipement à la même adresse, le restent ; le point ne nomme plus qu'une fois l'équipement redessiné.
 - Fiche en pages : quand il ne restait presque plus de place à la feuille (un volet ouvert dans une fenêtre minuscule),
   son ajustement à la largeur tournait sans fin et l'application se fermait. La feuille s'arrête à sa plus petite échelle.
 - Fiche, de Lire à Réviser : le volet Plan n'est plus coupé en haut pendant que la bande du texte à trous paraît. Il
