@@ -321,6 +321,29 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   type : importée dans kyfRev, elle est reconnue. Le fichier .drawio d'un schéma ne change pas.
 
 ### Corrigé
+- Schémas, quand la fenêtre rétrécit : si tout le dessin se voyait, le plan le recadre en entier, sans jamais le grossir,
+  à côté du tiroir s'il est ouvert (ce que le tiroir cachait ne compte pas comme hors de vue). Rendue à sa taille, la fenêtre retrouve le zoom d'avant, si l'on n'a pas touché au plan entre-temps. Si l'on avait
+  zoomé ou glissé vers une partie du dessin, le plan garde son milieu et son zoom. Avant, il gardait son coin
+  haut-gauche, et le dessin filait hors de la vue, par exemple en restaurant la fenêtre après l'avoir agrandie. Une page
+  qu'on retrouve suit la même règle si la fenêtre a changé de taille entre-temps ; sinon, elle revient comme on l'a
+  laissée. Ouvrir le tiroir ou l'élargir (onglet Ports) ne recadre pas le dessin : comme avant, il ne glisse que si ce
+  qui est choisi se retrouvait caché.
+- Schémas, cadrage entier : à l'entrée et à la sortie de la présentation, le plan se cadre entier une fois la fenêtre à
+  sa nouvelle taille ; ensuite, chaque page se cadre entière à sa première visite dans le nouveau mode. Le cadrage fait
+  à l'ouverture tombe juste, même avant que le plan ait sa taille.
+- Schémas, « Décrire » sur un schéma vide : le réseau se range comme le fait « Réorganiser ». Les câbles sont à angle
+  en peignes, les étiquettes épurées et les tailles par rôle quand le plan est dense, mais seulement là où rien n'a été
+  réglé à la main : des câbles courbes ou une densité d'étiquettes choisie restent tels quels. Sur un schéma déjà
+  dessiné, son tracé et ses étiquettes ne changent pas.
+- Schémas, « Réorganiser » et « Décrire » : dans une strate, ce qui est câblé derrière un équipement d'un rôle plus en
+  amont passe une ligne en dessous de lui : le pare-feu sous la CPE ou la box, la distribution sous le cœur, les
+  serveurs sous leur switch d'accès. Avant, toute la strate tenait sur une ligne, et le câble qui les relie la longeait.
+  Des équipements du même rôle câblés entre eux restent sur une ligne : deux cœurs, une paire de pare-feu, des switches
+  en chaîne, un modem et son routeur. Une paire déclarée en haute disponibilité aussi, câblée ou non. Les machines
+  hébergées restent sous leur hôte. Sur les grands sites, moins de câbles passent sur un équipement, et « Réorganiser »
+  prend moins d'une seconde là où il en prenait plusieurs.
+- Schémas, « Sécuriser » : le bastion d'une paire de pare-feu se pose à côté de celui de la paire qui est du côté voulu.
+  Avec la prévention en coupure (Haute Dispo), il partait en biais depuis le second, par-dessus son jumeau.
 - Fiche en pages : quand il ne restait presque plus de place à la feuille (un volet ouvert dans une fenêtre minuscule),
   son ajustement à la largeur tournait sans fin et l'application se fermait. La feuille s'arrête à sa plus petite échelle.
 - Fiche, de Lire à Réviser : le volet Plan n'est plus coupé en haut pendant que la bande du texte à trous paraît. Il
