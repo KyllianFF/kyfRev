@@ -320,12 +320,13 @@ public sealed class ExtensionEngine : IDisposable, IExtensionFaults
         var answered = AnsweredByUser(id);
         while (true)
         {
-            var finished = await Task.WhenAny(answer.Task, Task.Delay(Patience), answered).ConfigureAwait(true);
-            if (finished == answer.Task)
+            // Le fil peut reprendre après coup : une réponse arrivée pendant que la patience finissait compte aussi.
+            await Task.WhenAny(answer.Task, Task.Delay(Patience), answered).ConfigureAwait(true);
+            if (answer.Task.IsCompleted)
             {
                 return await answer.Task.ConfigureAwait(true);
             }
-            if (finished == answered)
+            if (answered.IsCompleted)
             {
                 answered = AnsweredByUser(id);
             }
