@@ -104,7 +104,7 @@ par-dessus, à la main, une seule fois.
   se saisit, se déplace et se redimensionne, toujours sous tout ; reverrouillée, les clics la traversent de nouveau.
   Alt+clic la choisit toujours.
 - Schémas, mode présentation (planche 53B) : « Présenter » dans l'en-tête (sous « Plus » en fenêtre étroite), ou la touche
-  F. Le plan reste seul à l'écran, la fenêtre de kyfRev passe en plein écran sans barre de titre ni menu ; Échap ou F
+  P. Le plan reste seul à l'écran, la fenêtre de kyfRev passe en plein écran sans barre de titre ni menu ; Échap, P ou F
   ramène tout. Rien ne se modifie : glisser et la molette déplacent la vue, ← et → changent de page, un clic sur un
   équipement dit son nom, son adresse et son rôle, le clic droit propose « Simuler une panne ». Le cartouche de l'export
   se pose en haut à droite, la légende se montre avec L, les câbles font 2 px au moins et les noms sont un cran plus
@@ -129,8 +129,7 @@ par-dessus, à la main, une seule fois.
   êtes connecté vous-même : kyfRev ne voit ni compte ni mot de passe, et le lance sans aucun outil (il ne lit aucun
   fichier, n'écrit rien, ne va pas sur le web). « Essayer » envoie une phrase d'essai, rien du coffre. Chaque coffre
   s'autorise à part, sur ce poste. Les cinq textes donnés à l'assistant (consignes communes, toute la fiche, un passage
-  choisi, schéma réseau, à propos de moi) se lisent, se récrivent et se rétablissent. Aucun bouton « Assistant » n'existe
-  encore dans les schémas : il vient avec un lot suivant.
+  choisi, schéma réseau, à propos de moi) se lisent, se récrivent et se rétablissent.
 - Assistant, fiche entière (rangées 47A et 47E) : en Écrire, dans un coffre qui l'autorise, un bouton « Assistant » au
   bout du ruban (sous « ⋯ » en fenêtre étroite) fait lire la fiche et ouvre un volet de propositions à côté d'elle, un
   tiroir sous elle quand la place manque. Quatre familles : reformuler, à masquer en révision, à définir (le mot rejoint
@@ -422,7 +421,7 @@ par-dessus, à la main, une seule fois.
   qui est mis de côté va dans `.suivi/corbeille/conflits/`.
 
 ### Modifié
-- Contribuer : le dépôt est ouvert à tous. Chacun commite sous sa propre identité, et [CONTRIBUTING.md](CONTRIBUTING.md)
+- Contribuer : le dépôt est ouvert à tous. Chacun commite sous sa propre identité, et [CONTRIBUTING.md](https://github.com/KyllianFF/kyfRev/blob/main/CONTRIBUTING.md)
   dit comment faire, du signalement d'un défaut à la fusion. Des modèles guident les issues et les demandes de fusion.
 - Mises à jour et catalogue d'extensions : le dépôt de kyfRev change d'adresse (`KyllianFF/kyfRev`), et kyfRev les cherche
   désormais là. Une version plus ancienne ne les trouve plus : installez celle-ci par-dessus, à la main, une seule fois.
@@ -469,12 +468,10 @@ par-dessus, à la main, une seule fois.
 - Schémas : pendant qu'un schéma se modifie, le menu de l'application se replie de lui-même et revient à la fermeture.
   Son bouton le rouvre ; le mode concentration, retenu dans les réglages, n'est pas touché. En fenêtre étroite, la barre
   d'onglets reste.
-- Schémas : « Présenter » passe de la touche F à la touche P (F pose un pare-feu). En présentation, Échap, P ou F en
-  sortent.
 - Schémas, image de fond (planche 53E) : elle se pose à 85 % si elle est claire, à 50 % si elle est foncée, mesuré à
   l'import (ce qui est transparent compte comme clair). Verrouillée, elle n'a plus de poignées et ne bouge plus aux
   flèches, même choisie : il faut la déverrouiller. Les images déjà posées gardent leur opacité.
-- Schémas, barres du mode avancé (planche 53C). En haut, cinq outils, chacun avec sa lettre : « Sélection » (V),
+- Schémas, barres du mode avancé (planche 53C), une étape avant le cadre flottant décrit plus haut. En haut, cinq outils, chacun avec sa lettre : « Sélection » (V),
   « Connecter ▾ » (C), « Relation ▾ » (R), « Zone ▾ » (Z, zones puis formes) et « Texte et média ▾ » (T : texte, note,
   flèche, image). « Connecter des interfaces… » est en tête du menu « Connecter ». C et R gardent leur sens d'avant
   quand un équipement ou une étiquette est choisi. En bas, une seule pilule au centre du plan : chercher, main, zoom,
@@ -692,6 +689,12 @@ par-dessus, à la main, une seule fois.
 - Verrouillage : un coffre chiffré que ce qui s'écrit empêche de verrouiller (un conflit, un disque plein) ne reste plus
   ouvert en silence, même de lui-même : un avis le dit, et il se verrouille une fois le texte enregistré.
 - Coffre chiffré : une réécriture dont l'index ne s'écrit pas garde le texte écrit (l'empreinte suit avec l'index suivant).
+
+### Sécurité
+- Éditeur des fiches et schémas réseau : la bibliothèque DOMPurify, qui nettoie les formules, les SmartArt et les aperçus
+  de schémas avant de les afficher, passe en 3.5.1. Les deux failles corrigées (GHSA-hrxw-jjj6-2g2j et
+  GHSA-qm7q-q8h9-jg8q) ne touchaient pas kyfRev : elles portent sur l'option `SAFE_FOR_TEMPLATES`, qu'il n'utilise pas.
+  Mermaid garde sa propre copie (3.4.12) et n'utilise pas non plus cette option.
 
 ## [1.1.0-beta.6] - 2026-11-29
 
