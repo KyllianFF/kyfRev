@@ -887,12 +887,17 @@ public sealed class ExtensionEngineTests
         UiThread.Until(() => screen.Asks.Count == 1, Long);
         // Les fils de travail sont tous pris : la réponse attend son tour derrière eux, et la minuterie de la patience, plus
         // prioritaire, lui passe devant.
+        var free = new TaskCompletionSource();
         for (var i = 0; i < Environment.ProcessorCount * 4; i++)
         {
-            ThreadPool.QueueUserWorkItem(_ => Thread.Sleep(500));
+            ThreadPool.QueueUserWorkItem(_ => free.Task.GetAwaiter().GetResult());
         }
+        var ended = System.Diagnostics.Stopwatch.StartNew();
+        var patience = scene.Engine.Patience;
         scene.Engine.Patience = TimeSpan.FromSeconds(20);
         user.SetResult();
+        UiThread.Until(() => ended.Elapsed > patience * 1.5, Long);
+        free.SetResult();
 
         var asked = Wait(asking);
         Assert.IsTrue(asked.Succeeded, asked.Error);
