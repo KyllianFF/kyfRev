@@ -15,6 +15,9 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   ne garde allumés que les chemins d'une carte. Le chemin est déduit des câbles (le plus court) : le schéma ne sait
   rien de HSRP, de STP ni du routage, et le tiroir le rappelle. Rien n'est écrit dans le schéma.
 - Schémas, « Présenter » : un bouton « Trafic » (touche T) montre les mêmes chemins et leurs secours.
+- Schémas, « Trafic » : de fins tirets avancent sur les chemins, dans le sens du trafic ; un câble qui tombe bat deux
+  fois puis reste rouge. Quand Windows demande des animations réduites, ou au-delà de 150 câbles empruntés, rien ne
+  bouge : une pointe de flèche donne le sens sur chaque câble.
 - Schémas, « Sécuriser » en deux temps (planches 55A à 55C) : l'assistant ne choisit plus dans une liste fermée et ne
   place rien. Il écrit une intention en six opérations (ajouter, insérer, doubler, zone, VLAN, relier), sur tous les
   types du catalogue, en désignant les équipements par leur nom ; l'application vérifie chaque opération, la place et

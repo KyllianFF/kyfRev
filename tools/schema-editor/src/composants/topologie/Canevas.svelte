@@ -100,6 +100,7 @@
   } from "../../lib/topologie/simplifie";
   import { type Branchement, branchementDe, cablesDuFaisceau, enEvidence } from "../../lib/topologie/lisibilite";
   import type { Repere } from "../../lib/topologie/pannes";
+  import { CABLES_ANIMES_MAX, flecheDuTrafic } from "../../lib/topologie/trafic";
   import type { TonEcart } from "../../lib/topologie/memoire";
   import { adoucir, type Boite, DUREE_GLISSEMENT, englobante, glissement, partieVisible } from "../../lib/topologie/recadrage";
   import { agregatDe, champsDe, configDuBout, estTrunk, texteTrunk } from "../../lib/topologie/vlans";
@@ -2683,6 +2684,8 @@
   class:effacer={outil === "effacer"}
   class:simplifie
   class:lecture
+  class:trafic-montre={trafic !== null}
+  class:trafic-fige={trafic !== null && trafic.sens.size > CABLES_ANIMES_MAX}
   class:foyer={evidence !== undefined}
   role="application"
   aria-label="Plan du schéma réseau : faites glisser un équipement du plateau, ou choisissez-le puis cliquez ici. Tab passe d'un objet à l'autre, Entrée le choisit, Suppr retire la sélection, Ctrl+Z annule. Se déplacer : molette ou deux doigts, flèches, Espace ou H et glisser ; zoom : Ctrl+molette ou pincer, + et −, 0 pour tout voir ; Alt maintenu pendant un déplacement : sans grille ni aimantation. Une étiquette se prend et se tire ; sa poignée la fait pivoter par crans de 15° (R au clavier, Alt : au degré près)"
@@ -2920,6 +2923,14 @@
           stroke-linejoin="round"
         />
       {/each}
+      {#if trafic?.sens.has(t.lien.id) && !panne?.cables.has(t.lien.id)}
+        <!-- Le sens du trafic (58B) : des tirets qui avancent ; une flèche fixe quand rien ne doit bouger. -->
+        {@const versB = trafic.sens.get(t.lien.id) === t.lien.b.equipement}
+        {#each t.brins ?? [t.trace] as brin, k (k)}
+          <path class="flux" class:inverse={!versB} d={t.chemins?.[k] ?? cheminDe(brin)} />
+        {/each}
+        <path class="fleche-trafic" d={flecheDuTrafic(t.trace, versB)} />
+      {/if}
       {#if t.cercle}
         <g pointer-events="none">{@html dessinerMarque(t.cercle, t.trait.couleur)}</g>
       {/if}
@@ -3889,6 +3900,80 @@
     stroke: var(--texte-secondaire);
     stroke-dasharray: 2 7;
     opacity: 0.75;
+  }
+
+  /* Le mouvement (58B) : de fins tirets avancent vers l'extérieur ; l'ancien chemin s'éteint, le nouveau s'allume. */
+  .canevas.trafic-montre .lien > .trait {
+    transition:
+      stroke 200ms ease,
+      stroke-width 200ms ease;
+  }
+
+  .flux {
+    fill: none;
+    stroke: var(--surface);
+    stroke-width: 2px;
+    stroke-dasharray: 3 13;
+    stroke-linecap: round;
+    pointer-events: none;
+    animation: flux-du-trafic 1.4s linear infinite;
+  }
+
+  .flux.inverse {
+    animation-direction: reverse;
+  }
+
+  .fleche-trafic {
+    display: none;
+    fill: var(--succes);
+    stroke: var(--surface);
+    stroke-width: 1px;
+    pointer-events: none;
+  }
+
+  /* Plan chargé : les tirets s'arrêtent, les flèches donnent le sens. */
+  .canevas.trafic-fige .flux {
+    display: none;
+  }
+
+  .canevas.trafic-fige .fleche-trafic {
+    display: inline;
+  }
+
+  /* Le câble qui tombe bat deux fois, puis reste rouge, immobile. */
+  .lien.cable-mort > .trait {
+    animation: battement-de-panne 0.6s ease-in-out 2;
+  }
+
+  @keyframes flux-du-trafic {
+    to {
+      stroke-dashoffset: -16;
+    }
+  }
+
+  @keyframes battement-de-panne {
+    50% {
+      opacity: 0.25;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .canevas.trafic-montre .lien > .trait {
+      transition: none;
+    }
+
+    .flux {
+      display: none;
+      animation: none;
+    }
+
+    .fleche-trafic {
+      display: inline;
+    }
+
+    .lien.cable-mort > .trait {
+      animation: none;
+    }
   }
 
   .equipement.relais .nom {

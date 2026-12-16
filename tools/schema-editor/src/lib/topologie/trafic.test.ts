@@ -104,3 +104,16 @@ describe("le relais après une panne", () => {
     expect(couvertureDe(schema, e.a.id)).toBeNull();
   });
 });
+
+describe("la flèche fixe du trafic", () => {
+  it("pointe dans le sens du trafic, au milieu du dernier segment parcouru", async () => {
+    const { flecheDuTrafic } = await import("./trafic");
+    const trace = [{ x: 0, y: 0 }, { x: 0, y: 100 }, { x: 200, y: 100 }];
+    // Vers la fin : dernier segment horizontal, pointe à droite.
+    expect(flecheDuTrafic(trace, true)).toBe("M105.0 100.0L95.0 105.0L95.0 95.0Z");
+    // Vers le début : le dernier segment parcouru est le premier du tracé, pointe vers le haut.
+    expect(flecheDuTrafic(trace, false)).toBe("M0.0 45.0L5.0 55.0L-5.0 55.0Z");
+    expect(flecheDuTrafic([{ x: 3, y: 3 }], true)).toBe("");
+    expect(flecheDuTrafic([{ x: 3, y: 3 }, { x: 3, y: 3 }], true)).toBe("");
+  });
+});
