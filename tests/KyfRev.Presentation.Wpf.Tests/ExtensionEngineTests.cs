@@ -869,6 +869,36 @@ public sealed class ExtensionEngineTests
     }
 
     [EngineTest]
+    public void An_answer_given_just_as_the_patience_ends_is_not_taken_for_silence()
+    {
+        using var scene = new Scene();
+        scene.InstallWith("guidee", """{"api":2,"id":"guidee","nom":"Guidée","version":"1","vue":{"titre":"G"},"permissions":["selection"]}""", """
+            kyfrev.vue(() => "guidée");
+            kyfrev.commande("demander", () => kyfrev.selection.demander("Sélectionnez la question"));
+            """);
+        using var ui = new UiThread();
+        var user = new TaskCompletionSource();
+        var screen = new FakeScreen { Answered = user.Task };
+        scene.Engine.Screen = screen;
+        Assert.IsNull(Wait(scene.Engine.CountAsync("guidee")), "chargée : sa patience ne court pas pendant le démarrage");
+
+        scene.Engine.Patience = TimeSpan.FromMilliseconds(600);
+        var asking = scene.Engine.CommandAsync("guidee", "demander", new Dictionary<string, string>());
+        UiThread.Until(() => screen.Asks.Count == 1, Long);
+        // Les fils de travail sont tous pris : la réponse attend son tour derrière eux, et la minuterie de la patience, plus
+        // prioritaire, lui passe devant.
+        for (var i = 0; i < Environment.ProcessorCount * 4; i++)
+        {
+            ThreadPool.QueueUserWorkItem(_ => Thread.Sleep(500));
+        }
+        scene.Engine.Patience = TimeSpan.FromSeconds(20);
+        user.SetResult();
+
+        var asked = Wait(asking);
+        Assert.IsTrue(asked.Succeeded, asked.Error);
+    }
+
+    [EngineTest]
     public void A_guided_selection_waits_for_the_user_without_the_patience_running()
     {
         using var scene = new Scene();
