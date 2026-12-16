@@ -15,6 +15,7 @@
   import { decrireSchema } from "../../lib/topologie/revue";
   import { type ChoixDeDecoupage, decouper } from "../../lib/topologie/decouper";
   import { resumeDeLaPanne, simuler } from "../../lib/topologie/simulation";
+  import { traficDe, traficDeCeuxLa } from "../../lib/topologie/trafic";
   import { type Disposition, DISPOSITIONS, dispositionDe, nomDeLaDisposition, nomDeLaTopologie, nomReconnu, type Topologie, TOPOLOGIES } from "../../lib/topologie/topologies";
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
@@ -835,15 +836,38 @@
   let retourALaRevue = $state(false);
   let figeAvantLaSimulation = false;
   const simulation = $derived(pannes ? simuler(editeur.schema, pannes) : null);
+  /** La vue présentée (53B) ; `null` hors présentation. */
+  let presente = $state<VuePresentee | null>(null);
+  // --- Le trafic et son relais (58A, 58C) : en simulation et en présentation seulement (T1) ; un calcul, rien d'écrit ---
+  let traficAllume = $state(false);
+  /** Une carte du tiroir cliquée : seuls les chemins de ces équipements restent allumés. */
+  let traficDeCeux = $state<string[] | null>(null);
+  const traficCalcule = $derived(traficAllume && (pannes !== null || presente !== null) ? traficDe(editeur.schema, pannes ?? []) : null);
+  const calqueTrafic = $derived(traficCalcule && traficDeCeux ? traficDeCeuxLa(traficCalcule, traficDeCeux) : traficCalcule);
+  function basculerTrafic() {
+    traficAllume = !traficAllume;
+    traficDeCeux = null;
+    editeur.annonce = !traficAllume ? "Trafic masqué." : traficDe(editeur.schema).sansRepere ? "Trafic : cette page n'a ni extérieur ni cœur, aucun chemin à montrer." : "Trafic montré : en vert le chemin vers l'extérieur, en pointillés gris les câbles en secours.";
+  }
+  $effect(() => {
+    void pannes;
+    traficDeCeux = null;
+  });
   const calquePanne = $derived(
     simulation
-      ? { pannes: new Set(simulation.pannes), coupes: new Set(simulation.coupes), cables: new Set(simulation.cables), resume: resumeDeLaPanne(editeur.schema, simulation) }
+      ? {
+          pannes: new Set(simulation.pannes),
+          coupes: new Set(simulation.coupes),
+          cables: new Set(simulation.cables),
+          resume:
+            resumeDeLaPanne(editeur.schema, simulation) +
+            (traficCalcule && simulation.pannes.length > 0 ? ` · ${traficCalcule.relayes.length} relayé${traficCalcule.relayes.length > 1 ? "s" : ""}` : ""),
+        }
       : null,
   );
   // --- Présentation (53B) : le plan seul, en lecture ; rien n'est écrit dans le schéma ---
 
   /** La vue présentée ; `null` hors présentation. */
-  let presente = $state<VuePresentee | null>(null);
   let legendeMontree = $state(false);
   /** Ce qu'un clic vient d'ouvrir : la fiche d'un équipement, ou la phrase d'un point de la revue. */
   let bulle = $state<{ titre: string; lignes: string[]; x: number; y: number } | null>(null);
@@ -1352,6 +1376,9 @@
       } else if (touche === "l") {
         evenement.preventDefault();
         legendeMontree = !legendeMontree;
+      } else if (touche === "t") {
+        evenement.preventDefault();
+        basculerTrafic();
       } else if ((evenement.key === "ArrowLeft" || evenement.key === "ArrowRight") && !evenement.shiftKey) {
         evenement.preventDefault();
         tournerLaPage(evenement.key === "ArrowLeft" ? -1 : 1);
@@ -1363,6 +1390,10 @@
       if (!saisie && evenement.key === "Escape" && !menu && !menuEquipement) {
         evenement.preventDefault();
         quitterSimulation();
+      } else if (!saisie && !ctrl && !evenement.altKey && evenement.key.toLowerCase() === "t") {
+        // T : le trafic et son relais (58C).
+        evenement.preventDefault();
+        basculerTrafic();
       }
       return;
     }
@@ -2408,6 +2439,9 @@
           alertes={revueOuverte && !exercice && !memoire ? alertesRevue : null}
           onrepere={presente !== null ? direLePoint : !exercice && !memoire ? ouvrirLaCarte : undefined}
           panne={calquePanne}
+          trafic={calqueTrafic}
+          traficPropose={pannes !== null}
+          ontrafic={basculerTrafic}
           onpanne={pannes !== null ? mettreEnPanne : presente !== null ? montrerLaFiche : undefined}
           ecarts={ecartsDuPlan}
           deplaces={revueOuverte && !exercice && !memoire ? placesProposees : null}
@@ -2438,6 +2472,8 @@
           <Presentation
             cartouche={cartouchePresente}
             legende={legendePresente}
+            trafic={traficAllume}
+            ontrafic={basculerTrafic}
             vue={presente}
             vues={!simplifie}
             pages={pagesPresentees}
@@ -2573,6 +2609,13 @@
               retour={retourALaRevue}
               onpannes={(ids) => (pannes = ids)}
               oncadrer={(objets) => canevas?.cadrer(objets)}
+              trafic={traficCalcule}
+              ontrafic={basculerTrafic}
+              ceux={traficDeCeux}
+              onceux={(objets) => {
+                traficDeCeux = objets;
+                if (objets) canevas?.cadrer(objets);
+              }}
               onquitter={quitterSimulation}
             />
           {:else if decoupageOuvert}

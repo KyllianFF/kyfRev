@@ -8,6 +8,13 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 ## [Non publié]
 
 ### Ajouté
+- Schémas, « Simuler une panne » : un interrupteur « Trafic » (touche T) montre par où chaque équipement joint
+  l'extérieur. Le chemin est en vert, les câbles doublés non empruntés en pointillés gris, les câbles morts en rouge.
+  Quand un équipement ou un câble tombe, le chemin se recalcule : le plan marque qui « prend le relais », et le tiroir
+  dit qui est relayé et par où, qui ne change pas, et ce qui couvrirait un équipement resté sans chemin. « Montrer »
+  ne garde allumés que les chemins d'une carte. Le chemin est déduit des câbles (le plus court) : le schéma ne sait
+  rien de HSRP, de STP ni du routage, et le tiroir le rappelle. Rien n'est écrit dans le schéma.
+- Schémas, « Présenter » : un bouton « Trafic » (touche T) montre les mêmes chemins et leurs secours.
 - Schémas, « Sécuriser » en deux temps (planches 55A à 55C) : l'assistant ne choisit plus dans une liste fermée et ne
   place rien. Il écrit une intention en six opérations (ajouter, insérer, doubler, zone, VLAN, relier), sur tous les
   types du catalogue, en désignant les équipements par leur nom ; l'application vérifie chaque opération, la place et
@@ -451,6 +458,8 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   qui est mis de côté va dans `.suivi/corbeille/conflits/`.
 
 ### Modifié
+- Schémas, « Simuler une panne » : le bandeau de la simulation passe sous l'en-tête du plan, qui le recouvrait en
+  partie.
 - Schémas, zones : le nom d'une zone est un badge posé sur sa bordure, et son fond est plus léger ; rien ne passe
   plus sur le nom.
 - Schémas, notes : une note est un encart, avec une barre de couleur et un titre selon son genre (Info, Attention,

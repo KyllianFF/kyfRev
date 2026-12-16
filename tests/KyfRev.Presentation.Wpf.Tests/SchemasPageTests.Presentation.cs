@@ -84,7 +84,7 @@ public sealed partial class SchemasPageTests
             TextOf(scene, "[...document.querySelectorAll('[data-presentation=cartouche] b, [data-presentation=cartouche] span')].map((t) => t.textContent.trim()).join('|')"));
         Assert.AreEqual("true", scene.Script("(() => { const c = document.querySelector('[data-presentation=cartouche]').getBoundingClientRect(); return c.top >= 0 && c.top < 40 && innerWidth - c.right < 40 && c.left >= 0; })()"), "Le cartouche est en haut à droite.");
         Assert.AreEqual(
-            "Physique|Logique et VLAN|Sécurité|Zoom arrière|Zoom avant|Tout voir|Quitter Échap",
+            "Physique|Logique et VLAN|Sécurité|Zoom arrière|Zoom avant|Tout voir|Trafic|Quitter Échap",
             TextOf(scene, "[...document.querySelectorAll('[data-presentation=pilule] button')].filter((b) => b.getBoundingClientRect().width > 0 && !b.classList.contains('niveau')).map((b) => b.getAttribute('aria-label') ?? b.textContent.replace(/\\s+/g, ' ').trim()).join('|')"));
         Assert.AreEqual("true", scene.Script("(() => { const p = document.querySelector('[data-presentation=pilule]').getBoundingClientRect(); return Math.abs((p.left + p.right) / 2 - innerWidth / 2) <= 1 && p.bottom <= innerHeight && p.height < 50; })()"));
         Assert.AreEqual("true", scene.Script("[...document.querySelectorAll('svg.canevas g.lien path.trait')].every((t) => Number(t.getAttribute('stroke-width')) >= 2)"), "Les câbles font 2 px au moins, pour la salle.");
