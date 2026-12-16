@@ -13,10 +13,10 @@ et en français, et vos fiches restent des fichiers ordinaires, rangés sur votr
 [Journal des modifications](CHANGELOG.md) ·
 [![État des essais automatiques sur main](https://github.com/KyllianFF/kyfRev-dotnet/actions/workflows/verification.yml/badge.svg?branch=main)](https://github.com/KyllianFF/kyfRev-dotnet/actions/workflows/verification.yml)
 
-<picture>
+<p><picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/captures/readme/aujourdhui-sombre.png">
   <img src="docs/captures/readme/aujourdhui-clair.png" alt="La vue « Aujourd'hui » : 24 éléments à réviser, dont 8 en retard, un examen dans 20 jours, la liste des fiches avec leur étape et, à droite, les jours à venir et les révisions de la semaine">
-</picture>
+</picture></p>
 
 > [!NOTE]
 > kyfRev est en **préversion** : la dernière version publiée est la **1.1.0-beta.5**, du 23 novembre 2026, et il n'y a pas
@@ -39,10 +39,10 @@ révisé. Une fiche arrivée au bout est archivée, puis rappelée de temps en t
 - *(Prochaine version)* Vous tapez votre réponse et kyfRev la compare, comme sur la capture ; si vous hésitez, il vous
   donne un indice.
 
-<picture>
+<p><picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/captures/readme/reviser-sombre.png">
   <img src="docs/captures/readme/reviser-clair.png" alt="Une fiche d'histoire en révision : des mots masqués dans le texte et dans un tableau, deux réponses tapées puis comparées et, en bas, « J'avais oublié » et « Valider la révision J3 »">
-</picture>
+</picture></p>
 
 ### Écrire
 
@@ -53,10 +53,10 @@ Chaque fiche est un fichier Markdown : du texte simple, avec quelques signes pou
 directement, ou ne jamais voir ces signes. Vos fiches sont réunies dans un « coffre », un dossier ordinaire de votre
 ordinateur.
 
-<picture>
+<p><picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/captures/readme/ecrire-sombre.png">
   <img src="docs/captures/readme/ecrire-clair.png" alt="Une fiche en écriture : le ruban de mise en forme au-dessus d'une page avec des titres, du gras, une liste et un tableau">
-</picture>
+</picture></p>
 
 ### Lire
 
@@ -64,20 +64,20 @@ La fiche s'affiche mise en forme, avec son plan et vos passages. Surlignez un pa
 ensuite à part, avec son propre calendrier. Un mot défini est signalé dans toutes les fiches qui le contiennent, et
 « Écouter » fait lire la fiche par les voix de Windows.
 
-<picture>
+<p><picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/captures/readme/fiche-sombre.png">
   <img src="docs/captures/readme/fiche-clair.png" alt="Une fiche de biologie en lecture : un passage surligné, des mots définis, une équation, un dessin et un tableau, avec le plan à gauche et les passages à droite">
-</picture>
+</picture></p>
 
 ### Retrouver ses fiches
 
 Le « Carnet » réunit vos fiches de révision et vos simples notes, rangées par dossier. Ctrl+K cherche dans tous vos textes.
 Ctrl+Maj+N note une idée au vol, à trier plus tard.
 
-<picture>
+<p><picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/captures/readme/carnet-sombre.png">
   <img src="docs/captures/readme/carnet-clair.png" alt="Le Carnet : les dossiers à gauche, les fiches au milieu avec leur étape et leur date, l'aperçu de la fiche choisie à droite">
-</picture>
+</picture></p>
 
 ### Dessiner un réseau
 
@@ -85,10 +85,10 @@ Pour qui étudie les réseaux, le module « Schémas réseau » dessine équipem
 d'adressage. Un schéma s'insère dans une fiche et s'exporte en image. Le module s'active dans Paramètres › Modules et
 extensions.
 
-<picture>
+<p><picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/captures/readme/schemas-sombre.png">
   <img src="docs/captures/readme/schemas-clair.png" alt="L'éditeur de schémas réseau : Internet, deux pare-feu, un cœur de réseau et trois commutateurs, un pour la salle serveurs et un par étage, avec les serveurs, les postes, la borne Wi-Fi et le téléphone qu'ils relient ; chaque équipement porte son adresse, et les liaisons internes leurs VLAN">
-</picture>
+</picture></p>
 
 *(Prochaine version)* L'éditeur tel qu'il est sur cette capture, des schémas à plusieurs pages, l'échange avec draw.io, une
 « Revue » qui relève les incohérences et les points de sécurité, et la simulation d'une panne.
@@ -96,10 +96,10 @@ extensions.
 <details>
 <summary>Voir la simulation d'une panne</summary>
 
-<picture>
+<p><picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/captures/readme/panne-sombre.png">
   <img src="docs/captures/readme/panne-clair.png" alt="La simulation d'une panne sur le même réseau : le pare-feu FW-1 est barré et ses liaisons sont en rouge ; les chemins en vert passent par FW-2, et le volet de droite compte les équipements relayés">
-</picture>
+</picture></p>
 
 </details>
 
