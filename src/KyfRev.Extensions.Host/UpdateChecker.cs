@@ -66,10 +66,10 @@ public sealed partial class UpdateChecker(IOnlineReader reader, IReadOnlyList<Ca
     private const long MaxInstallerBytes = 1L << 30;
 
     /// <summary>Les pages des versions publiées : la seule destination possible.</summary>
-    public static Uri Releases { get; } = new("https://github.com/KyllianFF/kyfRev-dotnet/releases/tag/");
+    public static Uri Releases { get; } = new("https://github.com/KyllianFF/kyfRev/releases/tag/");
 
     /// <summary>Les fichiers des versions publiées : le seul endroit d'où un installateur se télécharge.</summary>
-    public static Uri Downloads { get; } = new("https://github.com/KyllianFF/kyfRev-dotnet/releases/download/");
+    public static Uri Downloads { get; } = new("https://github.com/KyllianFF/kyfRev/releases/download/");
 
     /// <summary>La version qui tourne.</summary>
     public string Current => current;

@@ -15,7 +15,7 @@ namespace KyfRev.Extensions.Host;
 public sealed class CatalogueReader(IOnlineReader reader, ExtensionLibrary library, IReadOnlyList<CatalogueKey> keys, string downloads)
 {
     /// <summary>Le dépôt public d'où viennent le catalogue et les extensions.</summary>
-    public static Uri Repository { get; } = new("https://raw.githubusercontent.com/KyllianFF/kyfRev-dotnet/main/");
+    public static Uri Repository { get; } = new("https://raw.githubusercontent.com/KyllianFF/kyfRev/main/");
 
     /// <summary>L'application connaît au moins une clé de publication : le catalogue peut s'ouvrir.</summary>
     public bool HasKeys => keys.Count > 0;

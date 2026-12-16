@@ -511,6 +511,8 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   qui est mis de côté va dans `.suivi/corbeille/conflits/`.
 
 ### Modifié
+- Mises à jour et catalogue d'extensions : le dépôt de kyfRev change d'adresse (`KyllianFF/kyfRev`), et kyfRev les cherche
+  désormais là. Une version plus ancienne ne les trouve plus : installez celle-ci par-dessus, à la main, une seule fois.
 - Thème : le sombre que kyfRev prend de lui-même est « Ardoise », et non plus « Sombre ». « Comme Windows » le prend quand
   Windows est en sombre. Depuis le clair, le bouton de thème de la barre de titre y mène aussi ; si vous aviez choisi
   « Sombre », il y revient, tant que kyfRev est ouvert. « Sombre » reste dans Paramètres › Apparence et dans la palette de
@@ -2210,11 +2212,11 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 - Le texte d'un champ de plusieurs lignes ne colle plus au bord haut.
 - Le libellé long d'une case à cocher était coupé : il passe maintenant à la ligne, en face de sa case.
 
-[Non publié]: https://github.com/KyllianFF/kyfRev-dotnet/compare/v1.1.0-beta.6...HEAD
-[1.1.0-beta.6]: https://github.com/KyllianFF/kyfRev-dotnet/compare/v1.1.0-beta.5...v1.1.0-beta.6
-[1.1.0-beta.5]: https://github.com/KyllianFF/kyfRev-dotnet/compare/v1.1.0-beta.4...v1.1.0-beta.5
-[1.1.0-beta.4]: https://github.com/KyllianFF/kyfRev-dotnet/compare/v1.1.0-beta.3...v1.1.0-beta.4
-[1.1.0-beta.3]: https://github.com/KyllianFF/kyfRev-dotnet/compare/v1.1.0-beta.2...v1.1.0-beta.3
-[1.1.0-beta.2]: https://github.com/KyllianFF/kyfRev-dotnet/compare/v1.1.0-beta.1...v1.1.0-beta.2
-[1.1.0-beta.1]: https://github.com/KyllianFF/kyfRev-dotnet/compare/v1.0.0-beta.1...v1.1.0-beta.1
-[1.0.0-beta.1]: https://github.com/KyllianFF/kyfRev-dotnet/releases/tag/v1.0.0-beta.1
+[Non publié]: https://github.com/KyllianFF/kyfRev/compare/v1.1.0-beta.6...HEAD
+[1.1.0-beta.6]: https://github.com/KyllianFF/kyfRev/compare/v1.1.0-beta.5...v1.1.0-beta.6
+[1.1.0-beta.5]: https://github.com/KyllianFF/kyfRev/compare/v1.1.0-beta.4...v1.1.0-beta.5
+[1.1.0-beta.4]: https://github.com/KyllianFF/kyfRev/compare/v1.1.0-beta.3...v1.1.0-beta.4
+[1.1.0-beta.3]: https://github.com/KyllianFF/kyfRev/compare/v1.1.0-beta.2...v1.1.0-beta.3
+[1.1.0-beta.2]: https://github.com/KyllianFF/kyfRev/compare/v1.1.0-beta.1...v1.1.0-beta.2
+[1.1.0-beta.1]: https://github.com/KyllianFF/kyfRev/compare/v1.0.0-beta.1...v1.1.0-beta.1
+[1.0.0-beta.1]: https://github.com/KyllianFF/kyfRev/releases/tag/v1.0.0-beta.1
