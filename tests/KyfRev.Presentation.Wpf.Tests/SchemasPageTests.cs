@@ -1582,6 +1582,19 @@ public sealed partial class SchemasPageTests
 
         public void WaitFor(string condition) => UiThread.Until(() => Script(condition) == "true", TimeSpan.FromSeconds(20));
 
+        /// <summary>
+        /// Fixe ce que le moteur répond à « prefers-reduced-motion ». Sans cet appel il suit le réglage de Windows, qui
+        /// change d'une machine à l'autre (un serveur les a souvent coupées). Pour un essai qui porte sur le mouvement, ou sur son absence.
+        /// </summary>
+        public void SetReducedMotion(bool reduced)
+        {
+            var features = new[] { new { name = "prefers-reduced-motion", value = reduced ? "reduce" : "no-preference" } };
+            var run = Page.Island!.CallDevToolsAsync("Emulation.setEmulatedMedia", JsonSerializer.Serialize(new { features }));
+            UiThread.Until(() => run.IsCompleted);
+            Assert.IsTrue(run.IsCompletedSuccessfully, run.Exception?.Message);
+            WaitFor("matchMedia('(prefers-reduced-motion: reduce)').matches === " + (reduced ? "true" : "false"));
+        }
+
         /// <summary>Un vrai geste de la souris, donné au moteur comme s'il venait de Windows, à ce point de la page.</summary>
         public void Mouse(string type, double x, double y) =>
             Dispatch(new { type, x, y, button = type == "mouseMoved" ? "none" : "left", clickCount = type == "mouseMoved" ? 0 : 1 });

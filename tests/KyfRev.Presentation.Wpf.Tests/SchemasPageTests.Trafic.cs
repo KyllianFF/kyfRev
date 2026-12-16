@@ -16,6 +16,8 @@ public sealed partial class SchemasPageTests
     public void A_failure_shows_who_takes_over_and_by_which_way(ThemeKind theme, int width)
     {
         using var scene = new IslandScene(SalleAPannes(), theme: theme);
+        // Les tirets avancent : l'essai porte sur ce mouvement, quel que soit le réglage de la machine.
+        scene.SetReducedMotion(false);
         if (width < 600)
         {
             scene.Page.Height = 540;

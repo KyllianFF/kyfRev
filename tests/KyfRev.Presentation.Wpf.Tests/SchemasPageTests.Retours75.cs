@@ -435,6 +435,8 @@ public sealed partial class SchemasPageTests
     public void Framing_the_whole_drawing_wins_over_the_slide_that_was_bringing_the_choice_back()
     {
         using var scene = new IslandScene(LongueSalle());
+        // Sans animation, il n'y aurait aucun glissement à interrompre.
+        scene.SetReducedMotion(false);
         OpenLongueSalle(scene, 1300);
         // « Tout voir » dès la première image du glissement, qui en dure 200 ms : il ne ramène pas ensuite le plan là où il
         // allait. Le tout dans la page : d'un message à l'autre, il serait déjà fini.

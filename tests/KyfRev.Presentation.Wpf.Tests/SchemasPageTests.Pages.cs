@@ -190,12 +190,325 @@ public sealed partial class SchemasPageTests
         scene.Script("[...document.querySelectorAll('.menu[role=menu] [role=menuitemradio]')].find((b) => b.textContent.includes('Site distant')).click()");
         scene.WaitFor("document.querySelector('.pages .choix .nom').textContent === 'Site distant'");
         Assert.AreEqual("Câble en main depuis SW-Étage2 (Étage 2) : choisissez un équipement, sur cette page ou une autre.", Hint());
-        Assert.AreEqual("true", scene.Script("(() => { const r = document.querySelector('.consigne-cable').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })()"));
-        Assert.AreEqual("0", scene.Script("document.documentElement.scrollWidth - document.documentElement.clientWidth"));
         scene.WaitFor("document.getAnimations().length === 0");
+        LetTwoFramesPass(scene);
+        Assert.AreEqual("vu", TextOf(scene, SeenWhole(".consigne-cable")));
+        Assert.AreEqual("0", scene.Script("document.documentElement.scrollWidth - document.documentElement.clientWidth"));
         scene.Picture($"schemas-cable-entre-pages-etroit-{suffix}");
         scene.Script("document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))");
         scene.WaitFor("document.querySelector('.consigne-cable') === null");
+    }
+
+    /// <summary>
+    /// « vu » si rien ne couvre ce que <paramref name="selector"/> désigne : son milieu, ses quatre coins, et le milieu de
+    /// son premier bouton s'il en a un, qui n'en dépasse pas. Sinon, ce qui couvre chacun. Ce qui laisse passer le pointeur le prend le temps de
+    /// regarder : sans cela, le moteur répondrait l'équipement qui est derrière.
+    /// </summary>
+    private static string SeenWhole(string selector) =>
+        "(() => { const e = document.querySelector('" + selector + "'); if (!e) return 'absent'; const tous = [e, ...e.querySelectorAll('*')]; tous.forEach((x) => x.style.setProperty('pointer-events', 'auto', 'important'));"
+        + " const r = e.getBoundingClientRect(), b = [...e.querySelectorAll('button')].find((x) => x.getClientRects().length > 0)?.getBoundingClientRect(); const points = { milieu: [r.x + r.width / 2, r.y + r.height / 2], 'haut gauche': [r.left + 5, r.top + 5], 'haut droit': [r.right - 5, r.top + 5], 'bas gauche': [r.left + 5, r.bottom - 5], 'bas droit': [r.right - 5, r.bottom - 5], ...(b ? { bouton: [b.x + b.width / 2, b.y + b.height / 2] } : {}) };"
+        + " const caches = Object.entries(points).flatMap(([nom, [x, y]]) => { const s = document.elementFromPoint(x, y); return s && e.contains(s) ? [] : [nom + ' sous ' + (s ? (s.closest('.ilot, .fenetre-pages, .volet, .socle')?.className ?? s.tagName).split(' svelte')[0] : 'le bord de la fenêtre')]; });"
+        + " if (b && (b.left < r.left - 1 || b.right > r.right + 1 || b.bottom > r.bottom + 1)) caches.push('le bouton dépasse');"
+        + " tous.forEach((x) => x.style.removeProperty('pointer-events')); return caches.length === 0 ? 'vu' : caches.join(', '); })()";
+
+    /// <summary>
+    /// Ce que <paramref name="selector"/> désigne est au milieu de ce qu'on voit du plan : à côté du tiroir s'il le recouvre, et
+    /// du plan entier s'il n'y en a pas ou s'il monte du bas.
+    /// </summary>
+    private static string Centred(string selector) =>
+        "(() => { const c = document.querySelector('" + selector + "').getBoundingClientRect(), p = document.querySelector('svg.canevas').getBoundingClientRect(), t = document.querySelector('.volet')?.getBoundingClientRect(); const droite = t && t.width > 0 && t.left > p.left + 1 ? Math.min(p.right, t.left) : p.right; const ecart = Math.round((c.left + c.right) / 2 - (p.left + droite) / 2); return Math.abs(ecart) < 4 ? 'au milieu' : 'décalée de ' + ecart + ' px'; })()";
+
+    /// <summary>Le bouton répond à la souris : c'est lui qui est sous le pointeur à son milieu, sans rien forcer.</summary>
+    private static string UnderThePointer(string button) =>
+        "(() => { const b = document.querySelector('" + button + "'), r = b.getBoundingClientRect(), s = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return s !== null && b.contains(s); })()";
+
+    private static void ClosePages(IslandScene scene)
+    {
+        scene.Script("if (document.querySelector('.fenetre-pages')) document.querySelector('[data-outil=pages]').click()");
+        scene.WaitFor("document.querySelector('.fenetre-pages') === null");
+    }
+
+    /// <summary>Prend un câble sur un équipement, par sa petite barre et un port de plus : il reste en main.</summary>
+    private static void TakeCable(IslandScene scene, string id)
+    {
+        ChooseOnPlan(scene, id);
+        scene.WaitFor("document.querySelector('.barre-rapide button[data-action=\"connecter\"], .barre-rapide button[aria-label=\"Brancher un câble\"]') !== null");
+        scene.Script("document.querySelector('.barre-rapide button[data-action=\"connecter\"], .barre-rapide button[aria-label=\"Brancher un câble\"]').click()");
+        scene.WaitFor("document.querySelector('.menu-ports .ajout') !== null");
+        LetThePlanRest(scene);
+        var before = TextOf(scene, "document.querySelector('svg.canevas').getAttribute('viewBox')");
+        scene.Script("document.querySelector('.menu-ports .ajout').click()");
+        scene.WaitFor("document.querySelector('.consigne-cable button') !== null && document.querySelector('.menu-ports') === null");
+        LetThePlanRest(scene);
+        Assert.AreEqual(before, TextOf(scene, "document.querySelector('svg.canevas').getAttribute('viewBox')"), "la consigne paraît, le plan ne bouge pas");
+    }
+
+    [EngineTest]
+    [DataRow(ThemeKind.Light)]
+    [DataRow(ThemeKind.Slate)]
+    public void The_cable_hint_shows_whole_below_the_header_and_the_pages_beside_the_pane(ThemeKind theme)
+    {
+        using var scene = new IslandScene(Lycee, theme: theme);
+        OpenEditor(scene);
+        TakeCable(scene, "d_coeur");
+        foreach (var pane in new[] { false, true })
+        {
+            if (pane)
+            {
+                // Le tiroir de la revue reste ouvert, câble en main.
+                scene.Script("document.querySelector('[data-outil=revue]').click()");
+                scene.WaitFor("document.querySelector('.volet.ouvert') !== null");
+            }
+            foreach (var width in new[] { 1000, 760, 470, 1600, 1920, 2560, 1300 })
+            {
+                ResizePage(scene, width);
+                ClosePages(scene);
+                Settle(scene);
+                LetTwoFramesPass(scene);
+                Assert.AreEqual("vu", TextOf(scene, SeenWhole(".consigne-cable")), $"à {width} px, tiroir {(pane ? "ouvert" : "fermé")}");
+                Assert.AreEqual("true", scene.Script(UnderThePointer(".consigne-cable button")), $"« Reposer » se clique à {width} px");
+                OpenPages(scene);
+                Settle(scene);
+                LetTwoFramesPass(scene);
+                Assert.AreEqual("vu", TextOf(scene, SeenWhole(".consigne-cable")), $"à {width} px, barre des pages ouverte, tiroir {(pane ? "ouvert" : "fermé")}");
+                Assert.AreEqual("au milieu", TextOf(scene, Centred(".consigne-cable")), $"à {width} px, tiroir {(pane ? "ouvert" : "fermé")}");
+                Assert.AreEqual("vu", TextOf(scene, SeenWhole(".fenetre-pages")), $"la consigne ne cache pas la barre des pages à {width} px");
+                Assert.AreEqual("true", scene.Script(UnderThePointer(".consigne-cable button")), $"« Reposer » se clique à {width} px, barre des pages ouverte");
+                scene.Picture($"schemas-consigne-{ThemeName(theme)}-{width}{(pane ? "-tiroir" : "")}");
+            }
+        }
+    }
+
+    [EngineTest]
+    public void A_device_behind_the_cable_hint_is_still_aimed_at_and_the_hint_only_takes_its_button()
+    {
+        using var scene = new IslandScene(Lycee);
+        OpenEditor(scene);
+        TakeCable(scene, "d_coeur");
+        // Le plan glissé à la molette : un équipement passe derrière le texte de la consigne.
+        const string device = "document.querySelector('svg.canevas g.equipement[data-id=d_sw1]')";
+        scene.Script("(() => { const t = document.querySelector('.consigne-cable span').getBoundingClientRect(), e = " + device + ".getBoundingClientRect(); document.querySelector('svg.canevas').dispatchEvent(new WheelEvent('wheel', { deltaX: e.x + e.width / 2 - t.x - t.width / 2, deltaY: e.y + 24 - t.y - t.height / 2, bubbles: true, cancelable: true })); })()");
+        LetTwoFramesPass(scene);
+        var point = JsonSerializer.Deserialize<double[]>(TextOf(scene, "(() => { const t = document.querySelector('.consigne-cable span').getBoundingClientRect(); return JSON.stringify([t.x + t.width / 2, t.y + t.height / 2]); })()"))!;
+        Assert.AreEqual("d_sw1", TextOf(scene, FormattableString.Invariant($"document.elementFromPoint({point[0]}, {point[1]})?.closest('g.equipement')?.dataset.id ?? 'la consigne'")));
+        scene.Click(point[0], point[1]);
+        scene.WaitFor("document.querySelector('.menu-ports')?.textContent.includes('SW-Étage1') === true");
+
+        // Le port choisi, le câble est branché : la consigne s'en va.
+        scene.Script("document.querySelector('.menu-ports .ajout').click()");
+        scene.WaitFor("document.querySelector('.consigne-cable') === null");
+
+        // Le bouton répond à la souris, barre des pages ouverte aussi : elle ne se referme pas sous le pointeur, ce qui ferait
+        // remonter la consigne entre l'appui et le relâchement.
+        foreach (var pages in new[] { false, true })
+        {
+            TakeCable(scene, "d_coeur");
+            if (pages)
+            {
+                OpenPages(scene);
+                Settle(scene);
+                LetTwoFramesPass(scene);
+            }
+            ClickMiddleOf(scene, ".consigne-cable button");
+            scene.WaitFor("document.querySelector('.consigne-cable') === null");
+            Assert.AreEqual(pages ? "true" : "false", scene.Script("document.querySelector('.fenetre-pages') !== null"));
+        }
+    }
+
+    /// <summary>Un vrai clic de souris au milieu de ce que <paramref name="selector"/> désigne.</summary>
+    private static void ClickMiddleOf(IslandScene scene, string selector)
+    {
+        var point = JsonSerializer.Deserialize<double[]>(TextOf(scene, "(() => { const b = document.querySelector('" + selector + "').getBoundingClientRect(); return JSON.stringify([b.x + b.width / 2, b.y + b.height / 2]); })()"))!;
+        scene.Click(point[0], point[1]);
+    }
+
+    [EngineTest]
+    [DataRow("avance")]
+    [DataRow("simplifie")]
+    public void A_tool_hint_shows_whole_below_the_header_and_the_pages(string mode)
+    {
+        using var scene = new IslandScene(Lycee, theme: ThemeKind.Slate);
+        OpenEditor(scene);
+        if (mode == "simplifie")
+        {
+            SchemaMode(scene, mode);
+            scene.Script("document.querySelector('button.outil[data-outil=\"cable\"]').click()");
+        }
+        else
+        {
+            // Le tiroir de la revue ouvert, l'outil « Relation » pris au clavier.
+            scene.Script("document.querySelector('[data-outil=revue]').click()");
+            scene.WaitFor("document.querySelector('.volet.ouvert') !== null");
+            PressOnPlan(scene, "r");
+        }
+        scene.WaitFor("document.querySelector('p.consigne-outil') !== null");
+        foreach (var width in new[] { 760, 470, 1920, 1300 })
+        {
+            ResizePage(scene, width);
+            ClosePages(scene);
+            Settle(scene);
+            LetTwoFramesPass(scene);
+            Assert.AreEqual("vu", TextOf(scene, SeenWhole(".consigne-outil")), $"à {width} px");
+            OpenPages(scene);
+            Settle(scene);
+            LetTwoFramesPass(scene);
+            Assert.AreEqual("vu", TextOf(scene, SeenWhole(".consigne-outil")), $"à {width} px, barre des pages ouverte");
+            Assert.AreEqual("au milieu", TextOf(scene, Centred(".consigne-outil")), $"à {width} px");
+            scene.Picture($"schemas-consigne-outil-{mode}-{width}");
+        }
+    }
+
+    private static void SimulateFailure(IslandScene scene, string id)
+    {
+        scene.Script("document.querySelector('svg.canevas g.equipement[data-id=" + id + "]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 300, clientY: 300 }))");
+        scene.WaitFor("[...document.querySelectorAll('.menu button')].some((b) => b.textContent.includes('Simuler sa panne'))");
+        scene.Script("[...document.querySelectorAll('.menu button')].find((b) => b.textContent.includes('Simuler sa panne')).click()");
+        scene.WaitFor("document.querySelector('.bandeau-panne .interrupteur') !== null");
+    }
+
+    [EngineTest]
+    [DataRow(1920)]
+    [DataRow(1300)]
+    [DataRow(760)]
+    [DataRow(640)]
+    public void The_hints_are_centred_beside_the_wide_pane_the_ports_tab_leaves_open(int width)
+    {
+        using var scene = new IslandScene(Lycee, theme: ThemeKind.Slate);
+        OpenEditor(scene);
+        // L'onglet Ports élargit le tiroir ; en grande fenêtre, le plan lui cède déjà la place.
+        SelectDevice(scene, "d_coeur", "Cœur");
+        scene.Script("document.querySelector('.proprietes [data-onglet=ports][role=tab]').click()");
+        scene.WaitFor("document.querySelector('.volet.large .ports .facade') !== null");
+        if (width != 1300)
+        {
+            ResizePage(scene, width);
+        }
+        SimulateFailure(scene, "d_coeur");
+        Settle(scene);
+        LetTwoFramesPass(scene);
+        Assert.AreEqual("vu", TextOf(scene, SeenWhole(".bandeau-panne")));
+        Assert.AreEqual("au milieu", TextOf(scene, Centred(".bandeau-panne")));
+        scene.Picture($"schemas-consigne-ports-{width}");
+    }
+
+    [EngineTest]
+    public void The_hint_of_a_tile_in_hand_is_centred_in_the_simple_mode_that_has_no_pane()
+    {
+        using var scene = new IslandScene(Lycee, theme: ThemeKind.Slate);
+        OpenEditor(scene);
+        SchemaMode(scene, "simplifie");
+        // Un équipement choisi ouvrirait le tiroir en mode avancé ; ici, il n'y en a pas.
+        ChooseOnPlan(scene, "d_coeur");
+        OpenCatalogue(scene);
+        scene.Script("document.querySelector('.catalogue .tuile[data-genre=\"type:routeur\"]').dispatchEvent(new MouseEvent('click', { detail: 1, bubbles: true }))");
+        scene.WaitFor("document.querySelector('p.consigne-outil') !== null");
+        foreach (var width in new[] { 1300, 1000, 760 })
+        {
+            if (width != 1300)
+            {
+                ResizePage(scene, width);
+            }
+            Settle(scene);
+            LetTwoFramesPass(scene);
+            Assert.AreEqual("vu", TextOf(scene, SeenWhole(".consigne-outil")), $"à {width} px");
+            Assert.AreEqual("au milieu", TextOf(scene, Centred(".consigne-outil")), $"à {width} px");
+            scene.Picture($"schemas-consigne-tuile-{width}");
+        }
+    }
+
+    [EngineTest]
+    public void The_cable_hint_goes_below_the_search_and_its_results()
+    {
+        using var scene = new IslandScene(Lycee, theme: ThemeKind.Slate);
+        OpenEditor(scene);
+        TakeCable(scene, "d_coeur");
+        scene.Script("document.querySelector('dialog.editeur-topologie').dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true, cancelable: true }))");
+        scene.WaitFor("document.querySelector('.recherche-schema input') !== null");
+        foreach (var width in new[] { 1000, 760, 470 })
+        {
+            ResizePage(scene, width);
+            Settle(scene);
+            LetTwoFramesPass(scene);
+            Assert.AreEqual("vu", TextOf(scene, SeenWhole(".consigne-cable")), $"à {width} px, recherche ouverte");
+            Assert.AreEqual("true", scene.Script(UnderThePointer(".consigne-cable button")), $"« Reposer » se clique à {width} px");
+            scene.Picture($"schemas-consigne-recherche-{width}");
+        }
+
+        // Les résultats s'allongent : la consigne descend avec eux, et remonte quand la recherche se ferme.
+        Type(scene, ".recherche-schema input", "SW");
+        scene.WaitFor("document.querySelectorAll('.recherche-schema [role=option]').length > 1");
+        LetTwoFramesPass(scene);
+        Assert.AreEqual("vu", TextOf(scene, SeenWhole(".consigne-cable")), "sous les résultats");
+        scene.Picture("schemas-consigne-recherche-resultats");
+        scene.Script("document.querySelector('.recherche-schema button[aria-label=\"Fermer la recherche\"]').click()");
+        scene.WaitFor("document.querySelector('.recherche-schema') === null");
+        LetTwoFramesPass(scene);
+        Assert.AreEqual("64", scene.Script("Math.round(document.querySelector('.consigne-cable').getBoundingClientRect().top)"), "la recherche fermée, elle revient sous l'en-tête");
+    }
+
+    [EngineTest]
+    public void A_tool_hint_goes_below_the_sentence_that_describes_a_network()
+    {
+        using var scene = new IslandScene(PlanVide(), theme: ThemeKind.Slate);
+        OpenInAdvancedMode(scene);
+        scene.WaitFor("document.querySelector('.invite [data-geste=decrire]') !== null");
+        scene.Script("document.querySelector('.invite [data-geste=decrire]').click()");
+        scene.WaitFor("document.querySelector('[data-champ-decrire] textarea') !== null");
+        PressOnPlan(scene, "z");
+        scene.WaitFor("document.querySelector('p.consigne-outil') !== null && document.querySelector('[data-champ-decrire]') !== null");
+        LetTwoFramesPass(scene);
+        Assert.AreEqual("vu", TextOf(scene, SeenWhole(".consigne-outil")));
+        Assert.AreEqual("au milieu", TextOf(scene, Centred(".consigne-outil")));
+        scene.Picture("schemas-consigne-phrase");
+    }
+
+    [EngineTest]
+    public void The_failure_banner_goes_below_the_pages_and_the_drawing_below_the_banner()
+    {
+        using var scene = new IslandScene(Lycee, theme: ThemeKind.Slate);
+        OpenEditor(scene);
+        ResizePage(scene, 1920);
+        PressOnPlan(scene, "0");
+        SimulateFailure(scene, "d_coeur");
+        foreach (var width in new[] { 1920, 1300, 760, 470 })
+        {
+            if (width != 1920)
+            {
+                ResizePage(scene, width);
+            }
+            ClosePages(scene);
+            Settle(scene);
+            LetTwoFramesPass(scene);
+            Assert.AreEqual("vu", TextOf(scene, SeenWhole(".bandeau-panne")), $"à {width} px");
+            OpenPages(scene);
+            Settle(scene);
+            LetTwoFramesPass(scene);
+            Assert.AreEqual("vu", TextOf(scene, SeenWhole(".bandeau-panne")), $"à {width} px, barre des pages ouverte");
+            Assert.AreEqual("au milieu", TextOf(scene, Centred(".bandeau-panne")), $"à {width} px");
+            Assert.AreEqual("vu", TextOf(scene, SeenWhole(".fenetre-pages")), $"le bandeau ne cache pas la barre des pages à {width} px");
+            Assert.AreEqual("true", scene.Script(UnderThePointer(".bandeau-panne .interrupteur")), $"« Trafic » se clique à {width} px");
+            if (width == 1300)
+            {
+                ClickMiddleOf(scene, ".bandeau-panne .interrupteur");
+                scene.WaitFor("document.querySelector('.bandeau-panne .interrupteur').getAttribute('aria-checked') === 'true' && document.querySelector('.fenetre-pages') !== null");
+            }
+            // « Ajuster » cadre sous le bandeau descendu ; à 470 × 860, le tiroir n'en laisse plus la place.
+            PressOnPlan(scene, "0");
+            if (width > 470)
+            {
+                Assert.AreEqual("true", scene.Script(DrawingBelow(".bandeau-panne")), $"le dessin est sous le bandeau à {width} px");
+                Assert.AreEqual("true", scene.Script(DrawingClearOfThePane), $"et à côté du tiroir à {width} px");
+            }
+            scene.Picture($"schemas-consigne-panne-{width}");
+        }
+
+        // Réduite bandeau descendu, la fenêtre recadre dessous aussi.
+        ResizePage(scene, 1300);
+        PressOnPlan(scene, "0");
+        ResizePage(scene, 760);
+        LetTwoFramesPass(scene);
+        Assert.AreEqual("true", scene.Script(DrawingBelow(".bandeau-panne")), "réduite, la fenêtre recadre sous le bandeau");
+        Assert.AreEqual("true", scene.Script(DrawingClearOfThePane));
     }
 
     [EngineTest]
