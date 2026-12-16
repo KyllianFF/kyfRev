@@ -127,7 +127,8 @@ par-dessus, à la main, une seule fois.
 - Assistant, socle (rangée 47D) : un onglet « Assistant » dans les Paramètres. Éteint au départ ; tant qu'il l'est, kyfRev
   n'envoie jamais rien. Il répond par le programme Claude Code installé sur ce poste, avec le compte auquel vous vous y
   êtes connecté vous-même : kyfRev ne voit ni compte ni mot de passe, et le lance sans aucun outil (il ne lit aucun
-  fichier, n'écrit rien, ne va pas sur le web). « Essayer » envoie une phrase d'essai, rien du coffre. Chaque coffre
+  fichier, n'écrit rien, ne va pas sur le web), sans y mêler vos propres réglages de Claude Code (consignes, mémoire,
+  automatismes). « Essayer » envoie une phrase d'essai, rien du coffre. Chaque coffre
   s'autorise à part, sur ce poste. Les cinq textes donnés à l'assistant (consignes communes, toute la fiche, un passage
   choisi, schéma réseau, à propos de moi) se lisent, se récrivent et se rétablissent.
 - Assistant, fiche entière (rangées 47A et 47E) : en Écrire, dans un coffre qui l'autorise, un bouton « Assistant » au

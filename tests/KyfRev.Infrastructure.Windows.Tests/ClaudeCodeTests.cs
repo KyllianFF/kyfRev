@@ -11,7 +11,7 @@ public sealed class ClaudeCodeTests
 {
     private static readonly AssistantRequest Request = new("Consignes", "La fiche");
 
-    private static readonly string[] Launch = ["--print", "--output-format", "json", "--tools", "", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence", "--system-prompt", "Consignes"];
+    private static readonly string[] Launch = ["--safe-mode", "--print", "--output-format", "json", "--tools", "", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence", "--system-prompt", "Consignes"];
 
     private static readonly string[] WithSchema = ["--json-schema", "{\"type\":\"object\"}"];
 
@@ -77,6 +77,7 @@ public sealed class ClaudeCodeTests
     [DataRow(1, "{\"result\":12}", "getaddrinfo ENOTFOUND", AssistantFailure.Offline)]
     [DataRow(1, "", "Invalid API key · Please run /login", AssistantFailure.NotSignedIn)]
     [DataRow(1, "", "", AssistantFailure.Failed)]
+    [DataRow(1, "", "error: unknown option '--safe-mode'", AssistantFailure.Outdated)]
     [DataRow(0, "pas du JSON", "", AssistantFailure.Unreadable)]
     [DataRow(0, "rate limit, pas du JSON", "", AssistantFailure.LimitReached)]
     [DataRow(0, "[1]", "", AssistantFailure.Unreadable)]

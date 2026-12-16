@@ -139,6 +139,7 @@ public static class AssistantText
         AssistantFailure.Offline => "Pas de connexion",
         AssistantFailure.Stopped => "Demande arrêtée",
         AssistantFailure.Unreadable => "La réponse n'a pas pu être lue",
+        AssistantFailure.Outdated => "Claude Code est à mettre à jour",
         _ => "L'assistant n'a pas répondu",
     };
 
@@ -151,6 +152,7 @@ public static class AssistantText
         AssistantFailure.Offline => "L'assistant a besoin d'Internet avec Claude Code.",
         AssistantFailure.Stopped => "Rien n'a été modifié.",
         AssistantFailure.Unreadable => "Réessayez ; si cela dure, Claude Code est peut-être à mettre à jour.",
+        AssistantFailure.Outdated => "Rien n'est parti : cette version ne sait pas s'en tenir à ce que kyfRev lui donne.",
         _ => "Réessayez dans un instant.",
     };
 
