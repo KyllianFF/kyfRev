@@ -1,6 +1,7 @@
 using System.IO;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
@@ -460,7 +461,8 @@ internal sealed class UiThread : IDisposable
 /// <summary>
 /// Un essai sur son propre fil STA, comme celui de MSTest, dont le nom le remplace ici ; mais, à la fin, le fil ferme son
 /// dispatcher. Sinon, c'est à la fin du fil que Windows défait le service de saisie (TSF), s'il y a servi : il rappelle alors
-/// le TextStore de WPF, en .NET, sur un fil que .NET a déjà quitté, et tout le processus plante.
+/// le TextStore de WPF, en .NET, sur un fil que .NET a déjà quitté, et tout le processus plante. Fermer le dispatcher ne suffit
+/// pas toujours : <see cref="TextInput"/> dit pourquoi, et rend ce qui reste.
 /// </summary>
 internal sealed class STATestMethodAttribute([CallerFilePath] string callerFilePath = "", [CallerLineNumber] int callerLineNumber = -1)
     : TestMethodAttribute(callerFilePath, callerLineNumber)
@@ -477,11 +479,53 @@ internal sealed class STATestMethodAttribute([CallerFilePath] string callerFileP
             var running = base.ExecuteAsync(testMethod);
             ((IAsyncResult)running).AsyncWaitHandle.WaitOne();
             Dispatcher.CurrentDispatcher.InvokeShutdown();
+            TextInput.Release();
             outcome.SetResult(running);
         });
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         return outcome.Task.Unwrap();
+    }
+}
+
+/// <summary>
+/// Le service de saisie (TSF) du fil. À l'arrêt du dispatcher, WPF ne le désactive que si plus aucun champ n'y est inscrit. Or un
+/// champ ramassé par le ramasse-miettes ne se désinscrit que par un message au dispatcher : arrivé trop tard pour être traité, ce
+/// message est abandonné, et le service reste actif. Si la fenêtre de l'essai a eu le focus, Windows prévient alors ce champ à la
+/// mort du fil, et le processus s'arrête.
+/// </summary>
+internal static class TextInput
+{
+    /// <summary>Rend les activations que WPF a laissées sur ce fil, tant qu'il est encore un fil .NET.</summary>
+    /// <returns>Leur nombre : zéro quand WPF a tout rendu.</returns>
+    public static int Release()
+    {
+        var released = 0;
+        if (TF_GetThreadMgr(out var manager) >= 0 && manager is not null)
+        {
+            while (manager.Deactivate() == 0)
+            {
+                released++;
+            }
+        }
+        return released;
+    }
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [DllImport("msctf.dll")]
+    private static extern int TF_GetThreadMgr(out IThreadManager? manager);
+
+    /// <summary>ITfThreadMgr, réduite à ses deux premières méthodes.</summary>
+    [ComImport]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    [Guid("aa80e801-2021-11d2-93e0-0060b067b86e")]
+    private interface IThreadManager
+    {
+        [PreserveSig]
+        int Activate(out int client);
+
+        [PreserveSig]
+        int Deactivate();
     }
 }
 
