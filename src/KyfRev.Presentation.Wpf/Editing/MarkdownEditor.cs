@@ -238,6 +238,9 @@ internal sealed class MarkdownEditor : TextEditor, IEditorSurface
     Task<bool> IEditorSurface.SyncAsync() => Task.FromResult(true);
 
     /// <inheritdoc/>
+    bool IEditorSurface.IsUpToDate => true;
+
+    /// <inheritdoc/>
     public Task<bool> ReplaceExcerptAsync(string excerpt, string text)
     {
         ArgumentNullException.ThrowIfNull(text);

@@ -31,6 +31,9 @@ public sealed class VaultAdapter(VaultSession inner, IDisposable? owned = null) 
     public bool IsReadOnly => inner.IsReadOnly;
 
     /// <inheritdoc/>
+    public bool IsReachable => inner.IsReachable;
+
+    /// <inheritdoc/>
     public IReadOnlyList<OtherComputer> Heartbeat(DateTimeOffset now) => inner.Heartbeat(now);
 
     /// <inheritdoc/>
@@ -544,6 +547,6 @@ public sealed class VaultAdapter(VaultSession inner, IDisposable? owned = null) 
     private static StoredDefinition ToStored(Definition definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
-        return new StoredDefinition(definition.Term, definition.Explanation);
+        return new StoredDefinition(definition.Term, definition.Explanation) { Everywhere = definition.Everywhere };
     }
 }

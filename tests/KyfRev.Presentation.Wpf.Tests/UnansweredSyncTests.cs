@@ -93,8 +93,17 @@ public sealed class UnansweredSyncTests
         /// <summary>Sa réponse est partie, et l'application ne l'a pas encore reprise ; rien : elle la reprend aussitôt.</summary>
         public TaskCompletionSource? OnItsWay { get; set; }
 
+        /// <summary>Combien de fois l'application a demandé son texte, et l'a attendu.</summary>
+        public int Asked { get; private set; }
+
+        public bool IsUpToDate => Text == Written;
+
+        /// <summary>Le champ envoie son texte de lui-même, sans qu'on le lui demande.</summary>
+        public void Give() => Text = Written;
+
         public async Task<bool> SyncAsync()
         {
+            Asked++;
             var answers = Answers;
             if (answers)
             {
@@ -270,6 +279,63 @@ public sealed class UnansweredSyncTests
     }
 
     [STATestMethod]
+    public void A_field_that_says_nothing_is_waited_for_once_in_a_call_and_again_in_the_next()
+    {
+        using var ui = new UiThread();
+        using var vault = new ReadingVault(Body, passage: false);
+        var editor = new SheetEditorViewModel(vault.App.Sheets.Open(vault.SheetId).Value, vault.App.Editing, vault.App.Sheets, FakeEnvironment.Markdown()) { SaveDelay = TimeSpan.FromHours(1) };
+        var surface = new SlowSurface();
+        editor.Attach(surface, () => null);
+
+        // Il a envoyé un texte, puis il se tait sur une frappe de plus : l'essai, l'enregistrement et sa vérification ne
+        // l'attendent pas chacun à leur tour.
+        surface.Type("Suite.\n");
+        surface.Give();
+        surface.Type("Fin.\n");
+        surface.Answers = false;
+        Assert.IsFalse(Wait(editor.FinishAsync()), "il manque peut-être les derniers mots");
+        Assert.AreEqual(1, surface.Asked, "une seule attente");
+        Assert.AreEqual(Body + "Suite.\n", OnDisk(vault), "ce qu'il avait envoyé est enregistré");
+        Assert.AreEqual(SaveState.Modified, editor.State);
+
+        Assert.IsFalse(Wait(editor.FinishAsync()));
+        Assert.AreEqual(2, surface.Asked, "redemandé à l'appel suivant : lent, et non figé, il aurait répondu");
+
+        // Il répond enfin.
+        surface.Type("Encore.\n");
+        surface.Answers = true;
+        Assert.IsTrue(Wait(editor.FinishAsync()));
+        Assert.AreEqual(surface.Written, OnDisk(vault));
+        Assert.AreEqual(SaveState.Saved, editor.State);
+    }
+
+    [STATestMethod]
+    public void A_field_that_answers_while_the_known_text_is_saved_loses_nothing()
+    {
+        using var ui = new UiThread();
+        using var vault = new ReadingVault(Body, passage: false);
+        var editor = new SheetEditorViewModel(vault.App.Sheets.Open(vault.SheetId).Value, vault.App.Editing, vault.App.Sheets, FakeEnvironment.Markdown()) { SaveDelay = TimeSpan.FromHours(1) };
+        var surface = new SlowSurface();
+        editor.Attach(surface, () => null);
+        surface.Type("Suite.\n");
+        surface.Give();
+        surface.Type("Fin.\n");
+        surface.Answers = false;
+        editor.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(editor.State) && editor.State == SaveState.Saving)
+            {
+                surface.Give();
+            }
+        };
+
+        Assert.IsTrue(Wait(editor.FinishAsync()));
+        Assert.AreEqual(1, surface.Asked);
+        Assert.AreEqual(surface.Written, OnDisk(vault));
+        Assert.AreEqual(SaveState.Saved, editor.State);
+    }
+
+    [STATestMethod]
     public void A_save_asked_while_the_field_answers_is_not_forgotten()
     {
         using var ui = new UiThread();
@@ -372,6 +438,98 @@ public sealed class UnansweredSyncTests
     }
 
     [STATestMethod]
+    public void What_never_changes_the_text_does_not_make_it_late()
+    {
+        using var ui = new UiThread();
+        using var visual = new VisualEditor(string.Empty, _ => Outcome.Refused<byte[]>("non"), new FakeSpelling(), FakeEnvironment.WebData);
+        IEditorSurface surface = visual;
+        visual.ReplaceAll(Body);
+
+        // À peine ouverte, rien de tapé : le focus, un titre, une page, une ancre attendent la page, pas le texte.
+        void Move()
+        {
+            surface.Focus();
+            visual.GoToHeading("Mitose", 0);
+            visual.GoToPage(2);
+            visual.GoToAnchor(new KyfRev.Presentation.Wpf.Reading.SheetAnchor("mitose", 0, 0, 12));
+            visual.Unveil();
+        }
+        Move();
+        var starting = visual.SyncAsync();
+        Assert.IsTrue(starting.IsCompleted);
+        Assert.IsTrue(starting.Result, "le texte connu est le dernier qu'il y aura");
+
+        visual.Receive(new ReadyEvent());
+        Move();
+        _ = visual.AnchorAsync();
+        var ready = visual.SyncAsync();
+        Assert.IsTrue(ready.IsCompleted, "rien à redemander à la page");
+        Assert.IsTrue(ready.Result);
+
+        // Une frappe compte, quoi qu'il se soit demandé autour.
+        visual.Receive(new EditedEvent());
+        Move();
+        var typed = visual.SyncAsync();
+        Assert.IsFalse(typed.IsCompleted);
+        visual.Receive(new TextEvent(1, Body + "Suite.\n"));
+        Assert.IsTrue(Wait(typed));
+    }
+
+    /// <summary>
+    /// Tout le reste compte comme une modification, même ce qui n'en est pas toujours une : mieux vaut relire un texte pour rien
+    /// que le croire enregistré.
+    /// </summary>
+    [STATestMethod]
+    public void Whatever_else_waits_for_the_page_counts_as_a_change()
+    {
+        using var ui = new UiThread();
+        var changes = new (string Name, Action<VisualEditor> Do)[]
+        {
+            ("formule", visual => visual.InsertFormula("E=mc^2", block: false, position: null)),
+            ("image", visual => visual.InsertImage("a.png", "a", null)),
+            ("lien", visual => visual.InsertLink("cours", "https://exemple.org")),
+            ("lien vers une fiche", visual => visual.InsertSheetLink("Mitose", "Mitose.md")),
+            ("tableau", visual => visual.InsertTable(2, 2)),
+            ("dessin", visual => visual.InsertDiagram("mermaid", "pie", null)),
+            ("exercice", visual => visual.InsertExercise("sous-reseau")),
+            ("saut de page", visual => visual.InsertPageBreak(blank: false)),
+            ("ligne", visual => visual.InsertRule()),
+            ("code", visual => visual.InsertCode("csharp")),
+            ("gras", visual => visual.ToggleMark(InlineMark.Bold)),
+            ("titre", visual => visual.SetHeading(2)),
+            ("liste", visual => visual.ToggleList(ListKind.Bullets)),
+            ("casse", visual => visual.ChangeCase(null)),
+            ("annuler", visual => visual.Undo()),
+            ("rétablir", visual => visual.Redo()),
+            ("rognage", visual => visual.Crop("keep", null)),
+            ("titre d'image", visual => visual.SetImageTitle(0, "largeur=50")),
+            ("code d'un dessin", visual => visual.ShowDrawingCode(0)),
+            ("liste des fiches", visual => visual.SetProposalsOpen(true)),
+            ("saisie d'un lien", visual => visual.AskLink()),
+            ("saisie d'une formule", visual => visual.AskFormula()),
+        };
+        foreach (var (name, change) in changes)
+        {
+            using var visual = new VisualEditor(string.Empty, _ => Outcome.Refused<byte[]>("non"), new FakeSpelling(), FakeEnvironment.WebData);
+            visual.ReplaceAll(Body);
+            ((IEditorSurface)visual).Focus();
+            change(visual);
+            ((IEditorSurface)visual).Focus();
+
+            var waiting = visual.SyncAsync();
+            Assert.IsTrue(waiting.IsCompleted);
+            Assert.IsFalse(waiting.Result, $"{name} : en attente, ce n'est pas encore dans le texte");
+
+            visual.Receive(new ReadyEvent());
+            var asked = visual.SyncAsync();
+            Assert.IsFalse(asked.IsCompleted, $"{name} : envoyé à la page, le texte se redemande");
+            visual.Receive(new TextEvent(1, Body + name));
+            Assert.IsTrue(Wait(asked));
+            Assert.AreEqual(Body + name, visual.Text);
+        }
+    }
+
+    [STATestMethod]
     public void A_text_sent_before_an_insertion_does_not_stand_for_it()
     {
         using var ui = new UiThread();
@@ -389,5 +547,77 @@ public sealed class UnansweredSyncTests
         visual.Receive(new TextEvent(1, Body + "Suite.$E=mc^2$\n"));
         Assert.IsTrue(Wait(asked));
         Assert.AreEqual(Body + "Suite.$E=mc^2$\n", visual.Text);
+    }
+
+    [STATestMethod]
+    public void A_late_answer_to_the_request_before_is_not_lost()
+    {
+        using var ui = new UiThread();
+        using var visual = new VisualEditor(string.Empty, _ => Outcome.Refused<byte[]>("non"), new FakeSpelling(), FakeEnvironment.WebData);
+        visual.ReplaceAll(Body);
+        visual.Receive(new ReadyEvent());
+        visual.Receive(new TextLoadedEvent());
+        visual.Receive(new EditedEvent());
+        Assert.IsFalse(Wait(visual.SyncAsync()));
+        Assert.IsTrue(visual.IsSilent);
+
+        // Lente, et non figée : elle est attendue de nouveau. Sa réponse à la première demande ne répond pas à la seconde (une
+        // frappe a pu venir entre les deux) ; seule, au bout de l'attente, elle n'est pas perdue pour autant.
+        var again = visual.SyncAsync();
+        Assert.IsFalse(again.IsCompleted, "une page qui s'est tue est redemandée et attendue, pas tenue pour perdue");
+        visual.Receive(new TextEvent(1, Body + "Collage.\n"));
+        Assert.IsFalse(again.IsCompleted, "la seconde demande attend sa propre réponse");
+        Assert.IsTrue(Wait(again), "rien n'a été tapé depuis : ce texte est le dernier");
+        Assert.IsFalse(visual.IsSilent);
+        Assert.AreEqual(Body + "Collage.\n", visual.Text);
+
+        // Une insertion partie entre les deux n'y est pas : seule la réponse à la seconde la comprend.
+        visual.Receive(new EditedEvent());
+        _ = visual.SyncAsync();
+        visual.InsertRule();
+        var after = visual.SyncAsync();
+        visual.Receive(new TextEvent(3, Body + "Collage.\n"));
+        Assert.IsFalse(visual.IsUpToDate, "la ligne n'est pas dans ce texte");
+        Assert.IsFalse(after.IsCompleted);
+        visual.Receive(new TextEvent(4, Body + "Collage.\n\n---\n"));
+        Assert.IsTrue(Wait(after));
+        Assert.IsTrue(visual.IsUpToDate);
+    }
+
+    [STATestMethod]
+    public void What_the_page_still_says_of_the_text_before_does_not_come_over_the_new_one()
+    {
+        using var ui = new UiThread();
+        using var visual = new VisualEditor(string.Empty, _ => Outcome.Refused<byte[]>("non"), new FakeSpelling(), FakeEnvironment.WebData);
+        visual.ReplaceAll(Body);
+        visual.Receive(new ReadyEvent());
+        visual.Receive(new TextLoadedEvent());
+        visual.Receive(new EditedEvent());
+        Assert.IsFalse(Wait(visual.SyncAsync()));
+
+        // Deux textes de suite (la version du disque, puis une plus récente) : tant que la page n'a pas pris le dernier, ce
+        // qu'elle envoie est celui d'avant, demandé ou non.
+        visual.ReplaceAll("Du disque.\n");
+        visual.Receive(new TextEvent(1, Body + "Le mien.\n"));
+        visual.ReplaceAll("Du disque, encore.\n");
+        visual.Receive(new TextLoadedEvent());
+        visual.Receive(new TextEvent(null, "Du disque.\n"));
+        Assert.AreEqual("Du disque, encore.\n", visual.Text);
+        visual.Receive(new TextLoadedEvent());
+
+        visual.Receive(new EditedEvent());
+        visual.Receive(new TextEvent(null, "Du disque, encore, et la suite.\n"));
+        Assert.AreEqual("Du disque, encore, et la suite.\n", visual.Text, "ce qui s'écrit ensuite compte");
+        Assert.IsTrue(visual.IsUpToDate);
+
+        // La page n'a pas pu dire qu'elle a pris un texte : sa réponse à une demande partie après lui le dit pour elle.
+        visual.ReplaceAll("Une version.\n");
+        visual.Receive(new EditedEvent());
+        var asked = visual.SyncAsync();
+        visual.Receive(new TextEvent(2, "Une version, retouchée.\n"));
+        Assert.IsTrue(Wait(asked));
+        Assert.AreEqual("Une version, retouchée.\n", visual.Text);
+        visual.Receive(new TextEvent(null, "Une version, retouchée deux fois.\n"));
+        Assert.AreEqual("Une version, retouchée deux fois.\n", visual.Text);
     }
 }

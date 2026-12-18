@@ -48,7 +48,7 @@ public static class AtomicFile
     private static bool Write(string path, ReadOnlySpan<byte> content, bool overwrite, Hooks hooks)
     {
         var directory = Path.GetDirectoryName(Path.GetFullPath(path)) ?? throw new ArgumentException("Chemin sans dossier.", nameof(path));
-        var temporary = CreateTemporary(directory, content);
+        var temporary = CreateTemporary(directory, content, hooks);
         try
         {
             hooks.BeforeCommit?.Invoke();
@@ -62,7 +62,7 @@ public static class AtomicFile
         }
     }
 
-    private static string CreateTemporary(string directory, ReadOnlySpan<byte> content)
+    private static string CreateTemporary(string directory, ReadOnlySpan<byte> content, Hooks hooks)
     {
         for (var attempt = 1; ; attempt++)
         {
@@ -77,10 +77,20 @@ public static class AtomicFile
                 // Nom déjà pris par un autre temporaire : on en tire un autre.
                 continue;
             }
-            using (stream)
+            try
             {
-                stream.Write(content);
-                stream.Flush(flushToDisk: true);
+                using (stream)
+                {
+                    hooks.BeforeContent?.Invoke();
+                    stream.Write(content);
+                    stream.Flush(flushToDisk: true);
+                }
+            }
+            catch
+            {
+                // Le disque est plein : un bout du texte laissé là prendrait encore de la place, et il en resterait un par essai.
+                _ = TryDeleteTemporary(temporary);
+                throw;
             }
             return temporary;
         }
@@ -112,6 +122,11 @@ public static class AtomicFile
                 hooks.BeforeRetry?.Invoke();
                 Thread.Sleep(20 * attempt);
             }
+            catch (UnauthorizedAccessException refused) when (DiskRefusals.IsHeld(target) || DiskRefusals.IsHeld(temporary))
+            {
+                // « Accès refusé », mais pas faute d'un droit : un autre programme tient le fichier, et le rendra.
+                throw DiskRefusals.Held(refused);
+            }
         }
     }
 
@@ -125,9 +140,9 @@ public static class AtomicFile
     /// <summary>
     /// Points d'appel pour simuler, dans les tests, ce qui arrive entre deux instructions : une
     /// coupure ou un fichier créé ailleurs avant la mise en place, un fichier libéré avant une
-    /// nouvelle tentative.
+    /// nouvelle tentative, un disque plein quand le contenu s'écrit.
     /// </summary>
-    internal sealed record Hooks(Action? BeforeCommit = null, Action? BeforeRetry = null);
+    internal sealed record Hooks(Action? BeforeCommit = null, Action? BeforeRetry = null, Action? BeforeContent = null);
 
     /// <summary>Seule suppression permise ici : un temporaire créé par cette classe.</summary>
     /// <returns><see langword="false"/> si le temporaire n'a pas pu être retiré.</returns>

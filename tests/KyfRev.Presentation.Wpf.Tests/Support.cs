@@ -607,6 +607,34 @@ internal sealed class EngineTestAttribute([CallerFilePath] string callerFilePath
     }
 }
 
+/// <summary>Une page du moteur web qui ne répond plus à rien, comme prise dans un calcul sans fin ; celui-ci a une fin.</summary>
+internal static class FrozenPage
+{
+    /// <summary>
+    /// Occupe la page pour ce temps, et pas davantage. Au retour, elle est déjà prise : elle le dit juste avant de s'y mettre, par
+    /// un message que l'application connaît et qui ne change rien.
+    /// </summary>
+    /// <returns>La fin de la boucle : d'ici là, rien de ce qui est demandé à la page ne reçoit de réponse.</returns>
+    public static Task<string> Freeze(Microsoft.Web.WebView2.Wpf.WebView2 view, TimeSpan duration)
+    {
+        var busy = false;
+        void OnMessage(object? sender, Microsoft.Web.WebView2.Core.CoreWebView2WebMessageReceivedEventArgs e) => busy |= e.WebMessageAsJson.Contains("\"pages\"", StringComparison.Ordinal);
+        view.CoreWebView2.WebMessageReceived += OnMessage;
+        var loop = view.ExecuteScriptAsync($$"""
+            (() => {
+              chrome.webview.postMessage({ kind: "pages", count: 0, current: 0 });
+              const fin = Date.now() + {{(int)duration.TotalMilliseconds}};
+              while (Date.now() < fin) { }
+              return 1;
+            })()
+            """);
+        UiThread.Until(() => busy);
+        view.CoreWebView2.WebMessageReceived -= OnMessage;
+        Assert.IsFalse(loop.IsCompleted, "la page est prise");
+        return loop;
+    }
+}
+
 /// <summary>L'environnement de l'écriture dans les essais : un seul dossier WebView2 par machine de test.</summary>
 internal static class FakeEnvironment
 {

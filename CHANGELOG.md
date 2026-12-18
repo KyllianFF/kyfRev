@@ -7,6 +7,46 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 
 ## [Non publié]
 
+### Corrigé
+- Écrire : un enregistrement qui avait échoué, parce que la synchronisation ou l'antivirus tenait la fiche, est retenté
+  quand vous revenez à la lecture, imprimez ou verrouillez le coffre. Avant, « Lire » ne répondait plus et le coffre
+  refusait de se verrouiller tant que vous n'aviez pas cliqué sur « Réessayer » ou retouché le texte.
+- Écrire : « Modifié » restait affiché après une impression, alors que le texte était celui du disque. L'état est
+  maintenant « Enregistré », et le message d'un échec réglé s'en va.
+- Écrire, après « Garder ma version » : si l'enregistrement échouait à cet instant, ou si la fiche changeait encore sur le
+  disque, kyfRev pouvait ensuite la tenir pour enregistrée, alors que le disque gardait l'autre version. Votre choix vaut
+  maintenant jusqu'à ce qu'il soit écrit.
+- Écrire, après « Recharger la version du disque » : un éditeur lent qui répondait juste après ne remet plus votre ancien
+  texte par-dessus celui du disque.
+- Écrire : passer au code pendant que le texte mis en forme prend encore un gros collage ne perd plus ce collage. Tant que
+  l'éditeur n'a pas répondu, vous restez dans le texte mis en forme.
+- Écrire et Schémas : quand l'éditeur se fige, une fenêtre de kyfRev ouverte par-dessus ne reste plus cachée derrière lui,
+  et kyfRev ne l'attend plus que deux secondes avant de vous répondre, au lieu de six pour une fiche et de dix pour un
+  schéma. Il est redemandé à chaque fois : un éditeur seulement lent, et non figé, finit par répondre, et rien de ce qu'il
+  tenait n'est perdu.
+- Écrire : « Lire » ne reste plus bloqué tant que l'éditeur est figé, quand rien n'y attendait d'être enregistré.
+- Disque plein, ou fiche tenue par un autre programme : les essais répétés ne laissent plus de fichiers temporaires dans le
+  coffre, et n'ajoutent plus à chaque fois la même version à l'historique.
+- Définitions : une définition dont vous venez de changer le terme s'accroche au bon mot, et non à celui du terme d'avant,
+  avec « Enregistrer » comme au verrouillage du coffre. Si ce terme n'est écrit nulle part, « Enregistrer » n'écrit rien
+  avant de vous avoir proposé le lexique.
+- Définitions, au verrouillage du coffre : une nouvelle définition à écrire dans un lexique est enregistrée comme les
+  autres, au lieu d'être abandonnée. Si kyfRev cherche encore où accrocher son terme au bout de quelques secondes, le coffre
+  reste ouvert et un avis le dit ; le verrouillage réessaie ensuite.
+- Définitions : si la définition est refusée, « Écrire et définir » n'écrit plus le terme une fois de plus à chaque essai,
+  même si vous retouchez l'explication entre deux essais : la ligne que kyfRev a écrite est remplacée, jamais une ligne que
+  vous avez écrite ou changée vous-même.
+- Lire : un commentaire refusé pendant que vous en ouvriez un autre n'est plus perdu. Sa saisie se rouvre avec son texte, et
+  l'autre ne s'ouvre pas : redemandez-la une fois le premier enregistré.
+- Lire et Écrire, au verrouillage du coffre : le texte de la fiche s'enregistre même si le commentaire ou la définition en
+  cours est refusé, et cette saisie reste ouverte avec ce qui la bloque.
+- Verrouillage : une vue qui s'arrête sur une erreur garde le coffre ouvert, avec l'avis habituel, au lieu de laisser
+  croire qu'il est verrouillé. L'erreur est notée dans le journal de diagnostic, sans son message.
+- Écrire : « Lire », cliqué juste après « Écrire » alors que l'éditeur démarre encore, revient à la lecture. Le clic était
+  perdu, et le coffre ne se verrouillait pas à cet instant, même sans rien de tapé.
+- Définitions : ouvrir « Nouvelle définition » depuis une recherche, sans rien y écrire, ne retient plus la conversion du
+  coffre.
+
 ## [1.1.0-beta.7] - 2026-12-16
 
 ### En bref

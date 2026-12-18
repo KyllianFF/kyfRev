@@ -265,6 +265,66 @@ public sealed partial class VisualEditorTests
         Assert.AreEqual("null", scene.Script("window.fuite ?? null"));
     }
 
+    /// <summary>
+    /// Ce que <c>VisualEditor.IsEdit</c> tient pour sans effet sur le texte ne le change vraiment pas, dans la vraie page : ni le
+    /// Markdown rendu, ni un mot de la page pour dire qu'il a changé. La fiche finit par un tableau et du code, après lesquels
+    /// l'éditeur garde un paragraphe vide : le moindre mouvement du curseur pourrait l'écrire.
+    /// </summary>
+    [EngineTest]
+    public void Moving_around_the_sheet_never_changes_its_text()
+    {
+        const string body = "# Mitose\n\nUn  paragraphe,   ses espaces.\\\nUne ligne.\n\n* puce\n* autre\n\n## Fin\n\n| a | b |\n|---|:-:|\n| 1 | 2 |\n\n```js\nlet a = 1;\n```\n";
+        using var scene = new Scene(body);
+        UiThread.Until(() => scene.Visual!.HasShownText, TimeSpan.FromMinutes(1));
+        var visual = scene.Visual!;
+        visual.SetPage(new PageLayout(PageFormat.A5));
+        UiThread.Until(() => visual.CurrentPage > 0);
+        string Markdown()
+        {
+            // Une demande de plus, qui oblige la page à rendre son texte tel qu'il est maintenant.
+            visual.AskLink();
+            var synced = visual.SyncAsync();
+            UiThread.Until(() => synced.IsCompleted);
+            Assert.IsTrue(synced.Result);
+            return visual.Text;
+        }
+        Assert.AreEqual(body, Markdown());
+        scene.Editor.AnswerLinkCommand.Execute(false);
+        UiThread.Until(() => !visual.IsCovered);
+        var edits = 0;
+        visual.TextEdited += (_, _) => edits++;
+
+        EditorRequest[] requests =
+        [
+            new FocusRequest(),
+            new GoToHeadingRequest("Fin", 0),
+            new GoToHeadingRequest("Absent", 0),
+            new GoToPageRequest(1),
+            new GoToAnchorRequest("fin", 0, 3, 40),
+            new GoToAnchorRequest("absent", 0, 99, -10),
+            new AskAnchorRequest(1),
+            new VeilRequest("data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA=", 50),
+            new UnveilRequest(),
+            new ThemeRequest(new Dictionary<string, string> { ["--fond"] = "#123456", ["--taille-lecture"] = "21px" }),
+            new FocusRequest(),
+        ];
+        foreach (var request in requests)
+        {
+            visual.View.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(request, VisualContract.Options));
+            Pump(TimeSpan.FromMilliseconds(120));
+            Assert.AreEqual(body, Markdown(), request.GetType().Name);
+            scene.Editor.AnswerLinkCommand.Execute(false);
+        }
+
+        Assert.AreEqual(0, edits, "la page n'a annoncé aucune modification");
+        Assert.AreEqual(body, scene.OnDisk);
+
+        // Et l'essai verrait un changement : un titre posé là où est le curseur s'entend, et se lit.
+        visual.SetHeading(3);
+        Assert.AreNotEqual(body, Markdown());
+        Assert.AreEqual(1, edits);
+    }
+
     [EngineTest]
     public void A_click_in_the_outline_glides_to_the_heading_while_writing()
     {

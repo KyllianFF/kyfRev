@@ -406,6 +406,7 @@ public sealed class UseCaseTests
         _ when type == typeof(VaultPreferences) => new VaultPreferences([1, 3], true, 2, 30, [2, 4], false, true, true, false, [], false),
         _ when type == typeof(Func<VaultPreferences, VaultPreferences>) => (Func<VaultPreferences, VaultPreferences>)(preferences => preferences),
         _ when type == typeof(LexiconTarget) => new LexiconTarget(string.Empty),
+        _ when type == typeof(LexiconEntry) => new LexiconEntry("f_1", "- **Terme** : Explication."),
         _ when type == typeof(RotationPolicy) => RotationPolicy.Default,
         _ when type == typeof(PageLayout) => new PageLayout(PageFormat.A4),
         _ when type == typeof(IReadOnlyList<ConfusableMember>) => Array.Empty<ConfusableMember>(),

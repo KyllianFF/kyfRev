@@ -26,6 +26,9 @@ internal sealed class FailingDisk : VaultStorage
     /// <summary>Les écritures échouées.</summary>
     public int Failures { get; private set; }
 
+    /// <summary>L'échec de l'écriture de ce chemin (un disque plein, avec son code) ; rien, ou pas d'échec : elle passe.</summary>
+    public Func<string, Exception?>? Failure { get; set; }
+
     /// <summary>Ce qui arrive juste avant la création d'un dossier : un autre programme qui prend le même nom, par exemple.</summary>
     public Action<string>? BeforeCreatingDirectory { get; set; }
 
@@ -99,6 +102,11 @@ internal sealed class FailingDisk : VaultStorage
     private void Write(string path)
     {
         Writes++;
+        if (Failure?.Invoke(path) is { } failure)
+        {
+            Failures++;
+            throw failure;
+        }
         if (FailAt is { } failAt && (Writes == failAt || (Cut && Writes > failAt)))
         {
             Failures++;

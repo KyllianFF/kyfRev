@@ -20,7 +20,7 @@ public sealed class SchemasLeaveTests
 
     private static readonly string[] States = ["enregistre", "aucun", "erreur", "conflit", "modifie"];
 
-    private static readonly FinishReport[] Reports = [new(4, true), new(4, true), new(4, false), new(4, false), new(4, false)];
+    private static readonly FinishReport[] Reports = [new(4, true), new(4, true), new(4, false), new(4, false, InConflict: true), new(4, false)];
 
     [TestMethod]
     public async Task Leaving_waits_for_the_island_and_keeps_the_vault_open_when_it_could_not_save()

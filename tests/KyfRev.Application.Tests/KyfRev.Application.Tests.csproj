@@ -19,4 +19,9 @@
     <ProjectReference Include="..\..\src\KyfRev.Rendering\KyfRev.Rendering.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Un lecteur substitué : le disque d'un coffre, qu'un essai débranche. -->
+    <Compile Include="..\KyfRev.Infrastructure.Vault.Tests\Support\FileLinks.cs" Link="Support\FileLinks.cs" />
+  </ItemGroup>
+
 </Project>

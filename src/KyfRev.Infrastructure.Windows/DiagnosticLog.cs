@@ -176,6 +176,10 @@ public sealed partial class DiagnosticLog : ILoggerFactory
     [LoggerMessage(Level = LogLevel.Warning, Message = "Moteur web : {Reason}.")]
     public static partial void WebEngineTrouble(ILogger logger, string reason);
 
+    /// <summary>Consigne l'erreur d'une vue qui devait finir avant le verrouillage : le coffre est resté ouvert. Jamais son message.</summary>
+    [LoggerMessage(Level = LogLevel.Error, Message = "Une vue n'a pas pu finir, le coffre reste ouvert : {Incident}")]
+    public static partial void ViewTrouble(ILogger logger, string incident);
+
     [LoggerMessage(Level = LogLevel.Information, Message = "Démarrage de kyfRev {Version} ({Mode}), {System} {Architecture}.")]
     private static partial void LogStarted(ILogger logger, string version, string mode, string system, Architecture architecture);
 

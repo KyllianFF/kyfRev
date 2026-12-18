@@ -145,19 +145,45 @@ public sealed class VaultException : OperationException
 
     /// <summary>Échec d'accès avec le message donné et sa cause.</summary>
     public VaultException(string message, Exception innerException)
-        : base(message, innerException)
+        : this(VaultErrorKind.Io, message, innerException)
     {
-        Kind = VaultErrorKind.Io;
     }
 
     private VaultException(VaultErrorKind kind, string message, Exception? innerException = null)
+        : this(kind, message, innerException, Files.DiskRefusals.CauseOf(innerException))
+    {
+    }
+
+    private VaultException(VaultErrorKind kind, string message, Exception? innerException, RefusalCause cause)
         : base(message, innerException)
     {
         Kind = kind;
+        Cause = cause;
     }
 
     /// <summary>Nature de l'échec.</summary>
     public VaultErrorKind Kind { get; }
+
+    /// <inheritdoc/>
+    public override RefusalCause Cause { get; }
+
+    /// <summary>
+    /// Les natures dont la phrase est entièrement de kyfRev, et ne nomme au plus qu'une fiche par son titre. Les autres citent un
+    /// chemin, ou un texte venu d'ailleurs (<see cref="RepeatsForeignText"/>).
+    /// </summary>
+    public override bool IsRule => InnerException is Files.ReadOnlyVaultException || (!RepeatsForeignText && Kind is
+        VaultErrorKind.UnknownSheet or VaultErrorKind.MissingSheet or VaultErrorKind.UnresolvedDuplicate
+        or VaultErrorKind.Conflict or VaultErrorKind.IdentifierChanged or VaultErrorKind.EmptyTitle
+        or VaultErrorKind.UnknownAnnotation or VaultErrorKind.AnnotationInTrash or VaultErrorKind.UnreadableAnnotations
+        or VaultErrorKind.InvalidAnchor or VaultErrorKind.NotADefinition or VaultErrorKind.InvalidDefinition
+        or VaultErrorKind.UnknownSchema or VaultErrorKind.InvalidSchema);
+
+    /// <summary>
+    /// La phrase redit un texte qui n'est pas de kyfRev : le message d'une autre erreur (celle du disque, du lecteur de JSON, en
+    /// anglais le plus souvent), ou ce qui a été demandé comme identifiant sans en être un. Elle reste celle de la 0.x, mot
+    /// pour mot ; elle ne se redit simplement pas ailleurs.
+    /// </summary>
+    private bool RepeatsForeignText { get; init; }
 
     /// <summary>Pour <see cref="VaultErrorKind.Conflict"/> : empreinte du contenu actuel sur le disque.</summary>
     public string? DiskFingerprint { get; private init; }
@@ -169,6 +195,10 @@ public sealed class VaultException : OperationException
         cause is Files.ReadOnlyVaultException
             ? new(VaultErrorKind.Io, cause.Message, cause)
             : new(VaultErrorKind.Io, $"Impossible d'accéder à « {path} » : {cause.Message}", cause);
+
+    /// <summary>Le même échec, pour un fichier d'ailleurs : sa cause a été vérifiée là où l'on sait de quel dossier il s'agit.</summary>
+    internal static VaultException Io(string path, Exception cause, RefusalCause known) =>
+        new(VaultErrorKind.Io, Io(path, cause).Message, cause, known);
 
     internal static VaultException LeftOnDisk(IReadOnlyList<string> left) =>
         new(VaultErrorKind.Io, $"L'effacement a eu lieu, mais une part est restée sur le disque. {string.Join(" ", left)}");
@@ -277,11 +307,19 @@ public sealed class VaultException : OperationException
     internal static VaultException QuoteInTrash() =>
         new(VaultErrorKind.QuoteInTrash, "Cette citation est dans la corbeille : restaurez-la d'abord.");
 
+    /// <summary>
+    /// Son fichier manque, ou tout le coffre avec lui (son disque a été débranché) : un simple soupçon, à vérifier. Ce qui a été
+    /// demandé n'est redit ailleurs que si c'est un vrai identifiant de schéma.
+    /// </summary>
     internal static VaultException UnknownSchema(string id) =>
-        new(VaultErrorKind.UnknownSchema, $"Le schéma réseau « {id} » est introuvable dans le coffre.");
+        new(VaultErrorKind.UnknownSchema, $"Le schéma réseau « {id} » est introuvable dans le coffre.", innerException: null, RefusalCause.Unreachable) { RepeatsForeignText = !VaultIds.IsSchemaId(id) };
 
     internal static VaultException InvalidSchema(string reason) =>
         new(VaultErrorKind.InvalidSchema, $"Schéma réseau refusé : {reason}.");
+
+    /// <summary>Le texte n'est pas du JSON : la phrase redit celle du lecteur de JSON, qui n'est pas de kyfRev.</summary>
+    internal static VaultException UnreadableSchema(string reading) =>
+        new(VaultErrorKind.InvalidSchema, $"Schéma réseau refusé : JSON illisible ({reading}).") { RepeatsForeignText = true };
 
     internal static VaultException BackupInsideVault(string folder) =>
         new(VaultErrorKind.BackupInsideVault, $"Les sauvegardes doivent être rangées hors du coffre (« {folder} » est à l'intérieur).");

@@ -11,8 +11,8 @@ namespace KyfRev.Presentation.Wpf.Shell;
 /// <item>les recherches s'arrêtent à la fiche en cours (<see cref="IStopsSearch"/>) : elles tiennent le coffre, et le fil de
 /// l'interface attendrait la fin de leur passage ;</item>
 /// <item>ce qui s'écrit s'enregistre, sur la page affichée et sur les vues qui gardent un brouillon (<see cref="ILeaving"/>),
-/// et la séance en cours se garde ; si ce qui s'écrit n'a pas pu l'être, le coffre reste ouvert, un avis le dit (on le
-/// croirait verrouillé), et les recherches repartent ;</item>
+/// et la séance en cours se garde ; si ce qui s'écrit n'a pas pu l'être, ou qu'une vue s'arrête sur une erreur, le coffre reste
+/// ouvert, un avis le dit (on le croirait verrouillé), et les recherches repartent ;</item>
 /// <item>l'écran de déverrouillage remplace les vues, qui se ferment (le texte mis en forme et les schémas avec elles) ;</item>
 /// <item>le coffre se ferme, une fois finie la lecture en cours, et la clé de son stockage est effacée ;</item>
 /// <item>chaque vue oublie ce qu'elle avait lu du coffre, après les lectures qui finissaient.</item>
@@ -41,6 +41,15 @@ public sealed class VaultLocking(
     Func<IEnumerable<IStopsSearch>>? searches = null)
 {
     private bool _locking;
+
+    /// <summary>Le dernier incident consigné : le verrouillage de lui-même réessaie sans cesse, et le même ne se redit pas.</summary>
+    private string? _reported;
+
+    /// <summary>
+    /// Consigne l'incident d'une vue qui n'a pas pu finir : sa nature et l'endroit du code, jamais le message, qui peut nommer une
+    /// fiche chiffrée ; rien : il n'est pas consigné.
+    /// </summary>
+    public Action<string>? Report { get; init; }
 
     /// <summary>
     /// Verrouille le coffre chiffré ouvert, même derrière l'écran de déverrouillage d'un autre coffre. Faux s'il n'y a rien
@@ -182,18 +191,42 @@ public sealed class VaultLocking(
     /// <summary>Ce qui s'écrit, sur la page affichée puis sur les vues qui gardent un brouillon, s'enregistre.</summary>
     private async Task<bool> FinishAsync()
     {
-        if (shell.Current.Page is ILeaving page && !await page.LeaveAsync().ConfigureAwait(true))
+        if (shell.Current.Page is ILeaving page && !await HasLeftAsync(page).ConfigureAwait(true))
         {
             return false;
         }
         foreach (var view in drafts?.Invoke() ?? [])
         {
-            if (!ReferenceEquals(view, shell.Current.Page) && !await view.LeaveAsync().ConfigureAwait(true))
+            if (!ReferenceEquals(view, shell.Current.Page) && !await HasLeftAsync(view).ConfigureAwait(true))
             {
                 return false;
             }
         }
         return true;
+    }
+
+    /// <summary>
+    /// Cette vue a fini. Une erreur inattendue en chemin compte comme un échec, quelle qu'elle soit : rien ne dit ce qui a été
+    /// enregistré, et laissée filer, elle laisserait le coffre ouvert sans que personne ne le sache.
+    /// </summary>
+    private async Task<bool> HasLeftAsync(ILeaving view)
+    {
+        async Task<bool> LeaveAsync() => await view.LeaveAsync().ConfigureAwait(true);
+        var leaving = LeaveAsync();
+        await Task.WhenAny(leaving).ConfigureAwait(true);
+        if (leaving.IsCompletedSuccessfully)
+        {
+            return await leaving.ConfigureAwait(true);
+        }
+        var incident = leaving.Exception?.InnerException is { } unexpected
+            ? $"{unexpected.GetType().FullName}{Environment.NewLine}{unexpected.StackTrace}"
+            : leaving.Status.ToString();
+        if (incident != _reported)
+        {
+            _reported = incident;
+            Report?.Invoke(incident);
+        }
+        return false;
     }
 
     /// <summary>
