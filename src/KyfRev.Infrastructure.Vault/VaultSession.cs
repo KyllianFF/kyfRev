@@ -46,6 +46,9 @@ public sealed partial class VaultSession : IDisposable
     private readonly UlidGenerator _ids;
     private readonly string _realRoot;
     private readonly HashSet<(string Id, ulong Session)> _savedSessions = [];
+
+    /// <summary>Par fiche, le contenu copié dans les versions avant une écriture qui n'a pas encore abouti.</summary>
+    private readonly Dictionary<string, (string Fingerprint, VaultPath Version)> _keptBeforeWriting = new(StringComparer.Ordinal);
     private SortedDictionary<string, SheetEntry> _sheets = new(StringComparer.Ordinal);
 
     private VaultSession(string root, VaultStorage storage, VaultLock vaultLock, VaultSettingsFile settings, UlidGenerator ids, bool readOnly, DateTimeOffset openedAt)
@@ -66,6 +69,12 @@ public sealed partial class VaultSession : IDisposable
 
     /// <summary>Ouvert en lecture seule : rien ne s'y écrit, pas même la présence de ce poste.</summary>
     public bool IsReadOnly { get; }
+
+    /// <summary>
+    /// Le dossier du coffre est toujours sur son disque, d'après <c>.suivi</c> : même chiffré, un coffre ouvert l'a en clair,
+    /// puisque son verrou y est.
+    /// </summary>
+    public bool IsReachable => _storage.Raw.DirectoryExists(VaultLayout.Absolute(Root, VaultLayout.Tracking));
 
     private readonly DateTimeOffset _openedAt;
     private DateTimeOffset _lastSeen;
@@ -448,8 +457,8 @@ public sealed partial class VaultSession : IDisposable
         KnowTracking(sheet.Id, bytes);
     }
 
-    /// <summary>Copie un contenu de fiche dans <c>.suivi/versions/&lt;id&gt;/&lt;horodatage&gt;.md</c>.</summary>
-    internal void SaveVersion(string id, ReadOnlySpan<byte> content, Moment now)
+    /// <summary>Copie un contenu de fiche dans <c>.suivi/versions/&lt;id&gt;/&lt;horodatage&gt;.md</c> ; rend le chemin de la copie.</summary>
+    internal VaultPath SaveVersion(string id, ReadOnlySpan<byte> content, Moment now)
     {
         var folder = VaultPath.Create($"{VaultLayout.Versions}/{id}");
         var folderAbsolute = Confine(folder);
@@ -457,10 +466,10 @@ public sealed partial class VaultSession : IDisposable
         var stamp = now.Instant.UtcDateTime.ToString("yyyyMMdd'T'HHmmss'Z'", System.Globalization.CultureInfo.InvariantCulture);
         for (var number = 1; number < 1000; number++)
         {
-            var name = number == 1 ? $"{stamp}.md" : $"{stamp}-{number}.md";
-            if (TryCreateFile(Confine(folder.Join(name)), content))
+            var version = folder.Join(number == 1 ? $"{stamp}.md" : $"{stamp}-{number}.md");
+            if (TryCreateFile(Confine(version), content))
             {
-                return;
+                return version;
             }
         }
         throw VaultException.AlreadyExists(folderAbsolute);

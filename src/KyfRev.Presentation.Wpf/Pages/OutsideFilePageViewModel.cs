@@ -259,6 +259,12 @@ public sealed partial class OutsideFilePageViewModel : ObservableObject, ILeavin
     /// <inheritdoc/>
     public async Task<bool> LeaveAsync() => Editor is not { } editor || await editor.FinishAsync().ConfigureAwait(true);
 
+    /// <inheritdoc/>
+    public IReadOnlyList<Unsaved> Unsaved => Editor?.Remaining(UnsavedKind.OutsideFile, Title) is { } text ? [text] : [];
+
+    /// <inheritdoc/>
+    public void ReturnTo(Unsaved item) => Editor?.FocusText();
+
     /// <summary>Montre le fichier dans l'Explorateur.</summary>
     [RelayCommand]
     private void ShowInExplorer() => _services.Reveal(Path);

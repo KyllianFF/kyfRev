@@ -211,4 +211,7 @@ internal sealed class RefusedException : OperationException
         : base(message, innerException)
     {
     }
+
+    /// <inheritdoc/>
+    public override bool IsRule => true;
 }

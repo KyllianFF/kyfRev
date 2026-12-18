@@ -41,6 +41,12 @@ public interface IVault :
     bool IsReadOnly { get; }
 
     /// <summary>
+    /// Le dossier du coffre est toujours là : faux quand son disque a été débranché, ou son partage réseau coupé. Ne sert qu'à
+    /// comprendre un échec ; il se lit sur le disque, de n'importe quel fil, et même une fois le coffre fermé.
+    /// </summary>
+    bool IsReachable { get; }
+
+    /// <summary>
     /// Ce poste a toujours le coffre ouvert : il le redit (rien en lecture seule), et rend les autres postes qui l'ont
     /// ouvert, dans un dossier synchronisé.
     /// </summary>

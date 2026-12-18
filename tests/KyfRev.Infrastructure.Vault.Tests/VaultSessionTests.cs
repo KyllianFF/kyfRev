@@ -162,6 +162,34 @@ public abstract class VaultSessionTests(StorageKind storage)
     }
 
     [TestMethod]
+    public void A_version_is_kept_once_for_all_the_tries_that_fail()
+    {
+        using var folder = TemporaryVault.Empty(storage);
+        using var vault = folder.Initialize(Now);
+        var id = vault.CreateSheet(null, "Routage OSPF", "Ici.\n", Now);
+        // Un autre programme l'a changée, et l'utilisateur a choisi « Garder ma version » : celle du disque va dans l'historique.
+        folder.Write("fiches/Routage OSPF.md", vault.ReadSheet(id).Text.Replace("Ici.", "Ailleurs.", StringComparison.Ordinal));
+        var elsewhere = vault.ReadSheet(id).Fingerprint;
+
+        using (folder.Hold("fiches/Routage OSPF.md", FileShare.Read))
+        {
+            for (var attempt = 0; attempt < 3; attempt++)
+            {
+                Assert.ThrowsExactly<VaultException>(() => vault.SaveBody(id, "Ma version.\n", elsewhere, 7, Now));
+            }
+        }
+        Assert.HasCount(1, vault.Versions(id), "un essai raté ne range pas une version de plus");
+
+        Assert.IsInstanceOfType<SheetSaved>(vault.SaveBody(id, "Ma version.\n", elsewhere, 7, Now));
+        Assert.AreEqual("\nAilleurs.\n", vault.ReadVersion(id, vault.Versions(id).Single().Name), "la version remplacée est dans l'historique");
+
+        // Changée encore une fois ailleurs : ce n'est plus le même contenu, il se garde à son tour.
+        folder.Write("fiches/Routage OSPF.md", vault.ReadSheet(id).Text.Replace("Ma version.", "Ailleurs, encore.", StringComparison.Ordinal));
+        Assert.IsInstanceOfType<SheetSaved>(vault.SaveBody(id, "Ma version.\n", vault.ReadSheet(id).Fingerprint, 7, Now));
+        Assert.HasCount(2, vault.Versions(id));
+    }
+
+    [TestMethod]
     public void Only_well_named_files_count_as_versions()
     {
         using var folder = TemporaryVault.Empty(storage);

@@ -302,10 +302,12 @@ kyfrev-coffre cle-de-recuperation <coffre chiffré>
   1. ce qui s'écrit s'enregistre (`ILeaving`) : le texte de la fiche, jusqu'à la dernière frappe du texte mis en forme
      (une frappe qui n'a pas été relue garde le coffre ouvert) ; le commentaire ou la définition en cours dans une fiche
      (s'il a changé depuis son ouverture) ; un dessin, une formule ou un lien en cours d'insertion ; un schéma, jusqu'au
-     champ qu'on n'a pas encore quitté ; une définition en cours de modification dans la vue « Définitions », même si elle
-     n'est pas affichée (incomplète, refusée ou changée ailleurs depuis, elle est abandonnée : un brouillon que personne
-     ne voit ne garde pas le coffre ouvert). Une séance en cours se garde pour être reprise. Si ce qui s'écrit n'a pas pu l'être (un conflit,
-     un refus, un disque plein), le coffre reste ouvert, et un avis le dit, jamais en silence : on le croirait verrouillé (la
+     champ qu'on n'a pas encore quitté ; une définition en cours dans la vue « Définitions », modifiée ou nouvelle (dans le
+     lexique prévu si son terme n'est écrit nulle part), même si la vue n'est pas affichée (incomplète, refusée ou changée
+     ailleurs depuis, elle est abandonnée : un brouillon que personne ne voit ne garde pas le coffre ouvert ; une nouvelle
+     dont la recherche de l'endroit n'a pas fini en quelques secondes le garde ouvert jusqu'à l'essai suivant). Une séance en
+     cours se garde pour être reprise. Si ce qui s'écrit n'a pas pu l'être (un conflit, un refus, un disque plein, une vue
+     arrêtée sur une erreur, notée au journal sans son message), le coffre reste ouvert, et un avis le dit, jamais en silence : on le croirait verrouillé (la
      session de Windows verrouillée, le poste en veille). Le verrouillage de lui-même réessaie ; une fois ce qui s'écrit
      enregistré, il verrouille, et l'avis s'en va. Ce qui n'est qu'un
      formulaire est abandonné : le titre d'une nouvelle fiche ou d'un nouveau schéma, un renommage ou un déplacement, les

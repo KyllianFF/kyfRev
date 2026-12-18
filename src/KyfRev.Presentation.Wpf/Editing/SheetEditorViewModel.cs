@@ -12,6 +12,7 @@ using KyfRev.Application.Ports;
 using KyfRev.Application.UseCases;
 using KyfRev.Presentation.Wpf.Pages;
 using KyfRev.Presentation.Wpf.Schemas;
+using KyfRev.Presentation.Wpf.Shell;
 using KyfRev.Rendering;
 
 namespace KyfRev.Presentation.Wpf.Editing;
@@ -267,6 +268,9 @@ internal interface IEditorSurface
     /// </summary>
     Task<bool> SyncAsync();
 
+    /// <summary>Vrai si <see cref="Text"/> a déjà la dernière frappe, sans rien demander au champ ni l'attendre.</summary>
+    bool IsUpToDate { get; }
+
     /// <summary>
     /// Remplace la première occurrence d'un extrait du Markdown par un autre texte, d'un seul geste qu'Annuler défait ;
     /// faux si l'extrait n'est plus dans la fiche, ou si le champ n'a pas répondu.
@@ -427,8 +431,26 @@ public sealed partial class SheetEditorViewModel : ObservableObject
     private string _inputQuery = string.Empty;
     private SaveConflict? _conflict;
 
-    /// <summary>Le texte doit s'écrire, même identique au dernier enregistré : le disque a changé, et on garde ma version.</summary>
+    /// <summary>
+    /// Le texte doit s'écrire, même identique au dernier enregistré : le disque a changé, et on garde ma version. Vaut jusqu'à ce
+    /// qu'il soit écrit : un essai raté ne fait pas oublier le choix.
+    /// </summary>
     private bool _mustWrite;
+
+    /// <summary>Le dernier enregistrement refusé ; rien quand le texte a été enregistré depuis, ou qu'il est celui du disque.</summary>
+    private Refusal? _refusal;
+
+    /// <summary>À la dernière demande, le champ n'a pas donné son texte : il en tient peut-être un plus récent.</summary>
+    private bool _unanswered;
+
+    /// <summary>Les <see cref="FinishAsync"/> en cours.</summary>
+    private int _finishing;
+
+    /// <summary>
+    /// Pendant <see cref="FinishAsync"/>, le champ a déjà été attendu en vain : la suite prend le texte connu, sans l'attendre de
+    /// nouveau à chaque essai. Le prochain appel l'attendra.
+    /// </summary>
+    private bool _waitedInVain;
     private int? _formulaPosition;
 
     /// <summary>L'écriture de <paramref name="sheet"/>, une fiche du coffre.</summary>
@@ -855,21 +877,29 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         }
     }
 
-    /// <summary>Passe d'une façon d'écrire à l'autre, sans rien perdre ni enregistrer.</summary>
+    /// <summary>
+    /// Passe d'une façon d'écrire à l'autre, sans rien perdre ni enregistrer. Tant que le texte mis en forme n'a pas donné ses
+    /// dernières frappes, on y reste, comme « Lire » reste dans l'écriture : le code s'ouvrirait sans elles, et les remplacerait.
+    /// Arrêté, il ne les donnera plus : l'écriture continue avec ce qu'on en a.
+    /// </summary>
     public async Task ShowMarkdownAsync(bool markdown)
     {
         if (markdown != IsMarkdownShown && _surface is { } from && _source is { } source && (markdown || IsVisualAvailable))
         {
-            await from.SyncAsync().ConfigureAwait(true);
-            var text = from.Text;
-            var to = markdown ? source : VisualOrFallback();
-            Hook(from, false);
-            to.ReplaceAll(text);
-            _surface = to;
-            Hook(to, true);
-            IsMarkdownShown = ReferenceEquals(to, source);
-            await RefreshPreviewAsync().ConfigureAwait(true);
-            to.Focus();
+            var synced = await from.SyncAsync().ConfigureAwait(true);
+            // Pendant l'attente, la fiche a pu être quittée (le champ du code est à la suivante), ou l'autre façon s'ouvrir déjà.
+            if ((synced || !IsVisualAvailable) && !_released && ReferenceEquals(_surface, from))
+            {
+                var text = from.Text;
+                var to = markdown ? source : VisualOrFallback();
+                Hook(from, false);
+                to.ReplaceAll(text);
+                _surface = to;
+                Hook(to, true);
+                IsMarkdownShown = ReferenceEquals(to, source);
+                await RefreshPreviewAsync().ConfigureAwait(true);
+                to.Focus();
+            }
         }
         OnPropertyChanged(nameof(IsMarkdownOn));
     }
@@ -915,7 +945,8 @@ public sealed partial class SheetEditorViewModel : ObservableObject
 
     /// <summary>
     /// Avant de quitter l'écriture : vrai si tout est enregistré. Faux aussi si le champ n'a pas donné son dernier texte : il
-    /// en tient peut-être un plus récent que celui enregistré.
+    /// en tient peut-être un plus récent que celui enregistré. Un champ qui se tait n'est attendu qu'une fois par appel, et
+    /// l'est de nouveau au suivant : lent, et non figé, il aura répondu.
     /// </summary>
     public async Task<bool> FinishAsync()
     {
@@ -925,15 +956,95 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         {
             return true;
         }
-        var synced = await surface.SyncAsync().ConfigureAwait(true);
-        for (var attempt = 0; attempt < SaveAttempts && Full(surface.Text) != _saved && !HasConflict && !HasFailed; attempt++)
+        _finishing++;
+        bool synced;
+        try
         {
-            await SaveAsync().ConfigureAwait(true);
-            synced = await surface.SyncAsync().ConfigureAwait(true);
+            synced = await AskTextAsync(surface).ConfigureAwait(true);
+            for (var attempt = 0; attempt < SaveAttempts && !IsSaved(surface) && !HasConflict; attempt++)
+            {
+                await SaveAsync().ConfigureAwait(true);
+                synced = await AskTextAsync(surface).ConfigureAwait(true);
+                if (HasFailed)
+                {
+                    // Un échec d'avant vient d'être retenté ; celui-ci attendra la prochaine demande, sans insister ici.
+                    break;
+                }
+            }
+        }
+        finally
+        {
+            _finishing--;
+            _waitedInVain = false;
+        }
+        _unanswered = !synced;
+        if (synced && IsSaved(surface) && !HasConflict && _running is null)
+        {
+            TellSaved();
         }
         AskAgainUnless(synced);
-        return synced && Full(surface.Text) == _saved;
+        return synced && IsSaved(surface);
     }
+
+    /// <summary>
+    /// Demande au champ son dernier texte, et l'attend ; faux s'il ne l'a pas donné. Attendu une fois en vain pendant
+    /// <see cref="FinishAsync"/>, il ne l'est plus jusqu'à la fin de l'appel : s'il a répondu entre-temps, son texte est là. Une
+    /// fiche que l'on quitte l'attend toujours : elle n'aura pas d'autre occasion de prendre ses derniers mots.
+    /// </summary>
+    private async Task<bool> AskTextAsync(IEditorSurface surface)
+    {
+        if (_waitedInVain && !_released)
+        {
+            return surface.IsUpToDate;
+        }
+        var synced = await surface.SyncAsync().ConfigureAwait(true);
+        _waitedInVain = !synced && _finishing > 0;
+        return synced;
+    }
+
+    /// <summary>Le texte connu de ce champ est celui du disque, et aucune version n'attend d'y remplacer l'autre.</summary>
+    private bool IsSaved(IEditorSurface surface) => !_mustWrite && Full(surface.Text) == _saved;
+
+    /// <summary>
+    /// Le texte est celui du disque : enregistré à l'instant, ou revenu à ce qu'il était. Un échec d'avant ne compte plus, et son
+    /// message s'en va avec lui.
+    /// </summary>
+    private void TellSaved()
+    {
+        if (_refusal is { } refusal && Problem == refusal.Error)
+        {
+            Problem = null;
+        }
+        _refusal = null;
+        State = SaveState.Saved;
+    }
+
+    /// <summary>
+    /// Ce qui empêche le texte d'être enregistré, après <see cref="FinishAsync"/>, pour l'élément <paramref name="name"/> ; rien
+    /// si tout l'est. Un texte refusé passe avant un champ muet : c'est lui qui manque au disque.
+    /// </summary>
+    internal Unsaved? Remaining(UnsavedKind kind, string name)
+    {
+        if (_surface is not { } surface)
+        {
+            return null;
+        }
+        var known = IsSaved(surface);
+        if (known && !_unanswered)
+        {
+            return null;
+        }
+        if (HasConflict)
+        {
+            return new Unsaved(kind, name, UnsavedCause.Conflict);
+        }
+        return !known && _refusal is { } refusal
+            ? UnsavedCauses.Because(kind, name, refusal)
+            : new Unsaved(kind, name, _unanswered ? UnsavedCause.Silent : UnsavedCause.Refused);
+    }
+
+    /// <summary>Rend le clavier au texte.</summary>
+    internal void FocusText() => _surface?.Focus();
 
     /// <summary>
     /// Le champ n'a pas donné son texte à temps : il l'enverra peut-être plus tard, sans autre frappe. L'enregistrement se
@@ -1127,9 +1238,9 @@ public sealed partial class SheetEditorViewModel : ObservableObject
                     // Parti du champ partagé : le texte qu'il y avait laissé, pas celui de la fiche qui l'occupe.
                     current = left;
                 }
-                else if ((synced = await _surface!.SyncAsync().ConfigureAwait(true)) || !_released)
+                else if ((synced = await AskTextAsync(_surface!).ConfigureAwait(true)) || !_released)
                 {
-                    current = Full(_surface.Text);
+                    current = Full(_surface!.Text);
                 }
                 else
                 {
@@ -1147,29 +1258,41 @@ public sealed partial class SheetEditorViewModel : ObservableObject
                     // Rien de neuf dans ce texte ; une modification arrivée depuis a pu redemander un enregistrement.
                     continue;
                 }
-                _mustWrite = false;
                 State = SaveState.Saving;
                 var (fingerprint, session, written) = (_fingerprint, _session, ToDisk(current));
                 var outcome = await Task.Run(() => _file.Save(written, fingerprint, session)).ConfigureAwait(true);
-                if (!outcome.Succeeded)
+                if (Refusal.Of(outcome) is { } refused)
                 {
-                    Problem = outcome.Error;
+                    _refusal = refused;
+                    _unanswered = !synced;
+                    Problem = refused.Error;
                     State = SaveState.Failed;
                     return;
                 }
+                _refusal = null;
                 if (outcome.Value is SaveConflict conflict)
                 {
+                    // Le disque a encore changé : « Garder ma version » n'est pas fait, et vaut jusqu'au prochain choix.
                     _conflict = conflict;
                     State = SaveState.Conflict;
                     return;
                 }
                 _fingerprint = ((SheetSaved)outcome.Value).Fingerprint;
                 _saved = current;
+                _mustWrite = false;
                 HasChanged = true;
                 Problem = null;
             }
             while (_again);
-            State = synced && Full(_surface!.Text) == _saved ? SaveState.Saved : SaveState.Modified;
+            _unanswered = !synced;
+            if (synced && IsSaved(_surface!))
+            {
+                TellSaved();
+            }
+            else
+            {
+                State = SaveState.Modified;
+            }
             AskAgainUnless(synced);
         }
         finally
@@ -1195,7 +1318,10 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         _surface?.Focus();
     }
 
-    /// <summary>« Recharger la version du disque » : mon texte va d'abord dans l'historique.</summary>
+    /// <summary>
+    /// « Recharger la version du disque » : mon texte va d'abord dans l'historique, tel que l'application le connaît. Si le
+    /// champ n'a pas donné ses derniers mots, ils n'y sont pas ; le choix est fait, et la version du disque se charge quand même.
+    /// </summary>
     [RelayCommand]
     private async Task ReloadDiskAsync()
     {
@@ -1216,12 +1342,21 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         _saved = Normalize(conflict.DiskBody);
         _page = SheetPageLine.Read(_saved);
         _conflict = null;
+        TakeDisk();
         surface.ReplaceAll(SheetPageLine.Without(_saved));
         State = SaveState.Saved;
         HasChanged = true;
         Problem = null;
         surface.Focus();
         await RefreshPreviewAsync().ConfigureAwait(true);
+    }
+
+    /// <summary>Le texte du disque prend la place du mien : plus rien de ce que j'écrivais n'attend de le remplacer.</summary>
+    private void TakeDisk()
+    {
+        _mustWrite = false;
+        _refusal = null;
+        _unanswered = false;
     }
 
     /// <summary>
@@ -1250,7 +1385,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         {
             return null;
         }
-        if (!synced || Full(surface.Text) != _saved)
+        if (!synced || !IsSaved(surface))
         {
             _saveTimer.Stop();
             _conflict = new SaveConflict(fingerprint, body);
@@ -1261,6 +1396,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         _fingerprint = fingerprint;
         _saved = Normalize(body);
         _page = SheetPageLine.Read(_saved);
+        TakeDisk();
         surface.ReplaceAll(SheetPageLine.Without(_saved));
         State = SaveState.Saved;
         HasChanged = true;
@@ -1522,6 +1658,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         _fingerprint = ((SheetSaved)restored.Value).Fingerprint;
         _saved = Normalize(body);
         _page = SheetPageLine.Read(_saved);
+        TakeDisk();
         surface.ReplaceAll(SheetPageLine.Without(_saved));
         State = SaveState.Saved;
         HasChanged = true;

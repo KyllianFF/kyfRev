@@ -63,6 +63,11 @@ public abstract class VaultAdapterTests(StorageKind storage)
         vault.MarkDefinitionEverywhere(definition, everywhere: false);
         Assert.AreEqual(edited, File.ReadAllText(file), "un choix d'affichage ne change ni la date ni l'historique");
         Assert.AreEqual(VaultErrorKind.NotADefinition, Assert.ThrowsExactly<VaultException>(() => vault.MarkDefinitionEverywhere(vault.CreateAnnotation(id, Passage, null, Now), everywhere: false)).Kind);
+
+        // Créée ainsi d'emblée : une seule écriture, qu'un essai raté ne laisse pas à moitié faite.
+        Assert.IsTrue(vault.IsReachable);
+        var kept = vault.CreateDefinition(id, Passage with { Exact = "métaphase" }, new Definition("Métaphase", "Deuxième phase.") { Everywhere = false }, Now);
+        Assert.IsFalse(vault.Definitions(Now.Day).Single(stored => stored.Id == kept).Everywhere);
     }
 
     [TestMethod]

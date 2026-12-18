@@ -23,4 +23,18 @@ public abstract class OperationException : Exception
         : base(message, innerException)
     {
     }
+
+    /// <summary>
+    /// Ce qui a empêché l'opération, pour autant que le port le sache. <see cref="RefusalCause.Unreachable"/> n'est ici qu'un
+    /// soupçon quand il vient d'un coffre (un dossier manque, et c'est peut-être tout le coffre) :
+    /// <see cref="UseCases.VaultHost"/> le vérifie.
+    /// </summary>
+    public virtual RefusalCause Cause => RefusalCause.Refused;
+
+    /// <summary>
+    /// Le message dit une règle de kyfRev, de sa main (« Ce coffre est ouvert en lecture seule… ») : ni texte du disque, ni
+    /// chemin. Il peut se redire ailleurs que là où l'opération a été demandée. Faux sans précision : un message que l'on ne
+    /// connaît pas ne se redit pas.
+    /// </summary>
+    public virtual bool IsRule => false;
 }

@@ -6,9 +6,24 @@ namespace KyfRev.Presentation.Wpf.Shell;
 /// </summary>
 public interface ILeaving
 {
-    /// <summary>Finit ce qui est en cours ; faux si ce qui s'écrit n'a pas pu être enregistré (le coffre reste alors ouvert).</summary>
+    /// <summary>
+    /// Finit ce qui est en cours ; faux si ce qui s'écrit n'a pas pu être enregistré (le coffre reste alors ouvert). Se redemande
+    /// autant de fois qu'il le faut : ce qui a échoué est retenté, et rien ne s'écrit deux fois.
+    /// </summary>
     Task<bool> LeaveAsync();
 
     /// <summary>Un brouillon reste en cours, que <see cref="LeaveAsync"/> n'a pas pu enregistrer : un verrouillage l'abandonne, une conversion attend.</summary>
     bool HasUnsavedDraft => false;
+
+    /// <summary>
+    /// Ce qui reste à enregistrer après <see cref="LeaveAsync"/>, et pourquoi ; vide quand tout l'est. Faux, <see cref="LeaveAsync"/>
+    /// y laisse au moins un élément. Vrai, elle peut en laisser aussi : un brouillon (<see cref="HasUnsavedDraft"/>), qui ne garde
+    /// pas le coffre ouvert. La fermeture de kyfRev se fie à cette liste, qu'elle montre ; le verrouillage, à la réponse.
+    /// </summary>
+    IReadOnlyList<Unsaved> Unsaved => [];
+
+    /// <summary>Ramène le clavier à cet élément de <see cref="Unsaved"/>, une fois la page affichée.</summary>
+    void ReturnTo(Unsaved item)
+    {
+    }
 }

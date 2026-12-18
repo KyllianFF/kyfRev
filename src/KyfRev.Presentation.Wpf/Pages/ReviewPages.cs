@@ -391,9 +391,21 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
     private readonly AnnotationUseCases _annotations;
     private readonly Func<OpenedSheet, SheetEditorViewModel> _editor;
     private readonly Func<bool> _activeRecall;
+    /// <summary>La saisie se fait au plus en autant de fois : on peut encore y écrire pendant qu'elle s'enregistre.</summary>
+    private const int EditorSaves = 3;
+
+    /// <summary>Où la saisie ouverte créera son annotation ; rien si elle en change une.</summary>
     private TextPosition? _editedPosition;
-    private PassageEntry? _editedPassage;
+
+    /// <summary>L'annotation que change la saisie ouverte ; rien si elle en crée une.</summary>
+    private string? _editedId;
     private (string Comment, string Term, string Explanation) _editorOpened = (string.Empty, string.Empty, string.Empty);
+
+    /// <summary>L'enregistrement en cours de la saisie. Un seul à la fois : deux créeraient deux passages.</summary>
+    private Task<bool>? _savingEditor;
+
+    /// <summary>Le coffre a refusé la saisie ; rien avant, ou si elle n'est pas finie.</summary>
+    private Refusal? _editorRefusal;
     private IReadOnlyList<VaultDefinition> _definitions = [];
     private CancellationTokenSource? _backlinksRequest;
 
@@ -1776,12 +1788,38 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
     [RelayCommand]
     private async Task HighlightAsync(TextPosition position) => await CreatePassageAsync(position, null).ConfigureAwait(true);
 
+    /// <summary>
+    /// Attend que la saisie qui s'enregistre encore, refermée au clic sur « Enregistrer », ait fini ; vrai s'il a fallu
+    /// l'attendre. Refusée, elle se rouvre avec son texte : elle garde la place (<see cref="IsInputTaken"/>), et une autre
+    /// par-dessus le perdrait.
+    /// </summary>
+    private async Task<bool> WaitForSavedInputAsync()
+    {
+        var waited = false;
+        while ((AnswerEditorCommand.ExecutionTask is { IsCompleted: false } answering ? answering : _savingEditor) is { IsCompleted: false } saving)
+        {
+            await saving.ConfigureAwait(true);
+            waited = true;
+        }
+        return waited;
+    }
+
+    /// <summary>
+    /// Après l'attente, la place est prise : par la saisie refusée, par une autre demandée en même temps, ou parce qu'on est
+    /// passé à l'écriture ou à la révision. Se lit juste avant d'ouvrir, dans le même geste.
+    /// </summary>
+    private bool IsInputTaken => IsEditing || IsRevising || Editor is not null;
+
     /// <summary>Demande le commentaire d'un nouveau passage.</summary>
     [RelayCommand]
-    private void StartAnnotating(TextPosition position)
+    private async Task StartAnnotatingAsync(TextPosition position)
     {
+        if (await WaitForSavedInputAsync().ConfigureAwait(true) && IsInputTaken)
+        {
+            return;
+        }
         _editedPosition = position;
-        _editedPassage = null;
+        _editedId = null;
         EditsDefinition = false;
         EditorComment = string.Empty;
         OpenEditor();
@@ -1789,10 +1827,14 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
 
     /// <summary>Demande l'explication d'une nouvelle définition ; la sélection propose le terme.</summary>
     [RelayCommand]
-    private void StartDefining(TextPosition position)
+    private async Task StartDefiningAsync(TextPosition position)
     {
+        if (await WaitForSavedInputAsync().ConfigureAwait(true) && IsInputTaken)
+        {
+            return;
+        }
         _editedPosition = position;
-        _editedPassage = null;
+        _editedId = null;
         EditsDefinition = true;
         var term = string.Join(' ', Reading!.Map.Text[position.Start..position.End].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         EditorTerm = term.Length > TermMaximum ? term[..TermMaximum] : term;
@@ -1802,14 +1844,20 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
 
     /// <summary>Demande le nouveau commentaire d'un passage, ou la nouvelle définition.</summary>
     [RelayCommand]
-    private void StartEditing(PassageEntry passage)
+    private async Task StartEditingAsync(PassageEntry passage)
     {
+        if (await WaitForSavedInputAsync().ConfigureAwait(true) && IsInputTaken)
+        {
+            return;
+        }
+        // Enregistrée pendant l'attente, l'annotation n'a plus le texte du menu où elle a été choisie.
+        var annotation = Passages.FirstOrDefault(entry => entry.Annotation.Id == passage.Annotation.Id)?.Annotation ?? passage.Annotation;
         _editedPosition = null;
-        _editedPassage = passage;
+        _editedId = annotation.Id;
         EditsDefinition = passage.IsDefinition;
-        EditorComment = passage.Annotation.Comment ?? string.Empty;
-        EditorTerm = passage.Annotation.Definition?.Term ?? string.Empty;
-        EditorExplanation = passage.Annotation.Definition?.Explanation ?? string.Empty;
+        EditorComment = annotation.Comment ?? string.Empty;
+        EditorTerm = annotation.Definition?.Term ?? string.Empty;
+        EditorExplanation = annotation.Definition?.Explanation ?? string.Empty;
         OpenEditor();
     }
 
@@ -1818,31 +1866,97 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
     private async Task AnswerEditorAsync(bool confirmed)
     {
         IsEditing = false;
-        if (!confirmed)
+        if (confirmed && !await SaveEditorAsync(again: false).ConfigureAwait(true))
         {
-            return;
+            IsEditing = true;
         }
-        var definition = new Definition(EditorTerm.Trim(), EditorExplanation.Trim());
-        if (EditsDefinition && (definition.Term.Length == 0 || definition.Explanation.Length == 0))
+    }
+
+    /// <summary>Ce qui est écrit dans la saisie.</summary>
+    private (string Comment, string Term, string Explanation) WrittenInEditor => (EditorComment, EditorTerm, EditorExplanation);
+
+    /// <summary>
+    /// Enregistre ce qui est écrit dans la saisie, ce qui s'y ajoute entre-temps compris ; faux si ce n'est pas possible :
+    /// <see cref="EditorProblem"/> dit pourquoi. Un seul enregistrement à la fois, que tous ceux qui le demandent attendent :
+    /// deux créeraient deux passages.
+    /// </summary>
+    /// <param name="again">Un essai de plus, la saisie restant ouverte : le refus déjà affiché n'a pas à clignoter.</param>
+    private async Task<bool> SaveEditorAsync(bool again)
+    {
+        for (var saves = 0; saves < EditorSaves; saves++)
+        {
+            var saving = _savingEditor ??= WriteEditorAsync(again);
+            try
+            {
+                if (!await saving.ConfigureAwait(true))
+                {
+                    return false;
+                }
+            }
+            finally
+            {
+                if (ReferenceEquals(_savingEditor, saving))
+                {
+                    _savingEditor = null;
+                }
+            }
+            if (WrittenInEditor == _editorOpened)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private async Task<bool> WriteEditorAsync(bool again)
+    {
+        _editorRefusal = null;
+        var (written, defines) = (WrittenInEditor, EditsDefinition);
+        if (IsEditorIncomplete)
         {
             EditorProblem = ReadingText.DefinitionIncomplete;
-            IsEditing = true;
-            return;
+            return false;
         }
-        var comment = EditorComment.Trim() is { Length: > 0 } written ? written : null;
-        var problem = (_editedPassage, _editedPosition) switch
+        var definition = new Definition(written.Term.Trim(), written.Explanation.Trim());
+        var comment = written.Comment.Trim() is { Length: > 0 } text ? text : null;
+        var edited = _editedId;
+        Refusal? refusal = null;
+        if (edited is not null)
         {
-            ({ } passage, _) when EditsDefinition => await RunAsync(() => _annotations.ModifyDefinition(passage.Annotation.Id, definition), ReadingText.Saved).ConfigureAwait(true),
-            ({ } passage, _) => await RunAsync(() => _annotations.ModifyComment(passage.Annotation.Id, comment), ReadingText.Saved).ConfigureAwait(true),
-            (_, { } position) when EditsDefinition => await CreateDefinitionAsync(position, definition).ConfigureAwait(true),
-            (_, { } position) => await CreatePassageAsync(position, comment).ConfigureAwait(true),
-            _ => null,
-        };
-        if (problem is not null)
-        {
-            EditorProblem = problem;
-            IsEditing = true;
+            refusal = Refusal.Of(await RunAsync(() => defines ? _annotations.ModifyDefinition(edited, definition) : _annotations.ModifyComment(edited, comment), ReadingText.Saved, again).ConfigureAwait(true));
         }
+        else if (_editedPosition is { } position)
+        {
+            var created = await (defines ? CreateDefinitionAsync(position, definition, again) : CreatePassageAsync(position, comment, again)).ConfigureAwait(true);
+            refusal = Refusal.Of(created);
+            edited = created.Succeeded ? created.Value : null;
+        }
+        _editorRefusal = refusal;
+        if (refusal is { } refused)
+        {
+            EditorProblem = refused.Error;
+            return false;
+        }
+        // Enregistrée : ce qui s'y écrirait encore changerait ce passage, au lieu d'en créer un autre.
+        (_editedId, _editedPosition, _editorOpened) = (edited, null, written);
+        return true;
+    }
+
+    /// <summary>La saisie est une définition à qui il manque le terme ou l'explication.</summary>
+    private bool IsEditorIncomplete => EditsDefinition && (EditorTerm.Trim().Length == 0 || EditorExplanation.Trim().Length == 0);
+
+    /// <summary>
+    /// Avant de partir, la saisie ouverte s'enregistre, et ne se referme qu'ensuite : redemandée à chaque essai, elle n'a pas à
+    /// se refermer pour se rouvrir. Une saisie où rien n'a été écrit se referme seule. Faux si elle reste ouverte, avec ce qui
+    /// bloque.
+    /// </summary>
+    private async Task<bool> LeaveEditorAsync()
+    {
+        if (IsEditing && (WrittenInEditor == _editorOpened || await SaveEditorAsync(again: true).ConfigureAwait(true)))
+        {
+            IsEditing = false;
+        }
+        return !IsEditing;
     }
 
     /// <summary>Demande confirmation avant de mettre une annotation à la corbeille.</summary>
@@ -2010,27 +2124,58 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
     /// </summary>
     public async Task<bool> LeaveAsync()
     {
-        if (IsEditing)
+        if (AnswerEditorCommand.ExecutionTask is { IsCompleted: false } answering)
         {
-            await AnswerEditorAsync((EditorComment, EditorTerm, EditorExplanation) != _editorOpened).ConfigureAwait(true);
-            if (IsEditing)
-            {
-                return false;
-            }
+            // « Enregistrer » vient d'être cliqué : la saisie se rouvrira si c'est refusé.
+            await answering.ConfigureAwait(true);
         }
+        var finished = await LeaveEditorAsync().ConfigureAwait(true);
         if (Editor is { } editor)
         {
             InsertWhatIsComposed(editor);
-            if (!await editor.FinishAsync().ConfigureAwait(true))
-            {
-                return false;
-            }
+            finished &= await editor.FinishAsync().ConfigureAwait(true);
         }
-        if (Guided.IsActive)
+        if (finished && Guided.IsActive)
         {
             Guided.Abandon();
         }
-        return true;
+        return finished;
+    }
+
+    /// <summary>Ce qui reste à enregistrer ici : la saisie ouverte d'un commentaire ou d'une définition, et le texte de la fiche.</summary>
+    public IReadOnlyList<Unsaved> Unsaved
+    {
+        get
+        {
+            var title = Reading?.Title ?? string.Empty;
+            var left = new List<Unsaved>();
+            if (IsEditing && WrittenInEditor != _editorOpened)
+            {
+                var (kind, name) = EditsDefinition ? (UnsavedKind.Definition, EditorTerm.Trim() is { Length: > 0 } term ? term : title) : (UnsavedKind.Comment, title);
+                left.Add(_editorRefusal is { } refusal ? UnsavedCauses.Because(kind, name, refusal) : new Unsaved(kind, name, IsEditorIncomplete ? UnsavedCause.Incomplete : UnsavedCause.Refused));
+            }
+            if (Editor?.Remaining(UnsavedKind.Sheet, title) is { } text)
+            {
+                left.Add(text);
+            }
+            return left;
+        }
+    }
+
+    /// <summary>Le clavier est redemandé dans la saisie ouverte.</summary>
+    internal event EventHandler? InputFocusAsked;
+
+    /// <inheritdoc/>
+    public void ReturnTo(Unsaved item)
+    {
+        if (IsEditing)
+        {
+            InputFocusAsked?.Invoke(this, EventArgs.Empty);
+        }
+        else
+        {
+            Editor?.FocusText();
+        }
     }
 
     /// <summary>La fenêtre « Imprimer » ; sans elle, la fiche ne s'imprime pas d'ici.</summary>
@@ -2126,52 +2271,54 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
 
     private void OpenEditor()
     {
-        _editorOpened = (EditorComment, EditorTerm, EditorExplanation);
+        _editorOpened = WrittenInEditor;
+        _editorRefusal = null;
         EditorProblem = null;
         IsEditing = true;
     }
 
-    private Task<string?> CreatePassageAsync(TextPosition position, string? comment)
+    private Task<Outcome<string>> CreatePassageAsync(TextPosition position, string? comment, bool again = false)
     {
         var anchor = Reading!.AnchorAt(position);
-        return RunAsync(() => _annotations.Create(SheetId, anchor, comment), ReadingText.PassageCreated);
+        return RunAsync(() => _annotations.Create(SheetId, anchor, comment), ReadingText.PassageCreated, again);
     }
 
-    private Task<string?> CreateDefinitionAsync(TextPosition position, Definition definition)
+    private Task<Outcome<string>> CreateDefinitionAsync(TextPosition position, Definition definition, bool again)
     {
         var anchor = Reading!.AnchorAt(position);
-        return RunAsync(() => _annotations.CreateDefinition(SheetId, anchor, definition), ReadingText.DefinitionCreated);
+        return RunAsync(() => _annotations.CreateDefinition(SheetId, anchor, definition), ReadingText.DefinitionCreated, again);
     }
 
-    /// <summary>Fait une action sur une annotation, puis relit les passages ; rend le refus, s'il y en a un.</summary>
-    private async Task<string?> RunAsync(Func<Outcome<Done>> action, string notice)
+    /// <summary>
+    /// Fait une action sur une annotation, puis relit les passages ; une annotation créée ressort. Rend l'issue de l'action : son
+    /// refus est aussi affiché.
+    /// </summary>
+    /// <param name="action">L'action ; elle rend l'identifiant de l'annotation, si elle la crée.</param>
+    /// <param name="notice">Ce qui est dit une fois faite.</param>
+    /// <param name="again">Un essai de plus : le refus du précédent reste affiché tant que celui-ci n'a pas réussi.</param>
+    private async Task<Outcome<T>> RunAsync<T>(Func<Outcome<T>> action, string notice, bool again = false)
     {
-        Problem = null;
+        if (!again)
+        {
+            Problem = null;
+        }
         var outcome = await Task.Run(action).ConfigureAwait(true);
         if (!outcome.Succeeded)
         {
             Problem = outcome.Error;
-            return outcome.Error;
+            return outcome;
         }
-        await RefreshAsync().ConfigureAwait(true);
-        Notice = notice;
-        return null;
-    }
-
-    /// <summary>Crée une annotation, la fait ressortir, puis relit les passages ; rend le refus, s'il y en a un.</summary>
-    private async Task<string?> RunAsync(Func<Outcome<string>> create, string notice)
-    {
-        Problem = null;
-        var outcome = await Task.Run(create).ConfigureAwait(true);
-        if (!outcome.Succeeded)
+        if (again)
         {
-            Problem = outcome.Error;
-            return outcome.Error;
+            Problem = null;
         }
         await RefreshAsync().ConfigureAwait(true);
-        Activate(outcome.Value);
+        if (outcome.Value is string created)
+        {
+            Activate(created);
+        }
         Notice = notice;
-        return null;
+        return outcome;
     }
 
     /// <summary>Relit les définitions du coffre, si leurs mots se marquent ; un échec n'en marque aucun.</summary>

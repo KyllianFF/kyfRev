@@ -511,7 +511,10 @@ internal static class Composition
             () => DraftViews(provider),
             // La carte Chiffrement oublie dès le début : une dérivation qui finit pendant la fermeture ne s'y montre plus.
             () => provider.GetRequiredService<DataSettingsViewModel>().Encryption?.Forget(),
-            () => SearchingViews(provider)));
+            () => SearchingViews(provider))
+        {
+            Report = incident => DiagnosticLog.ViewTrouble(provider.GetRequiredService<ILoggerFactory>().CreateLogger("Verrouillage"), incident),
+        });
         services.AddSingleton(provider =>
         {
             var delay = provider.GetRequiredService<LockDelay>();

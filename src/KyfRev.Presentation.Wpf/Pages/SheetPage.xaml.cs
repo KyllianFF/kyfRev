@@ -121,6 +121,7 @@ internal sealed partial class SheetPage : UserControl
                 WatchReview(null);
                 previous.ModeChanging -= OnModeChanging;
                 previous.WritingKept -= OnWritingKept;
+                previous.InputFocusAsked -= OnInputFocusAsked;
                 previous.LeavingWriting = null;
                 previous.ModeSettled = null;
                 previous.PageSetup?.PageWanted -= OnPageWanted;
@@ -139,6 +140,7 @@ internal sealed partial class SheetPage : UserControl
                 page.PropertyChanged += OnPageChanged;
                 page.ModeChanging += OnModeChanging;
                 page.WritingKept += OnWritingKept;
+                page.InputFocusAsked += OnInputFocusAsked;
                 page.LeavingWriting = CaptureWritingAsync;
                 page.ModeSettled = SettledAsync;
                 page.PageSetup?.PageWanted += OnPageWanted;
@@ -1432,6 +1434,9 @@ internal sealed partial class SheetPage : UserControl
         items.Add(Item(entry.IsDefinition ? ReadingText.DeleteDefinition : ReadingText.DeletePassage, () => page.RequestDeleteCommand.Execute(entry)));
         return items;
     }
+
+    /// <summary>Le clavier revient à la saisie ouverte, dans son premier champ.</summary>
+    private void OnInputFocusAsked(object? sender, EventArgs e) => (CommentBox.IsVisible ? CommentBox : TermBox).Focus();
 
     private void OnEditorClosed(object sender, DialogClosedEventArgs e)
     {

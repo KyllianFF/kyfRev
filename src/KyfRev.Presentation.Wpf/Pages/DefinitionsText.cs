@@ -55,6 +55,9 @@ public static class DefinitionsText
     public static string NoPlace(string term) =>
         $"« {term} » n'est écrit dans aucune fiche. Une définition s'attache à un mot écrit dans une fiche : écrivez-le d'abord dans celle qui en parle.";
 
+    /// <summary>La même chose en une phrase, quand le terme est déjà nommé à côté.</summary>
+    public const string WrittenNowhere = "Ce terme n'est écrit dans aucune fiche.";
+
     /// <summary>Combien d'endroits ont été trouvés ; <paramref name="more"/> : il y en a peut-être d'autres.</summary>
     public static string PlacesFound(int count, bool more) =>
         count == 1 ? "Où l'accrocher : le seul endroit où ce terme est écrit"

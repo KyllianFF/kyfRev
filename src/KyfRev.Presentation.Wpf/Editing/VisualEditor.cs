@@ -129,8 +129,24 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
     private bool _themeQueued;
     private int _lastSync;
 
+    /// <summary>
+    /// La page n'a rien dit pendant toute l'attente de son texte, ni depuis : elle est sans doute figée, et ne rendrait pas non
+    /// plus son image. Le premier mot d'elle, quel qu'il soit, l'efface. Cela ne dispense jamais d'attendre son texte : une page
+    /// lente, prise par un gros collage, se tait de même, puis le donne.
+    /// </summary>
+    private bool _silent;
+
+    /// <summary>Compte ce que la page a dit : une page lente, qui parle sans encore donner son texte, n'est pas figée.</summary>
+    private int _heard;
+
     /// <summary>La dernière demande du texte partie avant la dernière insertion ; rien quand un texte reçu la comprend.</summary>
     private int? _syncBeforeEdit;
+
+    /// <summary>Les textes envoyés à la page qu'elle n'a pas encore pris : d'ici là, le sien est celui d'avant.</summary>
+    private int _loading;
+
+    /// <summary>La dernière demande du texte partie avant le dernier envoi d'un texte à la page.</summary>
+    private int _syncBeforeLoad;
     private bool _covered;
     private bool _configured;
     private bool _disposed;
@@ -248,6 +264,12 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
 
     /// <summary>Le moteur ne s'est pas ouvert, ou s'est arrêté : une réserve dans cet état ne sert pas.</summary>
     internal bool HasFailed { get; private set; }
+
+    /// <summary>La page n'a pas répondu à la dernière demande de son texte, et n'a rien dit depuis.</summary>
+    internal bool IsSilent => _silent;
+
+    /// <inheritdoc/>
+    public bool IsUpToDate => _ready ? !_stale : _disposed || !_pending.Any(IsEdit);
 
     /// <summary>Donne à l'éditeur la fiche qu'il sert : son dossier, ses ressources, son correcteur.</summary>
     internal void Adopt(string folder, Func<string, Outcome<byte[]>> readResource, ISpelling spelling)
@@ -467,7 +489,9 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
 
     /// <summary>
     /// Le moteur a sa propre fenêtre, toujours au premier plan : pendant qu'un dialogue ou un volet de l'application
-    /// le recouvre, son image prend sa place, et rien ne se voit du changement.
+    /// le recouvre, son image prend sa place, et rien ne se voit du changement. Une page figée ne rend pas son image : le
+    /// moteur se cache sans elle, au bout de <see cref="EnginePicture.Patience"/>, ou tout de suite si elle n'a déjà pas donné
+    /// son texte, pour que le dialogue se voie.
     /// </summary>
     internal async Task SetCoveredAsync(bool covered)
     {
@@ -478,9 +502,13 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
         _covered = covered;
         if (covered)
         {
-            await ShowSnapshotAsync().ConfigureAwait(true);
+            var picture = _configured && !_silent ? await EnginePicture.TakeAsync(_view, EnginePicture.Patience).ConfigureAwait(true) : null;
             if (_covered && !_disposed)
             {
+                if (picture is not null)
+                {
+                    ShowPicture(picture);
+                }
                 _view.Visibility = Visibility.Hidden;
             }
         }
@@ -559,28 +587,14 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
     }
 
     /// <summary>
-    /// L'image du texte tel que le moteur le peint, en pixels de l'écran ; rien si le moteur n'est pas ouvert ni montré, ou
-    /// s'il s'est arrêté entre-temps.
+    /// L'image du texte tel que le moteur le peint, en pixels de l'écran ; rien si le moteur n'est pas ouvert ni montré, s'il
+    /// s'est arrêté entre-temps, ou si sa page, figée, ne la rend pas à temps : la vue qui prend la suite paraît alors d'un coup,
+    /// sans l'image du texte.
     /// </summary>
-    internal async Task<BitmapSource?> CaptureAsync()
-    {
-        if (!_configured || _disposed || _view.Visibility != Visibility.Visible || IsParked)
-        {
-            return null;
-        }
-        try
-        {
-            using var stream = new MemoryStream();
-            await _view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, stream).ConfigureAwait(true);
-            stream.Position = 0;
-            return BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
-        }
-        catch (Exception problem) when (problem is System.Runtime.InteropServices.COMException or InvalidOperationException or ObjectDisposedException)
-        {
-            // Le moteur s'est arrêté entre-temps : la vue qui prend la suite paraît sans l'image du texte, d'un coup.
-            return null;
-        }
-    }
+    internal Task<BitmapSource?> CaptureAsync() =>
+        !_configured || _disposed || _silent || _view.Visibility != Visibility.Visible || IsParked
+            ? Task.FromResult<BitmapSource?>(null)
+            : EnginePicture.TakeAsync(_view, EnginePicture.Patience);
 
     /// <summary>Met l'image du texte à sa place, pour les captures.</summary>
     internal async Task ShowSnapshotAsync()
@@ -590,35 +604,40 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
             using var stream = new MemoryStream();
             await _view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, stream).ConfigureAwait(true);
             stream.Position = 0;
-            _snapshot.Source = BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
-            _snapshot.Width = ActualWidth;
-            _snapshot.Height = ActualHeight;
-            _snapshot.Stretch = Stretch.Fill;
-            _snapshot.Visibility = Visibility.Visible;
+            ShowPicture(BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad));
         }
+    }
+
+    private void ShowPicture(BitmapSource picture)
+    {
+        _snapshot.Source = picture;
+        _snapshot.Width = ActualWidth;
+        _snapshot.Height = ActualHeight;
+        _snapshot.Stretch = Stretch.Fill;
+        _snapshot.Visibility = Visibility.Visible;
     }
 
     /// <inheritdoc/>
     public async Task<bool> SyncAsync()
     {
-        // Une modification attend que la page soit prête : le texte ne l'a pas encore.
-        if (!_ready)
+        // Rien de tapé ni d'inséré depuis le dernier texte reçu : Text est le dernier texte qu'il y aura. Une modification qui
+        // attend que la page soit prête n'y est pas encore, et rien ne peut l'y mettre d'ici là.
+        if (!_ready || !_stale)
         {
-            return _disposed || !_pending.Any(IsEdit);
+            return IsUpToDate;
         }
-        // Rien de tapé ni d'inséré depuis le dernier texte reçu : Text est le dernier texte qu'il y aura.
-        if (!_stale)
-        {
-            return true;
-        }
+        // Elle attend toujours, même une page qui n'a pas répondu à la demande d'avant : lente, et non figée, elle va le faire.
         var id = ++_lastSync;
+        var heard = _heard;
         var answered = new TaskCompletionSource();
         _syncs[id] = answered;
         Post(new SyncRequest(id));
         await Task.WhenAny(answered.Task, Task.Delay(SyncPatience)).ConfigureAwait(true);
         _syncs.Remove(id);
         // Sans la réponse, un texte que la page a envoyé d'elle-même vaut aussi, si rien n'a été tapé après.
-        return answered.Task.IsCompleted || !_stale;
+        var synced = answered.Task.IsCompleted || !_stale;
+        _silent = !synced && _heard == heard;
+        return synced;
     }
 
     /// <inheritdoc/>
@@ -644,6 +663,8 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
         Text = text;
         _stale = false;
         _syncBeforeEdit = null;
+        _loading++;
+        _syncBeforeLoad = _lastSync;
         if (!_textShown)
         {
             // La patience court depuis le texte demandé : une réserve attend sa fiche sans se montrer.
@@ -805,6 +826,8 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
     /// <summary>Traite un message de la page.</summary>
     internal void Receive(EditorEvent message)
     {
+        _heard++;
+        _silent = false;
         switch (message)
         {
             case ReadyEvent:
@@ -821,6 +844,7 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
                 }
                 break;
             case TextLoadedEvent:
+                _loading = Math.Max(0, _loading - 1);
                 TextReady?.Invoke(this, EventArgs.Empty);
                 ShowText();
                 break;
@@ -840,17 +864,7 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
                 TextEdited?.Invoke(this, EventArgs.Empty);
                 break;
             case TextEvent text:
-                Text = text.Markdown;
-                // Parti de la page avant la dernière insertion, il ne l'a pas : seul un texte demandé après elle la comprend.
-                if (_syncBeforeEdit is not { } before || text.Id > before)
-                {
-                    _syncBeforeEdit = null;
-                    _stale = false;
-                }
-                if (text.Id is { } id && _syncs.TryGetValue(id, out var answered))
-                {
-                    answered.TrySetResult();
-                }
+                ReceiveText(text);
                 break;
             case ExcerptEvent excerpt:
                 if (_excerpts.TryGetValue(excerpt.Id, out var replaced))
@@ -903,6 +917,39 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
             case DroppedEvent dropped:
                 ImageDropped?.Invoke(dropped.Name, dropped.Base64 is null ? null : Convert.FromBase64String(dropped.Base64), dropped.Position);
                 break;
+        }
+    }
+
+    /// <summary>La page donne son texte, qu'on le lui ait demandé ou non.</summary>
+    private void ReceiveText(TextEvent text)
+    {
+        if (_loading > 0)
+        {
+            if (text.Id is null || text.Id <= _syncBeforeLoad)
+            {
+                // Parti avant qu'elle prenne le texte qu'on vient de lui donner (celui du disque, une version remise) : c'est
+                // celui d'avant, que l'utilisateur vient de quitter. Il ne revient pas par-dessus.
+                return;
+            }
+            // Une réponse à une demande partie après ce texte : la page l'a pris, même si elle n'a pas pu le dire.
+            _loading = 0;
+        }
+        Text = text.Markdown;
+        // Parti de la page avant la dernière insertion, il ne l'a pas : seul un texte demandé après elle la comprend.
+        if (_syncBeforeEdit is not { } before || text.Id > before)
+        {
+            _syncBeforeEdit = null;
+            _stale = false;
+        }
+        // Les demandes parties avant celle-ci ont leur réponse avec elle. Pas les suivantes : la page a pu prendre une frappe
+        // entre les deux, et ne la dire qu'après. Une demande sans réponse à elle prend quand même ce texte, au bout de son
+        // attente, si rien n'a été tapé depuis (SyncAsync).
+        foreach (var (id, waiting) in _syncs.ToList())
+        {
+            if (id <= text.Id)
+            {
+                waiting.TrySetResult();
+            }
         }
     }
 
@@ -1455,8 +1502,19 @@ internal sealed class VisualEditor : UserControl, IEditorSurface, IDisposable
         }
     }
 
-    /// <summary>Ce qui change le texte de la page : tout sauf la demande du texte et son chargement.</summary>
-    private static bool IsEdit(EditorRequest request) => request is not (SyncRequest or LoadRequest);
+    /// <summary>
+    /// Ce qui change le texte de la page : tout, sauf ce qui est nommé ici. La liste est fermée, et chaque demande y est entrée
+    /// après lecture de ce que la page en fait : la demande du texte et son chargement ; le focus ; aller à un titre ou à une
+    /// page (seule la sélection bouge), à une ancre (seul le défilement) ou demander où elle est ; le voile, une image posée hors
+    /// du texte ; le thème. Une demande nouvelle compte comme une modification tant qu'elle n'a pas été lue ainsi : relire un
+    /// texte pour rien ne coûte qu'un aller-retour, en croire un enregistré à tort le perdrait.
+    /// </summary>
+    private static bool IsEdit(EditorRequest request) => request is not (
+        SyncRequest or LoadRequest
+        or FocusRequest
+        or GoToHeadingRequest or GoToPageRequest or GoToAnchorRequest or AskAnchorRequest
+        or VeilRequest or UnveilRequest
+        or ThemeRequest);
 
     private void Post(EditorRequest request)
     {

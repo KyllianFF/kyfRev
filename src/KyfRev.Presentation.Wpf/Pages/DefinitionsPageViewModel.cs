@@ -100,9 +100,36 @@ public sealed partial class DefinitionRow : ObservableObject
     /// <summary>La définition est enregistrée : elle se lit de nouveau.</summary>
     internal void EndEditing() => IsEditing = false;
 
+    /// <summary>Le coffre a refusé la modification ; rien avant, ou si elle n'a pas été tentée.</summary>
+    internal Refusal? Refused { get; set; }
+
+    /// <summary>La définition a changé ailleurs depuis : la modification l'écraserait.</summary>
+    internal bool IsChangedElsewhere { get; set; }
+
+    /// <summary>Ce qui reste à enregistrer de cette définition, et pourquoi ; rien si elle se lit, ou si rien n'y a changé.</summary>
+    internal Unsaved? Remaining
+    {
+        get
+        {
+            if (!IsEditing || IsUnchanged)
+            {
+                return null;
+            }
+            var name = EditedTerm.Trim() is { Length: > 0 } term ? term : Term;
+            return !CanSave() ? new Unsaved(UnsavedKind.Definition, name, UnsavedCause.Incomplete)
+                : IsChangedElsewhere ? new Unsaved(UnsavedKind.Definition, name, UnsavedCause.Conflict)
+                : Refused is { } refusal ? UnsavedCauses.Because(UnsavedKind.Definition, name, refusal)
+                : new Unsaved(UnsavedKind.Definition, name, UnsavedCause.Refused);
+        }
+    }
+
     /// <summary>Modifie la définition sur place.</summary>
     [RelayCommand]
-    private void Edit() => IsEditing = true;
+    private void Edit()
+    {
+        (Refused, IsChangedElsewhere) = (null, false);
+        IsEditing = true;
+    }
 
     /// <summary>Renonce à la modification.</summary>
     [RelayCommand]
@@ -236,6 +263,9 @@ public sealed partial class DefinitionsPageViewModel : ObservableObject, IForget
     /// <summary>La pause avant de chercher où le terme tapé est écrit.</summary>
     internal TimeSpan PlacesPause { get; set; } = TimeSpan.FromMilliseconds(300);
 
+    /// <summary>Ce qui cherche où un terme est écrit ; rien : les fiches du coffre. Un essai y met une recherche qui échoue.</summary>
+    internal Func<string, CancellationToken, IReadOnlyList<DefinitionPlace>>? PlacesFinder { get; set; }
+
     /// <summary>Ouvre une nouvelle définition, son terme repris de la recherche ; une déjà ouverte reste telle quelle.</summary>
     [RelayCommand]
     private void StartNew()
@@ -269,6 +299,7 @@ public sealed partial class DefinitionsPageViewModel : ObservableObject, IForget
             return;
         }
         draft.IsSaving = false;
+        draft.Refused = Refusal.Of(outcome);
         if (!outcome.Succeeded)
         {
             draft.Problem = outcome.Error;
@@ -282,16 +313,12 @@ public sealed partial class DefinitionsPageViewModel : ObservableObject, IForget
         await LoadAsync().ConfigureAwait(true);
     }
 
-    /// <summary>Écrit la définition ; elle naît marquée partout, et celle qui ne doit l'être qu'à sa place le devient juste après.</summary>
-    private Outcome<string> Create(DefinitionPlace place, Definition definition)
-    {
-        var created = _annotations.CreateDefinition(place.SheetId, place.Anchor, definition);
-        if (created.Succeeded && !definition.Everywhere && _annotations.MarkEverywhere(created.Value, false) is { Succeeded: false } refused)
-        {
-            return Outcome.Refused<string>(refused.Error!);
-        }
-        return created;
-    }
+    /// <summary>
+    /// Écrit la définition, marquée partout ou seulement à sa place, en une seule fois : un échec ne laisse pas une définition à
+    /// moitié faite, que l'essai suivant doublerait.
+    /// </summary>
+    private Outcome<string> Create(DefinitionPlace place, Definition definition) =>
+        _annotations.CreateDefinition(place.SheetId, place.Anchor, definition);
 
     private IReadOnlyList<DefinitionPlace> FindPlaces(string term, CancellationToken cancellation) =>
         _sheets is null ? [] : DefinitionPlaces.Find(_sheets, term, cancellation);
@@ -379,6 +406,7 @@ public sealed partial class DefinitionsPageViewModel : ObservableObject, IForget
         {
             return;
         }
+        row.Refused = Refusal.Of(outcome);
         if (outcome.Succeeded)
         {
             row.EndEditing();
@@ -453,41 +481,103 @@ public sealed partial class DefinitionsPageViewModel : ObservableObject, IForget
 
     /// <summary>
     /// Avant que le coffre se verrouille, chaque définition en cours de modification s'enregistre, comme avec son bouton ;
-    /// celle où rien n'a changé se referme. Faux si l'une n'a pas pu l'être (un terme ou une explication vide, un refus du
-    /// coffre) : elle reste en modification, avec ce qui bloque, et le coffre reste ouvert.
+    /// celle où rien n'a changé se referme. Une nouvelle définition complète aussi, dans le lexique si elle y est destinée. Vrai
+    /// même si l'une n'a pas pu l'être (un terme ou une explication vide, un refus du coffre) : elle reste en modification, avec
+    /// ce qui bloque, et <see cref="Unsaved"/> la nomme. Faux seulement si la recherche de l'endroit où accrocher la nouvelle n'a
+    /// pas fini à temps : elle n'est ni incomplète ni refusée, et l'essai suivant l'enregistrera.
     /// </summary>
     public async Task<bool> LeaveAsync()
     {
-        // Une nouvelle définition complète s'enregistre aussi ; incomplète, elle est abandonnée avec le reste.
-        if (Draft is { } draft && draft.CanSave())
+        var settled = Draft is not { } draft || await SaveDraftAsync(draft).ConfigureAwait(true);
+        foreach (var row in _rows.Values.Where(row => row.IsEditing).ToList())
         {
-            await CreateAsync(draft).ConfigureAwait(true);
-        }
-        var editing = _rows.Values.Where(row => row.IsEditing).ToList();
-        foreach (var row in editing)
-        {
-            if (row.IsUnchanged)
+            // « Enregistrer » vient d'être cliqué : le même enregistrement ne se fait pas deux fois.
+            await (row.SaveCommand.ExecutionTask ?? Task.CompletedTask).ConfigureAwait(true);
+            if (row.IsEditing && row.IsUnchanged)
             {
                 row.CancelCommand.Execute(null);
             }
-            else if (row.CanSave() && !ChangedElsewhere(row))
+            else if (row.IsEditing && row.CanSave())
             {
-                await SaveAsync(row).ConfigureAwait(true);
+                await SaveUnlessChangedAsync(row).ConfigureAwait(true);
             }
         }
         // Ce qui n'a pas pu s'enregistrer (incomplet, refusé, ou changé ailleurs depuis) est abandonné : la vue n'est
         // peut-être pas affichée, et un brouillon que personne ne voit ne doit pas garder le coffre ouvert.
+        return settled;
+    }
+
+    /// <summary>Le temps laissé à la recherche d'un endroit, au verrouillage : le coffre ne reste pas ouvert à l'attendre sans fin.</summary>
+    internal TimeSpan SearchPatience { get; set; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// Enregistre la nouvelle définition si elle est complète, là où « Enregistrer » ou « Écrire et définir » l'aurait mise. La
+    /// recherche en cours finit d'abord : c'est elle qui dit si le terme est écrit quelque part, ou s'il va dans un lexique. Faux
+    /// si elle n'a pas fini à temps.
+    /// </summary>
+    private async Task<bool> SaveDraftAsync(DefinitionDraft draft)
+    {
+        // « Enregistrer », s'il vient d'être cliqué, attend la même recherche.
+        if ((draft.IsComplete || draft.SaveCommand.IsRunning) && !await draft.SettleAsync(SearchPatience).ConfigureAwait(true))
+        {
+            return false;
+        }
+        await (draft.SaveCommand.ExecutionTask ?? Task.CompletedTask).ConfigureAwait(true);
+        if (draft.CanSave())
+        {
+            await draft.SaveCommand.ExecuteAsync(null).ConfigureAwait(true);
+        }
         return true;
+    }
+
+    /// <summary>
+    /// Enregistre une définition modifiée, sauf si elle a changé dans le coffre depuis qu'on a commencé à la modifier ici : le
+    /// brouillon l'écraserait. Si le glossaire ne se lit pas, rien ne dit qu'elle n'a pas changé : rien n'est écrit non plus.
+    /// </summary>
+    private async Task SaveUnlessChangedAsync(DefinitionRow row)
+    {
+        var generation = _generation;
+        var stored = await Task.Run(_annotations.Definitions).ConfigureAwait(true);
+        if (generation != _generation)
+        {
+            return;
+        }
+        row.Refused = Refusal.Of(stored);
+        row.IsChangedElsewhere = stored.Succeeded
+            && stored.Value.FirstOrDefault(definition => definition.Id == row.Definition.Id) is { } current
+            && (current.Term != row.Term || current.Explanation != row.Explanation);
+        if (!stored.Succeeded)
+        {
+            Error = stored.Error;
+        }
+        else if (!row.IsChangedElsewhere)
+        {
+            await SaveAsync(row).ConfigureAwait(true);
+        }
     }
 
     /// <summary>Une définition reste en cours de modification, avec des changements que <see cref="LeaveAsync"/> n'a pas pu enregistrer.</summary>
     public bool HasUnsavedDraft => _rows.Values.Any(row => row.IsEditing && !row.IsUnchanged) || Draft is { HasText: true };
 
-    /// <summary>La définition a changé dans le coffre depuis qu'on a commencé à la modifier ici : le brouillon l'écraserait.</summary>
-    private bool ChangedElsewhere(DefinitionRow row) =>
-        _annotations.Definitions() is { Succeeded: true, Value: var stored }
-        && stored.FirstOrDefault(definition => definition.Id == row.Definition.Id) is { } current
-        && (current.Term != row.Term || current.Explanation != row.Explanation);
+    /// <summary>Les définitions que <see cref="LeaveAsync"/> n'a pas pu enregistrer : les modifiées, puis la nouvelle.</summary>
+    public IReadOnlyList<Unsaved> Unsaved => [.. _rows.Values.Select(row => row.Remaining).Append(Draft?.Remaining).OfType<Unsaved>()];
+
+    /// <summary>Le clavier est redemandé dans une définition en cours ; rien : dans la nouvelle.</summary>
+    internal event EventHandler<DefinitionRow?>? InputFocusAsked;
+
+    /// <summary>Ramène à la définition en cours, en la montrant si la recherche, le dossier ou le filtre la cachait.</summary>
+    public void ReturnTo(Unsaved item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        var row = _rows.Values.FirstOrDefault(row => row.Remaining == item);
+        if (row is not null && !Rows.Contains(row))
+        {
+            Search = string.Empty;
+            SelectedFolder = Folders[0];
+            OnlyMarkedEverywhere = false;
+        }
+        InputFocusAsked?.Invoke(this, row);
+    }
 
     /// <summary>
     /// Oublie le glossaire quand le coffre se verrouille : définitions, brouillons, dossiers, recherche, confirmation et

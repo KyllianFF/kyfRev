@@ -295,15 +295,16 @@ public sealed partial class VaultSession
 
         var modifiedElsewhere = diskFingerprint != sheet.Fingerprint;
         var alreadySaved = session is { } key && _savedSessions.Contains((id, key));
-        if (modifiedElsewhere || !alreadySaved)
+        if ((modifiedElsewhere || !alreadySaved) && !IsKeptSinceAFailedWrite(id, diskFingerprint))
         {
-            SaveVersion(id, current, now);
+            _keptBeforeWriting[id] = (diskFingerprint, SaveVersion(id, current, now));
         }
         if (session is { } newKey)
         {
             _savedSessions.Add((id, newKey));
         }
         ReplaceFile(absolute, bytes);
+        _keptBeforeWriting.Remove(id);
 
         sheet = sheet with { Fingerprint = fingerprint, ModifiedAt = now.Instant };
         if (header.Title is { } title && title.Trim().Length > 0)
@@ -316,6 +317,14 @@ public sealed partial class VaultSession
         _ = TryRewriteTracking(sheet);
         return fingerprint;
     }
+
+    /// <summary>
+    /// Le contenu du disque a déjà été copié dans les versions par un essai dont l'écriture a échoué ensuite (un disque plein,
+    /// un fichier tenu) : l'essai suivant ne le copie pas une deuxième fois. La copie doit être encore là : sans elle, ce
+    /// contenu serait remplacé sans rien en garder.
+    /// </summary>
+    private bool IsKeptSinceAFailedWrite(string id, string fingerprint) =>
+        _keptBeforeWriting.TryGetValue(id, out var kept) && kept.Fingerprint == fingerprint && _storage.FileExists(Confine(kept.Version));
 
     private SaveResult ReplaceBody(string id, string body, string expectedFingerprint, ulong? session, Moment now)
     {

@@ -85,7 +85,117 @@ internal sealed partial class SchemaBridge(SchemaUseCases schemas, IFolderPicker
     private const string Conflict = "conflit";
     private const string NoneOpen = "aucun";
     private const string Refused = "erreur";
-    private const string Unsaved = "modifie";
+    private const string Modified = "modifie";
+
+    // --- Le schéma ouvert dans l'éditeur, tel que ses appels le disent : la page, figée, ne pourrait plus répondre ---
+
+    /// <summary>Les éditeurs ouverts : un, ou deux le temps que l'un cède la place à l'autre, dans un ordre ou dans l'autre.</summary>
+    private int _editors;
+
+    /// <summary>Le schéma de l'éditeur ouvert : le premier qu'il lit, ou celui qu'il crée d'un ancien format ; rien avant.</summary>
+    private string? _openId;
+
+    /// <summary>Les enregistrements que la page attend en ce moment ; le dernier fini, <see cref="_written"/> l'est.</summary>
+    private int _writing;
+    private TaskCompletionSource _written = new();
+
+    /// <summary>Un schéma est ouvert dans l'éditeur.</summary>
+    internal bool HasOpenSchema => _editors > 0;
+
+    /// <summary>Le titre du schéma ouvert, tel qu'il a été lu ou envoyé en dernier ; vide s'il n'est pas connu.</summary>
+    internal string OpenTitle { get; private set; } = string.Empty;
+
+    /// <summary>Le dernier enregistrement du schéma ouvert a été refusé ; rien s'il a réussi, ou s'il n'y en a pas eu.</summary>
+    internal Refusal? LastRefusal { get; private set; }
+
+    /// <summary>Un enregistrement est en cours : la page l'attend, et son silence ne dit rien d'elle.</summary>
+    internal bool IsWriting => _writing > 0;
+
+    /// <summary>Finit quand plus aucun enregistrement n'est en cours, leur issue connue (<see cref="LastRefusal"/>).</summary>
+    internal Task WhenWritten => IsWriting ? _written.Task : Task.CompletedTask;
+
+    /// <summary>Oublie le dernier refus : celui de l'essai qui commence sera le sien.</summary>
+    internal void ForgetRefusal() => LastRefusal = null;
+
+    /// <summary>L'éditeur s'ouvre sur un schéma, ou se ferme.</summary>
+    private void FollowEditor(bool open)
+    {
+        _editors = Math.Max(0, _editors + (open ? 1 : -1));
+        if (open || _editors == 0)
+        {
+            (_openId, OpenTitle, LastRefusal) = (null, string.Empty, null);
+        }
+    }
+
+    /// <summary>Le premier schéma que lit l'éditeur ouvert est le sien ; les suivants sont ceux dont il prend des pages.</summary>
+    private async Task<Outcome<SchemaDocument>> ReadAsync(string id)
+    {
+        if (!HasOpenSchema || _openId is not null)
+        {
+            return await Task.Run(() => schemas.Read(id)).ConfigureAwait(true);
+        }
+        _openId = id;
+        var (read, title) = await Task.Run(() =>
+        {
+            var found = schemas.Read(id);
+            return (found, found.Succeeded ? TitleOf(found.Value.Text) : null);
+        }).ConfigureAwait(true);
+        if (_openId == id)
+        {
+            OpenTitle = title ?? string.Empty;
+        }
+        return read;
+    }
+
+    /// <summary>
+    /// Écrit un schéma : celui de l'éditeur retient son titre et son refus. Un autre (renommé dans la liste, ou qui reçoit des
+    /// pages) n'y change rien : la liste n'est qu'un formulaire, que le verrouillage attend mais n'insiste pas à enregistrer.
+    /// </summary>
+    /// <param name="id">Le schéma ; rien pour un nouveau.</param>
+    /// <param name="text">Son texte.</param>
+    /// <param name="write">Ce qui l'écrit.</param>
+    private async Task<Outcome<T>> WriteAsync<T>(string? id, string text, Func<Outcome<T>> write)
+    {
+        if (_writing++ == 0)
+        {
+            _written = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+        try
+        {
+            var (outcome, title) = await Task.Run(() => (write(), TitleOf(text))).ConfigureAwait(true);
+            if (HasOpenSchema && (_openId is null || _openId == id))
+            {
+                (_openId, OpenTitle, LastRefusal) = (id, title ?? OpenTitle, Refusal.Of(outcome));
+            }
+            return outcome;
+        }
+        finally
+        {
+            if (--_writing == 0)
+            {
+                _written.SetResult();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Le titre écrit dans ce schéma ; rien s'il n'en a pas, si ce n'est pas un schéma, ou s'il ne se lit pas (la moitié d'un
+    /// émoji, qu'un titre coupé à sa longueur peut laisser). Il ne sert qu'à nommer : le schéma, lui, se lit et s'écrit tel quel.
+    /// </summary>
+    internal static string? TitleOf(string text)
+    {
+        try
+        {
+            using var schema = JsonDocument.Parse(text);
+            return schema.RootElement is { ValueKind: JsonValueKind.Object } root && root.TryGetProperty("titre", out var title) && title.ValueKind == JsonValueKind.String
+                ? title.GetString()
+                : null;
+        }
+        catch (Exception unreadable) when (unreadable is JsonException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
 
     /// <summary>
     /// L'îlot a fini ce que l'application lui demandait de finir avant le verrouillage (<see cref="SchemaIsland.FinishAsync"/>), et
@@ -185,7 +295,7 @@ internal sealed partial class SchemaBridge(SchemaUseCases schemas, IFolderPicker
     private static bool IsDone(string state) => state switch
     {
         Saved or NoneOpen => true,
-        Refused or Conflict or Unsaved => false,
+        Refused or Conflict or Modified => false,
         _ => throw new ArgumentException(SchemaText.BadCall),
     };
 
@@ -268,14 +378,19 @@ internal sealed partial class SchemaBridge(SchemaUseCases schemas, IFolderPicker
                 var (moved, place) = (Argument(args, 0), Place(Argument(args, 1)));
                 return Answer(await Task.Run(() => schemas.Move(moved, place)).ConfigureAwait(true), _ => null);
             case "lireSchema":
-                var read = Argument(args, 0);
-                return Answer(await Task.Run(() => schemas.Read(read)).ConfigureAwait(true), Document);
+                return Answer(await ReadAsync(Argument(args, 0)).ConfigureAwait(true), Document);
             case "creerSchema":
                 var created = Argument(args, 0);
-                return Answer(await Task.Run(() => schemas.Create(created)).ConfigureAwait(true), Document);
+                var creation = await WriteAsync(null, created, () => schemas.Create(created)).ConfigureAwait(true);
+                if (creation.Succeeded && HasOpenSchema)
+                {
+                    // Un ancien format, rangé dans le coffre à son premier enregistrement : c'est le schéma de l'éditeur.
+                    _openId ??= creation.Value.Id;
+                }
+                return Answer(creation, Document);
             case "enregistrerSchema":
                 var (id, text, fingerprint) = (Argument(args, 0), Argument(args, 1), Argument(args, 2));
-                return Answer(await Task.Run(() => schemas.Save(id, text, fingerprint)).ConfigureAwait(true), SaveAnswer);
+                return Answer(await WriteAsync(id, text, () => schemas.Save(id, text, fingerprint)).ConfigureAwait(true), SaveAnswer);
             case "dupliquerSchema":
                 var duplicated = Argument(args, 0);
                 return Answer(await Task.Run(() => schemas.Duplicate(duplicated)).ConfigureAwait(true), Document);
@@ -327,9 +442,11 @@ internal sealed partial class SchemaBridge(SchemaUseCases schemas, IFolderPicker
                     : throw new ArgumentException(SchemaText.BadCall));
                 return (null, null);
             case "editerSchema":
-                Editing?.Invoke(args.Count > 0 && args[0] is JsonValue editFlag && editFlag.TryGetValue<bool>(out var editing)
-                    ? editing
-                    : throw new ArgumentException(SchemaText.BadCall));
+                var editing = args.Count > 0 && args[0] is JsonValue editFlag && editFlag.TryGetValue<bool>(out var opened)
+                    ? opened
+                    : throw new ArgumentException(SchemaText.BadCall);
+                FollowEditor(editing);
+                Editing?.Invoke(editing);
                 return (null, null);
             case "coffreChiffre":
                 return (JsonValue.Create(isEncrypted?.Invoke() ?? false), null);
@@ -453,7 +570,7 @@ internal sealed partial class SchemaBridge(SchemaUseCases schemas, IFolderPicker
                 return (null, null);
             case "etatSauvegarde":
                 var (request, state) = (Number(args, 0), Argument(args, 1));
-                Finished?.Invoke(this, new FinishReport(request, IsDone(state)));
+                Finished?.Invoke(this, new FinishReport(request, IsDone(state), state == Conflict));
                 return (null, null);
             default:
                 throw new ArgumentException(SchemaText.BadCall);
@@ -464,7 +581,8 @@ internal sealed partial class SchemaBridge(SchemaUseCases schemas, IFolderPicker
 /// <summary>Ce que l'îlot dit avoir fini, à la demande de l'application.</summary>
 /// <param name="Request">Le numéro de la demande.</param>
 /// <param name="Done">Rien ne reste à enregistrer : le schéma l'est, ou aucun n'était ouvert.</param>
-internal readonly record struct FinishReport(int Request, bool Done);
+/// <param name="InConflict">Le schéma a changé ailleurs : une des deux versions est à choisir dans l'éditeur.</param>
+internal readonly record struct FinishReport(int Request, bool Done, bool InConflict = false);
 
 /// <summary>Une fiche qui cite un schéma, pour l'annexe de son dossier technique : son titre et son texte Markdown.</summary>
 /// <param name="Title">Son titre.</param>

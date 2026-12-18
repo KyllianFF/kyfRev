@@ -54,26 +54,39 @@ public sealed class VaultHost : IDisposable
 
     /// <summary>
     /// Exécute <paramref name="action"/> sur le coffre ouvert. Un refus du coffre devient un
-    /// <see cref="Outcome{T}"/> refusé, avec son message.
+    /// <see cref="Outcome{T}"/> refusé, avec son message et sa cause.
     /// </summary>
     public Outcome<T> Use<T>(Func<IVault, T> action)
     {
+        IVault vault;
+        OperationException refused;
         lock (_gate)
         {
             if (_vault is null)
             {
-                return Outcome.Refused<T>(NoVaultOpen);
+                return Outcome.Refused<T>(NoVaultOpen, isRule: true);
             }
+            vault = _vault;
             try
             {
-                return Outcome.Of(action(_vault));
+                return Outcome.Of(action(vault));
             }
             catch (OperationException exception)
             {
-                return Outcome.Refused<T>(exception.Message);
+                refused = exception;
             }
         }
+        // Le coffre est rendu d'abord : un partage réseau disparu met de longues secondes à le dire, et personne n'a à les
+        // attendre pour lire un autre coffre, ou fermer celui-ci.
+        return Outcome.Refused<T>(refused.Message, CauseOf(refused, vault), refused.IsRule);
     }
+
+    /// <summary>
+    /// Un dossier introuvable ne dit pas que le coffre l'est : celui d'une fiche a pu être déplacé. Il ne l'est que si son
+    /// propre dossier manque aussi. Se lit hors de <see cref="_gate"/>, même sur un coffre fermé entre-temps.
+    /// </summary>
+    private static RefusalCause CauseOf(OperationException exception, IVault vault) =>
+        exception.Cause == RefusalCause.Unreachable && vault.IsReachable ? RefusalCause.Refused : exception.Cause;
 
     /// <summary>Comme <see cref="Use{T}"/>, pour une opération sans valeur.</summary>
     public Outcome<Done> Use(Action<IVault> action) => Use(vault =>

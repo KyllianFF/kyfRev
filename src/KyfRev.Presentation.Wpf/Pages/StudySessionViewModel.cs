@@ -324,6 +324,12 @@ public sealed partial class StudySessionViewModel : ObservableObject, ILeaving
         return true;
     }
 
+    /// <summary>Ce que l'élément en cours garde à enregistrer : la séance elle-même se garde toujours.</summary>
+    public IReadOnlyList<Unsaved> Unsaved => Current is ILeaving item ? item.Unsaved : [];
+
+    /// <inheritdoc/>
+    public void ReturnTo(Unsaved item) => (Current as ILeaving)?.ReturnTo(item);
+
     /// <summary>
     /// Élément suivant (ou passer celui-ci) ; après le dernier, les oublis à revoir, puis le bilan. En fin de séance, l'oubli
     /// en cours est laissé, sans revenir.
