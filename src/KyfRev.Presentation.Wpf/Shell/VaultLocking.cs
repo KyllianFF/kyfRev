@@ -53,13 +53,14 @@ public sealed class VaultLocking(
 
     /// <summary>
     /// Verrouille le coffre chiffré ouvert, même derrière l'écran de déverrouillage d'un autre coffre. Faux s'il n'y a rien
-    /// à verrouiller (aucun coffre, un coffre en clair, un verrouillage ou une ouverture en cours), ou si ce qui s'écrit n'a
-    /// pas pu être enregistré.
+    /// à verrouiller (aucun coffre, un coffre en clair, un verrouillage ou une ouverture en cours), si kyfRev essaie encore
+    /// d'enregistrer avant de se fermer, ou si ce qui s'écrit n'a pas pu être enregistré. Le message de la fermeture ouvert, le
+    /// verrouillage l'emporte : la fermeture s'arrête, puis il se fait comme d'habitude.
     /// </summary>
     public async Task<bool> LockAsync()
     {
         // Le coffre ouvert n'est pas chiffré : rien à verrouiller, et rien ne le lit (une longue opération le tient peut-être).
-        if (_locking || !shell.CanLock || IsOpening())
+        if (_locking || !shell.CanLock || IsOpening() || IsClosing(forLock: true))
         {
             return false;
         }
@@ -69,33 +70,53 @@ public sealed class VaultLocking(
         {
             return KeepOpen();
         }
+        // Le message de la fermeture ouvert, et un coffre à verrouiller : la fermeture s'arrête là.
+        if (shell.Closing is { IsBusy: true, IsDialogOpen: true } closing)
+        {
+            closing.Abandon();
+        }
         _locking = true;
+        var locking = LockOpenAsync(root);
+        Running = locking;
         try
         {
-            if (!await FinishAsync().ConfigureAwait(true))
-            {
-                // Jamais en silence : on croirait le coffre verrouillé (la session de Windows verrouillée, le poste en veille).
-                shell.Notice = ShellText.LockKeptOpen;
-                return KeepOpen();
-            }
-            if (shell.Notice == ShellText.LockKeptOpen)
-            {
-                shell.Notice = null;
-            }
-            // Le temps d'enregistrer, une autre recherche a pu partir.
-            StopSearches();
-            var waiting = vaults.State() with { Vault = null, Locked = root, OpenError = null, Encrypted = false };
-            starting?.Invoke();
-            VaultStartup.ShowUnlock(shell, vaults, picker, waiting, changed);
-            shell.CanLock = false;
-            // Les vues qui viennent de se fermer finissent ce qu'elles avaient commencé.
-            await Dispatcher.Yield(DispatcherPriority.Background);
-            return await CloseAsync(root).ConfigureAwait(true);
+            return await locking.ConfigureAwait(true);
         }
         finally
         {
             _locking = false;
+            Running = null;
         }
+    }
+
+    /// <summary>
+    /// Le verrouillage en cours, jusqu'à sa fin : vrai s'il a verrouillé le coffre ; rien quand il n'y en a pas. Une fermeture
+    /// demandée pendant ce temps attend sa fin (<see cref="ClosingFlow.Locking"/>).
+    /// </summary>
+    public Task<bool>? Running { get; private set; }
+
+    /// <summary>Ce qui s'écrit s'enregistre, l'écran de déverrouillage remplace les vues, et le coffre <paramref name="root"/> se ferme.</summary>
+    private async Task<bool> LockOpenAsync(string root)
+    {
+        if (!await FinishAsync().ConfigureAwait(true))
+        {
+            // Jamais en silence : on croirait le coffre verrouillé (la session de Windows verrouillée, le poste en veille).
+            shell.Notice = ShellText.LockKeptOpen;
+            return KeepOpen();
+        }
+        if (shell.Notice == ShellText.LockKeptOpen)
+        {
+            shell.Notice = null;
+        }
+        // Le temps d'enregistrer, une autre recherche a pu partir.
+        StopSearches();
+        var waiting = vaults.State() with { Vault = null, Locked = root, OpenError = null, Encrypted = false };
+        starting?.Invoke();
+        VaultStartup.ShowUnlock(shell, vaults, picker, waiting, changed);
+        shell.CanLock = false;
+        // Les vues qui viennent de se fermer finissent ce qu'elles avaient commencé.
+        await Dispatcher.Yield(DispatcherPriority.Background);
+        return await CloseAsync(root).ConfigureAwait(true);
     }
 
     /// <summary>
@@ -103,14 +124,14 @@ public sealed class VaultLocking(
     /// conversion) : ce qui s'écrit s'enregistre, le coffre se ferme, une fois finie la lecture en cours, puis chaque vue
     /// oublie, comme à un verrouillage. Rien de lui n'est retenu : chiffré, il n'attend pas sa clé. Faux, le coffre restant
     /// ouvert, si la page n'est plus affichée, si un verrouillage ou une ouverture est en cours, s'il n'y a pas de coffre
-    /// ouvert, ou si ce qui s'écrit n'a pas pu être enregistré : à la différence d'un verrouillage, une conversion peut
-    /// attendre, et aucun brouillon n'est abandonné pour elle.
+    /// ouvert, si kyfRev attend pour se fermer, ou si ce qui s'écrit n'a pas pu être enregistré : à la différence d'un
+    /// verrouillage, une conversion peut attendre, et aucun brouillon n'est abandonné pour elle.
     /// </summary>
     /// <param name="page">La page qui reste affichée pendant et après la fermeture.</param>
     public async Task<bool> CloseForAsync(object page)
     {
         ArgumentNullException.ThrowIfNull(page);
-        if (_locking || !ReferenceEquals(shell.Current.Page, page) || IsOpening())
+        if (_locking || !ReferenceEquals(shell.Current.Page, page) || IsOpening() || IsClosing(forLock: false))
         {
             return false;
         }
@@ -168,6 +189,16 @@ public sealed class VaultLocking(
     /// <summary>Une ouverture est en cours, d'où qu'elle vienne (un écran, les paramètres) : elle changera de coffre juste après.</summary>
     private bool IsOpening() =>
         vaults.IsOpening || shell.Current.Page is UnlockPageViewModel { IsBusy: true } or WelcomePageViewModel { IsBusy: true };
+
+    /// <summary>
+    /// kyfRev attend pour se fermer, depuis la demande : ses vues finissent déjà ce qu'elles avaient en cours. Tant que rien n'est
+    /// dit, le verrouillage attend (cinq secondes au plus ; le verrouillage de lui-même réessaie ensuite). Le message ouvert, un
+    /// verrouillage l'emporte, comme d'habitude (choix du 18 décembre) : s'il y a bien un coffre chiffré à verrouiller, la
+    /// fermeture s'arrête, kyfRev reste ouvert, et le verrouillage fait ce qu'il fait toujours.
+    /// </summary>
+    /// <param name="forLock">Un verrouillage, qui peut arrêter la fermeture ; sinon une conversion, qui attend.</param>
+    private bool IsClosing(bool forLock) =>
+        !(forLock && shell.Closing is { IsBusy: true, IsDialogOpen: true }) && (shell.IsClosing || shell.Closing is { IsBusy: true });
 
     /// <summary>Arrête les recherches, sans rien faire oublier : le coffre, qu'elles tenaient, se libère à la fiche en cours.</summary>
     private void StopSearches()

@@ -2162,6 +2162,18 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
         }
     }
 
+    /// <inheritdoc/>
+    /// <remarks>Le texte d'une fiche modifiée hors de kyfRev va dans son historique ; rien d'autre ne se garde d'ici.</remarks>
+    public async Task<Unsaved?> LetGoAsync(Unsaved item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        if (item is not { Kind: UnsavedKind.Sheet, Cause: UnsavedCause.Conflict } || Editor is not { } editor)
+        {
+            return null;
+        }
+        return await editor.SetMineAsideAsync().ConfigureAwait(true) is { } refused ? UnsavedCauses.Because(UnsavedKind.Sheet, item.Name, refused) : null;
+    }
+
     /// <summary>Le clavier est redemandé dans la saisie ouverte.</summary>
     internal event EventHandler? InputFocusAsked;
 

@@ -1351,6 +1351,23 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         await RefreshPreviewAsync().ConfigureAwait(true);
     }
 
+    /// <summary>
+    /// kyfRev se ferme sur un conflit sans qu'on ait choisi : mon texte, tel que l'application le connaît, va dans l'historique de la
+    /// fiche, qui garde la version du disque. Rien ne change ici, où le conflit reste à trancher si l'on revient. Le refus du coffre
+    /// si cela n'a pas pu se faire ; rien sinon, ou s'il n'y a pas de conflit.
+    /// </summary>
+    internal async Task<Refusal?> SetMineAsideAsync()
+    {
+        if (_conflict is null || _surface is not { } surface)
+        {
+            return null;
+        }
+        await surface.SyncAsync().ConfigureAwait(true);
+        var mine = ToDisk(Full(surface.Text));
+        var kept = await Task.Run(() => _file.KeepAsVersion(mine)).ConfigureAwait(true);
+        return Refusal.Of(kept);
+    }
+
     /// <summary>Le texte du disque prend la place du mien : plus rien de ce que j'écrivais n'attend de le remplacer.</summary>
     private void TakeDisk()
     {

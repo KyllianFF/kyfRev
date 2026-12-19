@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows.Threading;
 using KyfRev.Application.Model;
 using KyfRev.Application.Ports;
+using KyfRev.DesignSystem.Controls;
 using KyfRev.Presentation.Wpf.Pages;
 using KyfRev.Presentation.Wpf.Shell;
 
@@ -327,6 +328,209 @@ public sealed class LockTests
         Assert.IsFalse(Run(scene.Locking.LockAsync()));
         Assert.AreEqual(1, search.Stops);
         Assert.AreEqual(1, search.Resumes);
+    }
+
+    [STATestMethod]
+    [DataRow(true, DisplayName = "une définition inachevée : abandonnée, le coffre se verrouille")]
+    [DataRow(false, DisplayName = "un texte refusé : le coffre reste ouvert, et le dit")]
+    public void A_lock_while_the_closing_message_is_open_ends_the_closing_then_locks_as_usual(bool unfinished)
+    {
+        using var ui = new UiThread();
+        using var scene = new Scene();
+        scene.OpenEncrypted(remember: false);
+        var draft = new ClosingFlowTests.FakeView();
+        draft.Left.Add(unfinished ? new Unsaved(UnsavedKind.Definition, "Aire", UnsavedCause.Incomplete) : new Unsaved(UnsavedKind.Sheet, "Mitose", UnsavedCause.Refused));
+        // Une définition inachevée ne retient pas le coffre : la vue a fini, en l'abandonnant au verrouillage.
+        draft.Finishes = unfinished;
+        scene.Drafts.Add(draft);
+        var closing = new ClosingFlow(scene.Shell, () => scene.Drafts, new ManualTime(ClosingFlowTests.Scene.Start));
+        scene.Shell.Closing = closing;
+        var kept = 0;
+        closing.Kept += (_, _) => kept++;
+
+        Assert.IsFalse(closing.Request());
+        UiThread.Until(() => closing.IsDialogOpen);
+
+        var locking = scene.Locking.LockAsync();
+        UiThread.Until(() => locking.IsCompleted);
+
+        Assert.IsFalse(closing.IsDialogOpen || closing.IsBusy || scene.Shell.IsClosing, "plus de message");
+        Assert.AreEqual(1, kept);
+        Assert.IsFalse(closing.Ended.Result, "kyfRev reste ouvert ; une mise à jour attendrait la prochaine fermeture");
+        Assert.IsTrue(closing.EndedByLock, "sans qu'un texte le retienne : aucun avis de la mise à jour");
+        Assert.AreEqual(unfinished, locking.Result);
+        if (unfinished)
+        {
+            Assert.IsInstanceOfType<UnlockPageViewModel>(scene.Shell.Current.Page, "le coffre est verrouillé");
+        }
+        else
+        {
+            Assert.AreEqual(ShellText.LockKeptOpen, scene.Shell.Notice, "le coffre reste ouvert, et l'avis le dit");
+            Assert.IsNotNull(scene.Vaults.App.Vaults.State().Vault);
+        }
+    }
+
+    [STATestMethod]
+    public void A_lock_with_nothing_to_lock_leaves_the_closing_message_open()
+    {
+        using var ui = new UiThread();
+        using var scene = new Scene();
+        var plain = scene.Vaults.CreateVault("Clair");
+        Assert.AreEqual(plain, scene.Vaults.App.Vaults.Open(plain).Vault);
+        scene.Shell.ShowWorkspace();
+        var draft = new ClosingFlowTests.FakeView();
+        draft.Left.Add(new Unsaved(UnsavedKind.Sheet, "Mitose", UnsavedCause.Refused));
+        scene.Drafts.Add(draft);
+        var closing = new ClosingFlow(scene.Shell, () => scene.Drafts, new ManualTime(ClosingFlowTests.Scene.Start));
+        scene.Shell.Closing = closing;
+        Assert.IsFalse(closing.Request());
+        UiThread.Until(() => closing.IsDialogOpen);
+
+        // Annoncé verrouillable, le coffre est en clair quand on le regarde : rien ne se verrouille, et la fermeture continue.
+        scene.Shell.CanLock = true;
+        Assert.IsFalse(Run(scene.Locking.LockAsync()));
+
+        Assert.IsTrue(closing.IsDialogOpen && closing.IsBusy, "le message attend toujours le choix");
+        Assert.IsFalse(closing.EndedByLock);
+    }
+
+    [STATestMethod]
+    [DataRow(true, DisplayName = "verrouillé : kyfRev se ferme sans rien montrer")]
+    [DataRow(false, DisplayName = "le coffre reste ouvert : la fermeture reprend")]
+    public void Closing_during_a_lock_waits_for_its_end_and_never_shows_a_name_over_the_unlock_screen(bool saved)
+    {
+        using var ui = new UiThread();
+        using var scene = new Scene();
+        scene.OpenEncrypted(remember: false);
+        var leaving = new TaskCompletionSource<bool>();
+        var draft = new ClosingFlowTests.FakeView { Hang = leaving };
+        scene.Drafts.Add(draft);
+        var closes = 0;
+        var shown = 0;
+        var closing = new ClosingFlow(scene.Shell, () => scene.Drafts, new ManualTime(ClosingFlowTests.Scene.Start))
+        {
+            Locking = () => scene.Locking.Running,
+            CloseWindow = () => closes++,
+        };
+        closing.PropertyChanged += (_, e) => shown += e.PropertyName == nameof(ClosingFlow.IsDialogOpen) && closing.IsDialogOpen ? 1 : 0;
+        scene.Shell.Closing = closing;
+
+        // Le verrouillage attend que la vue ait fini ; la croix, pendant ce temps : la fermeture attend, sans rien demander.
+        var locking = scene.Locking.LockAsync();
+        Assert.IsFalse(locking.IsCompleted);
+        Assert.IsFalse(closing.Request());
+        Assert.AreEqual(1, draft.Leaves, "seul le verrouillage a demandé à la vue de finir");
+        Assert.IsTrue(closing.IsBusy);
+
+        if (!saved)
+        {
+            draft.Left.Add(new Unsaved(UnsavedKind.Sheet, "Mitose", UnsavedCause.Refused));
+        }
+        draft.Hang = null;
+        leaving.SetResult(saved);
+        UiThread.Until(() => locking.IsCompleted && (closes > 0 || closing.IsDialogOpen));
+
+        Assert.AreEqual(saved, locking.Result);
+        if (saved)
+        {
+            Assert.IsInstanceOfType<UnlockPageViewModel>(scene.Shell.Current.Page, "le coffre est verrouillé");
+            Assert.AreEqual(1, closes, "kyfRev se ferme");
+            Assert.AreEqual(0, shown, "sans message : aucun nom par-dessus l'écran de déverrouillage");
+            Assert.IsTrue(closing.Ended.Result);
+            Assert.AreEqual(1, draft.Leaves, "rien n'est redemandé");
+        }
+        else
+        {
+            Assert.AreEqual(ShellText.LockKeptOpen, scene.Shell.Notice, "le coffre reste ouvert, et l'avis le dit");
+            Assert.AreEqual(0, closes);
+            Assert.IsTrue(closing.IsDialogOpen, "la fermeture reprend : le message dit ce qui reste");
+            Assert.AreEqual(2, draft.Leaves);
+        }
+    }
+
+    [STATestMethod]
+    [DataRow(DialogChoice.Primary, true, DisplayName = "« Revenir » : kyfRev reste ouvert, le verrouillage continue")]
+    [DataRow(DialogChoice.Secondary, true, DisplayName = "« Fermer sans enregistrer » : kyfRev se ferme")]
+    [DataRow(DialogChoice.None, true, DisplayName = "verrouillé avant la réponse : kyfRev se ferme")]
+    [DataRow(DialogChoice.None, false, DisplayName = "le coffre resté ouvert avant la réponse : la fermeture reprend")]
+    public void A_lock_that_lasts_shows_the_pill_then_the_busy_vault_message_without_any_name(DialogChoice choice, bool saved)
+    {
+        using var ui = new UiThread();
+        using var scene = new Scene();
+        scene.OpenEncrypted(remember: false);
+        var leaving = new TaskCompletionSource<bool>();
+        var draft = new ClosingFlowTests.FakeView { Hang = leaving };
+        scene.Drafts.Add(draft);
+        var time = new ManualTime(ClosingFlowTests.Scene.Start);
+        var closes = 0;
+        var closing = new ClosingFlow(scene.Shell, () => scene.Drafts, time)
+        {
+            Locking = () => scene.Locking.Running,
+            CloseWindow = () => closes++,
+        };
+        scene.Shell.Closing = closing;
+
+        // Le verrouillage attend une longue opération sur le coffre ; la croix, pendant ce temps.
+        var locking = scene.Locking.LockAsync();
+        Assert.IsFalse(closing.Request());
+        PassTime(time, TimeSpan.FromSeconds(0.5));
+        Assert.IsTrue(closing.IsWaiting, "la pastille, qui ne nomme rien, comme pour toute fermeture");
+        PassTime(time, TimeSpan.FromSeconds(4.5));
+        Assert.IsTrue(closing.IsDialogOpen, "à cinq secondes, le message du coffre occupé");
+        Assert.AreEqual(
+            ("Votre texte n'est pas encore enregistré", "kyfRev termine une autre opération sur le coffre, et se fermera ensuite.", "Revenir à la fiche", "Fermer sans enregistrer"),
+            (closing.DialogTitle, closing.DialogMessage, closing.DialogReturn, closing.DialogClose));
+        PassTime(time, TimeSpan.FromSeconds(4));
+        Assert.AreEqual(1, draft.Leaves, "aucun essai derrière lui : les vues sont au verrouillage");
+        Assert.IsFalse(locking.IsCompleted);
+
+        if (choice != DialogChoice.None)
+        {
+            closing.Answer(choice);
+            TestShell.Flush();
+            Assert.IsFalse(closing.IsDialogOpen || closing.IsBusy);
+            Assert.AreEqual(choice == DialogChoice.Secondary ? 1 : 0, closes);
+            Assert.IsFalse(locking.IsCompleted, "le verrouillage continue");
+        }
+        if (!saved)
+        {
+            draft.Left.Add(new Unsaved(UnsavedKind.Sheet, "Mitose", UnsavedCause.Refused));
+        }
+        draft.Hang = null;
+        leaving.SetResult(saved);
+        UiThread.Until(() => locking.IsCompleted);
+        TestShell.Flush();
+
+        Assert.AreEqual(saved, locking.Result);
+        if (choice == DialogChoice.Primary)
+        {
+            Assert.AreEqual(0, closes, "revenu, kyfRev reste ouvert ; le coffre, lui, est verrouillé");
+            Assert.IsInstanceOfType<UnlockPageViewModel>(scene.Shell.Current.Page);
+            Assert.IsFalse(closing.Ended.Result);
+        }
+        else if (saved)
+        {
+            Assert.AreEqual(1, closes, "kyfRev se ferme, une fois");
+            Assert.IsFalse(closing.IsDialogOpen, "plus aucun message sur l'écran de déverrouillage");
+            Assert.IsTrue(closing.Ended.Result);
+        }
+        else
+        {
+            Assert.AreEqual(0, closes);
+            Assert.IsTrue(closing.IsDialogOpen, "la fermeture reprend : le message dit ce qui reste");
+            StringAssert.Contains(closing.DialogMessage, ClosingText.Isolated("Mitose"), StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>Le temps passe, par dixièmes de seconde ; le fil de l'interface fait ce qui attendait après chacun.</summary>
+    private static void PassTime(ManualTime time, TimeSpan duration)
+    {
+        TestShell.Flush();
+        for (var left = duration; left > TimeSpan.Zero; left -= TimeSpan.FromMilliseconds(100))
+        {
+            time.Advance(left < TimeSpan.FromMilliseconds(100) ? left : TimeSpan.FromMilliseconds(100));
+            TestShell.Flush();
+        }
     }
 
     [STATestMethod]

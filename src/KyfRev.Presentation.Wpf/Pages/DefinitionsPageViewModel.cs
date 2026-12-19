@@ -565,10 +565,18 @@ public sealed partial class DefinitionsPageViewModel : ObservableObject, IForget
     /// <summary>Le clavier est redemandé dans une définition en cours ; rien : dans la nouvelle.</summary>
     internal event EventHandler<DefinitionRow?>? InputFocusAsked;
 
-    /// <summary>Ramène à la définition en cours, en la montrant si la recherche, le dossier ou le filtre la cachait.</summary>
+    /// <summary>
+    /// Ramène à la définition en cours, en la montrant si la recherche, le dossier ou le filtre la cachait. La vue relit le glossaire
+    /// en s'ouvrant : c'est une fois relu qu'elle y ramène, sans quoi la liste refaite emporterait le clavier.
+    /// </summary>
     public void ReturnTo(Unsaved item)
     {
         ArgumentNullException.ThrowIfNull(item);
+        if (LoadCommand.ExecutionTask is { IsCompleted: false } loading)
+        {
+            _ = ReturnAfterAsync(loading, item);
+            return;
+        }
         var row = _rows.Values.FirstOrDefault(row => row.Remaining == item);
         if (row is not null && !Rows.Contains(row))
         {
@@ -577,6 +585,13 @@ public sealed partial class DefinitionsPageViewModel : ObservableObject, IForget
             OnlyMarkedEverywhere = false;
         }
         InputFocusAsked?.Invoke(this, row);
+    }
+
+    /// <summary>Ramène à la définition une fois le glossaire relu, que la lecture ait abouti ou non.</summary>
+    private async Task ReturnAfterAsync(Task loading, Unsaved item)
+    {
+        await Task.WhenAny(loading).ConfigureAwait(true);
+        ReturnTo(item);
     }
 
     /// <summary>

@@ -1623,16 +1623,17 @@ public sealed partial class VisualEditorTests
     }
 
     [EngineTest]
-    public void Closing_the_window_saves_the_last_stroke_from_the_text()
+    public void Closing_kyfRev_saves_the_last_stroke_from_the_text_before_the_window_closes()
     {
         using var scene = new Scene();
         UiThread.Until(() => scene.Shown.Contains("Un premier paragraphe.", StringComparison.Ordinal));
         scene.Editor.SaveDelay = TimeSpan.FromHours(1);
         scene.Type(" Suite.");
 
-        scene.Window.Close();
-
+        // La fermeture de kyfRev demande d'abord la dernière frappe ; la fenêtre ne se ferme qu'ensuite (rangée 60).
+        Assert.IsTrue(ClosingFlowTests.ClosesAfterSaving(scene.Page), "tout est enregistré : la fenêtre peut se fermer");
         Assert.Contains("Suite.", scene.OnDisk);
+        scene.Window.Close();
     }
 
     [EngineTest]

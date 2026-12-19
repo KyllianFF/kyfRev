@@ -108,7 +108,7 @@
       <!-- La marge laisse la place de l'ombre, dessinée sous le contenu pour garder un texte net. -->
       <Grid x:Name="PART_Pill" Margin="16,8,16,16" Opacity="{Binding Opacity, RelativeSource={RelativeSource TemplatedParent}}">
         <Border Background="{DynamicResource Kyf.Brush.Surface}" CornerRadius="{DynamicResource Kyf.Radius.Card}" Effect="{DynamicResource Kyf.Elevation.Flyout}" />
-        <Border Background="{DynamicResource Kyf.Brush.Surface}" BorderBrush="{DynamicResource Kyf.Brush.Divider}" BorderThickness="1"
+        <Border x:Name="PillFrame" Background="{DynamicResource Kyf.Brush.Surface}" BorderBrush="{DynamicResource Kyf.Brush.Divider}" BorderThickness="1"
                 CornerRadius="{DynamicResource Kyf.Radius.Card}" Padding="12,0,8,0" MinHeight="40" SnapsToDevicePixels="True">
           <Grid>
             <Grid.ColumnDefinitions>
@@ -118,7 +118,7 @@
             </Grid.ColumnDefinitions>
             <TextBlock x:Name="SeverityGlyph" Text="{TemplateBinding Glyph}" Style="{DynamicResource Kyf.Text.Icon}"
                        Foreground="{DynamicResource Kyf.Brush.Info}" VerticalAlignment="Center" Margin="0,0,10,0" />
-            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,9,4,9">
+            <StackPanel x:Name="PillWords" Grid.Column="1" VerticalAlignment="Center" Margin="0,9,4,9">
               <TextBlock x:Name="Title" Text="{TemplateBinding Title}" Style="{DynamicResource Kyf.Text.BodyStrong}" TextWrapping="Wrap" />
               <TextBlock Text="{TemplateBinding ShownMessage}" Style="{DynamicResource Kyf.Text.Body}" TextWrapping="Wrap" />
             </StackPanel>
@@ -141,6 +141,17 @@
         <Setter TargetName="SeverityGlyph" Property="Foreground" Value="{DynamicResource Kyf.Brush.Success}" />
         <Setter TargetName="PART_CloseButton" Property="Visibility" Value="Collapsed" />
       </Trigger>
+      <!-- Une attente qui finit d'elle-même (« Enregistrement avant de fermer… ») : une information qu'on ne ferme pas, sans ✕, avec
+           la même marge de chaque côté. Un avertissement ou une erreur en pastille, eux, se ferment toujours. -->
+      <MultiTrigger>
+        <MultiTrigger.Conditions>
+          <Condition Property="Severity" Value="Info" />
+          <Condition Property="IsClosable" Value="False" />
+        </MultiTrigger.Conditions>
+        <Setter TargetName="PART_CloseButton" Property="Visibility" Value="Collapsed" />
+        <Setter TargetName="PillFrame" Property="Padding" Value="16,0,16,0" />
+        <Setter TargetName="PillWords" Property="Margin" Value="0,9,0,9" />
+      </MultiTrigger>
       <Trigger Property="Severity" Value="Warning">
         <Setter TargetName="SeverityGlyph" Property="Foreground" Value="{DynamicResource Kyf.Brush.Warning}" />
       </Trigger>
@@ -491,6 +502,72 @@
     </Setter>
   </Style>
 
+  <!-- Dialogue au bouton secondaire écarté (IsSecondaryApart, rangée 60A) : la même carte au centre, mais le secondaire,
+       qui ferait perdre quelque chose, part à gauche, sans couleur ; le principal, seul bouton plein, reste à droite, et
+       c'est lui qu'Entrée et Échap actionnent. Sous 600 px (IsStacked), les deux s'empilent sur toute la largeur, 44 px de
+       haut, le principal au-dessus et le premier au clavier. Les autres dialogues gardent leur modèle. -->
+  <ControlTemplate x:Key="Kyf.Template.DialogApart" TargetType="kyf:Dialog">
+    <Grid>
+      <Rectangle x:Name="PART_Scrim" Fill="{DynamicResource Kyf.Brush.Scrim}" />
+      <!-- Toujours la même largeur, celle que la place permet (560 au plus) : une phrase courte ne serre pas les deux boutons. -->
+      <Grid x:Name="Card" HorizontalAlignment="Stretch" VerticalAlignment="Center" MinWidth="280" MaxWidth="{TemplateBinding CardMaxWidth}" Margin="16">
+        <Border x:Name="CardShadow" Background="{TemplateBinding Background}" CornerRadius="{DynamicResource Kyf.Radius.Dialog}"
+                Effect="{DynamicResource Kyf.Elevation.Dialog}" />
+        <Border x:Name="CardFrame" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{DynamicResource Kyf.Radius.Dialog}"
+                Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+          <Grid>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="*" />
+              <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <!-- Le titre reste entier, sur plusieurs lignes s'il le faut : quand la place manque, c'est le texte qui défile. -->
+            <TextBlock x:Name="TitleText" Text="{TemplateBinding Title}" Style="{DynamicResource Kyf.Text.Subtitle}" Margin="0,0,0,12" />
+            <ScrollViewer x:Name="PART_Content" Grid.Row="1" Margin="-4" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+              <ContentPresenter Margin="4" />
+            </ScrollViewer>
+            <Grid x:Name="Buttons" Grid.Row="2" Margin="0,24,0,0">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+              </Grid.RowDefinitions>
+              <!-- Le principal d'abord : le clavier et le lecteur d'écran le trouvent en premier, empilé ou non. -->
+              <Button x:Name="PART_PrimaryButton" Grid.Column="1" Content="{TemplateBinding PrimaryButtonText}" MinWidth="96" Margin="16,0,0,0"
+                      Style="{DynamicResource Kyf.Button.Primary}" IsDefault="True" IsCancel="True" IsEnabled="{TemplateBinding IsPrimaryEnabled}" />
+              <!-- Ni Échap ni Entrée : seul un clic, ou Espace, le déclenche. -->
+              <Button x:Name="PART_SecondaryButton" Content="{TemplateBinding SecondaryButtonText}" MinWidth="96" HorizontalAlignment="Left"
+                      KeyboardNavigation.AcceptsReturn="False" />
+            </Grid>
+          </Grid>
+        </Border>
+      </Grid>
+    </Grid>
+    <ControlTemplate.Triggers>
+      <Trigger Property="Title" Value="">
+        <Setter TargetName="TitleText" Property="Visibility" Value="Collapsed" />
+      </Trigger>
+      <Trigger Property="IsStacked" Value="True">
+        <Setter TargetName="PART_PrimaryButton" Property="Grid.Column" Value="0" />
+        <Setter TargetName="PART_PrimaryButton" Property="Grid.ColumnSpan" Value="2" />
+        <Setter TargetName="PART_PrimaryButton" Property="Margin" Value="0" />
+        <Setter TargetName="PART_PrimaryButton" Property="MinHeight" Value="44" />
+        <Setter TargetName="PART_PrimaryButton" Property="HorizontalAlignment" Value="Stretch" />
+        <Setter TargetName="PART_PrimaryButton" Property="KeyboardNavigation.TabIndex" Value="0" />
+        <Setter TargetName="PART_SecondaryButton" Property="Grid.Row" Value="1" />
+        <Setter TargetName="PART_SecondaryButton" Property="Grid.ColumnSpan" Value="2" />
+        <Setter TargetName="PART_SecondaryButton" Property="Margin" Value="0,8,0,0" />
+        <Setter TargetName="PART_SecondaryButton" Property="MinHeight" Value="44" />
+        <Setter TargetName="PART_SecondaryButton" Property="HorizontalAlignment" Value="Stretch" />
+        <Setter TargetName="PART_SecondaryButton" Property="KeyboardNavigation.TabIndex" Value="1" />
+      </Trigger>
+    </ControlTemplate.Triggers>
+  </ControlTemplate>
+
   <!-- Dialogue : voile, carte au centre, ombre de l'élévation « Dialog », focus tenu à l'intérieur.
        En volet : contre le bord droit, sur toute la hauteur, sans voile visible (la page reste lisible à côté) ;
        sous 600 px, il vient du bas, sur toute la largeur, avec son voile et une poignée, comme le tiroir des dossiers. -->
@@ -611,6 +688,9 @@
       </Setter.Value>
     </Setter>
     <Style.Triggers>
+      <Trigger Property="IsSecondaryApart" Value="True">
+        <Setter Property="Template" Value="{StaticResource Kyf.Template.DialogApart}" />
+      </Trigger>
       <Trigger Property="IsOpen" Value="True">
         <Setter Property="Visibility" Value="Visible" />
       </Trigger>

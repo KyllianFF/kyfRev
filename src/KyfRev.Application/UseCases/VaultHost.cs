@@ -17,6 +17,16 @@ public sealed class VaultHost : IDisposable
     /// <summary>Le dossier de <see cref="_vault"/>, tenu à part : il se lit sans passer par <see cref="_gate"/>.</summary>
     private volatile string? _root;
 
+    /// <summary>Les opérations en cours sur le coffre : une au plus, puisqu'elles passent l'une après l'autre.</summary>
+    private volatile int _running;
+
+    /// <summary>
+    /// Une opération tient le coffre en ce moment : une autre qui le demande attend qu'elle finisse. Se lit sans attendre, comme
+    /// <see cref="Root"/> : à la fermeture de kyfRev, un enregistrement qui ne revient pas est le plus souvent pris derrière une
+    /// longue opération (un import), et l'écran le dit au lieu de parler d'un refus.
+    /// </summary>
+    public bool IsBusy => _running > 0;
+
     /// <summary>
     /// Dossier du coffre ouvert ; rien si aucun ne l'est. Se lit sans attendre : une longue opération (un import) tient le
     /// coffre, et le fil de l'interface n'a pas à la laisser finir pour savoir lequel est ouvert.
@@ -67,6 +77,7 @@ public sealed class VaultHost : IDisposable
                 return Outcome.Refused<T>(NoVaultOpen, isRule: true);
             }
             vault = _vault;
+            _running++;
             try
             {
                 return Outcome.Of(action(vault));
@@ -74,6 +85,10 @@ public sealed class VaultHost : IDisposable
             catch (OperationException exception)
             {
                 refused = exception;
+            }
+            finally
+            {
+                _running--;
             }
         }
         // Le coffre est rendu d'abord : un partage réseau disparu met de longues secondes à le dire, et personne n'a à les

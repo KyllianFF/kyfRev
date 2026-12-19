@@ -41,6 +41,24 @@ public enum UpdateStage
     Failed,
 }
 
+/// <summary>Ce qu'est devenue une demande de fermeture de kyfRev.</summary>
+public enum CloseOutcome
+{
+    /// <summary>kyfRev se ferme.</summary>
+    Closed,
+
+    /// <summary>Une conversion du coffre le garde ouvert jusqu'à sa fin.</summary>
+    Converting,
+
+    /// <summary>Un texte n'a pas pu être enregistré, et l'on est revenu : kyfRev reste ouvert.</summary>
+    Kept,
+
+    /// <summary>
+    /// Le coffre s'est verrouillé pendant que la fermeture attendait un choix : kyfRev reste ouvert, sans qu'un texte le retienne.
+    /// </summary>
+    Locked,
+}
+
 /// <summary>
 /// La mise à jour, de la recherche au redémarrage. On la cherche dans Paramètres › À propos, ou au démarrage si on l'a
 /// choisi. Une version trouvée se télécharge et se vérifie dans kyfRev ; elle ne s'installe qu'une fois kyfRev fermé,
@@ -89,8 +107,14 @@ public sealed partial class UpdateFlow : ObservableObject
         Failed,
     }
 
-    /// <summary>Ferme kyfRev ; rend faux si la fenêtre est restée ouverte (une conversion en cours).</summary>
-    public Func<bool>? CloseApplication { get; set; }
+    /// <summary>
+    /// Ferme kyfRev, et dit ce qu'il en est une fois la fermeture finie : fermé, gardé ouvert par une conversion, ou par un texte
+    /// qui n'a pas pu être enregistré (on est revenu à lui).
+    /// </summary>
+    public Func<Task<CloseOutcome>>? CloseApplication { get; set; }
+
+    /// <summary>Ce qui montre un avis au bas de la page (<see cref="ShellViewModel.Notice"/>) ; rien : il n'est pas montré.</summary>
+    public Action<string>? Tell { get; set; }
 
     /// <summary>Une version trouvée s'installe d'ici : kyfRev vient de l'installateur.</summary>
     public bool CanInstall => _packages?.Scope is not null;
@@ -252,7 +276,7 @@ public sealed partial class UpdateFlow : ObservableObject
                 _hidden = true;
                 break;
             case Step.Ready or Step.NotInstalled when primary:
-                RestartNow();
+                await RestartNowAsync().ConfigureAwait(true);
                 break;
             default:
                 break;
@@ -295,21 +319,35 @@ public sealed partial class UpdateFlow : ObservableObject
 
     private bool CanCheck() => Stage is not (UpdateStage.Checking or UpdateStage.Downloading);
 
-    /// <summary>Ferme kyfRev pour installer la mise à jour, puis le rouvre ; une conversion en cours le garde ouvert.</summary>
+    /// <summary>
+    /// Ferme kyfRev pour installer la mise à jour, puis le rouvre. Une conversion en cours le garde ouvert ; un texte qui n'a pas
+    /// pu être enregistré aussi, si l'on revient à lui : rien ne s'installe alors, et un avis le dit. Le coffre qui se verrouille
+    /// pendant que la fermeture attend un choix la garde ouvert aussi, sans avis : aucun texte ne la retient. Dans tous les cas, la
+    /// mise à jour s'installe à la prochaine fermeture, sans rouvrir kyfRev.
+    /// </summary>
     [RelayCommand(CanExecute = nameof(IsReady))]
-    private void RestartNow()
+    private async Task RestartNowAsync()
     {
         Error = string.Empty;
         _armed = true;
         _reopen = true;
-        if (CloseApplication?.Invoke() == true)
+        var outcome = CloseApplication is { } close ? await close().ConfigureAwait(true) : CloseOutcome.Converting;
+        if (outcome == CloseOutcome.Closed)
         {
             return;
         }
-        // kyfRev reste ouvert : la mise à jour s'installera à sa fermeture, comme avec « Plus tard ».
+        // kyfRev reste ouvert : la mise à jour s'installera à sa fermeture, comme avec « Plus tard ». Seule la réouverture est
+        // annulée.
         _reopen = false;
         Message = SettingsHubText.UpdateAtExitOf(_found!.Latest);
-        Error = SettingsHubText.UpdateCannotClose;
+        if (outcome == CloseOutcome.Kept)
+        {
+            Tell?.Invoke(ClosingText.UpdateKept);
+        }
+        else if (outcome == CloseOutcome.Converting)
+        {
+            Error = SettingsHubText.UpdateCannotClose;
+        }
     }
 
     /// <summary>Ouvre la page de la version trouvée, dans le navigateur.</summary>
