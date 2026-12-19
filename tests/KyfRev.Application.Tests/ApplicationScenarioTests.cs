@@ -38,6 +38,8 @@ public sealed class ApplicationScenarioTests
             Assert.AreEqual(folder.Vault, first.Locations.Remembered.Single());
             Assert.AreEqual("coffre-2026-10-01T09-00-00.zip", BackupNames(folder).Single());
             Assert.IsTrue(first.Logs.Entries.Any(e => e.Message.StartsWith("Journée du 2026-10-01 préparée", StringComparison.Ordinal)));
+            Assert.IsTrue(first.Logs.Entries.Any(e => e.Message.StartsWith("Sauvegarde du jour faite : ", StringComparison.Ordinal)));
+            Assert.IsEmpty(first.Logs.Mentioning(folder.Mark), "le journal ne nomme ni le coffre ni sa sauvegarde");
 
             // Rouvrir le coffre ouvert ne fait rien : son verrou est le nôtre.
             first.Time.Advance(TimeSpan.FromHours(2));
@@ -117,6 +119,7 @@ public sealed class ApplicationScenarioTests
 
         Assert.AreEqual(folder.Vault, state.Vault);
         Assert.IsTrue(test.Logs.Warnings.Any(message => message.Contains("pas retenu", StringComparison.Ordinal)));
+        Assert.IsEmpty(test.Logs.Mentioning(folder.Mark), "le journal ne nomme pas le coffre");
     }
 
     [TestMethod]
@@ -212,8 +215,10 @@ public sealed class ApplicationScenarioTests
         Assert.IsNull(test.App.Vaults.Open(folder.Vault).OpenError);
 
         var warnings = test.Logs.Warnings.ToList();
-        Assert.IsTrue(warnings.Any(w => w.StartsWith("Préparation de la journée impossible", StringComparison.Ordinal)), string.Join('\n', warnings));
-        Assert.IsTrue(warnings.Any(w => w.StartsWith("Rotation impossible", StringComparison.Ordinal)), string.Join('\n', warnings));
+        // Sa cause et sa nature, pas son message.
+        CollectionAssert.Contains(warnings, "Préparation de la journée impossible : Refused (UnreadableTracking).", string.Join('\n', warnings));
+        CollectionAssert.Contains(warnings, "Rotation impossible : Refused (BackupInsideVault).", string.Join('\n', warnings));
+        Assert.IsEmpty(test.Logs.Mentioning(folder.Mark), "la raison d'un refus, sans son message ni son chemin :\n" + string.Join('\n', warnings));
         Assert.HasCount(2, BackupNames(folder));
     }
 
@@ -231,6 +236,7 @@ public sealed class ApplicationScenarioTests
         {
             Assert.IsNull(test.App.Vaults.Open(folder.Vault).OpenError);
             Assert.IsTrue(test.Logs.Warnings.Any(w => w.StartsWith("Dossier des sauvegardes illisible", StringComparison.Ordinal)));
+            Assert.IsEmpty(test.Logs.Mentioning(folder.Mark), string.Join('\n', test.Logs.Warnings));
         }
 
         File.Delete(folder.Backups);
@@ -240,6 +246,8 @@ public sealed class ApplicationScenarioTests
         Assert.IsNull(blocked.App.Vaults.Open(folder.Vault).OpenError);
         Assert.IsTrue(blocked.Logs.Warnings.Any(w => w.StartsWith("Sauvegarde impossible", StringComparison.Ordinal)));
         Assert.AreEqual(LogLevel.Warning, blocked.Logs.Entries.Single(e => e.Message.StartsWith("Sauvegarde", StringComparison.Ordinal)).Level);
+        CollectionAssert.Contains(blocked.Logs.Warnings.ToList(), "Sauvegarde impossible : Held (Io, IOException 0x80070020).", "un fichier tenu : son code, pas le nom du fichier");
+        Assert.IsEmpty(blocked.Logs.Mentioning(folder.Mark), string.Join('\n', blocked.Logs.Warnings));
     }
 
     private static string[] BackupNames(TestFolder folder) =>

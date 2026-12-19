@@ -158,19 +158,19 @@ public sealed partial class VaultUseCases
     /// </summary>
     public AppState Close()
     {
-        string root;
+        bool encrypted;
         lock (_gate)
         {
             if (_opening > 0 || host.Root is not { } open)
             {
                 return State();
             }
-            root = open;
+            encrypted = open == _encrypted;
             _encrypted = null;
             _readOnly = false;
             host.Close();
         }
-        LogVaultClosed(logger, root);
+        LogVaultClosed(logger, encrypted);
         return State();
     }
 
@@ -225,13 +225,23 @@ public sealed partial class VaultUseCases
             return ConversionReport.Refused($"Le dossier « {parent} » ne se lit pas ({exception.Message}) : rien n'a été écrit.", Path.Combine(parent, name));
         }
         var report = convert(destination);
-        LogVaultConverted(logger, source, report.Destination, report.Succeeded);
+        var direction = DirectionOf(suffix);
+        LogVaultConverted(logger, direction, report.Succeeded, report.Files);
         return report;
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Coffre {Root} fermé pour être converti.")]
-    private static partial void LogVaultClosed(ILogger logger, string root);
+    /// <summary>Le sens d'une conversion, pour le journal, d'après le suffixe de sa destination : jamais le nom du coffre.</summary>
+    private static string DirectionOf(string suffix) => suffix switch
+    {
+        EncryptedSuffix => "chiffrement",
+        DecryptedSuffix => "déchiffrement",
+        _ => "renouvellement des clés",
+    };
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Conversion du coffre {Source} vers {Destination} : réussie {Succeeded}.")]
-    private static partial void LogVaultConverted(ILogger logger, string source, string destination, bool succeeded);
+    // Le journal ne garde ni le nom du coffre ni son chemin : ce qui aide au diagnostic, sans rien dire de ce qu'il contient.
+    [LoggerMessage(Level = LogLevel.Information, Message = "Coffre fermé pour être converti (chiffré : {Encrypted}).")]
+    private static partial void LogVaultClosed(ILogger logger, bool encrypted);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Conversion du coffre, {Direction} : réussie {Succeeded}, {Files} fichier(s).")]
+    private static partial void LogVaultConverted(ILogger logger, string direction, bool succeeded, int files);
 }

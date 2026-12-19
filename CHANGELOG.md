@@ -94,6 +94,13 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 - Définitions : ouvrir « Nouvelle définition » depuis une recherche, sans rien y écrire, ne retient plus la conversion du
   coffre.
 
+### Sécurité
+- Journal de diagnostic (`kyfRev.log`) : il ne nomme plus le coffre. Le chiffrement, le déchiffrement, le renouvellement
+  des clés, le verrouillage et la sauvegarde du jour y écrivaient le chemin du coffre, avec son nom : seul le dossier de
+  votre profil Windows était masqué. Une conversion y note maintenant son sens, son issue et le nombre de fichiers.
+- Journal de diagnostic : l'échec de la sauvegarde du jour, de la rotation des sauvegardes ou de la préparation de la
+  journée s'y note par sa cause, sa nature et le code de Windows. Son message, qui citait souvent un chemin, n'y est plus.
+
 ## [1.1.0-beta.7] - 2026-12-16
 
 ### En bref

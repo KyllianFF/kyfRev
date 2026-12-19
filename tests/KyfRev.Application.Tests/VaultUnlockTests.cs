@@ -132,6 +132,7 @@ public sealed partial class VaultUnlockTests
         Assert.AreEqual(scene.Folder.Vault, state.Vault);
         Assert.IsNull(state.OpenError);
         Assert.IsTrue(scene.Logs.Warnings.Any(warning => warning.Contains("n'a pas pu être retenue", StringComparison.Ordinal)), "le journal le dit");
+        Assert.IsEmpty(scene.Logs.Mentioning(scene.Folder.Mark), "sans nommer le coffre");
     }
 
     [TestMethod]
@@ -200,7 +201,8 @@ public sealed partial class VaultUnlockTests
         Assert.IsFalse(locked.Encrypted);
         Assert.IsNull(scene.App.Host.Root);
         Assert.IsFalse(scene.App.Sheets.Create(null, "Mitose", string.Empty).Succeeded, "fermé, plus rien ne s'y lit ni ne s'y écrit");
-        Assert.IsTrue(scene.Logs.Entries.Any(entry => entry.Message.Contains("verrouillé", StringComparison.Ordinal)));
+        Assert.IsTrue(scene.Logs.Entries.Any(entry => entry.Message == "Coffre chiffré verrouillé."));
+        Assert.IsEmpty(scene.Logs.Mentioning(scene.Folder.Mark), "sans nommer le coffre");
         // Le verrou est libéré : une autre application l'ouvrirait (avec sa clé).
         using (var other = scene.Restart())
         {
