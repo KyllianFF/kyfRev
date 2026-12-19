@@ -146,7 +146,8 @@ public sealed class MachinePreferencesFile : IMachinePreferencesStore
     public bool Save(MachinePreferences preferences)
     {
         ArgumentNullException.ThrowIfNull(preferences);
-        return Write(_file, Bytes(preferences));
+        // Forcé sur le disque : la note d'une conversion du coffre (rangée 61) doit survivre à la coupure qu'elle signalera.
+        return Write(_file, Bytes(preferences), durable: true);
     }
 
     /// <inheritdoc/>
@@ -180,12 +181,12 @@ public sealed class MachinePreferencesFile : IMachinePreferencesStore
         }
     }
 
-    private static bool Write(string path, ReadOnlySpan<byte> bytes)
+    private static bool Write(string path, ReadOnlySpan<byte> bytes, bool durable = false)
     {
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-            LocalFile.Replace(path, bytes);
+            LocalFile.Replace(path, bytes, durable);
             return true;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -342,7 +343,8 @@ public sealed class MachinePreferencesFile : IMachinePreferencesStore
 
     /// <summary>
     /// Les dossiers temporaires de conversion notés (rangée 61) : écrits seulement s'il y en a, pour qu'un poste qui n'en a pas
-    /// garde le même fichier qu'avant eux. L'heure de chaque note s'écrit en ISO 8601, telle quelle, avec son décalage.
+    /// garde le même fichier qu'avant eux. L'heure de chaque note s'écrit en ISO 8601, telle quelle, avec son décalage ; le
+    /// poste qui l'a notée, par son nom, pour qu'une copie portable emportée ailleurs la laisse à ce poste.
     /// </summary>
     private static void WriteLeftovers(Utf8JsonWriter writer, ConversionLeftovers leftovers)
     {
@@ -358,6 +360,7 @@ public sealed class MachinePreferencesFile : IMachinePreferencesStore
             writer.WriteString("destination", leftover.Destination);
             writer.WriteString("sorte", Name(ConversionKinds, leftover.Kind));
             writer.WriteString("le", leftover.NotedAt.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+            writer.WriteString("poste", leftover.Machine);
             writer.WriteEndObject();
         }
         writer.WriteEndArray();
@@ -366,7 +369,8 @@ public sealed class MachinePreferencesFile : IMachinePreferencesStore
     /// <summary>
     /// Les dossiers temporaires de conversion notés, relus entrée par entrée : une entrée incomplète, d'une sorte inconnue,
     /// d'une heure illisible ou d'un chemin qui n'est pas complet est passée, sans toucher aux autres. Ils sont rangés du plus
-    /// ancien au plus récent ; un dossier déjà lu (sans tenir compte de la casse) et ce qui dépasse le maximum sont passés.
+    /// ancien au plus récent ; un dossier déjà lu (sans tenir compte de la casse) et les plus anciens au-delà du maximum sont
+    /// passés. Une entrée sans poste, écrite avant qu'il le soit, est de ce poste.
     /// </summary>
     private static ConversionLeftovers Leftovers(JsonElement root)
     {
@@ -383,7 +387,8 @@ public sealed class MachinePreferencesFile : IMachinePreferencesStore
                 && ConversionKinds.TryGetValue(Text(entry, "sorte"), out var kind)
                 && DateTimeOffset.TryParseExact(Text(entry, "le"), "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var noted))
             {
-                read.Add(new ConversionLeftover(folder, destination, kind, noted));
+                var leftover = new ConversionLeftover(folder, destination, kind, noted);
+                read.Add(Text(entry, "poste") is { Length: > 0 } machine ? leftover with { Machine = machine } : leftover);
             }
         }
         return ConversionLeftovers.Of(read);

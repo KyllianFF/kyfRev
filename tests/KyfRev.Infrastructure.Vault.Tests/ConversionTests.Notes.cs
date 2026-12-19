@@ -203,6 +203,35 @@ public sealed partial class ConversionTests
     }
 
     [TestMethod]
+    public void A_note_that_fails_does_not_stop_the_conversion_and_the_journal_says_so_without_the_path()
+    {
+        using var vault = SmallVault();
+        using var source = new Place();
+        Assert.IsTrue(VaultConversion.Encrypt(vault.Root, source.Encrypted, Password, PasswordKeys.NewPbkdf2()).Succeeded);
+
+        foreach (var failure in new Exception[] { new IOException($"disque plein : « {source.Root} »"), new InvalidOperationException("imprévu") })
+        {
+            using var place = new Place();
+            var notes = new RecordingNotes { Throws = failure };
+            var conversions = new VaultConversions(PasswordKeys.NewPbkdf2(), notes);
+
+            var decrypted = conversions.Decrypt(source.Encrypted, place.Decrypted, VaultSecret.Password(Password));
+
+            Assert.IsTrue(decrypted.Succeeded, decrypted.Message);
+            Assert.IsFalse(decrypted.NotedForNextLaunch, "rien n'est promis");
+            Assert.AreEqual(0, Leftovers(place));
+            CollectionAssert.AreEqual(new[] { $"pas noté, erreur {failure.GetType().Name}" }, notes.Troubles);
+            Assert.HasCount(1, notes.Forgotten, "le dossier se règle par le chemin que la conversion a donné : parti, oublié");
+            Assert.IsTrue(VaultConversion.IsTemporaryOf(place.Decrypted, notes.Forgotten[0]));
+        }
+
+        // Une note qui ne dit rien de ses échecs : la conversion se fait aussi.
+        using var quiet = new Place();
+        var silent = new VaultConversions(PasswordKeys.NewPbkdf2(), new SilentNotes());
+        Assert.IsTrue(silent.Decrypt(source.Encrypted, quiet.Decrypted, VaultSecret.Password(Password)).Succeeded);
+    }
+
+    [TestMethod]
     public void A_folder_whose_parent_no_longer_answers_keeps_its_note_without_a_word()
     {
         using var vault = SmallVault();
@@ -239,14 +268,24 @@ public sealed partial class ConversionTests
         /// <summary>Ce qui arrive juste après la note, sur le fil de la conversion.</summary>
         public Action<string>? OnNote { get; init; }
 
+        /// <summary>L'erreur que lève la note, avant d'écrire quoi que ce soit ; rien : elle n'en lève pas.</summary>
+        public Exception? Throws { get; init; }
+
         public List<ConversionLeftover> All { get; } = [];
 
         public List<string> Forgotten { get; } = [];
+
+        /// <summary>Ce que le journal a dit des notes qui n'ont pas pu être prises.</summary>
+        public List<string> Troubles { get; } = [];
 
         public IReadOnlyList<ConversionLeftover> Noted => _noted;
 
         public bool Note(string folder, string destination, ConversionKind kind)
         {
+            if (Throws is { } failure)
+            {
+                throw failure;
+            }
             var leftover = new ConversionLeftover(folder, destination, kind, DateTimeOffset.UnixEpoch);
             All.Add(leftover);
             _noted.Add(leftover);
@@ -258,6 +297,20 @@ public sealed partial class ConversionTests
         {
             Forgotten.Add(folder);
             _noted.RemoveAll(leftover => string.Equals(leftover.Folder, folder, StringComparison.OrdinalIgnoreCase));
+        }
+
+        public void Unnoted(string trouble) => Troubles.Add(trouble);
+    }
+
+    /// <summary>Des notes qui ne s'écrivent jamais, et ne disent rien de leurs échecs : le journal par défaut.</summary>
+    private sealed class SilentNotes : IConversionNotes
+    {
+        public IReadOnlyList<ConversionLeftover> Noted => [];
+
+        public bool Note(string folder, string destination, ConversionKind kind) => throw new IOException("disque plein");
+
+        public void Forget(string folder)
+        {
         }
     }
 

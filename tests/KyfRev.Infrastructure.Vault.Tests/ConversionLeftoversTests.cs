@@ -1,6 +1,8 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using KyfRev.Application.Ports;
 using KyfRev.Conversion;
+using KyfRev.Infrastructure.Vault.Files;
 using KyfRev.Infrastructure.Vault.Tests.Support;
 using KyfRev.Tests.Support;
 using Leftovers = KyfRev.Conversion.ConversionLeftovers;
@@ -10,16 +12,14 @@ namespace KyfRev.Infrastructure.Vault.Tests;
 /// <summary>
 /// Le dossier temporaire qu'une conversion coupée a laissé (rangée 61), sur un vrai disque : il n'est signalé, mesuré et retiré
 /// que s'il est exactement le dossier noté, un dossier et non un lien, au nom d'un dossier temporaire de la destination, sans
-/// conversion qui y travaille. Le retrait n'entre jamais dans un lien, s'arrête au premier élément qui ne s'efface pas et le
-/// nomme par son chemin dans le dossier, et retire le marqueur, puis le dossier, en dernier.
+/// conversion qui y travaille ni coffre ouvert dedans. Le retrait tient chaque dossier par son handle pendant qu'il le vide,
+/// n'entre jamais dans un lien, même posé pendant le retrait, s'arrête au premier élément qui ne s'efface pas et le nomme par
+/// son chemin dans le dossier, et retire le marqueur, puis le dossier, en dernier.
 /// </summary>
 [TestClass]
 public sealed class ConversionLeftoversTests
 {
     private const string Random = "abcdefgh.ijk";
-
-    /// <summary>Le dossier n'est pas vide : l'erreur 145 de Windows, telle qu'une exception la porte.</summary>
-    private const int DirectoryNotEmpty = unchecked((int)0x80070091);
 
     [TestMethod]
     public void A_folder_left_as_noted_is_to_be_signaled_with_or_without_its_mark()
@@ -35,12 +35,12 @@ public sealed class ConversionLeftoversTests
     }
 
     [TestMethod]
-    public void A_mark_held_by_a_running_conversion_keeps_the_note_and_holds_back_the_purge()
+    public void A_mark_held_by_a_running_conversion_is_busy_and_holds_back_the_purge()
     {
         using var place = new Place();
         var leftover = place.Leftover("Coffre (en clair)");
         var leftovers = new Leftovers();
-        var before = Place.Snapshot(leftover);
+        var before = Place.Snapshot(leftover.Folder);
 
         // Comme la conversion le tient : lecture et écriture, l'effacement seul partagé.
         using (new FileStream(Path.Combine(leftover.Folder, VaultConversion.MarkFile), FileMode.Open, FileAccess.ReadWrite, FileShare.Delete))
@@ -49,7 +49,32 @@ public sealed class ConversionLeftoversTests
             Assert.AreEqual(new LeftoverPurge(LeftoverOutcome.Held, VaultConversion.MarkFile), leftovers.Purge(leftover));
         }
 
-        CollectionAssert.AreEqual(before, Place.Snapshot(leftover), "rien n'est effacé");
+        CollectionAssert.AreEqual(before, Place.Snapshot(leftover.Folder), "rien n'est effacé");
+    }
+
+    [TestMethod]
+    public void A_vault_open_in_the_folder_holds_back_the_purge_before_anything_is_erased()
+    {
+        using var place = new Place();
+        var leftover = place.Leftover("Coffre (en clair)");
+        Directory.CreateDirectory(Path.Combine(leftover.Folder, ".suivi"));
+        var leftovers = new Leftovers();
+
+        // Quelqu'un a ouvert le dossier comme un coffre, dans kyfRev : son verrou est tenu.
+        using (VaultLock.TryAcquire(leftover.Folder, DateTimeOffset.UnixEpoch, out _) ?? throw new AssertFailedException("verrou du coffre déjà pris"))
+        {
+            var before = Place.Snapshot(leftover.Folder);
+
+            Assert.AreEqual(new LeftoverPurge(LeftoverOutcome.Held, Path.Combine(".suivi", "verrou")), leftovers.Purge(leftover));
+
+            CollectionAssert.AreEqual(before, Place.Snapshot(leftover.Folder), "rien n'est effacé, pas même un fichier");
+        }
+
+        using (var mark = new FileStream(Path.Combine(leftover.Folder, VaultConversion.MarkFile), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.IsTrue(mark.CanWrite, "le marqueur est relâché : rien ne le tient plus");
+        }
+        Assert.AreEqual(new LeftoverPurge(LeftoverOutcome.Done), leftovers.Purge(leftover), "le coffre fermé, on recommence");
     }
 
     [TestMethod]
@@ -80,11 +105,21 @@ public sealed class ConversionLeftoversTests
     }
 
     [TestMethod]
+    public void A_folder_gone_between_its_inspection_and_its_purge_is_to_be_forgotten()
+    {
+        using var place = new Place();
+        var leftover = place.Leftover("Coffre (en clair)");
+        var disk = new FailingDisk { AfterRealPath = path => Directory.Delete(path, recursive: true) };
+
+        Assert.AreEqual(new LeftoverPurge(LeftoverOutcome.Gone), new Leftovers(disk).Purge(leftover));
+    }
+
+    [TestMethod]
     public void A_folder_that_changed_since_the_conversion_is_never_touched()
     {
         using var place = new Place();
         var leftover = place.Leftover("Coffre (en clair)");
-        var before = Place.Snapshot(leftover);
+        var before = Place.Snapshot(leftover.Folder);
         var parent = Path.GetDirectoryName(leftover.Folder)!;
 
         // Un dossier ordinaire au même nom que le lien, une jonction à sa place, un fichier : aucun n'est le dossier noté.
@@ -116,8 +151,101 @@ public sealed class ConversionLeftoversTests
             Assert.IsNull(leftovers.Measure(what), what.Folder);
         }
 
-        CollectionAssert.AreEqual(before, Place.Snapshot(leftover), "rien n'est effacé, ni par le lien, ni par la jonction");
+        CollectionAssert.AreEqual(before, Place.Snapshot(leftover.Folder), "rien n'est effacé, ni par le lien, ni par la jonction");
         Assert.IsTrue(File.Exists(file.Folder));
+    }
+
+    [TestMethod]
+    public void A_folder_swapped_for_a_junction_right_after_its_inspection_is_never_emptied()
+    {
+        using var place = new Place();
+        var leftover = place.Leftover("Coffre (en clair)");
+        var victim = place.Victim();
+        var before = Place.Snapshot(victim);
+        var swapped = false;
+        // Un autre compte, qui peut écrire à côté, remplace le dossier par une jonction entre la vérification et l'effacement.
+        var disk = new FailingDisk
+        {
+            AfterRealPath = path =>
+            {
+                if (!swapped && string.Equals(path, leftover.Folder, StringComparison.Ordinal))
+                {
+                    swapped = true;
+                    Directory.Move(leftover.Folder, leftover.Folder + "-deplace");
+                    FileLinks.CreateDirectoryLink(leftover.Folder, victim);
+                }
+            },
+        };
+
+        var purge = new Leftovers(disk).Purge(leftover);
+
+        Assert.IsTrue(swapped);
+        CollectionAssert.AreEqual(before, Place.Snapshot(victim), "la cible de la jonction est intacte");
+        Assert.AreEqual(new LeftoverPurge(LeftoverOutcome.Changed), purge, "le dossier tenu n'est plus le dossier noté : rien n'est effacé");
+        Assert.IsTrue(File.Exists(Path.Combine(leftover.Folder + "-deplace", "Révolution.md")));
+    }
+
+    [TestMethod]
+    public void A_subfolder_swapped_for_a_junction_during_the_purge_never_leads_outside()
+    {
+        using var place = new Place();
+        var leftover = place.Leftover("Coffre (en clair)");
+        var chemistry = Directory.CreateDirectory(Path.Combine(leftover.Folder, "fiches", "Chimie")).FullName;
+        File.WriteAllText(Path.Combine(chemistry, "Atome.md"), "dans le dossier resté");
+        Directory.CreateDirectory(Path.Combine(chemistry, "Sous"));
+        var victim = place.Victim();
+        var before = Place.Snapshot(victim);
+        var biology = Path.Combine(leftover.Folder, "fiches", "Biologie");
+        var renamed = new List<bool>();
+        var swapped = false;
+        var leftovers = new Leftovers
+        {
+            BeforeErasing = path =>
+            {
+                if (swapped || !string.Equals(path, Path.Combine(biology, "Mitose.md"), StringComparison.Ordinal))
+                {
+                    return;
+                }
+                swapped = true;
+                // Pendant qu'on vide « fiches\Biologie », un autre compte essaie de remplacer ce dossier, son parent, puis
+                // « fiches\Chimie », que le retrait n'a pas encore ouvert, par une jonction vers ailleurs.
+                renamed.Add(TryRename(biology));
+                renamed.Add(TryRename(Path.GetDirectoryName(biology)!));
+                Directory.Move(chemistry, chemistry + "-deplace");
+                FileLinks.CreateDirectoryLink(chemistry, victim);
+            },
+        };
+
+        var purge = leftovers.Purge(leftover);
+
+        Assert.IsTrue(swapped);
+        CollectionAssert.AreEqual(before, Place.Snapshot(victim), "rien d'ailleurs n'est effacé, ni un fichier du même nom, ni un arbre");
+        Assert.IsTrue(renamed.TrueForAll(done => !done), "un dossier tenu ne se renomme pas, ni son parent");
+        Assert.HasCount(2, renamed);
+        Assert.AreEqual(new LeftoverPurge(LeftoverOutcome.Refused, "fiches", Windows(145)), purge, "la jonction retirée comme lien ; le dossier déplacé reste, et son parent ne s'efface pas");
+        Assert.IsFalse(Path.Exists(chemistry), "la jonction est retirée");
+        Assert.IsTrue(File.Exists(Path.Combine(chemistry + "-deplace", "Atome.md")));
+    }
+
+    [TestMethod]
+    public void A_folder_on_a_substituted_drive_or_with_long_paths_inside_is_removed()
+    {
+        using var place = new Place();
+        var leftover = place.Leftover("Coffre (en clair)");
+        var deep = Path.Combine(leftover.Folder, "fiches", new string('a', 100), new string('b', 100), new string('c', 100));
+        Directory.CreateDirectory(deep);
+        File.WriteAllText(Path.Combine(deep, "Profonde.md"), "au-delà de 260 caractères");
+        var leftovers = new Leftovers();
+
+        Assert.IsGreaterThan(260, deep.Length);
+        Assert.AreEqual(new LeftoverPurge(LeftoverOutcome.Done), leftovers.Purge(leftover));
+        Assert.IsFalse(Path.Exists(leftover.Folder));
+
+        // Par un lecteur substitué, Windows rend le chemin de sa cible : le dossier est quand même celui noté.
+        using var drive = FileLinks.Subst(place.Root) ?? throw new AssertInconclusiveException("Aucune lettre de lecteur n'est libre.");
+        var substituted = place.Leftover("Coffre chiffré");
+        Assert.AreEqual(new LeftoverPurge(LeftoverOutcome.Done), leftovers.Purge(substituted with { Folder = Path.Combine(drive.Root, substituted.Name), Destination = Path.Combine(drive.Root, "Coffre chiffré") }));
+        Assert.IsFalse(Path.Exists(substituted.Folder));
     }
 
     [TestMethod]
@@ -145,23 +273,64 @@ public sealed class ConversionLeftoversTests
         File.WriteAllText(kept, "hors du dossier");
         FileLinks.CreateDirectoryLink(Path.Combine(leftover.Folder, "fiches", "jonction"), outside);
         var broken = Directory.CreateDirectory(Path.Combine(place.Root, "bientot-parti")).FullName;
-        FileLinks.CreateDirectoryLink(Path.Combine(leftover.Folder, "cassee"), broken);
+        var brokenLink = Path.Combine(leftover.Folder, "cassee");
+        FileLinks.CreateDirectoryLink(brokenLink, broken);
         Directory.Delete(broken);
         var erased = new List<string>();
-        var disk = new FailingDisk { Failure = path => { erased.Add(path); return null; } };
+        var stillThere = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        var leftovers = new Leftovers
+        {
+            BeforeErasing = path =>
+            {
+                // Ce que contient encore le dossier, juste avant d'effacer chaque élément : l'effacement d'avant a bien eu lieu.
+                stillThere[path] = [.. Directory.EnumerateFileSystemEntries(leftover.Folder).Select(entry => Path.GetFileName(entry)).Order(StringComparer.Ordinal)];
+                erased.Add(path);
+            },
+        };
 
-        var purge = new Leftovers(disk).Purge(leftover);
+        var purge = leftovers.Purge(leftover);
 
         Assert.AreEqual(new LeftoverPurge(LeftoverOutcome.Done), purge);
         Assert.IsFalse(Path.Exists(leftover.Folder), "le dossier est retiré");
         Assert.AreEqual("hors du dossier", File.ReadAllText(kept), "la cible d'une jonction n'est jamais touchée");
-        Assert.AreEqual(Path.Combine(leftover.Folder, VaultConversion.MarkFile), erased[^2], "le marqueur juste avant le dossier");
+        var mark = Path.Combine(leftover.Folder, VaultConversion.MarkFile);
+        Assert.AreEqual(mark, erased[^2], "le marqueur juste avant le dossier");
         Assert.AreEqual(leftover.Folder, erased[^1]);
+        CollectionAssert.AreEqual(new[] { VaultConversion.MarkFile }, stillThere[mark], "tout le reste est parti avant le marqueur, la jonction cassée comprise");
+        var brokenAt = erased.IndexOf(brokenLink);
+        Assert.IsGreaterThanOrEqualTo(0, brokenAt, "la jonction cassée est retirée par son propre effacement");
+        CollectionAssert.DoesNotContain(stillThere[erased[brokenAt + 1]], "cassee", "et elle est partie aussitôt, sans attendre le dossier");
         var directories = erased.IndexOf(Path.Combine(leftover.Folder, "fiches", "Biologie"));
-        Assert.IsLessThan(directories, erased.IndexOf(Path.Combine(leftover.Folder, "fiches", "Biologie", "Mitose.md")), "les fichiers avant les dossiers");
+        Assert.IsLessThan(directories, erased.IndexOf(Path.Combine(leftover.Folder, "fiches", "Biologie", "Mitose.md")), "les fichiers avant leur dossier");
         Assert.IsLessThan(erased.IndexOf(Path.Combine(leftover.Folder, "fiches")), directories, "du plus profond au moins profond");
         Assert.IsLessThan(directories, erased.IndexOf(Path.Combine(leftover.Folder, "fiches", "jonction")), "une jonction comme un lien, avant les dossiers");
-        Assert.Contains(Path.Combine(leftover.Folder, "cassee"), erased, "une jonction cassée aussi");
+    }
+
+    [TestMethod]
+    public void What_goes_away_during_the_purge_is_passed()
+    {
+        using var place = new Place();
+        var leftover = place.Leftover("Coffre (en clair)");
+        var notes = Path.Combine(leftover.Folder, "fiches");
+        var empty = Directory.CreateDirectory(Path.Combine(leftover.Folder, "vide")).FullName;
+        var leftovers = new Leftovers
+        {
+            BeforeErasing = path =>
+            {
+                // Un autre programme retire un dossier juste avant qu'il soit ouvert, puis un autre juste avant qu'il s'efface.
+                if (path.EndsWith(".suivi.json", StringComparison.Ordinal))
+                {
+                    Directory.Delete(notes, recursive: true);
+                }
+                else if (string.Equals(path, empty, StringComparison.Ordinal))
+                {
+                    Directory.Delete(empty);
+                }
+            },
+        };
+
+        Assert.AreEqual(new LeftoverPurge(LeftoverOutcome.Done), leftovers.Purge(leftover));
+        Assert.IsFalse(Path.Exists(leftover.Folder));
     }
 
     [TestMethod]
@@ -223,17 +392,49 @@ public sealed class ConversionLeftoversTests
     }
 
     [TestMethod]
-    public void A_folder_that_cannot_be_walked_or_removed_is_named_by_its_own_name()
+    public void A_folder_that_does_not_open_is_refused_and_named_by_its_path_inside()
+    {
+        using var place = new Place();
+        var leftover = place.Leftover("Coffre (en clair)");
+        var biology = Path.Combine(leftover.Folder, "fiches", "Biologie");
+
+        using (Deny(leftover.Folder))
+        {
+            Assert.AreEqual(new LeftoverPurge(LeftoverOutcome.Refused, leftover.Name, Windows(5)), new Leftovers().Purge(leftover), "le dossier lui-même");
+        }
+        Assert.IsTrue(File.Exists(Path.Combine(leftover.Folder, "Révolution.md")), "rien n'est effacé");
+
+        using (Deny(biology))
+        {
+            Assert.AreEqual(new LeftoverPurge(LeftoverOutcome.Refused, Path.Combine("fiches", "Biologie"), Windows(5)), new Leftovers().Purge(leftover), "un dossier dedans");
+        }
+        Assert.IsTrue(File.Exists(Path.Combine(biology, "Mitose.md")));
+        Assert.AreEqual(new LeftoverPurge(LeftoverOutcome.Done), new Leftovers().Purge(leftover), "les droits rendus, on recommence");
+    }
+
+    [TestMethod]
+    public void An_item_that_does_not_erase_is_named_and_the_folder_by_its_own_name()
     {
         using var place = new Place();
         var leftover = place.Leftover("Coffre (en clair)");
 
-        Assert.AreEqual(new LeftoverPurge(LeftoverOutcome.Refused, leftover.Name, Windows(1117)), new Leftovers(new FailingDisk { WalkFails = true }).Purge(leftover), "une erreur sans code de Windows");
+        var silent = new Leftovers { BeforeErasing = _ => throw new IOException("sans code de Windows") };
+        Assert.AreEqual(new LeftoverPurge(LeftoverOutcome.Refused, ".suivi.json", Windows(1117)), silent.Purge(leftover), "une erreur sans code de Windows");
 
-        var disk = new FailingDisk { Failure = path => path == leftover.Folder ? new IOException("pas vide", DirectoryNotEmpty) : null };
-        Assert.AreEqual(new LeftoverPurge(LeftoverOutcome.Refused, leftover.Name, Windows(145)), new Leftovers(disk).Purge(leftover));
+        // Un fichier arrive dans le dossier juste avant qu'il s'efface : il n'est pas vide.
+        var late = new Leftovers
+        {
+            BeforeErasing = path =>
+            {
+                if (string.Equals(path, leftover.Folder, StringComparison.Ordinal))
+                {
+                    File.WriteAllText(Path.Combine(path, "arrivé.md"), "tard");
+                }
+            },
+        };
+        Assert.AreEqual(new LeftoverPurge(LeftoverOutcome.Refused, leftover.Name, Windows(145)), late.Purge(leftover));
         Assert.IsTrue(Directory.Exists(leftover.Folder));
-        Assert.IsEmpty(Directory.EnumerateFileSystemEntries(leftover.Folder), "tout le reste est retiré");
+        Assert.AreEqual("arrivé.md", Path.GetFileName(Directory.EnumerateFileSystemEntries(leftover.Folder).Single()), "tout le reste est retiré");
     }
 
     [TestMethod]
@@ -243,17 +444,16 @@ public sealed class ConversionLeftoversTests
         var leftover = place.Leftover("Coffre (en clair)");
         using var cancellation = new CancellationTokenSource();
         var erased = 0;
-        var disk = new FailingDisk
+        var leftovers = new Leftovers
         {
-            Failure = _ =>
+            BeforeErasing = _ =>
             {
                 erased++;
                 cancellation.Cancel();
-                return null;
             },
         };
 
-        Assert.AreEqual(new LeftoverPurge(LeftoverOutcome.Stopped), new Leftovers(disk).Purge(leftover, cancellation.Token));
+        Assert.AreEqual(new LeftoverPurge(LeftoverOutcome.Stopped), leftovers.Purge(leftover, cancellation.Token));
 
         Assert.AreEqual(1, erased, "un seul élément retiré");
         Assert.IsTrue(File.Exists(Path.Combine(leftover.Folder, VaultConversion.MarkFile)), "le marqueur et le dossier restent");
@@ -262,9 +462,9 @@ public sealed class ConversionLeftoversTests
         using var late = new CancellationTokenSource();
         var last = place.Leftover("Petit", files: false);
         File.WriteAllText(Path.Combine(last.Folder, "seul.md"), "1");
-        var lastDisk = new FailingDisk { Failure = _ => { late.Cancel(); return null; } };
-        Assert.AreEqual(new LeftoverPurge(LeftoverOutcome.Stopped), new Leftovers(lastDisk).Purge(last, late.Token));
+        Assert.AreEqual(new LeftoverPurge(LeftoverOutcome.Stopped), new Leftovers { BeforeErasing = _ => late.Cancel() }.Purge(last, late.Token));
         Assert.IsTrue(File.Exists(Path.Combine(last.Folder, VaultConversion.MarkFile)));
+        Assert.IsFalse(File.Exists(Path.Combine(last.Folder, "seul.md")));
     }
 
     [TestMethod]
@@ -279,6 +479,44 @@ public sealed class ConversionLeftoversTests
 
     /// <summary>Le message de Windows pour ce code, tel que le retrait le donne.</summary>
     private static string Windows(int code) => Marshal.GetPInvokeErrorMessage(code).TrimEnd().TrimEnd('.');
+
+    /// <summary>Renomme le dossier, puis le remet : faux si Windows refuse.</summary>
+    private static bool TryRename(string folder)
+    {
+        try
+        {
+            Directory.Move(folder, folder + "-renomme");
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+        Directory.Move(folder + "-renomme", folder);
+        return true;
+    }
+
+    /// <summary>Interdit à ce compte de lister le dossier, jusqu'à la libération (par <c>icacls</c>, comme un droit retiré).</summary>
+    private static Denial Deny(string folder)
+    {
+        var account = $@"{Environment.UserDomainName}\{Environment.UserName}";
+        Icacls($"\"{folder}\" /deny \"{account}:(RD)\"");
+        return new Denial(() => Icacls($"\"{folder}\" /remove:d \"{account}\""));
+    }
+
+    private static void Icacls(string arguments)
+    {
+        using var icacls = Process.Start(new ProcessStartInfo("icacls.exe", arguments) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true })!;
+        icacls.StandardOutput.ReadToEnd();
+        icacls.StandardError.ReadToEnd();
+        icacls.WaitForExit();
+        Assert.AreEqual(0, icacls.ExitCode, $"icacls {arguments}");
+    }
+
+    /// <summary>Un droit retiré, rendu à la libération.</summary>
+    private sealed class Denial(Action restore) : IDisposable
+    {
+        public void Dispose() => restore();
+    }
 
     /// <summary>Un dossier jetable, à côté duquel des conversions coupées ont laissé leur dossier temporaire.</summary>
     private sealed class Place : IDisposable
@@ -308,9 +546,24 @@ public sealed class ConversionLeftoversTests
             return new ConversionLeftover(folder, Path.Combine(Root, destination), ConversionKind.Decryption, DateTimeOffset.UnixEpoch);
         }
 
-        /// <summary>Ce que contient le dossier noté : chaque chemin, et la taille de chaque fichier.</summary>
-        public static List<string> Snapshot(ConversionLeftover leftover) =>
-            [.. Directory.EnumerateFileSystemEntries(leftover.Folder, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal).Select(path => $"{path}|{(File.Exists(path) ? new FileInfo(path).Length : -1)}")];
+        /// <summary>
+        /// Un dossier d'ailleurs, que le retrait ne doit jamais toucher : un fichier au nom d'une fiche du dossier resté, un
+        /// arbre au nom d'un de ses dossiers, et d'autres fichiers.
+        /// </summary>
+        public string Victim()
+        {
+            var victim = Directory.CreateDirectory(Path.Combine(Root, "ailleurs-precieux")).FullName;
+            File.WriteAllText(Path.Combine(victim, "Atome.md"), "précieux");
+            File.WriteAllText(Path.Combine(victim, "Révolution.md"), "précieux");
+            Directory.CreateDirectory(Path.Combine(victim, "Sous", "2026"));
+            File.WriteAllText(Path.Combine(victim, "Sous", "2026", "rapport.md"), "précieux");
+            File.WriteAllText(Path.Combine(victim, "garder.md"), "précieux");
+            return victim;
+        }
+
+        /// <summary>Ce que contient le dossier : chaque chemin, et la taille de chaque fichier.</summary>
+        public static List<string> Snapshot(string folder) =>
+            [.. Directory.EnumerateFileSystemEntries(folder, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal).Select(path => $"{path}|{(File.Exists(path) ? new FileInfo(path).Length : -1)}")];
 
         public void Dispose()
         {

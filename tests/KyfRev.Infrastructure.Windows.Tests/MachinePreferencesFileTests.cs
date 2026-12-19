@@ -365,6 +365,7 @@ public sealed class MachinePreferencesFileTests
         StringAssert.Contains(written, "\"sorte\": \"chiffrement\"", StringComparison.Ordinal);
         StringAssert.Contains(written, "\"sorte\": \"renouvellement\"", StringComparison.Ordinal);
         StringAssert.Contains(written, "\"le\": \"2026-12-19T10:42:07.1234567+01:00\"", StringComparison.Ordinal);
+        StringAssert.Contains(written, $"\"poste\": \"{Environment.MachineName}\"", StringComparison.Ordinal);
         Assert.IsLessThan(written.IndexOf("conversion-abcdefgh", StringComparison.Ordinal), written.IndexOf("conversion-01234567", StringComparison.Ordinal), "du plus ancien au plus récent");
     }
 
@@ -405,6 +406,33 @@ public sealed class MachinePreferencesFileTests
     }
 
     [TestMethod]
+    public void Each_noted_folder_keeps_the_computer_that_noted_it_and_an_older_one_belongs_to_this_one()
+    {
+        using var folder = new Folder();
+        File.WriteAllText(
+            Path.Combine(folder.Path, "preferences.json"),
+            """
+            {
+              "conversionsRestees": [
+                { "dossier": "C:\\A\\.x.conversion-aaaaaaaa.aaa", "destination": "C:\\A\\x", "sorte": "chiffrement", "le": "2026-12-18T10:00:00.0000000+01:00" },
+                { "dossier": "E:\\B\\.x.conversion-bbbbbbbb.bbb", "destination": "E:\\B\\x", "sorte": "dechiffrement", "le": "2026-12-19T10:00:00.0000000+01:00", "poste": "POSTE-DU-BUREAU" },
+                { "dossier": "E:\\C\\.x.conversion-cccccccc.ccc", "destination": "E:\\C\\x", "sorte": "dechiffrement", "le": "2026-12-19T11:00:00.0000000+01:00", "poste": "" }
+              ]
+            }
+            """,
+            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        var store = new MachinePreferencesFile(folder.Path);
+
+        var leftovers = store.Load().ConversionLeftovers.Items;
+
+        CollectionAssert.AreEqual(new[] { Environment.MachineName, "POSTE-DU-BUREAU", Environment.MachineName }, leftovers.Select(leftover => leftover.Machine).ToList(), "sans poste écrit : celui-ci");
+        Assert.IsFalse(leftovers[1].IsOnThisMachine);
+        Assert.IsTrue(store.Save(store.Load()));
+        StringAssert.Contains(File.ReadAllText(Path.Combine(folder.Path, "preferences.json")), "\"poste\": \"POSTE-DU-BUREAU\"", StringComparison.Ordinal);
+        Assert.AreEqual("POSTE-DU-BUREAU", store.Load().ConversionLeftovers.Items[1].Machine, "relu tel quel");
+    }
+
+    [TestMethod]
     public void No_more_than_a_hundred_noted_folders_are_read()
     {
         using var folder = new Folder();
@@ -415,7 +443,8 @@ public sealed class MachinePreferencesFileTests
         var leftovers = new MachinePreferencesFile(folder.Path).Load().ConversionLeftovers;
 
         Assert.HasCount(ConversionLeftovers.Maximum, leftovers.Items);
-        Assert.AreEqual(@"C:\D\.x.conversion-00000099.aaa", leftovers.Items[^1].Folder, "les plus anciens");
+        Assert.AreEqual(@"C:\D\.x.conversion-00000020.aaa", leftovers.Items[0].Folder, "les plus récents : les plus anciens laissent la place");
+        Assert.AreEqual(@"C:\D\.x.conversion-00000119.aaa", leftovers.Items[^1].Folder);
     }
 
     [TestMethod]

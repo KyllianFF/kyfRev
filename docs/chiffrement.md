@@ -150,10 +150,13 @@ fichier un objet, et il pose ses propres fichiers par le disque qu'on lui donne.
 lecture seule s'y ouvrent sans rien savoir du chiffrement ; la racine de composition choisit le stockage.
 
 La règle « rien ne s'efface » tient toujours : le stockage n'efface que par `Purge`, à la demande expresse depuis la
-corbeille, pour le dossier temporaire qu'une conversion vient de créer, et son marqueur, et pour celui qu'une conversion
-coupée a laissé, à la demande expresse de la personne (`ConversionLeftovers`, rangée 61 : le chemin noté sur ce poste, un
-dossier et non un lien, son nom et son marqueur, vérifiés au moment d'effacer). Le coffre chiffré y retire
-l'entrée de son index, puis ses objets ; c'est le seul endroit où il efface un objet. La règle des effacements tient trois
+corbeille, et pour le dossier temporaire qu'une conversion vient de créer, et son marqueur. Le coffre chiffré y retire
+l'entrée de son index, puis ses objets ; c'est le seul endroit où il efface un objet. Le dossier temporaire qu'une
+conversion coupée a laissé s'efface, lui, hors du stockage, à la demande expresse de la personne (`ConversionLeftovers`,
+rangée 61) : le chemin noté sur ce poste, un dossier et non un lien, son nom, son marqueur et l'absence de coffre ouvert
+dedans sont vérifiés au moment d'effacer ; chaque dossier est tenu par son handle, sans suivre un lien ni partager
+l'effacement, et vérifié par ce handle, pendant qu'on efface un à un ce qu'il contient ; puis, relâché, il s'efface sans
+récursion. Un lien posé pendant le retrait n'est retiré que comme lien, jamais suivi. La règle des effacements tient trois
 comptes exacts, fichier par fichier, sur le code seul (un commentaire, qui finit à toute fin de ligne, n'efface rien) : les
 effacements directs du disque, appelés ou passés comme délégués (`File.Delete`, `info.Delete`, `DeleteOnClose`) ; chaque
 purge (`.Purge`), quoi qui la reçoive (un stockage, ou l'effacement définitif d'un cas d'usage) ; et chaque `.Delete` qui

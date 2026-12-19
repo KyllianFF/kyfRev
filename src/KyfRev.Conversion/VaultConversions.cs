@@ -100,7 +100,8 @@ public sealed class VaultConversions(PasswordParameters? parameters = null, ICon
     /// <summary>
     /// La conversion <paramref name="convert"/>, son dossier temporaire noté dès sa création, puis réglé quand elle rend la
     /// main, même sur une erreur imprévue (<see cref="Settle"/>). Le rapport dit que le lancement suivant le signalera
-    /// seulement s'il est resté et que la note est écrite.
+    /// seulement s'il est resté et que la note est écrite. Une note qui échoue n'arrête pas la conversion : elle n'est pas
+    /// écrite, le journal le dit, et le dossier se règle par le chemin que la conversion a donné.
     /// </summary>
     private ConversionReport Noted(ConversionKind kind, string destination, Func<Action<string>?, ConversionResult> convert)
     {
@@ -116,10 +117,22 @@ public sealed class VaultConversions(PasswordParameters? parameters = null, ICon
         {
             result = convert(created =>
             {
-                // Le chemin réel, liens résolus : le retrait vérifiera que le chemin noté mène toujours à ce dossier.
-                folder = DiskStorage.Instance.RealPath(created);
-                var beside = Path.Combine(Path.GetDirectoryName(folder)!, Path.GetFileName(Path.GetFullPath(destination)));
-                written = notes.Note(folder, beside, kind);
+                folder = created;
+                try
+                {
+                    // Le chemin réel, liens résolus : le retrait vérifiera que le chemin noté mène toujours à ce dossier.
+                    var real = DiskStorage.Instance.RealPath(created);
+                    var beside = Path.Combine(Path.GetDirectoryName(real)!, Path.GetFileName(Path.GetFullPath(destination)));
+                    written = notes.Note(real, beside, kind);
+                    folder = real;
+                }
+                catch (Exception exception) when (exception is not OutOfMemoryException)
+                {
+                    // La note n'est qu'un signalement à venir : la conversion se fait sans elle. Le type de l'erreur, jamais son
+                    // message, qui dirait le chemin.
+                    written = false;
+                    notes.Unnoted($"pas noté, erreur {exception.GetType().Name}");
+                }
             });
         }
         finally

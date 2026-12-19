@@ -56,9 +56,58 @@ public sealed class ConversionLeftoverUseCasesTests
     public void Nothing_noted_signals_nothing()
     {
         using var logs = new ListLogs();
-        var useCases = new ConversionLeftoverUseCases(new Notes(), new Disk(), logs.CreateLogger<ConversionLeftoverUseCases>());
+        var notes = new Notes();
+        var useCases = new ConversionLeftoverUseCases(notes, new Disk(), logs.CreateLogger<ConversionLeftoverUseCases>());
 
         Assert.IsEmpty(useCases.ToSignal());
+        ((IConversionNotes)notes).Unnoted("une note qui ne dit rien de ses échecs");
+        Assert.IsEmpty(logs.Entries, "par défaut, rien n'est dit");
+    }
+
+    [TestMethod]
+    public void A_folder_out_of_reach_for_more_than_thirty_days_is_forgotten_and_the_journal_says_so()
+    {
+        var now = new FakeTime(Morning.AddDays(40), TimeZoneInfo.Utc);
+        var old = Noted("ancien", 0, ConversionKind.Decryption);
+        var recent = Noted("recent", 0, ConversionKind.Encryption) with { NotedAt = now.GetUtcNow() - ConversionLeftoverUseCases.UnreachableFor };
+        var present = Noted("present", 0, ConversionKind.Renewal);
+        var notes = new Notes(old, recent, present);
+        var disk = new Disk
+        {
+            States =
+            {
+                [old.Folder] = LeftoverState.Unreachable,
+                [recent.Folder] = LeftoverState.Unreachable,
+                [present.Folder] = LeftoverState.Present,
+            },
+        };
+        using var logs = new ListLogs();
+        var useCases = new ConversionLeftoverUseCases(notes, disk, logs.CreateLogger<ConversionLeftoverUseCases>(), now);
+
+        CollectionAssert.AreEqual(new[] { present }, useCases.ToSignal().ToList(), "un dossier ancien, même présent, reste signalé");
+
+        CollectionAssert.AreEqual(new[] { old.Folder }, notes.Forgotten, "injoignable depuis plus de trente jours : oublié ; depuis trente jours tout juste : gardé");
+        Assert.HasCount(4, logs.Entries, "une ligne par dossier, et une pour l'oubli");
+        Assert.Contains("30 jours", logs.Entries[1].Message);
+        AssertNoPath(logs, notes);
+    }
+
+    [TestMethod]
+    public void The_folders_noted_on_another_computer_are_neither_checked_nor_forgotten()
+    {
+        var here = Noted("ici", 0, ConversionKind.Decryption);
+        var elsewhere = Noted("ailleurs", 1, ConversionKind.Decryption) with { Machine = $"{Environment.MachineName}-AUTRE" };
+        var gone = Noted("parti", 2, ConversionKind.Encryption) with { Machine = $"{Environment.MachineName}-AUTRE", NotedAt = Morning.AddYears(-1) };
+        var notes = new Notes(here, elsewhere, gone);
+        var disk = new Disk { States = { [here.Folder] = LeftoverState.Present } };
+        using var logs = new ListLogs();
+        var useCases = new ConversionLeftoverUseCases(notes, disk, logs.CreateLogger<ConversionLeftoverUseCases>(), new FakeTime(Morning, TimeZoneInfo.Utc));
+
+        CollectionAssert.AreEqual(new[] { here }, useCases.ToSignal().ToList());
+
+        CollectionAssert.AreEqual(new[] { here, elsewhere, gone }, notes.Noted.ToList(), "ceux de l'autre poste restent tels quels");
+        CollectionAssert.AreEqual(new[] { here.Folder }, disk.Checked, "le disque n'est regardé que pour ce poste");
+        Assert.HasCount(1, logs.Entries);
     }
 
     [TestMethod]
@@ -154,7 +203,13 @@ public sealed class ConversionLeftoverUseCasesTests
 
         public CancellationToken Cancellation { get; private set; }
 
-        public LeftoverState Check(ConversionLeftover leftover) => States[leftover.Folder];
+        public List<string> Checked { get; } = [];
+
+        public LeftoverState Check(ConversionLeftover leftover)
+        {
+            Checked.Add(leftover.Folder);
+            return States[leftover.Folder];
+        }
 
         public LeftoverContents? Measure(ConversionLeftover leftover) => Contents;
 

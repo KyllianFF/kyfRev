@@ -21,6 +21,8 @@ public sealed class MachineConversionNotesTests
 
     private static readonly string[] NeitherWritten = ["pas noté, les réglages de ce poste ne s'écrivent pas", "pas oublié, les réglages de ce poste ne s'écrivent pas"];
 
+    private static readonly string[] TwiceIllFormed = ["pas noté, un chemin que les réglages ne savent pas écrire", "pas noté, un chemin que les réglages ne savent pas écrire"];
+
     [TestMethod]
     public void Remembering_from_another_thread_keeps_the_change_without_telling_the_views()
     {
@@ -105,17 +107,51 @@ public sealed class MachineConversionNotesTests
     }
 
     [TestMethod]
-    public void Beyond_a_hundred_folders_a_new_one_is_not_noted_and_the_journal_says_so()
+    public void Beyond_a_hundred_folders_a_new_one_takes_the_place_of_the_oldest_and_the_journal_says_so()
     {
         var full = ConversionLeftovers.Of(Enumerable.Range(0, ConversionLeftovers.Maximum).Select(i => new ConversionLeftover($@"C:\D\.x.conversion-{i:D8}.aaa", @"C:\D\x", ConversionKind.Encryption, Morning.AddSeconds(i))));
         var machine = new MachineSettings(new MemoryMachinePreferences { Stored = new MachinePreferences { ConversionLeftovers = full } });
         var reports = new List<string>();
         var notes = new MachineConversionNotes(machine, new FakeTime(Morning.AddDays(1))) { Report = reports.Add };
 
-        Assert.IsFalse(notes.Note(Folder, Destination, ConversionKind.Decryption));
+        Assert.IsTrue(notes.Note(Folder, Destination, ConversionKind.Decryption));
 
-        Assert.AreEqual(full, machine.Current.ConversionLeftovers);
-        CollectionAssert.AreEqual(new[] { $"pas noté, déjà {ConversionLeftovers.Maximum} dossiers notés" }, reports);
+        Assert.HasCount(ConversionLeftovers.Maximum, notes.Noted);
+        Assert.AreEqual(Folder, notes.Noted[^1].Folder, "le nouveau est retenu");
+        Assert.IsFalse(machine.Current.ConversionLeftovers.Contains(full.Items[0].Folder), "le plus ancien est oublié");
+        CollectionAssert.AreEqual(new[] { $"déjà {ConversionLeftovers.Maximum} dossiers notés, le plus ancien est oublié" }, reports);
+        Assert.IsTrue(notes.Note(Folder, Destination, ConversionKind.Renewal), "noté de nouveau, il n'oublie personne");
+        Assert.HasCount(1, reports);
         Assert.IsFalse(reports.Any(report => report.Contains("Coffre", StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
+    public void A_path_with_half_a_surrogate_pair_is_not_noted_and_the_journal_says_so()
+    {
+        var store = new MemoryMachinePreferences();
+        var machine = new MachineSettings(store);
+        var reports = new List<string>();
+        var notes = new MachineConversionNotes(machine, new FakeTime(Morning)) { Report = reports.Add };
+
+        // Windows accepte une demi-paire dans un nom ; écrite en JSON, elle deviendrait U+FFFD, et la note désignerait un autre dossier.
+        Assert.IsFalse(notes.Note(@"C:\Coffres\.Coffre " + '\uD83D' + ".conversion-abcdefgh.ijk", @"C:\Coffres\Coffre " + '\uD83D', ConversionKind.Decryption));
+        Assert.IsFalse(notes.Note(Folder, @"C:\Coffres\Coffre " + '\uDE00', ConversionKind.Decryption), "la destination aussi");
+
+        Assert.IsEmpty(notes.Noted);
+        Assert.AreEqual(0, store.Saves);
+        CollectionAssert.AreEqual(TwiceIllFormed, reports);
+        Assert.IsTrue(notes.Note(@"C:\Coffres\.Coffre 😀.conversion-abcdefgh.ijk", @"C:\Coffres\Coffre 😀", ConversionKind.Decryption), "une paire entière s'écrit");
+    }
+
+    [TestMethod]
+    public void A_note_that_failed_before_being_written_is_said_to_the_journal()
+    {
+        var reports = new List<string>();
+        var notes = new MachineConversionNotes(new MachineSettings(new MemoryMachinePreferences()), new FakeTime(Morning)) { Report = reports.Add };
+
+        notes.Unnoted("pas noté, erreur IOException");
+        new MachineConversionNotes(new MachineSettings(new MemoryMachinePreferences()), new FakeTime(Morning)).Unnoted("sans journal");
+
+        Assert.AreEqual("pas noté, erreur IOException", reports.Single());
     }
 }

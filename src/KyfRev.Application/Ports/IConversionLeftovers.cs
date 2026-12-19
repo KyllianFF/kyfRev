@@ -17,9 +17,10 @@ public interface IConversionLeftovers
     LeftoverContents? Measure(ConversionLeftover leftover);
 
     /// <summary>
-    /// Retire le dossier, vérifications refaites au moment d'effacer : son contenu, sans jamais suivre un lien (un lien est
-    /// retiré comme lien), puis son marqueur, puis lui. S'arrête au premier élément qui ne s'efface pas, ou entre deux
-    /// éléments quand <paramref name="cancellation"/> le demande : ce qui est retiré l'est.
+    /// Retire le dossier, vérifications refaites au moment d'effacer, et rien si un coffre y est ouvert : son contenu, sans
+    /// jamais suivre un lien (un lien, même posé pendant le retrait, est retiré comme lien), puis son marqueur, puis lui.
+    /// S'arrête au premier élément qui ne s'efface pas, ou entre deux éléments quand <paramref name="cancellation"/> le
+    /// demande : ce qui est retiré l'est.
     /// </summary>
     LeftoverPurge Purge(ConversionLeftover leftover, CancellationToken cancellation = default);
 }
@@ -33,7 +34,10 @@ public enum LeftoverState
     /// <summary>Il n'existe plus, son dossier parent si : il est à oublier.</summary>
     Gone,
 
-    /// <summary>Son dossier parent ne répond pas (une clé débranchée, un réseau coupé) : la note est gardée, sans rien dire.</summary>
+    /// <summary>
+    /// Son dossier parent ne répond pas (une clé débranchée, un réseau coupé), ou ce qu'il est ne se lit pas : la note est
+    /// gardée, sans rien dire.
+    /// </summary>
     Unreachable,
 
     /// <summary>
@@ -62,7 +66,10 @@ public enum LeftoverOutcome
     /// <summary>Le dossier a changé depuis la conversion : rien n'est effacé, et la note est à oublier.</summary>
     Changed,
 
-    /// <summary>Un élément est utilisé par un autre programme (ou une conversion tient son marqueur) : ce qui reste reste.</summary>
+    /// <summary>
+    /// Un élément est utilisé par un autre programme, une conversion tient son marqueur, ou un coffre est ouvert dedans (son
+    /// verrou est tenu, et rien n'est effacé) : ce qui reste reste.
+    /// </summary>
     Held,
 
     /// <summary>Un élément ne s'efface pas (un droit refusé, la lecture seule, le dossier injoignable) : ce qui reste reste.</summary>

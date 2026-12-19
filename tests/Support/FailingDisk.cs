@@ -96,7 +96,19 @@ internal sealed class FailingDisk : VaultStorage
     public override IReadOnlyList<StorageEntry> AllEntries(string folder) =>
         WalkFails ? throw new IOException($"Disque débranché : « {folder} ».") : _disk.AllEntries(folder);
 
-    public override string RealPath(string path) => RealPathFailure is { } failure ? throw failure : _disk.RealPath(path);
+    /// <summary>Ce qui arrive juste après la lecture d'un chemin réel, avant qu'il soit rendu : un autre programme qui le change.</summary>
+    public Action<string>? AfterRealPath { get; set; }
+
+    public override string RealPath(string path)
+    {
+        if (RealPathFailure is { } failure)
+        {
+            throw failure;
+        }
+        var real = _disk.RealPath(path);
+        AfterRealPath?.Invoke(path);
+        return real;
+    }
 
     public override string RealPathBelow(string realBase, string relative) => _disk.RealPathBelow(realBase, relative);
 

@@ -22,4 +22,13 @@ public interface IConversionNotes
 
     /// <summary>Oublie le dossier <paramref name="folder"/>, sans tenir compte de la casse ; rien s'il n'est pas noté.</summary>
     void Forget(string folder);
+
+    /// <summary>
+    /// Dit au journal qu'un dossier temporaire n'a pas pu être noté, la note ayant échoué avant d'être écrite (son chemin réel
+    /// ne se lit pas, ou <see cref="Note"/> a levé une erreur) : la conversion se fait quand même. Par défaut, rien n'est dit.
+    /// </summary>
+    /// <param name="trouble">Ce qui s'est passé, jamais un chemin.</param>
+    void Unnoted(string trouble)
+    {
+    }
 }

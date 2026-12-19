@@ -1,3 +1,5 @@
+using System.Buffers;
+using System.Text;
 using KyfRev.Application.Model;
 using KyfRev.Application.Ports;
 
@@ -21,23 +23,29 @@ public sealed class MachineConversionNotes(MachineSettings machine, TimeProvider
     /// <inheritdoc/>
     public bool Note(string folder, string destination, ConversionKind kind)
     {
+        if (!IsWellFormed(folder) || !IsWellFormed(destination))
+        {
+            // Une demi-paire de substitution s'écrirait U+FFFD dans les réglages : la note désignerait un autre chemin.
+            Report?.Invoke("pas noté, un chemin que les réglages ne savent pas écrire");
+            return false;
+        }
         var leftover = new ConversionLeftover(folder, destination, kind, time.GetLocalNow());
-        var kept = false;
+        var evicted = false;
         var saved = machine.Remember(preferences =>
         {
-            var next = preferences.ConversionLeftovers.With(leftover);
-            kept = next.Contains(folder);
-            return preferences with { ConversionLeftovers = next };
+            var noted = preferences.ConversionLeftovers;
+            evicted = noted.Items.Count >= ConversionLeftovers.Maximum && !noted.Contains(folder);
+            return preferences with { ConversionLeftovers = noted.With(leftover) };
         });
-        if (!kept)
+        if (evicted)
         {
-            Report?.Invoke($"pas noté, déjà {ConversionLeftovers.Maximum} dossiers notés");
+            Report?.Invoke($"déjà {ConversionLeftovers.Maximum} dossiers notés, le plus ancien est oublié");
         }
-        else if (!saved)
+        if (!saved)
         {
             Report?.Invoke("pas noté, les réglages de ce poste ne s'écrivent pas");
         }
-        return kept && saved;
+        return saved;
     }
 
     /// <inheritdoc/>
@@ -47,5 +55,22 @@ public sealed class MachineConversionNotes(MachineSettings machine, TimeProvider
         {
             Report?.Invoke("pas oublié, les réglages de ce poste ne s'écrivent pas");
         }
+    }
+
+    /// <inheritdoc/>
+    public void Unnoted(string trouble) => Report?.Invoke(trouble);
+
+    /// <summary>Vrai si le texte est de l'UTF-16 valide : aucune demi-paire de substitution.</summary>
+    private static bool IsWellFormed(ReadOnlySpan<char> text)
+    {
+        while (!text.IsEmpty)
+        {
+            if (Rune.DecodeFromUtf16(text, out _, out var used) != OperationStatus.Done)
+            {
+                return false;
+            }
+            text = text[used..];
+        }
+        return true;
     }
 }

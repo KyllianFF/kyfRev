@@ -64,18 +64,40 @@ public sealed class ConversionLeftoversTests
     }
 
     [TestMethod]
-    public void No_more_than_a_hundred_folders_are_kept()
+    public void No_more_than_a_hundred_folders_are_kept_the_oldest_making_room()
     {
         var many = Enumerable.Range(0, ConversionLeftovers.Maximum + 5).Select(i => Noted($@"C:\d\.x.conversion-{i:D8}.aaa", Morning.AddSeconds(i))).ToList();
 
         var leftovers = ConversionLeftovers.Of(many);
 
         Assert.HasCount(ConversionLeftovers.Maximum, leftovers.Items);
-        Assert.AreEqual(many[ConversionLeftovers.Maximum - 1], leftovers.Items[^1], "les plus anciens");
+        Assert.AreEqual(many[5], leftovers.Items[0], "les plus récents");
+        Assert.AreEqual(many[^1], leftovers.Items[^1]);
         var newest = Noted(@"C:\e\.x.conversion-eeeeeeee.eee", Morning.AddDays(1));
-        Assert.AreSame(leftovers, leftovers.With(newest), "au-delà, un nouveau n'est plus retenu");
-        var renoted = many[3] with { Kind = ConversionKind.Encryption };
-        Assert.AreEqual(ConversionKind.Encryption, leftovers.With(renoted).Items[3].Kind, "un dossier déjà noté l'est encore");
+        var full = leftovers.With(newest);
+        Assert.HasCount(ConversionLeftovers.Maximum, full.Items);
+        Assert.AreEqual(newest, full.Items[^1], "pleine, la liste retient le nouveau");
+        Assert.IsFalse(full.Contains(many[5].Folder), "et oublie le plus ancien");
+        var late = Noted(@"C:\f\.x.conversion-ffffffff.fff", Morning.AddDays(-1));
+        Assert.IsTrue(full.With(late).Contains(late.Folder), "même noté à une heure plus ancienne (une horloge en retard), il est retenu");
+        var renoted = many[8] with { Kind = ConversionKind.Encryption };
+        Assert.AreEqual(ConversionKind.Encryption, leftovers.With(renoted).Items[3].Kind, "un dossier déjà noté l'est encore, sans rien oublier");
+        Assert.HasCount(ConversionLeftovers.Maximum, leftovers.With(renoted).Items);
+    }
+
+    [TestMethod]
+    public void The_folders_are_read_only_and_each_knows_the_computer_that_noted_it()
+    {
+        var leftovers = ConversionLeftovers.Of([Noted(@"C:\a\.x.conversion-aaaaaaaa.aaa", Morning)]);
+
+        Assert.IsFalse(leftovers.Items is ConversionLeftover[], "pas le tableau qui les garde");
+        Assert.ThrowsExactly<NotSupportedException>(() => ((IList<ConversionLeftover>)leftovers.Items)[0] = Noted(@"C:\b\.x.conversion-bbbbbbbb.bbb", Morning));
+        Assert.AreEqual(Environment.MachineName, leftovers.Items[0].Machine, "ce poste, par défaut");
+        Assert.IsTrue(leftovers.Items[0].IsOnThisMachine);
+        var otherCase = string.Concat(Environment.MachineName.Select(letter => char.IsUpper(letter) ? char.ToLowerInvariant(letter) : char.ToUpperInvariant(letter)));
+        Assert.IsTrue((leftovers.Items[0] with { Machine = otherCase }).IsOnThisMachine, "sans tenir compte de la casse");
+        Assert.IsFalse((leftovers.Items[0] with { Machine = "POSTE-DU-BUREAU" }).IsOnThisMachine);
+        Assert.AreNotEqual(leftovers.Items[0], leftovers.Items[0] with { Machine = "POSTE-DU-BUREAU" });
     }
 
     [TestMethod]
