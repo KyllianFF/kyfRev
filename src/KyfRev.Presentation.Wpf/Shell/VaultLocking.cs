@@ -194,11 +194,13 @@ public sealed class VaultLocking(
     /// kyfRev attend pour se fermer, depuis la demande : ses vues finissent déjà ce qu'elles avaient en cours. Tant que rien n'est
     /// dit, le verrouillage attend (cinq secondes au plus ; le verrouillage de lui-même réessaie ensuite). Le message ouvert, un
     /// verrouillage l'emporte, comme d'habitude (choix du 18 décembre) : s'il y a bien un coffre chiffré à verrouiller, la
-    /// fermeture s'arrête, kyfRev reste ouvert, et le verrouillage fait ce qu'il fait toujours.
+    /// fermeture s'arrête, kyfRev reste ouvert, et le verrouillage fait ce qu'il fait toujours. Pas pendant que Windows attend la
+    /// réponse de kyfRev pour fermer la session : le verrouillage attend, comme pendant l'essai, et celui de lui-même réessaiera.
     /// </summary>
     /// <param name="forLock">Un verrouillage, qui peut arrêter la fermeture ; sinon une conversion, qui attend.</param>
     private bool IsClosing(bool forLock) =>
-        !(forLock && shell.Closing is { IsBusy: true, IsDialogOpen: true }) && (shell.IsClosing || shell.Closing is { IsBusy: true });
+        shell.Closing is { AnswersWindows: true }
+        || (!(forLock && shell.Closing is { IsBusy: true, IsDialogOpen: true }) && (shell.IsClosing || shell.Closing is { IsBusy: true }));
 
     /// <summary>Arrête les recherches, sans rien faire oublier : le coffre, qu'elles tenaient, se libère à la fiche en cours.</summary>
     private void StopSearches()

@@ -37,6 +37,12 @@ public static partial class ClosingText
     /// <summary>« kyfRev est resté ouvert : un texte n'est pas enregistré. La mise à jour s'installera quand vous le fermerez. ».</summary>
     public static string UpdateKept => Text(nameof(UpdateKept));
 
+    /// <summary>
+    /// « Un texte n'est pas enregistré. » : la raison que montre l'écran de Windows quand kyfRev retient l'arrêt de la session,
+    /// sans titre de fiche.
+    /// </summary>
+    public static string SessionBlocked => Text(nameof(SessionBlocked));
+
     /// <summary>Le nom tel qu'il se pose dans une phrase : isolé de ce qui l'entoure.</summary>
     internal static string Isolated(string name) => IsolateStart + name + IsolateEnd;
 

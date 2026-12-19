@@ -371,6 +371,33 @@ public sealed class LockTests
     }
 
     [STATestMethod]
+    public void While_windows_waits_for_the_answer_the_lock_waits_too_even_with_the_message_open()
+    {
+        using var ui = new UiThread();
+        using var scene = new Scene();
+        scene.OpenEncrypted(remember: false);
+        var draft = new ClosingFlowTests.FakeView { Finishes = true };
+        draft.Left.Add(new Unsaved(UnsavedKind.Definition, "Aire", UnsavedCause.Incomplete));
+        scene.Drafts.Add(draft);
+        var closing = new ClosingFlow(scene.Shell, () => scene.Drafts, new ManualTime(ClosingFlowTests.Scene.Start));
+        scene.Shell.Closing = closing;
+        Assert.IsFalse(closing.Request());
+        UiThread.Until(() => closing.IsDialogOpen);
+
+        // Windows demande s'il peut fermer la session : le message ouvert ne laisse pas le verrouillage arrêter la fermeture.
+        Assert.IsFalse(closing.BeginSessionEnd());
+        Assert.IsFalse(Run(scene.Locking.LockAsync()), "le verrouillage attend, comme pendant l'essai");
+        Assert.IsTrue(closing.IsBusy && closing.IsDialogOpen, "la fermeture continue");
+        Assert.IsFalse(closing.EndedByLock);
+        Assert.IsNotNull(scene.Vaults.App.Vaults.State().Vault, "le coffre reste ouvert ; le verrouillage de lui-même réessaiera");
+
+        // La réponse rendue : le verrouillage l'emporte de nouveau sur le message, comme d'habitude.
+        closing.ShowRefused();
+        Assert.IsTrue(Run(scene.Locking.LockAsync()));
+        Assert.IsTrue(closing.EndedByLock);
+    }
+
+    [STATestMethod]
     public void A_lock_with_nothing_to_lock_leaves_the_closing_message_open()
     {
         using var ui = new UiThread();

@@ -42,7 +42,17 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 - Mise à jour : si un texte garde kyfRev ouvert après « Redémarrer maintenant », rien ne s'installe. Un avis le dit, et la
   mise à jour s'installera à la prochaine fermeture. Si c'est le verrouillage du coffre qui arrête la fermeture, aucun
   avis : elle s'installera de même.
-- Arrêt de Windows : kyfRev essaie une dernière fois d'enregistrer, trois secondes au plus, sans retenir Windows.
+- Arrêt de Windows : à l'arrêt, au redémarrage ou à la déconnexion, kyfRev enregistre d'abord ce qui s'écrit, trois
+  secondes au plus. Si tout est enregistré, Windows continue.
+- Arrêt de Windows, texte non enregistré : kyfRev retient Windows. Son écran dit « Un texte n'est pas enregistré. », sans
+  titre de fiche, et la fenêtre de kyfRev revient avec le message habituel, même cachée dans la barre d'état.
+- Si le texte s'enregistre entre-temps, kyfRev se ferme ; de même avec « Fermer sans enregistrer ». Le bouton de retour
+  le garde ouvert, et il ne retient plus Windows.
+- Si vous arrêtez quand même, ou si Windows passe outre (il peut le faire seul au bout de quelques secondes), kyfRev fait
+  un dernier essai de trois secondes, efface la clé du coffre et retire son icône de la barre d'état. Ce qui ne s'écrit
+  pas est perdu.
+- Arrêt de Windows et mise à jour : une mise à jour prévue ne s'installe jamais pendant un arrêt, même si kyfRev se ferme
+  après l'avoir retenu. Elle attend la prochaine fermeture.
 
 ### Corrigé
 - Écrire : un enregistrement qui avait échoué, parce que la synchronisation ou l'antivirus tenait la fiche, est retenté
