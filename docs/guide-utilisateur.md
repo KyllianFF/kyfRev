@@ -382,7 +382,15 @@ Ce qui sort est en clair, même depuis un coffre chiffré, sauf le coffre comple
   garde kyfRev ouvert, et il ne retient plus Windows. Une mise à jour prévue ne s'installe pas pendant un arrêt, même quand
   kyfRev se ferme après l'avoir retenu : elle attend la prochaine fermeture. Limite connue : si personne ne touche à
   l'écran de Windows, Windows peut arrêter quand même au bout de quelques secondes. kyfRev fait alors un dernier essai de
-  trois secondes ; ce qui ne s'écrit pas est perdu.
+  trois secondes ; ce qui ne s'écrit pas est perdu. Pendant une conversion du coffre (« Chiffrer ce coffre… »,
+  « Déchiffrer vers un dossier… », « Renouveler toutes les clés… »), kyfRev retient aussi Windows, avec la raison
+  « Le coffre est en cours de chiffrement. », « Le coffre est en cours de déchiffrement. » ou
+  « Les clés du coffre sont en cours de renouvellement. », et sa fenêtre revient si elle était réduite. La conversion
+  finie, réussie ou non, il ne retient plus Windows et reste ouvert sur le résultat : relancez l'arrêt si vous l'aviez
+  annulé. Si Windows arrête quand même, kyfRev arrête la conversion entre deux fichiers et efface son dossier
+  temporaire, dix secondes au plus : rien n'est laissé en clair, et la source n'a pas changé. Au-delà, le dossier
+  reste, comme après une coupure de courant ; la conversion suivante vers la même destination le nomme et demande de
+  le retirer à la main.
 - **Les sauvegardes** se font chaque jour à l'ouverture, dans le dossier `Sauvegardes` à côté du coffre, ou dans celui choisi
   sur cet ordinateur (Paramètres › Sauvegardes et exports › « Changer… »). Elles sont gardées 14 jours, 8 semaines et
   24 mois, une durée qui se règle au même endroit : la raccourcir montre d'abord ce qui partirait, et rien ne part sans
