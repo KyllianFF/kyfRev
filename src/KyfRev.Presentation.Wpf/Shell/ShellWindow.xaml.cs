@@ -8,6 +8,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Shell;
 using System.Windows.Threading;
+using KyfRev.Application.Ports;
 using KyfRev.DesignSystem.Controls;
 using KyfRev.Presentation.Wpf.Pages;
 
@@ -30,6 +31,11 @@ public sealed partial class ShellWindow : Window
     private const int NonClientRightButtonDown = 0x00A4;
     private const int OnCaption = 2;
     private const int OnMaximizeButton = 9;
+    private const int QueryEndSession = 0x0011;
+    private const int EndSessionMessage = 0x0016;
+
+    /// <summary><c>ENDSESSION_CRITICAL</c> : Windows termine la session quoi qu'on réponde, et ne laisse qu'une seconde pour répondre.</summary>
+    private const long EndSessionCritical = 0x40000000;
 
     /// <summary><c>WVR_REDRAW</c> : la réponse à <c>WM_NCCALCSIZE</c> que donne le cadre, la fenêtre redessinée en entier.</summary>
     private const int RedrawWhole = 0x0300;
@@ -129,7 +135,26 @@ public sealed partial class ShellWindow : Window
     {
         closing.CloseWindow = () => Dispatcher.BeginInvoke(DispatcherPriority.Normal, Close);
         closing.ShowsNativeWindow = () => HostsNativeWindow(Page);
-        closing.Kept += (_, _) => _leaving = false;
+        // Revenu : la croix reprend son réglage, et un refus de Windows de tout à l'heure ne compte plus.
+        closing.Kept += (_, _) =>
+        {
+            _leaving = false;
+            Session.Restart();
+        };
+        // Réglée (enregistrée, « Revenir », « Fermer », un verrouillage), la fermeture ne retient plus Windows. Finie après un refus,
+        // elle laisse Windows reprendre l'arrêt : marqué avant que la fenêtre ne se ferme, la mise à jour attendra. La session finie
+        // pour de bon, la raison reste jusqu'à la fin du rangement (EndSession).
+        closing.Settled += (_, _) =>
+        {
+            if (closing.MayClose)
+            {
+                Session.ClosingFinished();
+            }
+            if (!Session.HasEnded)
+            {
+                Unblock();
+            }
+        };
         closing.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(ClosingFlow.IsPageHidden))
@@ -211,9 +236,6 @@ public sealed partial class ShellWindow : Window
     /// <summary>La prochaine fermeture ferme pour de bon, même si la croix cache d'habitude kyfRev.</summary>
     public void LetClose() => _leaving = true;
 
-    /// <summary>Windows ferme la session : la fenêtre se fermera sans rien demander.</summary>
-    private bool _sessionEnds;
-
     /// <summary>Ferme kyfRev pour de bon.</summary>
     public void Quit()
     {
@@ -252,22 +274,176 @@ public sealed partial class ShellWindow : Window
         }
     }
 
+    /// <summary>La raison que montre l'écran de Windows quand kyfRev retient l'arrêt ; rien : aucune n'est posée.</summary>
+    public IShutdownBlock? ShutdownBlock { get; set; }
+
     /// <summary>
-    /// Windows ferme la session : un dernier essai d'enregistrer, borné (<see cref="ClosingFlow.SessionPatience"/>), puis la
-    /// fenêtre se fermera sans rien demander. Windows n'est pas retenu.
+    /// Où en est la fin de session de Windows : la fenêtre la décide, l'application la lit (une mise à jour attend tant que la
+    /// session se termine).
     /// </summary>
-    public void SessionEnds()
+    public SessionEndState Session { get; } = new();
+
+    /// <summary>
+    /// La session se termine pour de bon (<c>WM_ENDSESSION</c>), après le dernier essai : l'application range aussitôt ce que la
+    /// fin de l'application rangerait, rien ne garantissant qu'elle passe. Vrai si tout était enregistré.
+    /// </summary>
+    public Action<bool>? SessionEnded { get; set; }
+
+    /// <summary>Ce que la fenêtre note d'un message de fin de session, pour le journal : jamais un nom.</summary>
+    public Action<string>? SessionNote { get; set; }
+
+    /// <summary>Un refus est en cours, ou un tour critique : la raison est posée, la fermeture attend. Un autre tour est refusé tout de suite.</summary>
+    private bool _blocking;
+
+    /// <summary>
+    /// La fenêtre cachée de WPF demande à son tour si la session peut se terminer (<c>Application.SessionEnding</c>), avant ou
+    /// après cette fenêtre : la même décision, prise comme un tour ordinaire ; un refus ou un tour critique en cours la retiennent.
+    /// Acceptée par cette fenêtre, elle l'est de nouveau tout de suite : plus rien ne reste à enregistrer. Acceptée, WPF lance sa
+    /// propre fermeture : la fenêtre se fermera sans rien redemander.
+    /// </summary>
+    public bool SessionMayEnd()
     {
-        _sessionEnds = true;
-        _shell.Closing?.SaveBeforeSessionEnds();
+        var accepted = DecideSessionEnd(critical: false);
+        if (accepted)
+        {
+            Session.WpfCloses();
+        }
+        SessionNote?.Invoke(accepted ? "question de la fenêtre cachée de WPF, acceptée" : "question de la fenêtre cachée de WPF, refusée");
+        return accepted;
+    }
+
+    /// <summary>
+    /// Windows demande si la session peut se terminer (<c>WM_QUERYENDSESSION</c>). Dans cet ordre : un refus déjà en cours refuse
+    /// tout de suite ; rien à enregistrer accepte ; un tour critique (Windows passe outre) pose la raison et répond aussitôt, le
+    /// dernier essai venant à <c>WM_ENDSESSION</c> ; sinon la raison est posée, puis un essai de trois secondes au plus. Réussi, la
+    /// raison est retirée et la session peut se terminer ; échoué, la fenêtre revient, même cachée dans la barre d'état, et le
+    /// message de la fermeture s'ouvre une fois la réponse rendue : jamais pendant qu'elle se prépare.
+    /// </summary>
+    private bool DecideSessionEnd(bool critical)
+    {
+        if (_blocking)
+        {
+            return false;
+        }
+        if (_shell.Closing is not { } closing || closing.BeginSessionEnd())
+        {
+            AcceptSessionEnd();
+            return true;
+        }
+        Block();
+        if (critical)
+        {
+            return false;
+        }
+        var saved = closing.SaveBeforeSessionEnds();
+        if (Session.HasEnded)
+        {
+            // La session s'est finie pendant l'essai (WM_ENDSESSION reçu dans la boucle) : tout est déjà réglé et rangé.
+            return true;
+        }
+        if (saved)
+        {
+            Unblock();
+            AcceptSessionEnd();
+            return true;
+        }
+        Session.Refuse();
+        if (!IsVisible)
+        {
+            Show();
+        }
+        if (WindowState == WindowState.Minimized)
+        {
+            WindowState = WindowState.Normal;
+        }
+        Dispatcher.BeginInvoke(DispatcherPriority.Normal, closing.ShowRefused);
+        return false;
+    }
+
+    /// <summary>La réponse à <c>WM_QUERYENDSESSION</c>, critique ou non selon ses drapeaux ; notée au journal.</summary>
+    private bool AnswerQueryEndSession(nint flags)
+    {
+        var critical = (flags & EndSessionCritical) != 0;
+        var accepted = DecideSessionEnd(critical);
+        SessionNote?.Invoke($"question 0x{(long)flags:X8}{(critical ? " (critique)" : string.Empty)}, {(accepted ? "acceptée" : "refusée")}");
+        return accepted;
+    }
+
+    /// <summary>
+    /// La session peut se terminer, et la mise à jour attendra. La fermeture finie pour Windows ne vaut que pour lui : si ce tour
+    /// reste en l'air (ni fin de session, ni fermeture de WPF), la prochaine croix redemande tout, et le coffre peut se verrouiller.
+    /// </summary>
+    private void AcceptSessionEnd()
+    {
+        Session.Accept();
+        _shell.Closing?.SessionGoesOn();
+    }
+
+    /// <summary>
+    /// Le tour de Windows est fini (<c>WM_ENDSESSION</c>). Faux : la session continue ; un refus en cours reste en place, et son
+    /// message s'ouvre s'il ne l'est pas encore (un tour critique annulé) ; sinon la fermeture redevient celle de la croix, à moins
+    /// que celle de l'application n'ait déjà commencé. Vrai : la session se termine pour de bon, quoi qu'on ait répondu ; un
+    /// dernier essai de trois secondes au plus, puis l'application range aussitôt ce qu'elle rangerait en partant, la raison
+    /// gardée jusque-là : elle laisse à kyfRev le long délai de Windows.
+    /// </summary>
+    internal void EndSession(bool ending)
+    {
+        var closing = _shell.Closing;
+        if (!ending)
+        {
+            SessionNote?.Invoke(_blocking ? "fin du tour, le refus continue" : "fin du tour, la session continue");
+            if (_blocking)
+            {
+                if (closing is { AnswersWindows: true })
+                {
+                    Dispatcher.BeginInvoke(DispatcherPriority.Normal, closing.ShowRefused);
+                }
+                return;
+            }
+            Session.GoOn();
+            closing?.SessionGoesOn();
+            return;
+        }
+        Session.End();
+        SessionNote?.Invoke("fin de la session, dernier essai");
+        var saved = closing?.SaveBeforeSessionEnds() ?? true;
+        SessionNote?.Invoke(saved ? "fin de la session, tout est enregistré" : "fin de la session, un texte n'a pas pu être enregistré");
+        SessionEnded?.Invoke(saved);
+        Unblock();
+    }
+
+    /// <summary>Pose la raison sur cette fenêtre, celle dont l'écran de Windows montre le titre et l'icône.</summary>
+    private void Block()
+    {
+        _blocking = true;
+        ShutdownBlock?.Block(new WindowInteropHelper(this).Handle, ClosingText.SessionBlocked);
+    }
+
+    /// <summary>
+    /// Retire la raison : la fermeture est réglée, Windows n'est plus retenu. Toujours sur le fil de la fenêtre, comme Windows
+    /// l'exige : demandé d'ailleurs (une minuterie qui rappelle sur le pool de fils), il y repasse.
+    /// </summary>
+    internal void Unblock()
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Send, Unblock);
+            return;
+        }
+        if (_blocking)
+        {
+            _blocking = false;
+            ShutdownBlock?.Unblock(new WindowInteropHelper(this).Handle);
+        }
     }
 
     /// <inheritdoc/>
     /// <remarks>
     /// Dans cet ordre : une conversion en cours garde kyfRev ouvert ; une fermeture déjà en cours ne se redemande pas (un second
-    /// clic sur la croix ne fait rien) ; une fermeture acceptée, ou la fin de la session, ferme ; la croix, réglage choisi, cache
-    /// kyfRev dans la barre d'état ; sinon chaque vue finit ce qu'elle a en cours, et la fenêtre ne se ferme tout de suite que si
-    /// tout est enregistré (<see cref="ClosingFlow"/>).
+    /// clic sur la croix ne fait rien) ; une fermeture acceptée, ou celle de l'application commencée par la fin de la session,
+    /// ferme ; la croix, réglage choisi, cache kyfRev dans la barre d'état ; sinon chaque vue finit ce qu'elle a en cours, et la
+    /// fenêtre ne se ferme tout de suite que si tout est enregistré (<see cref="ClosingFlow"/>). Un refus de Windows d'avant ne
+    /// compte plus pour cette nouvelle fermeture.
     /// </remarks>
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
     {
@@ -275,7 +451,7 @@ public sealed partial class ShellWindow : Window
         // Coupée, une conversion laisse un dossier temporaire, le coffre en clair s'il s'agit d'un déchiffrement : la page
         // demande de laisser kyfRev ouvert jusqu'au bout.
         e.Cancel = e.Cancel || _shell.Current.Page is Pages.ConversionPageViewModel { IsConverting: true };
-        if (!e.Cancel && !_sessionEnds && _shell.Closing?.MayClose != true)
+        if (!e.Cancel && !Session.AppClosing && _shell.Closing?.MayClose != true)
         {
             if (_shell.Closing is { IsBusy: true })
             {
@@ -288,9 +464,10 @@ public sealed partial class ShellWindow : Window
                 Hide();
                 HiddenToTray?.Invoke(this, EventArgs.Empty);
             }
-            else if (_shell.Closing is { } closing && !closing.Request())
+            else if (_shell.Closing is { } closing)
             {
-                e.Cancel = true;
+                Session.Restart();
+                e.Cancel = !closing.Request();
             }
         }
         base.OnClosing(e);
@@ -658,6 +835,15 @@ public sealed partial class ShellWindow : Window
                 break;
             case NonClientMouseLeave:
                 MaximizeButton.Tag = null;
+                break;
+            case QueryEndSession:
+                // Décidé ici, et non par la fenêtre cachée de WPF : l'écran de Windows montre le titre et l'icône de celle qui refuse.
+                handled = true;
+                return AnswerQueryEndSession(lParam) ? 1 : 0;
+            case EndSessionMessage:
+                // WPF ne le traite pas : c'est ici que se fait le dernier essai.
+                EndSession(wParam != 0);
+                handled = true;
                 break;
             case NonClientLeftButtonDown or NonClientRightButtonDown when _shell.IsPaletteOpen && wParam == OnCaption:
                 // Un clic dans la barre de titre, hors de ses boutons : la recherche se ferme, comme sur un clic ailleurs. Un bord tiré pour

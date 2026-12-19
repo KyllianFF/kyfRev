@@ -361,10 +361,12 @@ internal static class Composition
             shell.Updates.Tell = text => shell.Notice = text;
             // La fermeture attend ce qui s'écrit, sur la page affichée et dans les vues qui gardent un brouillon ; un enregistrement
             // pris derrière une longue opération sur le coffre le dit. Ses délais sont des durées : l'horloge du système, même quand
-            // la date est simulée. Demandée pendant un verrouillage, elle attend sa fin.
+            // la date est simulée. Demandée pendant un verrouillage, elle attend sa fin. Son journal est pris ici : à la fin de la
+            // session, les services peuvent déjà être rendus quand une erreur arrive.
+            var closingLog = provider.GetRequiredService<ILoggerFactory>().CreateLogger("Fermeture");
             shell.Closing = new ClosingFlow(shell, () => DraftViews(provider), TimeProvider.System, () => provider.GetRequiredService<KyfRevApplication>().Host.IsBusy)
             {
-                Report = incident => DiagnosticLog.ClosingTrouble(provider.GetRequiredService<ILoggerFactory>().CreateLogger("Fermeture"), incident),
+                Report = incident => DiagnosticLog.ClosingTrouble(closingLog, incident),
                 Locking = () => provider.GetRequiredService<VaultLocking>().Running,
             };
             // Un coffre ouvert sur plusieurs postes : la question avant de l'ouvrir, la lecture seule, l'avis d'un autre poste.
@@ -507,6 +509,12 @@ internal static class Composition
             return shell;
         });
         services.AddTransient<ShellWindow>();
+        // Un texte qui n'a pas pu être enregistré retient l'arrêt de Windows, et l'écran de Windows dit pourquoi.
+        services.AddSingleton<IShutdownBlock>(provider =>
+        {
+            var log = provider.GetRequiredService<ILoggerFactory>().CreateLogger("Session");
+            return new ShutdownBlock { Trouble = error => DiagnosticLog.ShutdownBlockTrouble(log, error) };
+        });
         // Le coffre chiffré se verrouille, à la demande ou de lui-même : rien de lui ne reste dans les vues.
         services.AddSingleton<IUserPresence, UserPresence>();
         services.AddSingleton<IDiskWatcher>(_ => new DiskWatcher());

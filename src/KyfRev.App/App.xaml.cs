@@ -1,4 +1,5 @@
 using System.Windows;
+using KyfRev.Application.Ports;
 using KyfRev.Application.UseCases;
 using KyfRev.Infrastructure.Windows;
 using KyfRev.Presentation.Wpf.Editing;
@@ -21,10 +22,18 @@ internal sealed partial class App : System.Windows.Application
 {
     private ServiceProvider? _services;
     private UpdateFlow? _updates;
-    private bool _sessionEnding;
     private TrayIcon? _tray;
     private SingleInstance? _instance;
     private WindowsToasts? _toasts;
+
+    /// <summary>Le journal de l'application, pris une fois : il sert encore une fois les services rendus.</summary>
+    private ILogger? _log;
+
+    /// <summary>Où en est la fin de session de Windows : la fenêtre la décide, la fin de l'application la lit.</summary>
+    private SessionEndState? _session;
+
+    /// <summary>Ce que kyfRev range en partant l'est déjà : à la fin de la session, puis à sa propre fin.</summary>
+    private bool _tidied;
 
     /// <summary>L'horloge de l'application ; les scénarios d'acceptation y mettent une date simulée.</summary>
     internal TimeProvider Time { get; init; } = TimeProvider.System;
@@ -75,7 +84,8 @@ internal sealed partial class App : System.Windows.Application
         }
         _services = Composition.Build(Time, Locations);
         _services.GetRequiredService<OpenMarker>();
-        WatchUnexpectedErrors(_services.GetRequiredService<ILoggerFactory>().CreateLogger("kyfRev"));
+        _log = _services.GetRequiredService<ILoggerFactory>().CreateLogger("kyfRev");
+        WatchUnexpectedErrors(_log);
         Resources.MergedDictionaries.Add(_services.GetRequiredService<AppearanceController>().Resources);
         Resources[MermaidEngine.ResourceKey] = _services.GetRequiredService<MermaidEngine>();
         Resources[EditorEnvironment.WebDataFolderKey] = _services.GetRequiredService<EditorEnvironment>().WebDataFolder;
@@ -94,6 +104,7 @@ internal sealed partial class App : System.Windows.Application
         }
         var window = _services.GetRequiredService<ShellWindow>();
         MainWindow = window;
+        FollowSessionEnd(window, _services.GetRequiredService<ILoggerFactory>().CreateLogger("Session"));
         var hello = _services.GetRequiredService<WindowsHello>();
         window.SourceInitialized += (_, _) => hello.Owner = new System.Windows.Interop.WindowInteropHelper(window).Handle;
         var machine = _services.GetRequiredService<MachineSettings>();
@@ -164,14 +175,34 @@ internal sealed partial class App : System.Windows.Application
     }
 
     /// <summary>
-    /// Windows ferme la session : ce qui s'écrit est enregistré une dernière fois, trois secondes au plus, sans retenir Windows ; la
-    /// croix ne cache plus kyfRev, elle le ferme. Une mise à jour prévue attendra la prochaine fermeture de kyfRev.
+    /// Windows ferme la session, et WPF le demande par sa fenêtre cachée. D'habitude, la fenêtre de kyfRev a déjà répondu, à son
+    /// propre message : c'est elle que montre l'écran de Windows. Ici, la même décision (<see cref="ShellWindow.SessionMayEnd"/>) ;
+    /// retenue (un texte n'est pas enregistré, ou un tour critique est en cours), WPF ne lance pas sa propre fermeture, qui sinon
+    /// passerait au milieu du dernier essai. Acceptée, WPF ferme kyfRev, et une mise à jour prévue attendra.
     /// </summary>
     protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
     {
-        _sessionEnding = true;
-        (MainWindow as ShellWindow)?.SessionEnds();
+        ArgumentNullException.ThrowIfNull(e);
+        e.Cancel = e.Cancel || (MainWindow is ShellWindow window && !window.SessionMayEnd());
         base.OnSessionEnding(e);
+    }
+
+    /// <summary>
+    /// La fenêtre de kyfRev suit la fin de session de Windows : elle pose la raison de l'écran de Windows et tient l'état de la fin
+    /// de session (une mise à jour attend tant que la session se termine) ; la session finie pour de bon, l'application range
+    /// aussitôt ce que sa fin rangerait : rien ne garantit qu'elle passe, Windows pouvant arrêter le processus dès la réponse.
+    /// </summary>
+    private void FollowSessionEnd(ShellWindow window, ILogger log)
+    {
+        _session = window.Session;
+        window.ShutdownBlock = _services!.GetRequiredService<IShutdownBlock>();
+        window.SessionNote = step => DiagnosticLog.SessionEnd(log, step);
+        window.SessionEnded = _ =>
+        {
+            Tidy();
+            // Si Windows laisse encore le temps, l'application se ferme d'elle-même.
+            Dispatcher.BeginInvoke(() => Shutdown());
+        };
     }
 
     /// <summary>
@@ -420,14 +451,43 @@ internal sealed partial class App : System.Windows.Application
     /// <inheritdoc/>
     protected override void OnExit(ExitEventArgs e)
     {
-        _toasts?.Dispose();
-        _tray?.Dispose();
-        var update = _sessionEnding ? null : _updates?.ExitLaunch;
-        // Les services rendus, kyfRev ne tient plus le verrou qui arrête l'installateur.
-        _services?.Dispose();
-        // Après le coffre : relancé pendant qu'il se ferme, kyfRev attend d'être le seul, et ne trouve plus le coffre verrouillé.
-        _instance?.Dispose();
+        // Pendant que Windows termine la session, ou reprend un arrêt que kyfRev retenait, la mise à jour attend la prochaine fois.
+        var update = _session?.MayInstallUpdateOnExit == false ? null : _updates?.ExitLaunch;
+        Tidy();
         update?.Invoke();
         base.OnExit(e);
+    }
+
+    /// <summary>
+    /// Ce que kyfRev range en partant, une seule fois : à sa fin, ou dès la fin de la session de Windows. Le coffre d'abord, seul :
+    /// sa clé s'efface quoi qu'il arrive au reste, une fois finie l'écriture en cours. Puis l'icône de la barre d'état, les
+    /// notifications et le reste des services : kyfRev ne tient plus le verrou qui arrête l'installateur. L'instance unique en
+    /// dernier : relancé pendant qu'il se ferme, kyfRev attend d'être le seul, et ne trouve plus le coffre verrouillé. Chaque
+    /// étape à part : l'erreur de l'une, consignée par son type, n'empêche pas les suivantes.
+    /// </summary>
+    private void Tidy()
+    {
+        if (_tidied)
+        {
+            return;
+        }
+        _tidied = true;
+        var (services, tray, toasts, instance) = (_services, _tray, _toasts, _instance);
+        (_tray, _toasts, _instance) = (null, null, null);
+        LeavingTidy.Run(
+            [
+                ("coffre", () => services?.GetService<KyfRevApplication>()?.Host.Dispose()),
+                ("icône de la barre d'état", () => tray?.Dispose()),
+                ("notifications", () => toasts?.Dispose()),
+                ("services", () => services?.Dispose()),
+                ("instance unique", () => instance?.Dispose()),
+            ],
+            (step, type) =>
+            {
+                if (_log is { } log)
+                {
+                    DiagnosticLog.TidyTrouble(log, step, type);
+                }
+            });
     }
 }

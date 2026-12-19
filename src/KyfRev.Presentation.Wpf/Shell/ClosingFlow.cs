@@ -26,7 +26,9 @@ namespace KyfRev.Presentation.Wpf.Shell;
 /// </list>
 /// Demandée pendant un verrouillage du coffre, la fermeture attend sa fin, sous la pastille : verrouillé, kyfRev se ferme sans
 /// rien montrer d'autre ; resté ouvert, la fermeture reprend. S'il dure au-delà de cinq secondes, le message du coffre occupé
-/// s'ouvre, sans aucun nom.
+/// s'ouvre, sans aucun nom. Quand Windows ferme la session, c'est la même fermeture, bornée à trois secondes
+/// (<see cref="SaveBeforeSessionEnds"/>) : rien ne s'ouvre et la fenêtre ne se ferme pas d'elle-même tant que Windows attend la
+/// réponse ; retenu, le message s'ouvre ensuite (<see cref="ShowRefused"/>).
 /// Jusqu'au lot 3, rien n'est gardé à part : kyfRev reste ouvert à chaque échec, et le dit. Ni le nom ni la raison de ce qui
 /// reste ne vont au journal. Une erreur imprévue, d'une vue ou de la fermeture elle-même, va au journal (sa nature et l'endroit du
 /// code) et devient un refus sans nom : le message et « Fermer » restent toujours là.
@@ -109,6 +111,15 @@ public sealed partial class ClosingFlow : ObservableObject
 
     /// <summary>Le message ouvert est celui d'un verrouillage qui dure : il ne nomme rien, et ses réponses ne demandent rien aux vues.</summary>
     private bool _lockShown;
+
+    /// <summary>Le verrouillage que la fermeture attend, s'il dure encore.</summary>
+    private Task<bool>? _lockWait;
+
+    /// <summary>« Fermer » est en cours : ce que le message nommait se laisse, puis vient la suite ; aucun autre essai ne s'y mêle.</summary>
+    private bool _answering;
+
+    /// <summary>Se termine quand, Windows attendant la réponse, il n'y a plus qu'un message à montrer : l'attente s'arrête.</summary>
+    private TaskCompletionSource? _sessionShown;
 
     /// <summary>Se termine à chaque vue laissée : l'essai qui l'attendait passe à la suivante.</summary>
     private TaskCompletionSource _releasing = new();
@@ -197,6 +208,13 @@ public sealed partial class ClosingFlow : ObservableObject
     [ObservableProperty]
     public partial bool IsPageHidden { get; private set; }
 
+    /// <summary>
+    /// Windows attend la réponse de kyfRev pour fermer la session (<see cref="BeginSessionEnd"/>) : aucun message ne s'ouvre, et
+    /// la fenêtre ne se ferme pas d'elle-même ; Windows, ou la fenêtre, s'en chargent. Retenu, le message s'ouvre ensuite
+    /// (<see cref="ShowRefused"/>).
+    /// </summary>
+    public bool AnswersWindows { get; private set; }
+
     /// <summary>Ce qui ferme la fenêtre pour de bon, la fermeture acceptée (la fenêtre le donne) ; jamais depuis sa propre fermeture.</summary>
     public Action? CloseWindow { get; set; }
 
@@ -221,6 +239,9 @@ public sealed partial class ClosingFlow : ObservableObject
     /// <summary>kyfRev reste ouvert : on est revenu. La croix cache de nouveau kyfRev dans la barre d'état, si c'est le réglage.</summary>
     public event EventHandler? Kept;
 
+    /// <summary>La fermeture est réglée : kyfRev se ferme, ou reste ouvert. Un arrêt de Windows retenu ne l'est plus.</summary>
+    public event EventHandler? Settled;
+
     /// <summary>
     /// La fenêtre va se fermer : chaque vue finit ce qu'elle a en cours. Vrai si tout est déjà enregistré : la fenêtre se ferme
     /// tout de suite. Faux sinon, la fermeture annulée : la suite se déroule d'elle-même, et ferme la fenêtre par
@@ -243,6 +264,8 @@ public sealed partial class ClosingFlow : ObservableObject
         _released.Clear();
         _visited.Clear();
         _lockShown = false;
+        _lockWait = null;
+        AnswersWindows = false;
         _letting = null;
         _last = [];
         _lastIsWhole = false;
@@ -319,6 +342,7 @@ public sealed partial class ClosingFlow : ObservableObject
     /// </summary>
     private async Task AfterLockAsync(int run, Task<bool> locking)
     {
+        _lockWait = locking;
         if (!locking.IsCompleted)
         {
             await Task.WhenAny(locking, Task.Delay(HeldPatience, _time)).ConfigureAwait(true);
@@ -338,6 +362,7 @@ public sealed partial class ClosingFlow : ObservableObject
             _lockShown = false;
             IsDialogOpen = false;
         }
+        _lockWait = null;
         if (locking.IsCompletedSuccessfully && await locking.ConfigureAwait(true))
         {
             Finish(closeWindow: true);
@@ -353,7 +378,10 @@ public sealed partial class ClosingFlow : ObservableObject
     private async Task ShowLockAsync(int run, Task locking)
     {
         Cover();
-        await ClearPageAsync(run).ConfigureAwait(true);
+        if (!AnswersWindows)
+        {
+            await ClearPageAsync(run).ConfigureAwait(true);
+        }
         if (run != _run || locking.IsCompleted)
         {
             return;
@@ -380,27 +408,122 @@ public sealed partial class ClosingFlow : ObservableObject
     }
 
     /// <summary>
-    /// Windows ferme la session : un dernier essai, attendu <see cref="SessionPatience"/> au plus, le fil de l'interface tournant
-    /// pendant ce temps. Windows n'est pas retenu : la fenêtre se fermera ensuite, quoi qu'il reste. Vrai si tout est enregistré.
+    /// Windows demande s'il peut fermer la session : la fermeture commence, ou continue, sans rien attendre. Vrai si rien ne reste
+    /// à enregistrer : elle est finie, la fenêtre peut se fermer. Jusqu'à la réponse (<see cref="AnswersWindows"/>), rien ne
+    /// s'ouvre et la fenêtre ne se ferme pas d'elle-même.
+    /// </summary>
+    public bool BeginSessionEnd()
+    {
+        // Rien d'asynchrone n'a encore tourné : la retenue est en place avant la moindre suite de la fermeture.
+        var nothingLeft = !IsBusy && Request();
+        AnswersWindows = true;
+        return nothingLeft;
+    }
+
+    /// <summary>
+    /// Windows ferme la session : la fermeture en cours a <see cref="SessionPatience"/> pour finir, le fil de l'interface tournant
+    /// pendant ce temps, une fiche tenue réessayée comme d'habitude ; une fermeture qui a déjà dit ce qui reste essaie une fois de
+    /// plus. Vrai si tout est enregistré, ou laissé comme on l'a choisi : la fermeture est finie, et la fenêtre peut se fermer.
+    /// Faux sinon : elle reste en cours, sans message, jusqu'à <see cref="ShowRefused"/>. L'attente s'arrête dès qu'il n'y a plus
+    /// qu'un message à montrer.
     /// </summary>
     public bool SaveBeforeSessionEnds()
     {
-        var run = ++_run;
-        var attempt = Attempt(run);
-        if (!attempt.IsCompleted)
+        if (BeginSessionEnd())
         {
-            var dispatcher = Dispatcher.CurrentDispatcher;
-            var frame = new DispatcherFrame();
-            void Stop() => dispatcher.BeginInvoke(DispatcherPriority.Send, () => frame.Continue = false);
-            using var limit = _time.CreateTimer(_ => Stop(), null, SessionPatience, Timeout.InfiniteTimeSpan);
-            _ = attempt.ContinueWith(_ => Stop(), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
-            Dispatcher.PushFrame(frame);
+            return true;
         }
-        MayClose = true;
-        IsBusy = false;
-        OnPropertyChanged(nameof(IsWaiting));
-        _ended.TrySetResult(true);
-        return attempt.IsCompletedSuccessfully && attempt.Result.Count == 0;
+        var ended = Ended;
+        if (IsBusy && !ended.IsCompleted)
+        {
+            var shown = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _sessionShown = shown;
+            if (_shown is not null && !_answering && _lockWait is not { IsCompleted: false })
+            {
+                _ = GuardAsync(_run, TryAgainAsync(_run));
+            }
+            PumpUntil(Task.WhenAny(ended, shown.Task));
+            _sessionShown = null;
+        }
+        return !IsBusy && MayClose;
+    }
+
+    /// <summary>
+    /// Un essai de plus, pour une fermeture qui a déjà dit ce qui reste : ce qui a pu passer depuis s'enregistre, et ce qu'on a
+    /// choisi de laisser sans avoir pu le garder se garde, si c'est possible maintenant.
+    /// </summary>
+    private async Task TryAgainAsync(int run)
+    {
+        var left = await Attempt(run).ConfigureAwait(true);
+        if (run != _run)
+        {
+            return;
+        }
+        _ = Took(left);
+        await SetAsideAgainAsync(run, left).ConfigureAwait(true);
+        if (run != _run)
+        {
+            return;
+        }
+        var remaining = Remaining(left);
+        if (remaining.Count == 0)
+        {
+            Finish(closeWindow: true);
+            return;
+        }
+        Present(remaining);
+        Open();
+    }
+
+    /// <summary>
+    /// Le fil de l'interface tourne, sans rendre la main, jusqu'à ce que <paramref name="done"/> finisse, ou
+    /// <see cref="SessionPatience"/> au plus : Windows attend la réponse.
+    /// </summary>
+    private void PumpUntil(Task done)
+    {
+        var dispatcher = Dispatcher.CurrentDispatcher;
+        var frame = new DispatcherFrame();
+        void Stop() => dispatcher.BeginInvoke(DispatcherPriority.Send, () => frame.Continue = false);
+        using var limit = _time.CreateTimer(_ => Stop(), null, SessionPatience, Timeout.InfiniteTimeSpan);
+        _ = done.ContinueWith(_ => Stop(), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        Dispatcher.PushFrame(frame);
+    }
+
+    /// <summary>
+    /// Windows est retenu, la réponse rendue : le message s'ouvre sur ce qui reste, et ce qui peut passer seul est réessayé toutes
+    /// les deux secondes. Enregistré entre-temps, la fenêtre se ferme ; revenu entre-temps, rien ne s'ouvre.
+    /// </summary>
+    public void ShowRefused()
+    {
+        AnswersWindows = false;
+        if (!IsBusy)
+        {
+            if (MayClose)
+            {
+                CloseWindow?.Invoke();
+            }
+            return;
+        }
+        if (IsDialogOpen)
+        {
+            Summon?.Invoke();
+            return;
+        }
+        var run = _run;
+        _ = GuardAsync(run, _lockWait is { IsCompleted: false } locking ? ShowLockAsync(run, locking) : ShowAsync(run, AtDeadline()));
+    }
+
+    /// <summary>
+    /// Le tour de Windows est fini, et la session continue : la fermeture redevient celle de la croix. Une fermeture finie pour
+    /// Windows ne vaut plus : la prochaine croix redemande tout.
+    /// </summary>
+    public void SessionGoesOn()
+    {
+        AnswersWindows = false;
+        if (!IsBusy)
+        {
+            MayClose = false;
+        }
     }
 
     /// <summary>La saisie s'arrête au bout d'une demi-seconde, si la fermeture n'est pas finie.</summary>
@@ -453,7 +576,8 @@ public sealed partial class ClosingFlow : ObservableObject
                 return;
             }
             await Task.Delay(HeldPause < deadline - now ? HeldPause : deadline - now, _time).ConfigureAwait(true);
-            if (run != _run)
+            // Le message ouvert entre-temps (Windows retenu) : ses propres essais prennent la suite.
+            if (run != _run || IsDialogOpen)
             {
                 return;
             }
@@ -539,7 +663,7 @@ public sealed partial class ClosingFlow : ObservableObject
             return;
         }
         Cover();
-        if (!IsDialogOpen)
+        if (!IsDialogOpen && !AnswersWindows)
         {
             await ClearPageAsync(run).ConfigureAwait(true);
             if (run != _run)
@@ -555,9 +679,14 @@ public sealed partial class ClosingFlow : ObservableObject
         }
     }
 
+    /// <summary>Ouvre le message ; pas tant que Windows attend la réponse : l'attente s'arrête, il s'ouvrira après.</summary>
     private void Open()
     {
-        if (!IsDialogOpen)
+        if (AnswersWindows)
+        {
+            _sessionShown?.TrySetResult();
+        }
+        else if (!IsDialogOpen)
         {
             Summon?.Invoke();
             IsDialogOpen = true;
@@ -675,33 +804,41 @@ public sealed partial class ClosingFlow : ObservableObject
     /// </summary>
     private async Task LetGoAsync(int run, Pending shown)
     {
-        if (_shownGroup.Count > 1 || Waits(Said(shown).Cause))
+        _answering = true;
+        try
         {
-            foreach (var pending in _shownGroup)
+            if (_shownGroup.Count > 1 || Waits(Said(shown).Cause))
             {
-                Settle(pending, null);
+                foreach (var pending in _shownGroup)
+                {
+                    Settle(pending, null);
+                }
             }
+            else
+            {
+                var failure = _settingAside.ContainsKey(shown) ? null : await SetAsideAsync(shown).ConfigureAwait(true);
+                if (run != _run)
+                {
+                    return;
+                }
+                Settle(shown, failure);
+            }
+            var remaining = Remaining(_last);
+            if (remaining.Count == 0 && !_lastIsWhole)
+            {
+                var left = await UntilAsync(Attempt(run), HeldPatience).ConfigureAwait(true);
+                if (run != _run)
+                {
+                    return;
+                }
+                remaining = left is null ? Compose() : Took(left);
+            }
+            await ShowAsync(run, remaining).ConfigureAwait(true);
         }
-        else
+        finally
         {
-            var failure = _settingAside.ContainsKey(shown) ? null : await SetAsideAsync(shown).ConfigureAwait(true);
-            if (run != _run)
-            {
-                return;
-            }
-            Settle(shown, failure);
+            _answering = false;
         }
-        var remaining = Remaining(_last);
-        if (remaining.Count == 0 && !_lastIsWhole)
-        {
-            var left = await UntilAsync(Attempt(run), HeldPatience).ConfigureAwait(true);
-            if (run != _run)
-            {
-                return;
-            }
-            remaining = left is null ? Compose() : Took(left);
-        }
-        await ShowAsync(run, remaining).ConfigureAwait(true);
     }
 
     /// <summary>
@@ -806,11 +943,16 @@ public sealed partial class ClosingFlow : ObservableObject
         OnPropertyChanged(nameof(IsWaiting));
         _shown = null;
         _shownGroup = [];
+        AnswersWindows = false;
         Kept?.Invoke(this, EventArgs.Empty);
+        Settled?.Invoke(this, EventArgs.Empty);
         _ended.TrySetResult(false);
     }
 
-    /// <summary>Tout est enregistré, ou laissé comme on l'a choisi : la fenêtre se ferme.</summary>
+    /// <summary>
+    /// Tout est enregistré, ou laissé comme on l'a choisi : la fenêtre se ferme ; pas d'elle-même tant que Windows attend la
+    /// réponse : Windows la fermera, ou <see cref="ShowRefused"/>.
+    /// </summary>
     private void Finish(bool closeWindow)
     {
         _run++;
@@ -820,8 +962,9 @@ public sealed partial class ClosingFlow : ObservableObject
         OnPropertyChanged(nameof(IsWaiting));
         _deferred.Clear();
         _letting = null;
+        Settled?.Invoke(this, EventArgs.Empty);
         _ended.TrySetResult(true);
-        if (closeWindow)
+        if (closeWindow && !AnswersWindows)
         {
             CloseWindow?.Invoke();
         }

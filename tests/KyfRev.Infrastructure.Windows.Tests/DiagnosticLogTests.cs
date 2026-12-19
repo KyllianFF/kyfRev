@@ -54,6 +54,9 @@ public sealed class DiagnosticLogTests
         DiagnosticLog.AnimationLoopCut(logger, "Border « Bloc » (Kyf.Duration.Fast, Views)");
         DiagnosticLog.ViewTrouble(logger, "System.InvalidOperationException");
         DiagnosticLog.ClosingTrouble(logger, "System.NullReferenceException");
+        DiagnosticLog.SessionEnd(logger, "question 0x40000000 (critique), refusée");
+        DiagnosticLog.ShutdownBlockTrouble(logger, 1400);
+        DiagnosticLog.TidyTrouble(logger, "coffre", "System.IO.IOException");
         using var next = new DiagnosticLog(folder.Path, @"C:\Users\Élève", new Clock(Morning.AddHours(1)));
 
         var lines = File.ReadAllText(log.LogFile).Split('\n');
@@ -68,6 +71,9 @@ public sealed class DiagnosticLogTests
         Assert.AreEqual("2026-11-01 08:30:00.000 AVERTISSEMENT KyfRev.Application.UseCases.VaultUseCases : Animation relancée en boucle, coupée : Border « Bloc » (Kyf.Duration.Fast, Views).", lines[8]);
         Assert.AreEqual("2026-11-01 08:30:00.000 ERREUR        KyfRev.Application.UseCases.VaultUseCases : Une vue n'a pas pu finir, le coffre reste ouvert : System.InvalidOperationException", lines[9]);
         Assert.AreEqual("2026-11-01 08:30:00.000 ERREUR        KyfRev.Application.UseCases.VaultUseCases : Erreur imprévue pendant la fermeture, comptée comme un texte non enregistré : System.NullReferenceException", lines[10]);
+        Assert.AreEqual("2026-11-01 08:30:00.000 INFO          KyfRev.Application.UseCases.VaultUseCases : Fin de session de Windows : question 0x40000000 (critique), refusée.", lines[11]);
+        Assert.AreEqual("2026-11-01 08:30:00.000 AVERTISSEMENT KyfRev.Application.UseCases.VaultUseCases : Raison de l'arrêt de Windows refusée : erreur 1400.", lines[12]);
+        Assert.AreEqual("2026-11-01 08:30:00.000 AVERTISSEMENT KyfRev.Application.UseCases.VaultUseCases : Rangement en partant, coffre : System.IO.IOException.", lines[13]);
         Assert.AreEqual("=== 2026-11-01 09:30:00 ===", lines[^2], "le démarrage suivant continue le même journal");
         Assert.IsFalse(File.ReadAllText(log.LogFile).Contains("Détail", StringComparison.Ordinal), "à partir de l'information, comme la 0.x");
         Assert.IsNull(logger.BeginScope("portée"));

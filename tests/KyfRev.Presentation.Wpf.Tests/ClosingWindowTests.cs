@@ -24,6 +24,9 @@ public sealed class ClosingWindowTests
 {
     private const string Ospf = "Routage OSPF";
 
+    /// <summary>Le dernier essai de la fin de session n'a pas pu enregistrer.</summary>
+    private static readonly bool[] NotSaved = [false];
+
     /// <summary>Un titre de fiche très long : 120 signes, coupé là dans les phrases, vers 50 dans les titres.</summary>
     private const string LongTitle = "Routage OSPF : zones, coût des liens, élection du routeur désigné et de son suppléant, avec trois exemples commentés pas à pas";
 
@@ -295,19 +298,23 @@ public sealed class ClosingWindowTests
     }
 
     [STATestMethod]
-    public void The_end_of_the_session_closes_the_window_after_one_bounded_attempt()
+    public void The_end_of_the_session_closes_the_window_after_one_last_bounded_attempt_even_with_a_text_left()
     {
         using var scene = new WindowScene(1280, 720, Look.Clair);
-        scene.Draft.Left.Add(new Unsaved(UnsavedKind.Sheet, Ospf, UnsavedCause.Held));
+        scene.Draft.Left.Add(new Unsaved(UnsavedKind.Sheet, Ospf, UnsavedCause.Refused));
         scene.Window.ClosesToTray = () => true;
         var closed = false;
         scene.Window.Closed += (_, _) => closed = true;
+        var ended = new List<bool>();
+        scene.Window.SessionEnded = ended.Add;
 
-        scene.Window.SessionEnds();
+        // La session se termine pour de bon (« … quand même ») : un dernier essai, puis la fenêtre se ferme sans rien demander.
+        scene.Window.EndSession(ending: true);
         Assert.AreEqual(1, scene.Draft.Leaves, "un dernier essai");
+        CollectionAssert.AreEqual(NotSaved, ended, "le texte qui ne s'écrit pas est perdu : c'est dit au journal");
         scene.Window.Close();
 
-        Assert.IsTrue(closed, "Windows n'est pas retenu (lot 1C), et la croix ne cache plus kyfRev");
+        Assert.IsTrue(closed, "la croix ne cache plus kyfRev");
         Assert.IsFalse(scene.Window.ClosingDialog.IsVisible);
     }
 
