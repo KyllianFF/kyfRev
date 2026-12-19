@@ -143,6 +143,10 @@ public sealed class CompositionTests
         var log = (DiagnosticLog)services.GetRequiredService<ILoggerFactory>();
         Assert.AreEqual(Path.Combine(services.GetRequiredService<VaultLocations>().LocalData, "kyfRev.log"), log.LogFile);
         StringAssert.Contains(File.ReadAllText(log.LogFile), "(développement)", StringComparison.Ordinal);
+        Assert.IsNull(log.OpenVault, "le coffre ouvert n'est lu qu'une fois l'application assemblée");
+        _ = services.GetRequiredService<KyfRevApplication>();
+        Assert.IsNotNull(log.OpenVault, "le journal lit le coffre ouvert pour taire son nom");
+        Assert.IsNull(log.OpenVault(), "aucun coffre ouvert");
         Assert.AreEqual("portable", KyfRev.App.Composition.ModeName(AppMode.Portable));
         Assert.AreEqual("installée", KyfRev.App.Composition.ModeName(AppMode.Installed));
         Assert.AreEqual("développement", KyfRev.App.Composition.ModeName(AppMode.Development));

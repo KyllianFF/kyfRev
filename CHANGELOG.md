@@ -100,6 +100,9 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   votre profil Windows était masqué. Une conversion y note maintenant son sens, son issue et le nombre de fichiers.
 - Journal de diagnostic : l'échec de la sauvegarde du jour, de la rotation des sauvegardes ou de la préparation de la
   journée s'y note par sa cause, sa nature et le code de Windows. Son message, qui citait souvent un chemin, n'y est plus.
+- Journal de diagnostic : un arrêt inattendu y garde l'erreur entière, mais le nom du coffre devient `<coffre>` dans les
+  chemins qu'elle cite, avec ses voisins (« … chiffré », « … (en clair) »). Cela vaut pour le coffre ouvert, ceux ouverts
+  plus tôt et celui à rouvrir au démarrage, ainsi que pour tout dossier qui contient un dossier d'un coffre.
 
 ## [1.1.0-beta.7] - 2026-12-16
 

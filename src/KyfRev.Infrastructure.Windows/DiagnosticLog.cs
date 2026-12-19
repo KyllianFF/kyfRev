@@ -13,7 +13,9 @@ namespace KyfRev.Infrastructure.Windows;
 /// <c>kyfRev.precedent.log</c> (le précédent est remplacé) : deux fichiers au plus. Comme le
 /// prévoit le plan, la rotation se fait aussi en cours d'exécution, et le dossier du profil de
 /// l'utilisateur est masqué (<c>%USERPROFILE%</c>), comme tout ce qui suit un dossier du coffre :
-/// le titre d'une fiche ne sort pas d'un coffre chiffré par une erreur écrite ici. Le journal ne
+/// le titre d'une fiche ne sort pas d'un coffre chiffré par une erreur écrite ici. Le nom du coffre
+/// non plus : celui des coffres ouverts pendant la session, et le dossier qui contient un dossier du
+/// coffre, deviennent <c>&lt;coffre&gt;</c>. Le journal ne
 /// bloque jamais l'application : s'il ne peut plus être écrit, il se tait une minute, puis réessaie (un antivirus ou une
 /// sauvegarde qui le tenait ouvert l'a rendu).
 /// </summary>
@@ -22,14 +24,22 @@ public sealed partial class DiagnosticLog : ILoggerFactory
     /// <summary>Taille au-delà de laquelle le journal passe en <c>kyfRev.precedent.log</c>.</summary>
     public const long MaximumSize = 1024 * 1024;
 
+    /// <summary>Ce qui remplace le nom d'un coffre : <c>&lt;</c> et <c>&gt;</c> n'entrent dans aucun nom de dossier.</summary>
+    public const string VaultMask = "<coffre>";
+
     private const string ProfileMask = "%USERPROFILE%";
 
     private readonly Lock _gate = new();
+    private readonly Lock _vaultsGate = new();
+    private readonly HashSet<string> _vaultNames = new(StringComparer.OrdinalIgnoreCase);
     private readonly string _file;
     private readonly string _previous;
     private readonly string _profile;
     private readonly TimeProvider _time;
     private DateTimeOffset _silentUntil = DateTimeOffset.MinValue;
+
+    /// <summary>Les noms de <see cref="_vaultNames"/>, en une expression ; rien tant qu'aucun coffre n'est connu.</summary>
+    private volatile Regex? _vaults;
 
     /// <summary>Le temps pendant lequel le journal se tait après un échec.</summary>
     internal static readonly TimeSpan Silence = TimeSpan.FromMinutes(1);
@@ -55,6 +65,38 @@ public sealed partial class DiagnosticLog : ILoggerFactory
 
     /// <summary>Le fichier du journal.</summary>
     public string LogFile => _file;
+
+    /// <summary>
+    /// Le dossier du coffre ouvert, rien s'il n'y en a pas ; lu à chaque ligne, sans attendre : son nom est tu dès qu'il est
+    /// ouvert (<see cref="Hide"/>), et le reste jusqu'à la fin de la session, même fermé.
+    /// </summary>
+    public Func<string?>? OpenVault { get; set; }
+
+    /// <summary>
+    /// Tait le coffre <paramref name="root"/> dans les lignes qui suivent : le nom de son dossier devient
+    /// <see cref="VaultMask"/> partout où il commence un élément de chemin, la casse ignorée, ses voisins compris (« … chiffré »,
+    /// « … (en clair) »), mais pas un mot qui le prolonge (« Coffrets »). Sans effet sans chemin, ou pour la racine d'un disque.
+    /// </summary>
+    /// <param name="root">Le dossier d'un coffre.</param>
+    public void Hide(string? root)
+    {
+        if (string.IsNullOrWhiteSpace(root) || Path.GetFileName(Path.TrimEndingDirectorySeparator(root)) is not { Length: > 0 } name)
+        {
+            return;
+        }
+        lock (_vaultsGate)
+        {
+            if (_vaultNames.Add(name))
+            {
+                // Le plus long d'abord : « Coffre 2026 » avant « Coffre ».
+                var names = string.Join('|', _vaultNames.OrderByDescending(known => known.Length).Select(Regex.Escape));
+                _vaults = new Regex(
+                    $@"(?<=[\\/])(?:{names})(?![\p{{L}}\p{{N}}_])",
+                    RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+                    Regex.InfiniteMatchTimeout);
+            }
+        }
+    }
 
     /// <summary>Les dernières lignes du journal, au plus <paramref name="count"/>, le précédent servant de début.</summary>
     public string Tail(int count)
@@ -100,13 +142,28 @@ public sealed partial class DiagnosticLog : ILoggerFactory
     {
     }
 
-    /// <summary>Le texte avec le dossier du profil masqué, et la fin de ligne dès qu'un chemin entre dans le coffre.</summary>
-    internal string Mask(string text) =>
-        VaultPath().Replace(_profile.Length == 0 ? text : text.Replace(_profile, ProfileMask, StringComparison.OrdinalIgnoreCase), "$1/…");
+    /// <summary>
+    /// Le texte avec le dossier du profil masqué, le nom des coffres aussi, et la fin de ligne dès qu'un chemin entre dans le
+    /// coffre.
+    /// </summary>
+    internal string Mask(string text)
+    {
+        var masked = _profile.Length == 0 ? text : text.Replace(_profile, ProfileMask, StringComparison.OrdinalIgnoreCase);
+        if (_vaults is { } vaults)
+        {
+            masked = vaults.Replace(masked, VaultMask);
+        }
+        return VaultPath().Replace(VaultFolder().Replace(masked, VaultMask), "$1/…");
+    }
 
     // Jusqu'à la fin de la ligne, et pas jusqu'au guillemet : un titre français contient des apostrophes et des espaces.
     [GeneratedRegex(@"(?<![\p{L}\p{N}_.\-])(fiches|citations|modeles|schemas|\.suivi)[\\/][^\r\n]*")]
     private static partial Regex VaultPath();
+
+    // Le dossier d'un coffre que le journal ne connaît pas encore : celui qui contient un dossier d'un coffre en clair, ou les
+    // objets, l'index ou l'en-tête d'un coffre chiffré (EncryptedVault).
+    [GeneratedRegex(@"(?<=[\\/])[^\\/\r\n]+(?=[\\/](?:(?:fiches|citations|modeles|schemas|\.suivi|objets)[\\/]|(?:index\.kyf|kyfrev-chiffre\.json)\b))")]
+    private static partial Regex VaultFolder();
 
     private void Append(LogLevel level, string category, string message, Exception? exception)
     {
@@ -117,6 +174,7 @@ public sealed partial class DiagnosticLog : ILoggerFactory
             // L'exception et sa pile, en retrait sous la ligne.
             line.Append(("    " + exception + "\n").Replace("\n", "\n    ", StringComparison.Ordinal).TrimEnd(' '));
         }
+        Hide(OpenVault?.Invoke());
         var text = Mask(line.ToString());
         Write(() =>
         {
