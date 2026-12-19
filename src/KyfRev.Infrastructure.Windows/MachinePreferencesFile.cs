@@ -112,6 +112,13 @@ public sealed class MachinePreferencesFile : IMachinePreferencesStore
         ["a6"] = PageFormat.A6,
     };
 
+    private static readonly Dictionary<string, ConversionKind> ConversionKinds = new(StringComparer.Ordinal)
+    {
+        ["chiffrement"] = ConversionKind.Encryption,
+        ["dechiffrement"] = ConversionKind.Decryption,
+        ["renouvellement"] = ConversionKind.Renewal,
+    };
+
     private readonly string _file;
 
     /// <summary>Les préférences gardées dans le dossier <paramref name="folder"/>.</summary>
@@ -263,6 +270,7 @@ public sealed class MachinePreferencesFile : IMachinePreferencesStore
             }
             writer.WriteNumber("vitesse", preferences.Rate);
             WriteChoices(writer, preferences);
+            WriteLeftovers(writer, preferences.ConversionLeftovers);
             writer.WriteEndObject();
         }
         return buffer.WrittenSpan.ToArray();
@@ -328,7 +336,57 @@ public sealed class MachinePreferencesFile : IMachinePreferencesStore
             AssistantEnabled = Flag(root, "assistant", defaults.AssistantEnabled),
             AssistantVaults = Names(root, "assistantCoffres"),
             AssistantTexts = Names(root, "assistantTextes"),
+            ConversionLeftovers = Leftovers(root),
         };
+    }
+
+    /// <summary>
+    /// Les dossiers temporaires de conversion notés (rangée 61) : écrits seulement s'il y en a, pour qu'un poste qui n'en a pas
+    /// garde le même fichier qu'avant eux. L'heure de chaque note s'écrit en ISO 8601, telle quelle, avec son décalage.
+    /// </summary>
+    private static void WriteLeftovers(Utf8JsonWriter writer, ConversionLeftovers leftovers)
+    {
+        if (leftovers.Items.Count == 0)
+        {
+            return;
+        }
+        writer.WriteStartArray("conversionsRestees");
+        foreach (var leftover in leftovers.Items)
+        {
+            writer.WriteStartObject();
+            writer.WriteString("dossier", leftover.Folder);
+            writer.WriteString("destination", leftover.Destination);
+            writer.WriteString("sorte", Name(ConversionKinds, leftover.Kind));
+            writer.WriteString("le", leftover.NotedAt.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+            writer.WriteEndObject();
+        }
+        writer.WriteEndArray();
+    }
+
+    /// <summary>
+    /// Les dossiers temporaires de conversion notés, relus entrée par entrée : une entrée incomplète, d'une sorte inconnue,
+    /// d'une heure illisible ou d'un chemin qui n'est pas complet est passée, sans toucher aux autres. Ils sont rangés du plus
+    /// ancien au plus récent ; un dossier déjà lu (sans tenir compte de la casse) et ce qui dépasse le maximum sont passés.
+    /// </summary>
+    private static ConversionLeftovers Leftovers(JsonElement root)
+    {
+        if (!root.TryGetProperty("conversionsRestees", out var entries) || entries.ValueKind != JsonValueKind.Array)
+        {
+            return ConversionLeftovers.None;
+        }
+        var read = new List<ConversionLeftover>();
+        foreach (var entry in entries.EnumerateArray().Where(entry => entry.ValueKind == JsonValueKind.Object))
+        {
+            var folder = Text(entry, "dossier");
+            var destination = Text(entry, "destination");
+            if (Path.IsPathFullyQualified(folder) && Path.IsPathFullyQualified(destination)
+                && ConversionKinds.TryGetValue(Text(entry, "sorte"), out var kind)
+                && DateTimeOffset.TryParseExact(Text(entry, "le"), "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var noted))
+            {
+                read.Add(new ConversionLeftover(folder, destination, kind, noted));
+            }
+        }
+        return ConversionLeftovers.Of(read);
     }
 
     /// <summary>

@@ -42,15 +42,20 @@ public sealed record ConversionResult(bool Succeeded, string Message, int Files 
 /// qu'elle tient et retire juste avant de lui donner le nom de la destination. Elle n'efface que ce dossier-là, le sien :
 /// refusée, elle le retire. Deux fenêtres restent sans marqueur : avant sa pose (pour un chiffrement, le temps de poser
 /// l'en-tête d'un coffre vide), et entre son retrait et le renommage. Coupée net (arrêt brutal, disque perdu), elle peut
-/// laisser son dossier, marqué ou non, et rien ne l'efface ensuite : tant qu'un dossier qui porte le nom exact d'un dossier
-/// temporaire de la destination est là, une conversion vers elle refuse et le nomme, pour qu'on le retire à la main. Une
-/// source qui porte le marqueur, ou dont un dossier parent le porte, est refusée. Une erreur imprévue laisse le dossier en
-/// place, marqué, et la conversion suivante le nomme.
+/// laisser son dossier, marqué ou non, et aucune conversion ne l'efface ensuite : tant qu'un dossier qui porte le nom exact
+/// d'un dossier temporaire de la destination est là, une conversion vers elle refuse et le nomme, pour qu'on le retire à la
+/// main, ou par kyfRev à la demande (<c>ConversionLeftovers</c>). Une source qui porte le marqueur, ou dont un dossier
+/// parent le porte, est refusée. Une erreur imprévue laisse le dossier en place, marqué, et la conversion suivante le nomme.
+/// </para>
+/// <para>
+/// Le dossier temporaire créé et trouvé vide, avant tout fichier, la conversion le donne à qui veut le noter (<c>created</c>) :
+/// l'application le retient sur ce poste pour le signaler au lancement suivant s'il reste (rangée 61). L'outil en ligne de
+/// commande ne note rien.
 /// </para>
 /// <para>
 /// Un chiffrement se fait d'un coup (<see cref="Encrypt(string, string, string, PasswordParameters, Action{string}, VaultStorage, IProgress{ConversionProgress}, CancellationToken)"/>),
 /// ou en deux temps : <see cref="Prepare"/> tire la clé de données et la clé de récupération sans rien écrire, pour qu'on
-/// note celle-ci, puis <see cref="Encrypt(EncryptionPlan, string, IProgress{ConversionProgress}, Action{string}, VaultStorage, CancellationToken)"/>
+/// note celle-ci, puis <see cref="Encrypt(EncryptionPlan, string, IProgress{ConversionProgress}, Action{string}, VaultStorage, Action{string}, CancellationToken)"/>
 /// écrit le coffre chiffré. Chaque conversion dit où elle en est : les fichiers écrits, puis les fichiers relus.
 /// </para>
 /// </remarks>
@@ -95,7 +100,7 @@ public static partial class VaultConversion
     /// <summary>
     /// Prépare le chiffrement du coffre en clair <paramref name="source"/>, sans rien écrire : la clé de données est tirée au
     /// hasard et enveloppée par le mot de passe (une dérivation) et par une clé de récupération neuve, à noter avant la
-    /// conversion (<see cref="Encrypt(EncryptionPlan, string, IProgress{ConversionProgress}, Action{string}, VaultStorage, CancellationToken)"/>).
+    /// conversion (<see cref="Encrypt(EncryptionPlan, string, IProgress{ConversionProgress}, Action{string}, VaultStorage, Action{string}, CancellationToken)"/>).
     /// </summary>
     /// <param name="source">Le coffre en clair ; rien n'y est écrit.</param>
     /// <param name="password">Le mot de passe du coffre chiffré, d'au moins <see cref="MinimumPasswordLength"/> caractères.</param>
@@ -136,7 +141,7 @@ public static partial class VaultConversion
         }
         var prepared = Planned(source, password, parameters);
         using var plan = prepared.Plan;
-        return plan is null ? ConversionResult.Refused(prepared.Refusal) : Encrypt(plan, destination, progress, beforeVerifying, disk, sessionEnd);
+        return plan is null ? ConversionResult.Refused(prepared.Refusal) : Encrypt(plan, destination, progress, beforeVerifying, disk, sessionEnd: sessionEnd);
     }
 
     /// <summary>
@@ -150,7 +155,8 @@ public static partial class VaultConversion
     /// <param name="beforeVerifying">Pour les essais : ce qui arrive au dossier temporaire entre l'écriture et la vérification.</param>
     /// <param name="disk">Là où la conversion écrit : le disque par défaut.</param>
     /// <param name="sessionEnd">La fin de la session Windows (<see cref="Stopped"/>).</param>
-    public static ConversionResult Encrypt(EncryptionPlan plan, string destination, IProgress<ConversionProgress>? progress = null, Action<string>? beforeVerifying = null, VaultStorage? disk = null, CancellationToken sessionEnd = default)
+    /// <param name="created">Le dossier temporaire, à noter dès qu'il est créé et trouvé vide, avant tout fichier ; rien : rien n'est noté.</param>
+    public static ConversionResult Encrypt(EncryptionPlan plan, string destination, IProgress<ConversionProgress>? progress = null, Action<string>? beforeVerifying = null, VaultStorage? disk = null, Action<string>? created = null, CancellationToken sessionEnd = default)
     {
         ArgumentNullException.ThrowIfNull(plan);
         disk ??= DiskStorage.Instance;
@@ -170,7 +176,7 @@ public static partial class VaultConversion
             {
                 return refusal;
             }
-            return Encrypted(plan, dataKey, destination, progress, beforeVerifying, disk, sessionEnd);
+            return Encrypted(plan, dataKey, destination, progress, beforeVerifying, disk, created, sessionEnd);
         }
         finally
         {
@@ -190,7 +196,8 @@ public static partial class VaultConversion
     /// <param name="progress">Les fichiers écrits, puis relus ; rien : rien n'est dit.</param>
     /// <param name="isRecoveryKey">Ce qu'est le secret, quand l'appelant le sait ; rien : sa forme le dit.</param>
     /// <param name="sessionEnd">La fin de la session Windows (<see cref="Stopped"/>).</param>
-    public static ConversionResult Decrypt(string source, string destination, string secret, Action<string>? beforeVerifying = null, VaultStorage? disk = null, IProgress<ConversionProgress>? progress = null, bool? isRecoveryKey = null, CancellationToken sessionEnd = default)
+    /// <param name="created">Le dossier temporaire, à noter dès qu'il est créé et trouvé vide, avant tout fichier ; rien : rien n'est noté.</param>
+    public static ConversionResult Decrypt(string source, string destination, string secret, Action<string>? beforeVerifying = null, VaultStorage? disk = null, IProgress<ConversionProgress>? progress = null, bool? isRecoveryKey = null, Action<string>? created = null, CancellationToken sessionEnd = default)
     {
         ArgumentNullException.ThrowIfNull(secret);
         disk ??= DiskStorage.Instance;
@@ -216,6 +223,8 @@ public static partial class VaultConversion
             using var vault = EncryptedVault.Open(source, dataKey, DiskStorage.Instance);
             sessionEnd.ThrowIfCancellationRequested();
             temporary = Temporary(destination, disk);
+            // Noté avant tout fichier en clair : coupée net, la conversion laisse un dossier que le lancement suivant signale.
+            created?.Invoke(temporary);
             mark = ConversionMark.Take(temporary);
             var expected = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
             foreach (var folder in vault.Folders)
@@ -371,7 +380,7 @@ public static partial class VaultConversion
     /// <paramref name="destination"/>. Les contrôles sont faits ; <paramref name="dataKey"/> est la copie de la clé que la
     /// conversion efface ensuite.
     /// </summary>
-    private static ConversionResult Encrypted(EncryptionPlan plan, byte[] dataKey, string destination, IProgress<ConversionProgress>? progress, Action<string>? beforeVerifying, VaultStorage disk, CancellationToken sessionEnd)
+    private static ConversionResult Encrypted(EncryptionPlan plan, byte[] dataKey, string destination, IProgress<ConversionProgress>? progress, Action<string>? beforeVerifying, VaultStorage disk, Action<string>? created, CancellationToken sessionEnd)
     {
         var source = plan.Source;
         string? temporary = null;
@@ -381,6 +390,7 @@ public static partial class VaultConversion
             using var held = HoldSource(plan.Source);
             sessionEnd.ThrowIfCancellationRequested();
             temporary = Temporary(destination, disk);
+            created?.Invoke(temporary);
             var expected = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
             var folders = new SortedSet<string>(StringComparer.Ordinal);
             using (var vault = EncryptedVault.Create(temporary, plan.Header, dataKey, disk))
@@ -641,9 +651,10 @@ public static partial class VaultConversion
     /// <summary>
     /// Vrai si <paramref name="folder"/> est un dossier temporaire d'une conversion vers <paramref name="destination"/> : son
     /// nom, et lui seul, le désigne, sans tenir compte de la casse (sous Windows, « Coffre » et « coffre » sont le même
-    /// dossier). Un dossier qui n'en a que le début n'en est pas un.
+    /// dossier). Un dossier qui n'en a que le début n'en est pas un. Le retrait d'un dossier resté le vérifie aussi
+    /// (<c>ConversionLeftovers</c>).
     /// </summary>
-    private static bool IsTemporaryOf(string destination, string folder)
+    internal static bool IsTemporaryOf(string destination, string folder)
     {
         var name = Path.GetFileName(folder);
         var prefix = TemporaryPrefix(destination);

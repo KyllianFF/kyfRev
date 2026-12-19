@@ -298,9 +298,16 @@ public sealed record MachinePreferences
     public NamedValues AssistantTexts { get; init; } = NamedValues.None;
 
     /// <summary>
+    /// Les dossiers temporaires de conversion notés sur ce poste (rangée 61) : chacun l'est dès sa création, et oublié quand
+    /// la conversion rend la main sans le laisser. Ce qui reste est signalé au lancement suivant. Des chemins de ce poste,
+    /// jamais exportés.
+    /// </summary>
+    public ConversionLeftovers ConversionLeftovers { get; init; } = ConversionLeftovers.None;
+
+    /// <summary>
     /// Les réglages qui passent d'un poste à l'autre par « Exporter » : tout, sauf ce qui ne vaut que pour un coffre de ce
-    /// poste (les fiches qui ont leur mise en page ou leur mode, les dossiers de sauvegardes, la dernière vue) et ce que
-    /// la première utilisation y a retenu.
+    /// poste (les fiches qui ont leur mise en page ou leur mode, les dossiers de sauvegardes, la dernière vue, les dossiers de
+    /// conversion restés) et ce que la première utilisation y a retenu.
     /// </summary>
     public MachinePreferences Portable() => this with
     {
@@ -312,6 +319,7 @@ public sealed record MachinePreferences
         TrayTipShown = false,
         AssistantEnabled = false,
         AssistantVaults = NamedValues.None,
+        ConversionLeftovers = ConversionLeftovers.None,
     };
 
     /// <summary>Ces réglages, importés d'un autre poste, avec ce que <paramref name="local"/> garde de propre à ce poste.</summary>
@@ -328,6 +336,7 @@ public sealed record MachinePreferences
             TrayTipShown = local.TrayTipShown,
             AssistantEnabled = local.AssistantEnabled,
             AssistantVaults = local.AssistantVaults,
+            ConversionLeftovers = local.ConversionLeftovers,
         };
     }
 }

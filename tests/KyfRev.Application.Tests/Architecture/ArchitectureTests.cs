@@ -124,10 +124,12 @@ public sealed partial class ArchitectureTests
     }
 
     /// <summary>
-    /// T1 : rien n'est effacé, sauf huit exceptions : la rotation des copies de sauvegarde (le nom
+    /// T1 : rien n'est effacé, sauf neuf exceptions : la rotation des copies de sauvegarde (le nom
     /// et le dossier de la copie vérifiés), les deux fichiers temporaires de l'écriture atomique et
     /// de la sauvegarde, le dossier d'une extension téléchargée du catalogue (dans le dossier des
-    /// téléchargements), le dossier temporaire d'une conversion et son marqueur, l'effacement
+    /// téléchargements), le dossier temporaire d'une conversion et son marqueur, le dossier temporaire
+    /// qu'une conversion coupée a laissé, retiré à la demande expresse de la personne (le chemin noté,
+    /// un dossier et non un lien, son nom et son marqueur vérifiés au moment d'effacer), l'effacement
     /// demandé depuis la corbeille, et les fichiers des mises à jour (un installateur téléchargé, son
     /// début, la mise à jour retenue : leur nom et leur dossier vérifiés). Trois comptes exacts, fichier par fichier, sur le code seul (les
     /// lignes de commentaire n'effacent rien) : les effacements directs du disque (le disque applique
@@ -153,6 +155,8 @@ public sealed partial class ArchitectureTests
         };
         var purges = new Dictionary<string, int>(StringComparer.Ordinal)
         {
+            ["KyfRev.Application/UseCases/ConversionLeftoverUseCases.cs"] = 1,
+            ["KyfRev.Conversion/ConversionLeftovers.cs"] = 1,
             ["KyfRev.Conversion/VaultConversion.cs"] = 3,
             ["KyfRev.Infrastructure.Vault/VaultSession.Trash.cs"] = 1,
             ["KyfRev.Infrastructure.Crypto/EncryptedStorage.cs"] = 1,
@@ -161,6 +165,7 @@ public sealed partial class ArchitectureTests
         };
         var harmless = new Dictionary<string, int>(StringComparer.Ordinal)
         {
+            ["KyfRev.Conversion/ConversionLeftovers.cs"] = 1,
             ["KyfRev.Conversion/VaultConversion.cs"] = 1,
             ["KyfRev.Conversion/VaultKeyChanges.cs"] = 1,
             ["KyfRev.Infrastructure.Vault/Files/DiskStorage.cs"] = 1,
@@ -206,6 +211,16 @@ public sealed partial class ArchitectureTests
         Assert.Contains("disk.Purge(temporary)", conversion);
         Assert.Contains("disk.Purge(_path)", conversion, "et son marqueur, juste avant de prendre le nom de la destination");
         Assert.Contains("disk.Purge(entry.FullName)", conversion, "ce que contient le dossier temporaire, son marqueur excepté, qui part en dernier");
+        var leftovers = Code("KyfRev.Conversion/ConversionLeftovers.cs");
+        var purge = leftovers[leftovers.IndexOf("public LeftoverPurge Purge(", StringComparison.Ordinal)..leftovers.IndexOf("private LeftoverPurge? EraseContents(", StringComparison.Ordinal)];
+        Assert.Contains("switch (Inspect(leftover))", purge, "un dossier resté ne s'efface que vérifié au moment d'effacer");
+        Assert.Contains("mark = HoldMark(markPath)", purge, "et son marqueur tenu pendant tout le reste");
+        var inspect = leftovers[leftovers.IndexOf("private LeftoverState? Inspect(", StringComparison.Ordinal)..leftovers.IndexOf("private static bool IsPlainFolder(", StringComparison.Ordinal)];
+        Assert.Contains("_disk.RealPath(folder), folder, StringComparison.OrdinalIgnoreCase", inspect, "le chemin noté, sans lien qui mène ailleurs");
+        Assert.Contains("VaultConversion.IsTemporaryOf(leftover.Destination, folder)", inspect, "le nom d'un dossier temporaire de la destination notée");
+        Assert.Contains("IsPlainFolder(folder)", inspect, "un dossier, et non un lien");
+        Assert.Contains("_disk.Purge(path)", leftovers);
+        Assert.Contains("leftovers.Purge(leftover, cancellation)", Code("KyfRev.Application/UseCases/ConversionLeftoverUseCases.cs"), "le retrait d'un dossier resté passe par son cas d'usage");
         var removed = Code("KyfRev.Presentation.Wpf/Pages/DataSettingsViewModel.cs");
         Assert.Contains("_annotations.Purge(passage.Id)", removed, "« Éléments supprimés » efface une annotation par son cas d'usage");
         Assert.Contains("quotes.Purge(quote.Path)", removed, "et une citation par le sien");

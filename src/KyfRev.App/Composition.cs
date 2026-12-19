@@ -71,6 +71,12 @@ internal static class Composition
         });
         services.AddSingleton<IMachinePreferencesStore>(provider => new MachinePreferencesFile(provider.GetRequiredService<VaultLocations>().LocalData));
         services.AddSingleton<MachineSettings>();
+        // Les dossiers temporaires des conversions, notés sur ce poste dès leur création, sur le fil de la conversion (rangée 61) :
+        // ce qui reste est signalé au lancement suivant.
+        services.AddSingleton<IConversionNotes>(provider => new MachineConversionNotes(provider.GetRequiredService<MachineSettings>(), clock)
+        {
+            Report = trouble => DiagnosticLog.ConversionNoteTrouble(provider.GetRequiredService<ILoggerFactory>().CreateLogger("Conversion"), trouble),
+        });
         services.AddSingleton<IFolderPicker, FolderPicker>();
         services.AddSingleton<IOnlineReader>(_ => new OnlineReader(Version));
         services.AddSingleton<IAssistantEngine>(_ => new ClaudeCode());
@@ -104,8 +110,8 @@ internal static class Composition
             provider.GetRequiredService<ILoggerFactory>(),
             Version,
             provider.GetRequiredService<EncryptedVaults>(),
-            // Chiffrer, déchiffrer : toujours vers un nouveau dossier, la source intacte.
-            new VaultConversions())));
+            // Chiffrer, déchiffrer : toujours vers un nouveau dossier, la source intacte, son dossier temporaire noté sur ce poste.
+            new VaultConversions(notes: provider.GetRequiredService<IConversionNotes>()))));
         services.AddSingleton(provider => provider.GetRequiredService<KyfRevApplication>().Vaults);
         services.AddSingleton(provider => provider.GetRequiredService<KyfRevApplication>().Reminders);
         services.AddSingleton(provider => provider.GetRequiredService<KyfRevApplication>().Sheets);
@@ -319,6 +325,12 @@ internal static class Composition
         services.AddSingleton<IOutsideFiles, OutsideFiles>();
         services.AddSingleton(provider => new OutsideFileUseCases(provider.GetRequiredService<IOutsideFiles>()));
         services.AddSingleton(provider => new OutsideFileOpener(provider.GetRequiredService<ShellViewModel>(), OutsideServices(provider)));
+        // Les dossiers de conversion restés (rangée 61) : vérifiés au lancement, retirés à la demande, vérifications refaites.
+        services.AddSingleton<IConversionLeftovers>(_ => new KyfRev.Conversion.ConversionLeftovers());
+        services.AddSingleton(provider => new ConversionLeftoverUseCases(
+            provider.GetRequiredService<IConversionNotes>(),
+            provider.GetRequiredService<IConversionLeftovers>(),
+            provider.GetRequiredService<ILoggerFactory>().CreateLogger<ConversionLeftoverUseCases>()));
         if (Environment.ProcessPath is { } executable && string.Equals(Path.GetFileName(executable), "kyfRev.exe", StringComparison.OrdinalIgnoreCase))
         {
             services.AddSingleton<IFileAssociation>(_ => MarkdownAssociation.ForCurrentUser(executable));

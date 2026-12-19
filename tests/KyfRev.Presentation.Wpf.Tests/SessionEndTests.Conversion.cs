@@ -148,6 +148,27 @@ public sealed partial class SessionEndTests
     }
 
     [STATestMethod]
+    public void The_note_of_the_folder_is_written_on_the_thread_of_the_conversion_while_the_window_waits_for_it()
+    {
+        using var scene = new ConversionScene(encrypted: true, noted: true);
+        var converting = scene.StartDecryption();
+        var temporary = scene.Conversion.Temporary!;
+        Assert.IsTrue(scene.Machine.Current.ConversionLeftovers.Contains(temporary), "noté dès sa création, avant tout fichier en clair");
+        Assert.AreEqual(0, scene.Send(QueryEndSession, 0, 0));
+
+        // La fenêtre attend la conversion sur le fil de l'interface : oublier la note ne doit rien lui demander.
+        var watch = Stopwatch.StartNew();
+        scene.Send(EndSession, 1, 0);
+
+        Assert.IsLessThan(scene.Window.ConversionPatience, watch.Elapsed, "aucun interblocage");
+        CollectionAssert.IsSubsetOf(StopRequestedThenErased, scene.Notes);
+        Assert.IsFalse(Directory.Exists(temporary));
+        Assert.IsEmpty(scene.Machine.Current.ConversionLeftovers.Items, "effacé : oublié");
+        Finish(converting);
+        Assert.AreEqual(ConversionStage.Failed, scene.Page.Stage);
+    }
+
+    [STATestMethod]
     public void A_conversion_already_giving_its_folder_its_name_finishes_and_the_journal_says_so()
     {
         using var scene = new ConversionScene(encrypted: false, OnStop.Finishes);
@@ -318,9 +339,10 @@ public sealed partial class SessionEndTests
 
     /// <summary>
     /// Une conversion qui écrit un dossier temporaire, puis attend qu'on la laisse finir ou que la fin de la session l'arrête ;
-    /// elle tourne hors du fil de l'interface, comme la vraie.
+    /// elle tourne hors du fil de l'interface, comme la vraie. Avec <paramref name="notes"/>, elle note son dossier dès sa
+    /// création, et l'oublie en rendant la main s'il est parti, comme l'adaptateur de l'application, sur son propre fil.
     /// </summary>
-    private sealed class StoppableConversion(OnStop onStop) : IVaultConversion, IDisposable
+    private sealed class StoppableConversion(OnStop onStop, IConversionNotes? notes = null) : IVaultConversion, IDisposable
     {
         public const string StoppedMessage = "Arrêtée par la fin de la session : rien n'a été écrit.";
 
@@ -347,15 +369,31 @@ public sealed partial class SessionEndTests
 
         public string FreeDestination(string parent, string name) => Path.Combine(parent, name);
 
-        public ConversionReport Encrypt(EncryptionDraft draft, string destination, IProgress<ConversionProgress>? progress = null, CancellationToken sessionEnd = default) => Run(destination, sessionEnd);
+        public ConversionReport Encrypt(EncryptionDraft draft, string destination, IProgress<ConversionProgress>? progress = null, CancellationToken sessionEnd = default) => Noted(destination, ConversionKind.Encryption, sessionEnd);
 
-        public ConversionReport Decrypt(string source, string destination, VaultSecret secret, IProgress<ConversionProgress>? progress = null, CancellationToken sessionEnd = default) => Run(destination, sessionEnd);
+        public ConversionReport Decrypt(string source, string destination, VaultSecret secret, IProgress<ConversionProgress>? progress = null, CancellationToken sessionEnd = default) => Noted(destination, ConversionKind.Decryption, sessionEnd);
 
-        private ConversionReport Run(string destination, CancellationToken sessionEnd)
+        private ConversionReport Noted(string destination, ConversionKind kind, CancellationToken sessionEnd)
+        {
+            try
+            {
+                return Run(destination, kind, sessionEnd);
+            }
+            finally
+            {
+                if (notes is not null && Temporary is { } folder && !Directory.Exists(folder))
+                {
+                    notes.Forget(folder);
+                }
+            }
+        }
+
+        private ConversionReport Run(string destination, ConversionKind kind, CancellationToken sessionEnd)
         {
             StoppedBeforeStarting = sessionEnd.IsCancellationRequested;
             Destination = destination;
             Temporary = Directory.CreateDirectory(destination + ".conversion-essai").FullName;
+            notes?.Note(Temporary, destination, kind);
             File.WriteAllText(Path.Combine(Temporary, "fiche.md"), "Une fiche en clair.");
             _started = true;
             var stop = onStop == OnStop.Ignores ? CancellationToken.None : sessionEnd;
@@ -396,9 +434,9 @@ public sealed partial class SessionEndTests
     {
         private readonly UiThread _ui = new();
 
-        public ConversionScene(bool encrypted, OnStop onStop = OnStop.Erases, TimeSpan? patience = null)
+        public ConversionScene(bool encrypted, OnStop onStop = OnStop.Erases, TimeSpan? patience = null, bool noted = false)
         {
-            Conversion = new StoppableConversion(onStop);
+            Conversion = new StoppableConversion(onStop, noted ? new MachineConversionNotes(Machine, TimeProvider.System) : null);
             Vaults = new TestVaults(AppMode.Development, conversion: Conversion);
             var vaults = Vaults.App.Vaults;
             if (encrypted)
@@ -413,6 +451,11 @@ public sealed partial class SessionEndTests
             }
             var test = new TestShell();
             Shell = test.Shell;
+            if (noted)
+            {
+                // Les réglages suivis par les vues, comme dans l'application : les prévenir depuis un autre fil serait une faute.
+                Machine.Follow(test.Appearance, Shell);
+            }
             Shell.ShowWorkspace();
             Shell.CanLock = vaults.State().Encrypted;
             var locking = new VaultLocking(Shell, vaults, Vaults.Picker, () => { });
@@ -439,6 +482,9 @@ public sealed partial class SessionEndTests
         }
 
         public StoppableConversion Conversion { get; }
+
+        /// <summary>Les réglages de ce poste, en mémoire : ce que la conversion y note.</summary>
+        public MachineSettings Machine { get; } = new(new MemoryMachinePreferences());
 
         public TestVaults Vaults { get; }
 

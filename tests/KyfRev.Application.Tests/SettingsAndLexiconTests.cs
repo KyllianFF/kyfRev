@@ -209,6 +209,7 @@ public sealed class SettingsAndLexiconTests
             AssistantEnabled = true,
             AssistantVaults = NamedValues.None.With(@"C:\Coffre", AssistantAccess.Allowed),
             SpellLanguages = SpellingLanguages.FrenchAndEnglish,
+            ConversionLeftovers = ConversionLeftovers.None.With(new ConversionLeftover(@"C:\.Coffre (en clair).conversion-abcdefgh.ijk", @"C:\Coffre (en clair)", ConversionKind.Decryption, DateTimeOffset.UnixEpoch)),
         };
         var portable = mine.Portable();
         Assert.AreEqual(new MachinePreferences { Theme = ThemePreference.Dark, SpellLanguages = SpellingLanguages.FrenchAndEnglish }, portable);
@@ -219,6 +220,7 @@ public sealed class SettingsAndLexiconTests
         Assert.AreEqual(SpellingLanguages.French, imported.SpellLanguages, "ce que le fichier dit remplace ce poste");
         Assert.AreEqual((mine.SheetPages, mine.SheetModes, mine.BackupFolders, mine.LastView, mine.FirstUse, mine.TrayTipShown), (imported.SheetPages, imported.SheetModes, imported.BackupFolders, imported.LastView, imported.FirstUse, imported.TrayTipShown));
         Assert.AreEqual((true, mine.AssistantVaults), (imported.AssistantEnabled, imported.AssistantVaults), "l'accord donné à l'assistant ne vaut que sur ce poste");
+        Assert.AreEqual(mine.ConversionLeftovers, imported.ConversionLeftovers, "les dossiers de conversion restés sont des chemins de ce poste");
     }
 
     [TestMethod]

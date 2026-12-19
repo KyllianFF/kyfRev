@@ -150,7 +150,9 @@ fichier un objet, et il pose ses propres fichiers par le disque qu'on lui donne.
 lecture seule s'y ouvrent sans rien savoir du chiffrement ; la racine de composition choisit le stockage.
 
 La règle « rien ne s'efface » tient toujours : le stockage n'efface que par `Purge`, à la demande expresse depuis la
-corbeille, et pour le dossier temporaire qu'une conversion vient de créer, et son marqueur. Le coffre chiffré y retire
+corbeille, pour le dossier temporaire qu'une conversion vient de créer, et son marqueur, et pour celui qu'une conversion
+coupée a laissé, à la demande expresse de la personne (`ConversionLeftovers`, rangée 61 : le chemin noté sur ce poste, un
+dossier et non un lien, son nom et son marqueur, vérifiés au moment d'effacer). Le coffre chiffré y retire
 l'entrée de son index, puis ses objets ; c'est le seul endroit où il efface un objet. La règle des effacements tient trois
 comptes exacts, fichier par fichier, sur le code seul (un commentaire, qui finit à toute fin de ligne, n'efface rien) : les
 effacements directs du disque, appelés ou passés comme délégués (`File.Delete`, `info.Delete`, `DeleteOnClose`) ; chaque
