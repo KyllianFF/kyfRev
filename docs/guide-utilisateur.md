@@ -372,8 +372,17 @@ Ce qui sort est en clair, même depuis un coffre chiffré, sauf le coffre comple
   verrouillage se fait comme d'habitude. Si vous fermez kyfRev pendant qu'il se verrouille, il attend la fin, sous la
   pastille : verrouillé, il se ferme ; resté ouvert, la fermeture reprend. Si le verrouillage attend une longue opération sur
   le coffre, la fenêtre « Votre texte n'est pas encore enregistré » paraît au bout de cinq secondes, sans nommer aucun texte :
-  « Revenir » garde kyfRev ouvert et le verrouillage continue, « Fermer sans enregistrer » ferme kyfRev. Quand Windows
-  s'arrête, kyfRev essaie une dernière fois, trois secondes au plus.
+  « Revenir » garde kyfRev ouvert et le verrouillage continue, « Fermer sans enregistrer » ferme kyfRev.
+- **Arrêter Windows sans rien perdre** : à l'arrêt, au redémarrage ou à la déconnexion, kyfRev enregistre d'abord ce qui
+  s'écrit, trois secondes au plus ; une fiche tenue par un autre programme est réessayée pendant ce temps. Si tout est
+  enregistré, Windows continue. Sinon, kyfRev retient Windows : son écran liste kyfRev avec la raison « Un texte n'est pas
+  enregistré. », sans titre de fiche, et la fenêtre de kyfRev revient, même cachée dans la barre d'état, avec le message
+  habituel. Si le texte s'enregistre pendant ce temps (fiche libérée, place retrouvée), ou si vous choisissez « Fermer sans
+  enregistrer », kyfRev se ferme ; il ne relance pas un arrêt que vous avez annulé sur l'écran de Windows. « Revenir »
+  garde kyfRev ouvert, et il ne retient plus Windows. Une mise à jour prévue ne s'installe pas pendant un arrêt, même quand
+  kyfRev se ferme après l'avoir retenu : elle attend la prochaine fermeture. Limite connue : si personne ne touche à
+  l'écran de Windows, Windows peut arrêter quand même au bout de quelques secondes. kyfRev fait alors un dernier essai de
+  trois secondes ; ce qui ne s'écrit pas est perdu.
 - **Les sauvegardes** se font chaque jour à l'ouverture, dans le dossier `Sauvegardes` à côté du coffre, ou dans celui choisi
   sur cet ordinateur (Paramètres › Sauvegardes et exports › « Changer… »). Elles sont gardées 14 jours, 8 semaines et
   24 mois, une durée qui se règle au même endroit : la raccourcir montre d'abord ce qui partirait, et rien ne part sans

@@ -187,6 +187,21 @@ public sealed partial class DiagnosticLog : ILoggerFactory
     [LoggerMessage(Level = LogLevel.Error, Message = "Erreur imprévue pendant la fermeture, comptée comme un texte non enregistré : {Incident}")]
     public static partial void ClosingTrouble(ILogger logger, string incident);
 
+    /// <summary>
+    /// Consigne un pas de la fin de session de Windows : la question, sa réponse, la fin du tour, le dernier essai. De quoi
+    /// retracer un arrêt retenu ; jamais le nom de ce qui n'est pas enregistré.
+    /// </summary>
+    [LoggerMessage(Level = LogLevel.Information, Message = "Fin de session de Windows : {Step}.")]
+    public static partial void SessionEnd(ILogger logger, string step);
+
+    /// <summary>Consigne que Windows a refusé la raison de l'arrêt retenu : son code d'erreur seul.</summary>
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Raison de l'arrêt de Windows refusée : erreur {Error}.")]
+    public static partial void ShutdownBlockTrouble(ILogger logger, int error);
+
+    /// <summary>Consigne l'erreur d'une étape du rangement en partant : laquelle, et le type de l'erreur, jamais son message.</summary>
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Rangement en partant, {Step} : {Type}.")]
+    public static partial void TidyTrouble(ILogger logger, string step, string type);
+
     [LoggerMessage(Level = LogLevel.Information, Message = "Démarrage de kyfRev {Version} ({Mode}), {System} {Architecture}.")]
     private static partial void LogStarted(ILogger logger, string version, string mode, string system, Architecture architecture);
 

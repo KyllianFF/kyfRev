@@ -76,8 +76,8 @@ public sealed class ClosingEngineTests
             {
                 UiThread.Until(() => loop.IsCompleted, TimeSpan.FromSeconds(20));
             }
-            // Un dernier essai borné, puis la fenêtre se ferme sans rien demander.
-            window.SessionEnds();
+            // Comme à la fin de la session : un dernier essai borné, puis la fenêtre se ferme sans rien demander.
+            window.EndSession(ending: true);
             window.Close();
         }
     }

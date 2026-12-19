@@ -346,7 +346,7 @@ public sealed class ClosingFlowTests
     }
 
     [STATestMethod]
-    public void When_windows_ends_the_session_one_last_attempt_waits_three_seconds_at_most_without_holding_windows()
+    public void When_windows_asks_the_attempt_waits_three_seconds_at_most_and_the_message_opens_only_after_the_answer()
     {
         using var scene = new Scene();
         scene.Page.Hang = new TaskCompletionSource<bool>();
@@ -356,14 +356,109 @@ public sealed class ClosingFlowTests
         Assert.IsFalse(scene.Flow.SaveBeforeSessionEnds(), "l'essai ne revient pas en trois secondes");
 
         Assert.AreEqual(TimeSpan.FromSeconds(3), scene.Time.Now - Scene.Start);
-        Assert.IsTrue(scene.Flow.MayClose, "Windows n'est pas retenu : la fenêtre se fermera");
+        Assert.IsTrue(scene.Flow.IsBusy && scene.Flow.AnswersWindows, "la fermeture reste en cours : Windows est retenu");
+        Assert.IsFalse(scene.Flow.MayClose || scene.Flow.IsDialogOpen, "rien ne s'ouvre pendant la question");
         Assert.AreEqual(1, scene.Page.Leaves);
+
+        // La réponse rendue : le message s'ouvre sur ce que l'on sait.
+        scene.Flow.ShowRefused();
+        scene.Pass(TimeSpan.Zero);
+        Assert.IsTrue(scene.Flow.IsDialogOpen);
+        Assert.IsFalse(scene.Flow.AnswersWindows);
+        Assert.AreEqual("La fiche n'a pas pu être enregistrée.", scene.Flow.DialogMessage);
 
         using var saved = new Scene();
         saved.Page.Hang = new TaskCompletionSource<bool>();
         System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () => saved.Page.Hang.SetResult(true));
         Assert.IsTrue(saved.Flow.SaveBeforeSessionEnds(), "enregistré à temps");
         Assert.AreEqual(Scene.Start, saved.Time.Now);
+        Assert.IsTrue(saved.Flow.MayClose);
+        Assert.AreEqual(0, saved.Closes, "Windows ferme la fenêtre lui-même");
+    }
+
+    [STATestMethod]
+    public void A_sheet_held_then_freed_within_three_seconds_lets_windows_end_the_session()
+    {
+        using var scene = new Scene();
+        scene.Page.Left.Add(new Unsaved(UnsavedKind.Sheet, Ospf, UnsavedCause.Held));
+        // L'autre programme rend la fiche au bout d'une seconde : l'essai suivant, une demi-seconde après le premier, passe.
+        System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () =>
+        {
+            scene.Page.Left.Clear();
+            scene.Time.Advance(TimeSpan.FromSeconds(1));
+        });
+
+        Assert.IsTrue(scene.Flow.SaveBeforeSessionEnds());
+
+        Assert.AreEqual(2, scene.Page.Leaves);
+        Assert.IsLessThan(TimeSpan.FromSeconds(3), scene.Time.Now - Scene.Start);
+        Assert.IsFalse(scene.Flow.IsDialogOpen);
+    }
+
+    [STATestMethod]
+    public void While_windows_waits_for_the_answer_nothing_opens_and_the_window_does_not_close_by_itself()
+    {
+        // Ce qui demande un choix : rien ne passera seul, la question n'attend pas ; le message s'ouvrira après la réponse.
+        using (var scene = new Scene())
+        {
+            scene.Page.Left.Add(new Unsaved(UnsavedKind.Sheet, Ospf, UnsavedCause.Conflict));
+            Assert.IsFalse(scene.Flow.SaveBeforeSessionEnds());
+            Assert.AreEqual(Scene.Start, scene.Time.Now);
+            Assert.IsFalse(scene.Flow.IsDialogOpen);
+            scene.Flow.ShowRefused();
+            scene.Pass(TimeSpan.Zero);
+            Assert.AreEqual("Choisir la version", scene.Flow.DialogReturn);
+
+            // Le message déjà ouvert : un essai de plus, qui le laisse tel quel.
+            Assert.IsFalse(scene.Flow.SaveBeforeSessionEnds());
+            Assert.AreEqual(2, scene.Page.Leaves);
+            scene.Flow.ShowRefused();
+            Assert.IsTrue(scene.Flow.IsDialogOpen);
+        }
+
+        // Laissée comme on l'a choisi pendant la question : la session peut se terminer, Windows fermera la fenêtre. Le tour fini
+        // sans que la session se termine, cette fermeture-là ne vaut plus.
+        using (var scene = new Scene())
+        {
+            scene.Page.Left.Add(new Unsaved(UnsavedKind.Sheet, Ospf, UnsavedCause.Conflict));
+            scene.Page.LetGoHang = new TaskCompletionSource<Unsaved?>();
+            scene.Flow.Request();
+            scene.Pass(TimeSpan.Zero);
+            scene.Flow.Answer(DialogChoice.Secondary);
+            scene.Pass(TimeSpan.Zero);
+            System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () => scene.Page.LetGoHang.SetResult(null));
+            Assert.IsTrue(scene.Flow.SaveBeforeSessionEnds());
+            Assert.AreEqual(0, scene.Closes);
+            scene.Flow.SessionGoesOn();
+            Assert.IsFalse(scene.Flow.MayClose || scene.Flow.AnswersWindows);
+        }
+
+        // Enregistré après une réponse négative, avant l'ouverture du message : la fenêtre se ferme à sa place.
+        using (var scene = new Scene())
+        {
+            scene.Page.Hang = new TaskCompletionSource<bool>();
+            System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () => scene.Time.Advance(TimeSpan.FromSeconds(3)));
+            Assert.IsFalse(scene.Flow.SaveBeforeSessionEnds());
+            scene.Page.Hang.SetResult(true);
+            scene.Pass(TimeSpan.Zero);
+            Assert.AreEqual(0, scene.Closes, "Windows attend encore la réponse");
+            scene.Flow.ShowRefused();
+            Assert.AreEqual(1, scene.Closes);
+            Assert.IsFalse(scene.Flow.IsDialogOpen);
+        }
+
+        // Revenu pendant la question : rien ne s'ouvre après.
+        using (var scene = new Scene())
+        {
+            scene.Page.Left.Add(new Unsaved(UnsavedKind.Sheet, Ospf, UnsavedCause.Refused));
+            scene.Flow.Request();
+            scene.Pass(TimeSpan.Zero);
+            scene.Flow.Answer(DialogChoice.None);
+            scene.Pass(TimeSpan.Zero);
+            scene.Flow.ShowRefused();
+            Assert.IsFalse(scene.Flow.IsDialogOpen || scene.Flow.IsBusy);
+            Assert.AreEqual(0, scene.Closes);
+        }
     }
 
     [STATestMethod]
@@ -509,9 +604,9 @@ public sealed class ClosingFlowTests
     }
 
     [STATestMethod]
-    public void The_end_of_the_session_stops_whatever_the_closing_was_waiting_for()
+    public void A_closing_already_under_way_when_windows_asks_goes_on_without_opening_anything()
     {
-        // Un essai qui dure : quand il revient, la fermeture qui l'attendait ne fait plus rien.
+        // Un essai qui dure : quand il revient, tout est enregistré, et c'est Windows qui ferme la fenêtre.
         using (var scene = new Scene())
         {
             scene.Page.Hang = new TaskCompletionSource<bool>();
@@ -524,16 +619,20 @@ public sealed class ClosingFlowTests
             Assert.IsFalse(scene.Flow.IsDialogOpen);
         }
 
-        // Le message attendait qu'un éditeur se cache.
+        // Le message attendait qu'un éditeur se cache : la page se cache, mais le message n'attend que la réponse à Windows.
         using (var scene = new Scene())
         {
             scene.Flow.ShowsNativeWindow = () => true;
             scene.Page.Left.Add(new Unsaved(UnsavedKind.Sheet, Ospf, UnsavedCause.Silent));
             scene.Flow.Request();
             scene.Pass(TimeSpan.FromSeconds(0.1));
+            System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () => scene.Time.Advance(TimeSpan.FromSeconds(1.1)));
             Assert.IsFalse(scene.Flow.SaveBeforeSessionEnds());
-            scene.Pass(TimeSpan.FromSeconds(1));
-            Assert.IsFalse(scene.Flow.IsDialogOpen || scene.Flow.IsPageHidden);
+            Assert.IsTrue(scene.Flow.IsPageHidden);
+            Assert.IsFalse(scene.Flow.IsDialogOpen);
+            scene.Flow.ShowRefused();
+            scene.Pass(TimeSpan.Zero);
+            Assert.IsTrue(scene.Flow.IsDialogOpen);
         }
 
         // Le message était ouvert, et kyfRev réessayait derrière une autre opération.
@@ -585,42 +684,22 @@ public sealed class ClosingFlowTests
     }
 
     [STATestMethod]
-    public void Putting_my_version_aside_that_ends_after_the_session_does_nothing_more()
+    public void When_windows_asks_my_version_that_could_not_be_put_aside_is_tried_again()
     {
-        // Le premier « Fermer » : la version se range encore quand Windows ferme la session.
-        using (var scene = new Scene())
-        {
-            scene.Page.Left.Add(new Unsaved(UnsavedKind.Sheet, Ospf, UnsavedCause.Conflict));
-            scene.Page.LetGoHang = new TaskCompletionSource<Unsaved?>();
-            scene.Flow.Request();
-            scene.Pass(TimeSpan.Zero);
-            scene.Flow.Answer(DialogChoice.Secondary);
-            scene.Pass(TimeSpan.Zero);
-            scene.Flow.SaveBeforeSessionEnds();
-            scene.Page.LetGoHang.SetResult(null);
-            scene.Pass(TimeSpan.FromSeconds(1));
-            Assert.AreEqual(0, scene.Closes);
-            Assert.IsFalse(scene.Flow.IsDialogOpen);
-        }
+        using var scene = new Scene();
+        scene.Page.Left.Add(new Unsaved(UnsavedKind.Sheet, Ospf, UnsavedCause.Conflict));
+        scene.Page.Refuse = item => new Unsaved(item.Kind, item.Name, UnsavedCause.Held);
+        scene.Flow.Request();
+        scene.Pass(TimeSpan.Zero);
+        scene.Flow.Answer(DialogChoice.Secondary);
+        scene.Pass(TimeSpan.Zero);
+        Assert.HasCount(1, scene.Page.LetGo);
 
-        // Un nouvel essai, deux secondes plus tard.
-        using (var scene = new Scene())
-        {
-            scene.Page.Left.Add(new Unsaved(UnsavedKind.Sheet, Ospf, UnsavedCause.Conflict));
-            scene.Page.Refuse = item => new Unsaved(item.Kind, item.Name, UnsavedCause.Held);
-            scene.Flow.Request();
-            scene.Pass(TimeSpan.Zero);
-            scene.Flow.Answer(DialogChoice.Secondary);
-            scene.Pass(TimeSpan.Zero);
-            scene.Page.LetGoHang = new TaskCompletionSource<Unsaved?>();
-            scene.Pass(TimeSpan.FromSeconds(2));
-            Assert.HasCount(2, scene.Page.LetGo);
-            scene.Flow.SaveBeforeSessionEnds();
-            scene.Page.LetGoHang.SetResult(null);
-            scene.Pass(TimeSpan.FromSeconds(4));
-            Assert.AreEqual(0, scene.Closes);
-            Assert.HasCount(2, scene.Page.LetGo, "plus d'essai après la fin de la session");
-        }
+        // L'autre programme a rendu la fiche : la version se range cette fois, et la session peut se terminer.
+        scene.Page.Refuse = null;
+        Assert.IsTrue(scene.Flow.SaveBeforeSessionEnds());
+        Assert.HasCount(2, scene.Page.LetGo);
+        Assert.AreEqual(0, scene.Closes, "Windows ferme la fenêtre lui-même");
     }
 
     [STATestMethod]
