@@ -273,7 +273,7 @@ public sealed partial class VaultSession
         }
         catch (Exception exception) when (exception is JsonException or ArgumentException or InvalidOperationException)
         {
-            throw VaultException.InvalidSchema($"JSON illisible ({exception.Message})");
+            throw VaultException.UnreadableSchema(exception.Message);
         }
         if (node is not JsonObject schema)
         {

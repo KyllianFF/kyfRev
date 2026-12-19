@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using KyfRev.DesignSystem.Controls;
 
 namespace KyfRev.Presentation.Wpf.Pages;
@@ -25,13 +26,19 @@ internal sealed partial class DefinitionsPage : UserControl
     /// <summary>La nouvelle définition prend au plus deux colonnes de cartes : ses champs restent lisibles d'un coup d'œil.</summary>
     private const int DraftColumns = 2;
 
+    /// <summary>La vue-modèle que la vue affichée écoute.</summary>
+    private DefinitionsPageViewModel? _followed;
+
     public DefinitionsPage()
     {
         InitializeComponent();
         SizeChanged += (_, _) => Arrange();
+        DataContextChanged += (_, _) => Follow(IsLoaded ? DataContext as DefinitionsPageViewModel : null);
+        Unloaded += (_, _) => Follow(null);
         Loaded += (_, _) =>
         {
             Arrange();
+            Follow(DataContext as DefinitionsPageViewModel);
             if (DataContext is DefinitionsPageViewModel page)
             {
                 page.LoadCommand.Execute(null);
@@ -44,6 +51,28 @@ internal sealed partial class DefinitionsPage : UserControl
     {
         get => (double)GetValue(CardWidthProperty);
         set => SetValue(CardWidthProperty, value);
+    }
+
+    /// <summary>Écoute la vue-modèle tant que la vue est affichée, et pas au-delà : elle dure plus longtemps que la vue.</summary>
+    private void Follow(DefinitionsPageViewModel? page)
+    {
+        _followed?.InputFocusAsked -= OnInputFocusAsked;
+        _followed = page;
+        _followed?.InputFocusAsked += OnInputFocusAsked;
+    }
+
+    /// <summary>Le clavier revient à la définition en cours, dans son premier champ : une carte de la liste, ou la nouvelle.</summary>
+    private void OnInputFocusAsked(object? sender, DefinitionRow? row)
+    {
+        if (row is null)
+        {
+            DraftTerm.Focus();
+        }
+        else if (List.ItemContainerGenerator.ContainerFromItem(row) is FrameworkElement card)
+        {
+            card.BringIntoView();
+            card.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+        }
     }
 
     /// <summary>Le menu d'une définition : l'ouvrir, la modifier, la mettre à la corbeille.</summary>

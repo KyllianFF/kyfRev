@@ -26,7 +26,7 @@ public sealed class OutsideFileUseCases(IOutsideFiles files)
         }
         catch (OperationException exception)
         {
-            return Outcome.Refused<T>(exception.Message);
+            return Outcome.Refused<T>(exception.Message, exception.Cause, exception.IsRule);
         }
     }
 }

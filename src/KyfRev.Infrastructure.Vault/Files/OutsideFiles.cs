@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Text;
+using KyfRev.Application;
 using KyfRev.Application.Ports;
 using KyfRev.Infrastructure.Vault.Links;
 using KyfRev.Infrastructure.Vault.Sheets;
@@ -235,8 +236,18 @@ public sealed class OutsideFiles : IOutsideFiles
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
-            throw VaultException.Io(path, exception);
+            throw Failure(path, exception);
         }
+    }
+
+    /// <summary>
+    /// L'échec sur le fichier <paramref name="path"/>. Aucun coffre n'est là pour vérifier que son dossier a disparu : c'est ici
+    /// que l'on regarde. Un réseau qui a trébuché un instant ne fait pas dire « le dossier est introuvable » s'il est là.
+    /// </summary>
+    internal static VaultException Failure(string path, Exception exception)
+    {
+        var cause = DiskRefusals.CauseOf(exception);
+        return VaultException.Io(path, exception, cause == RefusalCause.Unreachable && Directory.Exists(Path.GetDirectoryName(path)) ? RefusalCause.Refused : cause);
     }
 
     private static void Io(string path, Action action) => Io(path, () =>

@@ -84,6 +84,8 @@ public sealed class ExerciseWritingTests
 
         public Task<bool> SyncAsync() => Task.FromResult(true);
 
+        public bool IsUpToDate => true;
+
         public void ReplaceAll(string text) => Text = text;
 
         void IEditorSurface.ToggleMark(InlineMark mark)

@@ -160,9 +160,24 @@ public sealed partial class SchemasPageViewModel : ObservableObject, ILeaving, I
 
     /// <summary>
     /// Avant le verrouillage : le champ où l'on écrivait dans l'éditeur s'applique, et le schéma s'enregistre. Faux s'il n'a pas pu
-    /// l'être (refusé, modifié ailleurs, ou l'îlot n'a pas répondu) : le coffre reste alors ouvert. Vrai quand l'îlot n'est pas ouvert.
+    /// l'être (refusé, modifié ailleurs, ou l'îlot n'a pas répondu) : le coffre reste alors ouvert, et <see cref="Unsaved"/> le
+    /// nomme. Vrai quand l'îlot n'est pas ouvert.
     /// </summary>
-    public async Task<bool> LeaveAsync() => await FinishIsland().ConfigureAwait(true);
+    public async Task<bool> LeaveAsync()
+    {
+        // Retenu avant : l'îlot dont le moteur s'arrête en chemin quitte la vue, et c'est le sien qui n'est pas enregistré.
+        var island = Island;
+        var done = await FinishIsland().ConfigureAwait(true);
+        // Sans îlot pour le dire, ce qui a échoué n'a pas de nom ; il est quand même là.
+        Unsaved = done ? [] : [island?.Remaining ?? new Unsaved(UnsavedKind.Schema, string.Empty, UnsavedCause.Refused)];
+        return done;
+    }
+
+    /// <inheritdoc/>
+    public IReadOnlyList<Unsaved> Unsaved { get; private set; } = [];
+
+    /// <inheritdoc/>
+    public void ReturnTo(Unsaved item) => Island?.TakeFocus();
 
     /// <summary>Le pont vers le coffre, pour un îlot.</summary>
     internal SchemaBridge Bridge() => new(_schemas, _folders, () => PickSchemaFile(), _opener.OpenSheet, EditorClosed, CopyImage, PrintPagesAsync, IsEncrypted, () => PickConfigFile(), LinkedSheetsAsync, DossierAsync)

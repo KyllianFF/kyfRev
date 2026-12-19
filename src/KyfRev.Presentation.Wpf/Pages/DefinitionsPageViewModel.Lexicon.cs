@@ -4,6 +4,7 @@ using KyfRev.Application;
 using KyfRev.Application.Model;
 using KyfRev.Application.Text;
 using KyfRev.Application.UseCases;
+using KyfRev.Presentation.Wpf.Shell;
 using KyfRev.Rendering;
 
 namespace KyfRev.Presentation.Wpf.Pages;
@@ -45,7 +46,7 @@ public sealed partial class DefinitionsPageViewModel
     private DefinitionDraft NewDraft()
     {
         var (path, label) = SelectedFolder is { } chosen ? (chosen.Path, chosen.Label) : (string.Empty, string.Empty);
-        var draft = new DefinitionDraft(this, FindPlaces, PlacesPause, Search.Trim())
+        var draft = new DefinitionDraft(this, PlacesFinder ?? FindPlaces, PlacesPause, Search.Trim())
         {
             Folder = path,
             FolderLabel = path.Length > 0 ? label : string.Empty,
@@ -63,8 +64,8 @@ public sealed partial class DefinitionsPageViewModel
                 .Select(sheet => new LexiconSheet(sheet.Id, LexiconText.Place(sheet.Title, sheet.Folder)))]
             : [];
 
-    private LexiconInsertion? PreviewLexicon(LexiconTarget target, string term, string explanation) =>
-        _sheets?.PreviewLexicon(target, term.Length > 0 ? term : "…", explanation) is { Succeeded: true } preview ? preview.Value : null;
+    private LexiconInsertion? PreviewLexicon(LexiconTarget target, string term, string explanation, LexiconEntry? written) =>
+        _sheets?.PreviewLexicon(target, term.Length > 0 ? term : "…", explanation, written) is { Succeeded: true } preview ? preview.Value : null;
 
     /// <summary>« Écrire et définir » : le terme s'écrit dans le lexique choisi, puis la définition s'y accroche.</summary>
     internal async Task CreateInLexiconAsync(DefinitionDraft draft)
@@ -78,12 +79,15 @@ public sealed partial class DefinitionsPageViewModel
         var generation = _generation;
         draft.IsSaving = true;
         draft.Problem = null;
-        var outcome = await Task.Run(() => WriteAndDefine(sheets, target, definition)).ConfigureAwait(true);
+        var before = draft.Written;
+        var (written, outcome) = await Task.Run(() => WriteAndDefine(sheets, target, definition, before)).ConfigureAwait(true);
         if (generation != _generation)
         {
             return;
         }
         draft.IsSaving = false;
+        draft.Written = written ?? before;
+        draft.Refused = Refusal.Of(outcome);
         if (!outcome.Succeeded)
         {
             draft.Problem = outcome.Error;
@@ -99,33 +103,41 @@ public sealed partial class DefinitionsPageViewModel
         await LoadAsync().ConfigureAwait(true);
     }
 
-    /// <summary>Écrit le terme, relit la fiche, et accroche la définition au terme écrit : sur sa ligne de lexique.</summary>
-    private Outcome<(string SheetId, string Where)> WriteAndDefine(SheetUseCases sheets, LexiconTarget target, Definition definition)
+    /// <summary>Écrit le terme, puis y accroche la définition ; rend aussi la ligne écrite, si elle l'a été : refusée, la définition la retient.</summary>
+    /// <param name="sheets">Les fiches.</param>
+    /// <param name="target">Le lexique visé.</param>
+    /// <param name="definition">La définition.</param>
+    /// <param name="before">La ligne écrite par l'essai d'avant, à remplacer.</param>
+    private (LexiconEntry? Written, Outcome<(string SheetId, string Where)> Outcome) WriteAndDefine(SheetUseCases sheets, LexiconTarget target, Definition definition, LexiconEntry? before)
     {
-        var written = sheets.WriteInLexicon(target, definition.Term, definition.Explanation);
-        if (!written.Succeeded)
-        {
-            return Outcome.Refused<(string, string)>(written.Error!);
-        }
-        var opened = sheets.Open(written.Value);
+        var entry = sheets.WriteInLexicon(target, definition.Term, definition.Explanation, before);
+        return entry.Succeeded
+            ? (entry.Value.Line is null ? null : entry.Value, DefineIn(sheets, entry.Value.SheetId, definition))
+            : (null, entry.ToRefusal<(string, string)>());
+    }
+
+    /// <summary>Relit la fiche où le terme vient d'être écrit, et y accroche la définition : sur sa ligne de lexique.</summary>
+    private Outcome<(string SheetId, string Where)> DefineIn(SheetUseCases sheets, string sheetId, Definition definition)
+    {
+        var opened = sheets.Open(sheetId);
         if (!opened.Succeeded)
         {
-            return Outcome.Refused<(string, string)>(opened.Error!);
+            return opened.ToRefusal<(string, string)>();
         }
         var reading = SheetReading.Of(opened.Value, sheets);
         var taken = reading.Highlights.Select(highlight => (highlight.Start, highlight.End)).ToList();
-        var found = DefinedWords.Find(reading.Map, [new DefinedTerm(written.Value, definition.Term)], taken)
+        var found = DefinedWords.Find(reading.Map, [new DefinedTerm(sheetId, definition.Term)], taken)
             .Select(place => reading.AnchorAt(new TextPosition(place.Start, place.End)))
             .ToList();
         // Le terme peut être écrit ailleurs dans la fiche : la définition va sur sa ligne, celle que suivent « : » et l'explication.
         if ((found.FirstOrDefault(anchor => anchor.After.TrimStart().StartsWith(':')) ?? found.FirstOrDefault()) is not { } at)
         {
-            return Outcome.Refused<(string, string)>(DefinitionsText.NoPlace(definition.Term));
+            return Outcome.Refused<(string, string)>(DefinitionsText.NoPlace(definition.Term), isRule: true);
         }
-        var created = Create(new DefinitionPlace(written.Value, string.Empty, string.Empty, at), definition);
+        var created = Create(new DefinitionPlace(sheetId, string.Empty, string.Empty, at), definition);
         return created.Succeeded
-            ? Outcome.Of((written.Value, LexiconText.Place(opened.Value.Title, FolderLabelOf(opened.Value.Folder))))
-            : Outcome.Refused<(string, string)>(created.Error!);
+            ? Outcome.Of((sheetId, LexiconText.Place(opened.Value.Title, FolderLabelOf(opened.Value.Folder))))
+            : created.ToRefusal<(string, string)>();
     }
 
     private static string FolderLabelOf(string folder) => folder.Replace("/", " › ", StringComparison.Ordinal);

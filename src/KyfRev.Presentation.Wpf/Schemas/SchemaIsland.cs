@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
@@ -5,9 +6,9 @@ using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using KyfRev.DesignSystem.Tokens;
 using KyfRev.Presentation.Wpf.Editing;
+using KyfRev.Presentation.Wpf.Shell;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
 
@@ -74,13 +75,22 @@ internal sealed class SchemaIsland : UserControl, IDisposable
     private readonly Image _snapshot = new() { Visibility = Visibility.Collapsed, Stretch = Stretch.Fill };
     private readonly SchemaBridge _bridge;
     private readonly string _dataFolder;
-    private readonly Dictionary<int, TaskCompletionSource<bool>> _finishing = [];
+    private readonly Dictionary<int, TaskCompletionSource<FinishReport?>> _finishing = [];
     private int _lastFinish;
     private SchemaOpening? _toOpen;
     private Window? _window;
     private bool _ready;
     private bool _covered;
     private bool _disposed;
+
+    /// <summary>
+    /// La page n'a rien dit pendant toute l'attente de sa réponse, ni depuis : elle est sans doute figée, et ne rendrait pas non
+    /// plus son image. Son premier mot l'efface. Cela ne dispense jamais de lui redemander de finir.
+    /// </summary>
+    private bool _silent;
+
+    /// <summary>Quand la page a donné de ses nouvelles pour la dernière fois, ou reçu la réponse d'un enregistrement.</summary>
+    private long _lastNews;
 
     public SchemaIsland(SchemaBridge bridge, string dataFolder)
     {
@@ -159,6 +169,12 @@ internal sealed class SchemaIsland : UserControl, IDisposable
     /// <summary>La page a chargé son code (<see cref="IsReady"/>).</summary>
     public event EventHandler? Ready;
 
+    /// <summary>Ce qu'il peut demander à l'application, et ce qu'elle y apprend du schéma ouvert.</summary>
+    internal SchemaBridge Bridge => _bridge;
+
+    /// <summary>Le moteur, pour les essais.</summary>
+    internal WebView2 View => _view;
+
     /// <summary>L'îlot est fermé : son moteur ne sert plus.</summary>
     internal bool IsDisposed => _disposed;
 
@@ -171,8 +187,20 @@ internal sealed class SchemaIsland : UserControl, IDisposable
     /// <summary>Le fond du moteur, avant même sa première page.</summary>
     internal System.Drawing.Color Ground => _view.DefaultBackgroundColor;
 
-    /// <summary>Le temps laissé à la page pour finir ce qui est en cours ; au-delà, rien n'est tenu pour enregistré.</summary>
-    internal TimeSpan FinishPatience { get; set; } = TimeSpan.FromSeconds(10);
+    /// <summary>
+    /// Le temps laissé à la page sans nouvelle d'elle, quand elle finit ce qui est en cours ; au-delà, elle est figée, et rien
+    /// n'est tenu pour enregistré. L'enregistrement qu'elle attend de l'application n'y compte pas.
+    /// </summary>
+    internal TimeSpan FinishPatience { get; set; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>Le temps laissé en tout, même à une page qui répond : un enregistrement peut attendre un coffre occupé.</summary>
+    internal TimeSpan FinishLimit { get; set; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>La page n'a pas répondu à la dernière demande de finir, et n'a rien dit depuis.</summary>
+    internal bool IsSilent => _silent;
+
+    /// <summary>Ce qui reste à enregistrer depuis le dernier <see cref="FinishAsync"/> ; rien s'il l'est, ou si rien n'y attendait.</summary>
+    internal Unsaved? Remaining { get; private set; }
 
     /// <summary>Une couleur du thème clair, en hexadécimal.</summary>
     private static string HexOf(ColorRole role)
@@ -217,7 +245,11 @@ internal sealed class SchemaIsland : UserControl, IDisposable
         }
     }
 
-    /// <summary>Le moteur a sa propre fenêtre, au premier plan : pendant qu'un volet de l'application le recouvre, son image prend sa place.</summary>
+    /// <summary>
+    /// Le moteur a sa propre fenêtre, au premier plan : pendant qu'un volet de l'application le recouvre, son image prend sa
+    /// place. Une page figée ne la rend pas : le moteur se cache sans elle, au bout de <see cref="EnginePicture.Patience"/>, ou
+    /// tout de suite si elle n'a déjà pas répondu, pour que le volet se voie.
+    /// </summary>
     internal async Task SetCoveredAsync(bool covered)
     {
         if (covered == _covered || _disposed)
@@ -227,16 +259,14 @@ internal sealed class SchemaIsland : UserControl, IDisposable
         _covered = covered;
         if (covered)
         {
-            if (_view.CoreWebView2 is { } web)
-            {
-                using var stream = new MemoryStream();
-                await web.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, stream).ConfigureAwait(true);
-                stream.Position = 0;
-                _snapshot.Source = BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
-                _snapshot.Visibility = Visibility.Visible;
-            }
+            var picture = _silent ? null : await EnginePicture.TakeAsync(_view, EnginePicture.Patience).ConfigureAwait(true);
             if (_covered && !_disposed)
             {
+                if (picture is not null)
+                {
+                    _snapshot.Source = picture;
+                    _snapshot.Visibility = Visibility.Visible;
+                }
                 _view.Visibility = Visibility.Hidden;
             }
         }
@@ -259,31 +289,89 @@ internal sealed class SchemaIsland : UserControl, IDisposable
 
     /// <summary>
     /// Avant le verrouillage du coffre : le champ où l'on écrivait s'applique, et le schéma ouvert enregistre ce qui attendait.
-    /// Vrai si rien ne reste à enregistrer, ou si aucun schéma n'est ouvert ; faux si l'enregistrement a été refusé, s'est heurté à
-    /// une version modifiée ailleurs, ou si la page n'a pas répondu à temps.
+    /// Vrai si la page dit que rien ne reste, que rien n'a été refusé, et que plus rien ne s'écrit ; vrai aussi d'une page qui ne
+    /// répond pas sans schéma ouvert ni rien en écriture : la liste n'est qu'un formulaire, abandonné au verrouillage, et un
+    /// coffre chiffré ne reste pas ouvert pour lui. Faux si l'enregistrement a été refusé, s'est heurté à une version modifiée
+    /// ailleurs, ou si la page n'a pas répondu à temps sur un schéma ouvert : <see cref="Remaining"/> dit alors lequel. Hors de
+    /// l'écran, préparée d'avance ou laissée sans schéma ouvert, elle n'a rien à finir : elle n'est pas interrogée.
     /// </summary>
     internal async Task<bool> FinishAsync()
     {
-        if (!_ready || _disposed)
+        Remaining = null;
+        if (!_ready || _disposed || (!_bridge.HasOpenSchema && !_bridge.IsWriting && !IsLoaded))
         {
             // Une page qui n'a pas encore chargé son code n'a rien pu modifier ; un îlot fermé n'a plus rien à enregistrer.
             return true;
         }
+        _bridge.ForgetRefusal();
+        var started = Stopwatch.GetTimestamp();
+        var answer = await AnswerAsync(started).ConfigureAwait(true);
+        if (answer is { Done: true } && FinishLimit - Stopwatch.GetElapsedTime(started) is var left && left > TimeSpan.Zero)
+        {
+            // Dans la liste, la page répond sans attendre ce qu'elle vient de lancer : un nom changé s'écrit peut-être encore, et
+            // cette écriture est attendue. S'il en est encore à relire le schéma, rien ne s'écrit pour l'instant : il se perd avec
+            // le coffre fermé, comme tout formulaire, ou comme s'il était refusé.
+            await Task.WhenAny(_bridge.WhenWritten, Task.Delay(left)).ConfigureAwait(true);
+        }
+        if (answer is { Done: true } && _bridge is { LastRefusal: null, IsWriting: false }
+            || answer is null && _bridge is { HasOpenSchema: false, IsWriting: false })
+        {
+            return true;
+        }
+        var silent = answer is null && (_silent || _disposed);
+        Remaining = answer is { InConflict: true } ? new Unsaved(UnsavedKind.Schema, _bridge.OpenTitle, UnsavedCause.Conflict)
+            : _bridge.LastRefusal is { } refusal ? UnsavedCauses.Because(UnsavedKind.Schema, _bridge.OpenTitle, refusal)
+            : new Unsaved(UnsavedKind.Schema, _bridge.OpenTitle, silent ? UnsavedCause.Silent : UnsavedCause.Refused);
+        return false;
+    }
+
+    /// <summary>
+    /// Demande à la page de finir, et attend sa réponse ; rien si elle se tait <see cref="FinishPatience"/> (elle est figée), si
+    /// l'ensemble dépasse <see cref="FinishLimit"/> depuis <paramref name="started"/>, ou si l'îlot se ferme.
+    /// </summary>
+    private async Task<FinishReport?> AnswerAsync(long started)
+    {
         var request = ++_lastFinish;
-        var answered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var answered = new TaskCompletionSource<FinishReport?>(TaskCreationOptions.RunContinuationsAsynchronously);
         _finishing[request] = answered;
         Post(new JsonObject { ["kind"] = "finir", ["numero"] = request }.ToJsonString());
+        _lastNews = Stopwatch.GetTimestamp();
         try
         {
-            return await answered.Task.WaitAsync(FinishPatience).ConfigureAwait(true);
-        }
-        catch (TimeoutException)
-        {
-            return false;
+            while (true)
+            {
+                var quiet = _bridge.IsWriting ? TimeSpan.Zero : Stopwatch.GetElapsedTime(_lastNews);
+                var (patience, limit) = (FinishPatience - quiet, FinishLimit - Stopwatch.GetElapsedTime(started));
+                if (patience <= TimeSpan.Zero || limit <= TimeSpan.Zero)
+                {
+                    _silent = patience <= TimeSpan.Zero;
+                    return null;
+                }
+                if (await Task.WhenAny(answered.Task, Task.Delay(patience < limit ? patience : limit)).ConfigureAwait(true) == answered.Task)
+                {
+                    return await answered.Task.ConfigureAwait(true);
+                }
+            }
         }
         finally
         {
             _finishing.Remove(request);
+        }
+    }
+
+    /// <summary>La page vient de donner de ses nouvelles : elle n'est pas figée.</summary>
+    private void Hear()
+    {
+        _silent = false;
+        _lastNews = Stopwatch.GetTimestamp();
+    }
+
+    /// <summary>Rend le clavier à l'îlot.</summary>
+    internal void TakeFocus()
+    {
+        if (!_disposed)
+        {
+            _view.Focus();
         }
     }
 
@@ -307,7 +395,7 @@ internal sealed class SchemaIsland : UserControl, IDisposable
             // La page fermée ne répondra plus : ce qu'elle finissait n'est pas tenu pour enregistré.
             foreach (var waiting in _finishing.Values)
             {
-                waiting.TrySetResult(false);
+                waiting.TrySetResult(null);
             }
             _view.Dispose();
         }
@@ -381,6 +469,7 @@ internal sealed class SchemaIsland : UserControl, IDisposable
     private async void OnMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
     {
         var message = e.WebMessageAsJson;
+        Hear();
         if (message.Contains("\"ready\"", StringComparison.Ordinal))
         {
             _ready = true;
@@ -396,6 +485,8 @@ internal sealed class SchemaIsland : UserControl, IDisposable
             var answer = await _bridge.ReceiveAsync(message).ConfigureAwait(true);
             if (answer is not null)
             {
+                // Sa réponse lui parvient seulement maintenant : le temps que l'application a mis n'est pas le sien.
+                _lastNews = Stopwatch.GetTimestamp();
                 Post(answer);
             }
         }
@@ -412,7 +503,7 @@ internal sealed class SchemaIsland : UserControl, IDisposable
     {
         if (_finishing.Remove(report.Request, out var waiting))
         {
-            waiting.TrySetResult(report.Done);
+            waiting.TrySetResult(report);
         }
     }
 

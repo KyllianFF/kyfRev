@@ -90,7 +90,13 @@ public sealed partial class DefinitionDraft
     internal Func<IReadOnlyList<LexiconSheet>>? Sheets { get; init; }
 
     /// <summary>Ce que l'écriture donnerait ; rien : le lexique n'est pas proposé.</summary>
-    internal Func<LexiconTarget, string, string, LexiconInsertion?>? Preview { get; init; }
+    internal Func<LexiconTarget, string, string, LexiconEntry?, LexiconInsertion?>? Preview { get; init; }
+
+    /// <summary>
+    /// La ligne que cette définition a déjà écrite dans un lexique, quand elle n'a pas pu s'y accrocher : l'essai suivant la
+    /// remplace, au lieu d'écrire le terme une fois de plus. Rien tant qu'elle n'a rien écrit.
+    /// </summary>
+    internal LexiconEntry? Written { get; set; }
 
     /// <summary>Le lexique se propose : le terme n'est écrit nulle part, et la vue sait écrire.</summary>
     public bool OffersLexicon => HasNoPlace && Preview is not null;
@@ -203,9 +209,9 @@ public sealed partial class DefinitionDraft
             PreviewLines = [];
             return;
         }
-        var (term, explanation) = (Term.Trim(), Explanation.Trim());
+        var (term, explanation, written) = (Term.Trim(), Explanation.Trim(), Written);
         var folder = HasFolder ? new LexiconTarget(Folder) : null;
-        var (insertion, exists) = await Task.Run(() => (preview(target, term, explanation), folder is not null && Exists?.Invoke(folder.Folder) == true)).ConfigureAwait(true);
+        var (insertion, exists) = await Task.Run(() => (preview(target, term, explanation, written), folder is not null && Exists?.Invoke(folder.Folder) == true)).ConfigureAwait(true);
         if (request == _previewRequest)
         {
             PreviewLines = insertion?.Around ?? [];

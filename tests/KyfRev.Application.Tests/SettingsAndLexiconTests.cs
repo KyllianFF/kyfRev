@@ -83,22 +83,22 @@ public sealed class SettingsAndLexiconTests
         Assert.IsNull(sheets.LexiconOf("Biologie").Value);
         Assert.AreEqual("## Lexique\n\n- **Apoptose** : Mort.\n", sheets.PreviewLexicon(new LexiconTarget("Biologie"), "Apoptose", "Mort.").Value.Body);
 
-        var id = sheets.WriteInLexicon(new LexiconTarget("Biologie"), "Fuseau", "Fibres.").Value;
+        var id = sheets.WriteInLexicon(new LexiconTarget("Biologie"), "Fuseau", "Fibres.").Value.SheetId;
         var opened = sheets.Open(id).Value;
         Assert.AreEqual(("Lexique", "Biologie"), (opened.Title, opened.Folder));
         Assert.IsTrue(opened.Review.IsNote, "simple note : elle ne se révise pas");
         Assert.AreEqual(id, sheets.LexiconOf("Biologie").Value);
 
-        Assert.AreEqual(id, sheets.WriteInLexicon(new LexiconTarget("Biologie"), "Apoptose", "Mort.").Value, "la même fiche reçoit les suivants");
+        Assert.AreEqual(id, sheets.WriteInLexicon(new LexiconTarget("Biologie"), "Apoptose", "Mort.").Value.SheetId, "la même fiche reçoit les suivants");
         StringAssert.Contains(sheets.Open(id).Value.Body, "- **Apoptose** : Mort.\n- **Fuseau** : Fibres.", StringComparison.Ordinal);
         Assert.HasCount(4, sheets.PreviewLexicon(new LexiconTarget("Biologie"), "Cytokinèse", "Partage.").Value.Around);
 
-        var root = sheets.WriteInLexicon(new LexiconTarget(string.Empty), "Gène", "Un segment.").Value;
+        var root = sheets.WriteInLexicon(new LexiconTarget(string.Empty), "Gène", "Un segment.").Value.SheetId;
         Assert.AreNotEqual(id, root, "la racine a son propre lexique");
         Assert.AreEqual(string.Empty, sheets.Open(root).Value.Folder);
 
         var mitose = sheets.Create("Biologie", "Mitose", null).Value;
-        Assert.AreEqual(mitose, sheets.WriteInLexicon(new LexiconTarget(string.Empty, mitose), "Prophase", "Début.").Value);
+        Assert.AreEqual(mitose, sheets.WriteInLexicon(new LexiconTarget(string.Empty, mitose), "Prophase", "Début.").Value.SheetId);
         StringAssert.EndsWith(sheets.Open(mitose).Value.Body, "## Lexique\n\n- **Prophase** : Début.\n", StringComparison.Ordinal);
         Assert.IsFalse(sheets.Open(mitose).Value.Review.IsNote, "une fiche choisie garde ses révisions");
         Assert.IsFalse(sheets.WriteInLexicon(new LexiconTarget(string.Empty, "f_inconnue"), "X", "Y").Succeeded);

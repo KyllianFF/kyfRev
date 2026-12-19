@@ -178,6 +178,38 @@ public sealed class LockTests
     }
 
     [STATestMethod]
+    public void A_view_that_fails_on_an_error_keeps_the_vault_open_and_the_error_is_told_once()
+    {
+        using var ui = new UiThread();
+        using var scene = new Scene();
+        scene.OpenEncrypted(remember: false);
+        using var search = new StoppableSearch();
+        scene.Searches.Add(search);
+        scene.Drafts.Add(new FailingPage(synchronously: true));
+        scene.Shell.Navigate(new NavigationItem("vue", "Vue", "", int.MaxValue, new FailingPage(synchronously: false)));
+
+        // Une erreur que la vue n'attendait pas : rien ne dit ce qui a été enregistré.
+        Assert.IsFalse(Run(scene.Locking.LockAsync()));
+        Assert.AreEqual(scene.Vaults.Planned, scene.Vaults.App.Vaults.State().Vault, "rien ne se perd : le coffre reste ouvert");
+        Assert.AreEqual(ShellText.LockKeptOpen, scene.Shell.Notice, "et un avis le dit, comme pour tout autre échec");
+        Assert.AreEqual(1, search.Resumes);
+        Assert.HasCount(1, scene.Reported);
+        StringAssert.StartsWith(scene.Reported[0], typeof(InvalidOperationException).FullName, StringComparison.Ordinal);
+        Assert.IsFalse(scene.Reported[0].Contains(FailingPage.Secret, StringComparison.Ordinal), "jamais son message, qui peut nommer une fiche");
+
+        // Le verrouillage de lui-même réessaie sans cesse : la même erreur ne se redit pas ; celle d'une autre vue, si.
+        Assert.IsFalse(Run(scene.Locking.LockAsync()));
+        Assert.HasCount(1, scene.Reported);
+        scene.Shell.Navigate(new NavigationItem("vue2", "Vue", "", int.MaxValue, new HeldPage(saved: true)));
+        Assert.IsFalse(Run(scene.Locking.LockAsync()));
+        Assert.HasCount(2, scene.Reported);
+
+        scene.Drafts.Clear();
+        Assert.IsTrue(Run(scene.Locking.LockAsync()));
+        Assert.IsNull(scene.Vaults.App.Vaults.State().Vault);
+    }
+
+    [STATestMethod]
     public void An_auto_lock_kept_from_locking_by_an_unsaved_text_says_so_and_locks_once_it_is_saved()
     {
         using var ui = new UiThread();
@@ -503,10 +535,35 @@ public sealed class LockTests
         return task.Result;
     }
 
+    /// <summary>Une page qui s'arrête sur une erreur en finissant, tout de suite ou un peu plus tard.</summary>
+    private sealed class FailingPage(bool synchronously) : ILeaving
+    {
+        /// <summary>Ce que dit l'erreur : le titre d'une fiche, qui ne doit aller nulle part.</summary>
+        public const string Secret = "Titre d'une fiche chiffrée";
+
+        public Task<bool> LeaveAsync() => synchronously ? throw new InvalidOperationException(Secret) : FailAsync();
+
+        private static async Task<bool> FailAsync()
+        {
+            await Task.Yield();
+            throw new InvalidOperationException(Secret);
+        }
+    }
+
     /// <summary>Une page qui finit ce qu'elle a en cours quand l'essai le dit.</summary>
     private sealed class HeldPage : ILeaving
     {
         private readonly TaskCompletionSource<bool> _done = new();
+
+        public HeldPage()
+        {
+        }
+
+        /// <summary>Une page qui a déjà fini.</summary>
+        public HeldPage(bool saved)
+        {
+            _done.SetResult(saved);
+        }
 
         public Task<bool> LeaveAsync() => _done.Task;
 
@@ -565,7 +622,10 @@ public sealed class LockTests
                 },
                 () => Drafts,
                 () => Order.Add($"début : {(Shell.Current.Page is UnlockPageViewModel ? "l'écran" : "les vues")}, le coffre {(Vaults.App.Vaults.State().Vault is null ? "fermé" : "ouvert")}"),
-                () => Searches);
+                () => Searches)
+            {
+                Report = Reported.Add,
+            };
             Shell.Locking = Locking.LockAsync;
         }
 
@@ -587,6 +647,9 @@ public sealed class LockTests
 
         /// <summary>Les vues dont une recherche peut tenir le coffre.</summary>
         public List<IStopsSearch> Searches { get; } = [];
+
+        /// <summary>Ce que le verrouillage a consigné au journal.</summary>
+        public List<string> Reported { get; } = [];
 
         /// <summary>Le coffre prévu, chiffré et déverrouillé ; l'espace de travail affiché.</summary>
         public void OpenEncrypted(bool remember)
