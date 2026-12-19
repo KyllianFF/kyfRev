@@ -399,15 +399,19 @@ public sealed partial class ShellViewModel : ObservableObject, IForgetsVault, IS
         SelectedMain = null;
         SelectedSecondary = null;
         Current = new NavigationItem("conversion", EncryptionText.ConversionPage, Icons.Lock, int.MaxValue, page);
-        Conversion = page as Pages.ConversionPageViewModel;
+        _conversion = page is Pages.ConversionPageViewModel conversion ? new WeakReference<Pages.ConversionPageViewModel>(conversion) : _conversion;
         UpdateResults();
     }
 
+    /// <summary>La dernière page de conversion montrée, sans la retenir : les secrets qu'elle garde partent avec elle.</summary>
+    private WeakReference<Pages.ConversionPageViewModel>? _conversion;
+
     /// <summary>
-    /// La dernière conversion du coffre montrée ; rien avant la première. Elle tourne peut-être encore quand un fichier pris
-    /// d'ailleurs la recouvre (<see cref="ShowOutside"/>) : la fenêtre la regarde ici, pas dans la page montrée.
+    /// La dernière page de conversion montrée, tant qu'elle vit : une conversion qui tourne, ou qui se prépare, la fait vivre ;
+    /// rien sinon. Elle tourne peut-être sous un fichier pris d'ailleurs (<see cref="ShowOutside"/>) : la fenêtre la regarde ici,
+    /// pas dans la page montrée.
     /// </summary>
-    public Pages.ConversionPageViewModel? Conversion { get; private set; }
+    public Pages.ConversionPageViewModel? Conversion => _conversion is { } held && held.TryGetTarget(out var page) ? page : null;
 
     /// <summary>Montre l'accueil (<paramref name="page"/>) : aucun coffre n'est ouvert.</summary>
     public void ShowWelcome(object page)

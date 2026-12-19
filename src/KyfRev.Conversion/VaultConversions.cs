@@ -86,7 +86,7 @@ public sealed class VaultConversions(PasswordParameters? parameters = null) : IV
     }
 
     private static ConversionReport Report(ConversionResult result, string destination) =>
-        new(result.Succeeded, result.Message, destination, result.Files);
+        new(result.Succeeded, result.Message, destination, result.Files) { LeftBehind = result.LeftBehind };
 
     /// <summary>Les réglages d'une préparation : ceux donnés, avec un sel neuf ; à défaut, ceux que ce poste calibre.</summary>
     private PasswordParameters Parameters() =>

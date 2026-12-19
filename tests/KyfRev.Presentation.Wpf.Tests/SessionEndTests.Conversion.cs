@@ -29,6 +29,7 @@ public sealed partial class SessionEndTests
 
     private static readonly string[] EncryptingThenRemoved = ["posée : " + Encrypting, "retirée"];
     private static readonly string[] DecryptingThenRemoved = ["posée : " + Decrypting, "retirée"];
+    private static readonly string[] StopRequestedThenErased = ["fin de la session, arrêt de la conversion demandé", "fin de la session, conversion arrêtée, son dossier temporaire effacé"];
 
     [TestMethod]
     public void Each_conversion_gives_windows_a_reason_that_says_what_runs()
@@ -51,9 +52,10 @@ public sealed partial class SessionEndTests
 
         Assert.AreEqual(0, scene.Send(QueryEndSession, 0, 0));
 
+        Assert.AreSame(scene.Page, scene.Shell.Conversion, "la coquille suit la conversion qui tourne");
         Assert.AreEqual(Encrypting, scene.Reason, "l'écran de Windows dit ce qui tourne");
         Assert.AreEqual(WindowState.Normal, scene.Window.WindowState, "la fenêtre réduite revient");
-        Assert.AreSame(scene.Page, scene.Shell.Current.Page, "sur la page qui montre la progression");
+        Assert.AreSame(scene.Page, scene.Shell.Current.Page, "rien ne quitte la page de la conversion");
         Assert.IsFalse(scene.Window.Session.IsEnding);
         Assert.IsFalse(scene.Window.Session.WasRefused, "aucune fermeture n'attend");
         CollectionAssert.Contains(scene.Notes, "une conversion tourne, Windows est retenu");
@@ -133,7 +135,8 @@ public sealed partial class SessionEndTests
         CollectionAssert.AreEqual(Saved, scene.Ends, "puis le rangement habituel");
         Assert.AreEqual(Decrypting, whileTidying);
         Assert.IsNull(scene.Reason);
-        CollectionAssert.Contains(scene.Notes, "fin de la session, conversion arrêtée");
+        CollectionAssert.IsSubsetOf(StopRequestedThenErased, scene.Notes);
+        Assert.IsLessThan(scene.Notes.IndexOf(StopRequestedThenErased[1]), scene.Notes.IndexOf(StopRequestedThenErased[0]), "noté avant l'attente");
         Assert.IsTrue(scene.Window.Session.HasEnded);
 
         // Si Windows laissait kyfRev en vie un instant, la page dirait pourquoi rien n'a été écrit, sans rien reposer.
@@ -180,6 +183,71 @@ public sealed partial class SessionEndTests
     }
 
     [STATestMethod]
+    public void A_stopped_conversion_that_cannot_erase_its_folder_says_so_in_the_journal()
+    {
+        using var scene = new ConversionScene(encrypted: true, OnStop.LeavesFolder);
+        var converting = scene.StartDecryption();
+        Assert.AreEqual(0, scene.Send(QueryEndSession, 0, 0));
+
+        scene.Send(EndSession, 1, 0);
+
+        CollectionAssert.Contains(scene.Notes, "fin de la session, conversion arrêtée, mais son dossier temporaire n'a pas pu être effacé");
+        Assert.IsTrue(Directory.Exists(scene.Conversion.Temporary));
+        CollectionAssert.AreEqual(Saved, scene.Ends);
+        Finish(converting);
+        Assert.AreEqual(ConversionStage.Failed, scene.Page.Stage);
+    }
+
+    [STATestMethod]
+    public void A_conversion_that_breaks_while_stopping_is_told_apart_from_one_that_is_late()
+    {
+        using var scene = new ConversionScene(encrypted: false, OnStop.Throws);
+        var converting = scene.StartEncryption();
+        Assert.AreEqual(0, scene.Send(QueryEndSession, 0, 0));
+
+        scene.Send(EndSession, 1, 0);
+
+        CollectionAssert.Contains(scene.Notes, "fin de la session, la conversion s'est arrêtée sur une erreur imprévue : son dossier temporaire peut rester");
+        CollectionAssert.AreEqual(Saved, scene.Ends, "le rangement se fait quand même");
+        UiThread.Until(() => converting.IsCompleted, Slow);
+        Assert.IsTrue(converting.IsFaulted, "l'erreur remonte, comme avant");
+    }
+
+    [STATestMethod]
+    public void A_conversion_that_would_start_once_the_session_has_ended_writes_nothing()
+    {
+        using var scene = new ConversionScene(encrypted: false);
+
+        // Windows termine la session pendant que la conversion se prépare : rien ne tourne encore, et rien n'attend.
+        Assert.AreEqual(1, scene.Send(QueryEndSession, 0, (nint)Critical));
+        scene.Send(EndSession, 1, 0);
+        Finish(scene.Page.PrepareCommand.ExecuteAsync(new NewPassword(NewVaultPassword, NewVaultPassword)));
+        scene.Page.IsKeyStored = true;
+        Finish(scene.Page.EncryptCommand.ExecuteAsync(null));
+
+        Assert.IsTrue(scene.Conversion.StoppedBeforeStarting, "elle part déjà arrêtée : la vraie n'écrit alors rien");
+        Assert.AreEqual(ConversionStage.Failed, scene.Page.Stage);
+        Assert.IsFalse(Directory.Exists(scene.Conversion.Temporary));
+        Assert.IsFalse(Directory.Exists(scene.Conversion.Destination));
+    }
+
+    [STATestMethod]
+    public void The_shell_keeps_no_finished_conversion_page_alive_nor_the_secrets_it_holds()
+    {
+        using var ui = new UiThread();
+        using var vaults = new TestVaults(AppMode.Development);
+        var shell = new TestShell().Shell;
+
+        var shown = ShowThenLeave(shell, vaults);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        Assert.IsFalse(shown.TryGetTarget(out _), "la page quittée part");
+        Assert.IsNull(shell.Conversion);
+    }
+
+    [STATestMethod]
     public void A_conversion_covered_by_a_file_from_elsewhere_still_keeps_kyfRev_open_and_holds_windows_back()
     {
         using var scene = new ConversionScene(encrypted: false);
@@ -206,8 +274,20 @@ public sealed partial class SessionEndTests
         var app = vaults.App;
         var page = new ConversionPageViewModel(app.Vaults, app.Encryption, ConversionDirection.Encrypt, vaults.PathOf("Coffre"), _ => Task.FromResult(true), _ => { }, () => { }, vaults.Picker, _ => { });
 
-        Assert.IsNull(page.StopForSessionEnd(TimeSpan.FromSeconds(1)));
+        Assert.AreEqual(SessionEndStop.NothingRunning, page.StopForSessionEnd(TimeSpan.FromSeconds(1)));
         Assert.AreEqual(ConversionStage.Password, page.Stage);
+    }
+
+    /// <summary>Montre une page de conversion, puis la quitte : seule une référence faible en reste ici.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static WeakReference<ConversionPageViewModel> ShowThenLeave(ShellViewModel shell, TestVaults vaults)
+    {
+        var app = vaults.App;
+        var page = new ConversionPageViewModel(app.Vaults, app.Encryption, ConversionDirection.Renew, vaults.PathOf("Coffre"), _ => Task.FromResult(true), _ => { }, () => { }, vaults.Picker, _ => { });
+        shell.ShowConversion(page);
+        Assert.AreSame(page, shell.Conversion);
+        shell.ShowWorkspace();
+        return new WeakReference<ConversionPageViewModel>(page);
     }
 
     /// <summary>Attend la fin de <paramref name="task"/>, le fil de l'interface tournant, et fait remonter ce qu'elle a levé.</summary>
@@ -228,6 +308,12 @@ public sealed partial class SessionEndTests
 
         /// <summary>Elle ne s'arrête pas avant qu'on la laisse finir : un disque qui ne répond plus.</summary>
         Ignores,
+
+        /// <summary>Elle s'arrête, mais son dossier temporaire reste : un fichier tenu par un autre programme.</summary>
+        LeavesFolder,
+
+        /// <summary>Elle lève une erreur imprévue en s'arrêtant.</summary>
+        Throws,
     }
 
     /// <summary>
@@ -245,6 +331,9 @@ public sealed partial class SessionEndTests
         public bool Started => _started;
 
         public bool Stopped => _stopped;
+
+        /// <summary>Elle est partie avec la fin de la session déjà annoncée.</summary>
+        public bool StoppedBeforeStarting { get; private set; }
 
         public string? Temporary { get; private set; }
 
@@ -264,6 +353,7 @@ public sealed partial class SessionEndTests
 
         private ConversionReport Run(string destination, CancellationToken sessionEnd)
         {
+            StoppedBeforeStarting = sessionEnd.IsCancellationRequested;
             Destination = destination;
             Temporary = Directory.CreateDirectory(destination + ".conversion-essai").FullName;
             File.WriteAllText(Path.Combine(Temporary, "fiche.md"), "Une fiche en clair.");
@@ -275,6 +365,15 @@ public sealed partial class SessionEndTests
                 Directory.Delete(Temporary, recursive: true);
                 _stopped = true;
                 return ConversionReport.Refused(StoppedMessage, destination);
+            }
+            if (sessionEnd.IsCancellationRequested && onStop == OnStop.LeavesFolder)
+            {
+                _stopped = true;
+                return ConversionReport.Refused(StoppedMessage, destination) with { LeftBehind = true };
+            }
+            if (sessionEnd.IsCancellationRequested && onStop == OnStop.Throws)
+            {
+                throw new InvalidOperationException("imprévu");
             }
             Directory.Move(Temporary, destination);
             return new ConversionReport(true, "Fait.", destination, 1);
@@ -395,7 +494,8 @@ public sealed partial class SessionEndTests
         public void Dispose()
         {
             Conversion.Release();
-            UiThread.Until(() => !Page.IsConverting, Slow);
+            // Une conversion qui a levé reste à son étape : seule compte la fin de l'attente. Sa fenêtre part avec le fil de l'essai.
+            UiThread.Until(() => !Page.IsBusy, Slow);
             TestShell.Flush();
             if (!Closed)
             {

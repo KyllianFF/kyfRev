@@ -15,6 +15,12 @@ namespace KyfRev.Conversion;
 /// <param name="RecoveryKey">La clé de récupération d'un coffre qu'on vient de chiffrer, à montrer une seule fois.</param>
 public sealed record ConversionResult(bool Succeeded, string Message, int Files = 0, string? RecoveryKey = null)
 {
+    /// <summary>
+    /// Arrêtée par la fin de la session Windows, la conversion n'a pas pu effacer son dossier temporaire : il reste, marqué, en
+    /// clair après un déchiffrement, et le message le nomme.
+    /// </summary>
+    public bool LeftBehind { get; init; }
+
     /// <summary>Un refus : rien n'a été écrit.</summary>
     /// <param name="message">Pourquoi, à montrer tel quel.</param>
     public static ConversionResult Refused(string message) => new(false, message);
@@ -70,6 +76,13 @@ public static partial class VaultConversion
     /// écrit dans <paramref name="destination"/>. kyfRev n'arrête une conversion que pour cette raison.
     /// </summary>
     internal static string Stopped(string destination) => $"La conversion a été arrêtée par la fin de la session Windows : rien n'a été écrit dans « {destination} ».";
+
+    /// <summary>
+    /// Le refus d'une conversion arrêtée par la fin de la session : <see cref="Stopped"/>, puis ce que <see cref="Discard"/> a dit
+    /// du dossier temporaire, s'il n'a pas pu l'effacer (<see cref="ConversionResult.LeftBehind"/>).
+    /// </summary>
+    private static ConversionResult StoppedBySessionEnd(string destination, string leftover) =>
+        new(false, Stopped(destination) + leftover) { LeftBehind = leftover.Length > 0 };
 
     /// <summary>Le plus de noms qu'essaie <see cref="FreeDestination"/> : le nom voulu, puis « (2) » à « (1000) ».</summary>
     private const int MaximumDestinations = 1000;
@@ -245,7 +258,7 @@ public static partial class VaultConversion
         }
         catch (OperationCanceledException) when (sessionEnd.IsCancellationRequested)
         {
-            return ConversionResult.Refused(Stopped(destination) + Discard(temporary, destination, disk, mark));
+            return StoppedBySessionEnd(destination, Discard(temporary, destination, disk, mark));
         }
         catch (Exception exception) when (IsRefusal(exception))
         {
@@ -396,6 +409,9 @@ public static partial class VaultConversion
             }
             beforeVerifying?.Invoke(temporary);
 
+            // Arrêtée pendant le dernier fichier, la conversion n'a pas à dériver le mot de passe pour relire.
+            sessionEnd.ThrowIfCancellationRequested();
+
             // La vérification repart de l'en-tête écrit, avec le mot de passe : une erreur d'enveloppe se verrait ici.
             if (Reread(temporary, EncryptedVault.ReadHeader(temporary).Open(plan.Password), expected, folders, progress, sessionEnd) is { } mismatch)
             {
@@ -409,7 +425,7 @@ public static partial class VaultConversion
         }
         catch (OperationCanceledException) when (sessionEnd.IsCancellationRequested)
         {
-            return ConversionResult.Refused(Stopped(destination) + Discard(temporary, destination, disk, mark));
+            return StoppedBySessionEnd(destination, Discard(temporary, destination, disk, mark));
         }
         catch (Exception exception) when (IsRefusal(exception))
         {

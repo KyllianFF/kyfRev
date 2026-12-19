@@ -28,6 +28,7 @@ public sealed partial class ConversionTests
 
             Assert.IsFalse(result.Succeeded, $"{step} : {result.Message}");
             Assert.AreEqual(VaultConversion.Stopped(place.Decrypted), result.Message, step.ToString());
+            Assert.IsFalse(result.LeftBehind, step.ToString());
             Assert.AreEqual(new ConversionProgress(step, 1, progress.All[0].Total), progress.All[^1], $"{step} : arrêtée au fichier suivant");
             Assert.AreEqual(0, Leftovers(place), $"{step} : la copie en clair est effacée");
             Assert.IsFalse(Directory.Exists(place.Decrypted), step.ToString());
@@ -51,6 +52,7 @@ public sealed partial class ConversionTests
 
             Assert.IsFalse(result.Succeeded, $"{step} : {result.Message}");
             Assert.AreEqual(VaultConversion.Stopped(place.Encrypted), result.Message, step.ToString());
+            Assert.AreEqual(new ConversionProgress(step, 1, progress.All[0].Total), progress.All[^1], $"{step} : arrêtée au fichier suivant");
             Assert.AreEqual(0, Leftovers(place), step.ToString());
             Assert.IsFalse(Directory.Exists(place.Encrypted), step.ToString());
             CollectionAssert.AreEqual(before, vault.Snapshot(), $"{step} : la source n'a pas changé, pas même son verrou");
@@ -72,6 +74,40 @@ public sealed partial class ConversionTests
         Assert.AreEqual(VaultConversion.Stopped(place.Encrypted), result.Message);
         Assert.AreEqual(0, Leftovers(place));
         Assert.IsFalse(Directory.Exists(place.Encrypted), "le dossier n'a pas pris son nom");
+    }
+
+    [TestMethod]
+    public void A_stop_that_comes_while_the_mark_is_removed_lets_the_rename_finish()
+    {
+        using var vault = SmallVault();
+        using var source = new Place();
+        Assert.IsTrue(VaultConversion.Encrypt(vault.Root, source.Encrypted, Password, PasswordKeys.NewPbkdf2()).Succeeded);
+
+        foreach (var decrypting in new[] { false, true })
+        {
+            using var place = new Place();
+            using var sessionEnd = new CancellationTokenSource();
+            // La session se termine pendant que la conversion retire son marqueur, juste avant de renommer son dossier.
+            place.Disk.Failure = path =>
+            {
+                if (Path.GetFileName(path) == VaultConversion.MarkFile)
+                {
+                    sessionEnd.Cancel();
+                }
+                return null;
+            };
+            var destination = decrypting ? place.Decrypted : place.Encrypted;
+
+            var result = decrypting
+                ? VaultConversion.Decrypt(source.Encrypted, destination, Password, disk: place.Disk, sessionEnd: sessionEnd.Token)
+                : VaultConversion.Encrypt(vault.Root, destination, Password, PasswordKeys.NewPbkdf2(), disk: place.Disk, sessionEnd: sessionEnd.Token);
+
+            var what = decrypting ? "déchiffrement" : "chiffrement";
+            Assert.IsTrue(sessionEnd.IsCancellationRequested, $"{what} : la session s'est terminée");
+            Assert.IsTrue(result.Succeeded, $"{what} : {result.Message}");
+            Assert.IsTrue(Directory.Exists(destination), $"{what} : le renommage n'est jamais coupé");
+            Assert.AreEqual(0, Leftovers(place), what);
+        }
     }
 
     [TestMethod]
@@ -105,9 +141,11 @@ public sealed partial class ConversionTests
         foreach (var step in new[] { ConversionStep.Writing, ConversionStep.Verifying })
         {
             using var sessionEnd = new CancellationTokenSource();
-            var result = VaultConversion.Renew(plan, Password, isRecoveryKey: false, renewedFolder, new StopAt(sessionEnd, step, done: 1), sessionEnd: sessionEnd.Token);
+            var progress = new StopAt(sessionEnd, step, done: 1);
+            var result = VaultConversion.Renew(plan, Password, isRecoveryKey: false, renewedFolder, progress, sessionEnd: sessionEnd.Token);
 
             Assert.AreEqual(VaultConversion.Stopped(renewedFolder), result.Message, step.ToString());
+            Assert.AreEqual(new ConversionProgress(step, 1, progress.All[0].Total), progress.All[^1], $"{step} : arrêtée au fichier suivant");
             Assert.AreEqual(0, Leftovers(place), step.ToString());
             Assert.IsFalse(Directory.Exists(renewedFolder), step.ToString());
             CollectionAssert.AreEqual(before, Snapshot(place.Encrypted), $"{step} : le coffre garde ses clés");
@@ -139,6 +177,7 @@ public sealed partial class ConversionTests
 
         var left = Directory.EnumerateDirectories(place.Root).Single(folder => Path.GetFileName(folder).Contains(".conversion-", StringComparison.Ordinal));
         Assert.StartsWith(VaultConversion.Stopped(place.Encrypted), result.Message);
+        Assert.IsTrue(result.LeftBehind, "l'application le dit au journal");
         Assert.Contains(left, result.Message, "le reste est nommé");
         Assert.IsTrue(File.Exists(Path.Combine(left, VaultConversion.MarkFile)), "marqué : la conversion suivante le nommera");
     }

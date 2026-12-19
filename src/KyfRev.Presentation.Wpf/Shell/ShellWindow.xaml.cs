@@ -370,9 +370,9 @@ public sealed partial class ShellWindow : Window
 
     /// <summary>
     /// Une conversion du coffre tourne : coupée, elle laisserait son dossier temporaire, en clair après un déchiffrement. Sa raison
-    /// est posée et Windows refusé ; hors d'un tour critique, la fenêtre revient sur la page qui montre la progression, sans autre
-    /// message. Sa fin retire la raison, et kyfRev reste sur son résultat : l'arrêt est à relancer. Windows passe outre (« … quand
-    /// même ») : la fin de la session l'arrête (<see cref="StopConversion"/>).
+    /// est posée et Windows refusé ; hors d'un tour critique, la fenêtre revient, sans autre message (sa page montre la
+    /// progression, si rien ne la recouvre). Sa fin retire la raison, et kyfRev reste sur son résultat : l'arrêt est à relancer.
+    /// Windows passe outre (« … quand même ») : la fin de la session l'arrête (<see cref="StopConversion"/>).
     /// </summary>
     private void HoldFor(ConversionPageViewModel conversion, bool critical)
     {
@@ -420,14 +420,28 @@ public sealed partial class ShellWindow : Window
     /// </summary>
     private void StopConversion()
     {
-        if (_shell.Conversion is not { IsConverting: true } conversion)
+        if (_shell.Conversion is not { } conversion)
         {
             return;
         }
-        var report = conversion.StopForSessionEnd(ConversionPatience);
-        SessionNote?.Invoke(report is null ? "fin de la session, la conversion n'a pas fini à temps : son dossier temporaire reste"
-            : report.Succeeded ? "fin de la session, la conversion avait fini"
-            : "fin de la session, conversion arrêtée");
+        if (!conversion.IsConverting)
+        {
+            // Elle se prépare peut-être (le coffre se ferme pour elle) : elle ne commencera plus.
+            conversion.StopForSessionEnd(TimeSpan.Zero);
+            return;
+        }
+        // Noté avant l'attente : si Windows termine kyfRev pendant qu'il attend, le journal le dit encore.
+        SessionNote?.Invoke("fin de la session, arrêt de la conversion demandé");
+        var note = conversion.StopForSessionEnd(ConversionPatience) switch
+        {
+            SessionEndStop.Erased => "fin de la session, conversion arrêtée, son dossier temporaire effacé",
+            SessionEndStop.LeftBehind => "fin de la session, conversion arrêtée, mais son dossier temporaire n'a pas pu être effacé",
+            SessionEndStop.Finished => "fin de la session, la conversion avait fini",
+            SessionEndStop.Broke => "fin de la session, la conversion s'est arrêtée sur une erreur imprévue : son dossier temporaire peut rester",
+            SessionEndStop.NotInTime => "fin de la session, la conversion n'a pas fini à temps : son dossier temporaire reste",
+            _ => "fin de la session, la conversion était déjà finie",
+        };
+        SessionNote?.Invoke(note);
     }
 
     /// <summary>La fenêtre revient, même cachée dans la barre d'état ou réduite.</summary>

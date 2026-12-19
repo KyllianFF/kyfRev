@@ -122,6 +122,8 @@ public static partial class VaultConversion
                 renewed.Flush();
             }
             beforeVerifying?.Invoke(temporary);
+            // Arrêtée pendant le dernier fichier, la conversion n'a pas à dériver le mot de passe pour relire.
+            sessionEnd.ThrowIfCancellationRequested();
             if (Reread(temporary, EncryptedVault.ReadHeader(temporary).Open(plan.Password), expected, folders, progress, sessionEnd) is { } mismatch)
             {
                 return ConversionResult.Refused(mismatch + Discard(temporary, destination, disk, mark));
@@ -134,7 +136,7 @@ public static partial class VaultConversion
         }
         catch (OperationCanceledException) when (sessionEnd.IsCancellationRequested)
         {
-            return ConversionResult.Refused(Stopped(destination) + Discard(temporary, destination, disk, mark));
+            return StoppedBySessionEnd(destination, Discard(temporary, destination, disk, mark));
         }
         catch (Exception exception) when (IsRefusal(exception))
         {

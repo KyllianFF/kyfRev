@@ -140,6 +140,12 @@ public readonly record struct ConversionProgress(ConversionStep Step, int Done, 
 /// <param name="Files">Le nombre de fichiers convertis et vérifiés.</param>
 public sealed record ConversionReport(bool Succeeded, string Message, string Destination, int Files = 0)
 {
+    /// <summary>
+    /// Arrêtée par la fin de la session Windows, la conversion n'a pas pu effacer son dossier temporaire : il reste, en clair
+    /// après un déchiffrement, et le message le nomme.
+    /// </summary>
+    public bool LeftBehind { get; init; }
+
     /// <summary>Un refus : rien n'a été écrit dans <paramref name="destination"/>.</summary>
     public static ConversionReport Refused(string message, string destination) => new(false, message, destination);
 }
