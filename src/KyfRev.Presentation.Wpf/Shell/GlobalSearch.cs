@@ -128,8 +128,8 @@ public sealed class SearchHitOpener(IReviewOpener opener, ShellViewModel shell)
     {
         if (shell.AllNavigation.FirstOrDefault(item => item.Page is QuotesPageViewModel) is { Page: QuotesPageViewModel page } entry)
         {
-            shell.Navigate(entry);
-            page.ShowOnly(path);
+            // Une fois arrivé : l'arrivée sur la vue efface ce filtre.
+            shell.GoTo(entry, () => page.ShowOnly(path));
         }
     }
 }

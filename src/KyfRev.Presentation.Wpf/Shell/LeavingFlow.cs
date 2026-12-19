@@ -911,14 +911,17 @@ public sealed partial class LeavingFlow : ObservableObject
         Keep();
         var deferred = _deferred.ToList();
         _deferred.Clear();
+        var arrived = true;
         if (!ReferenceEquals(_shell.Current.Page, shown.View)
             && _shell.AllNavigation.Concat(_shell.HiddenNavigation).FirstOrDefault(entry => ReferenceEquals(entry.Page, shown.View)) is { } item)
         {
-            _shell.Navigate(item);
+            // Le clavier ne revient à l'élément qu'une fois sa page affichée.
+            arrived = false;
+            _shell.GoTo(item, () => arrived = true);
         }
         // La page affichée, mise en page et chargée : le clavier peut y revenir.
         await Dispatcher.Yield(DispatcherPriority.ContextIdle);
-        if (run != _run || IsBusy)
+        if (run != _run || IsBusy || !arrived)
         {
             return;
         }

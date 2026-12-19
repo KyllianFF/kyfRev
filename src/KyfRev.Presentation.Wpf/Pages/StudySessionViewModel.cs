@@ -28,15 +28,18 @@ public sealed partial class StudySessionViewModel : ObservableObject, ILeaving
     private readonly Func<SessionItem, bool, object> _page;
     private readonly Action _leave;
     private readonly Action _toggleFullScreen;
+    private readonly Action<Action> _depart;
     private StudySession _session;
     private DateTimeOffset _since;
     private ReviewBarViewModel? _bar;
 
     /// <summary>
     /// La séance <paramref name="session"/> ; <paramref name="page"/> ouvre la page d'un élément,
-    /// <paramref name="leave"/> ramène à la vue d'où la séance a été lancée.
+    /// <paramref name="leave"/> ramène à la vue d'où la séance a été lancée. Passer d'un élément à l'autre quitte sa page par
+    /// <paramref name="depart"/>, qui change la page quand on peut la quitter (<see cref="ShellViewModel.Depart"/>) ; rien : tout
+    /// de suite.
     /// </summary>
-    public StudySessionViewModel(StudySession session, IStudySessionStore store, TimeProvider time, Func<SessionItem, bool, object> page, Action leave, Action toggleFullScreen)
+    public StudySessionViewModel(StudySession session, IStudySessionStore store, TimeProvider time, Func<SessionItem, bool, object> page, Action leave, Action toggleFullScreen, Action<Action>? depart = null)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(store);
@@ -50,11 +53,21 @@ public sealed partial class StudySessionViewModel : ObservableObject, ILeaving
         _page = page;
         _leave = leave;
         _toggleFullScreen = toggleFullScreen;
+        _depart = depart ?? (arrive => arrive());
         _since = time.GetUtcNow();
         Summary = string.Empty;
         Duration = string.Empty;
         RelearnSummary = string.Empty;
-        // Une séance reprise à sa fin : ses oublis à revoir, ou le bilan.
+    }
+
+    /// <summary>
+    /// La séance commence, une fois sa vue affichée : le premier élément, ou, pour une séance reprise à sa fin, ses oublis à
+    /// revoir ou le bilan ; la séance est gardée dès lors. Rien ne se garde d'une séance qui ne s'affiche pas : celle d'avant
+    /// reste à reprendre.
+    /// </summary>
+    public void Begin()
+    {
+        _since = _time.GetUtcNow();
         if (_session.Position < Total)
         {
             ShowCurrent();
@@ -127,11 +140,11 @@ public sealed partial class StudySessionViewModel : ObservableObject, ILeaving
 
     /// <summary>« Je l'ai retrouvé » : l'oubli ne revient plus ; le calendrier ne change pas.</summary>
     [RelayCommand(CanExecute = nameof(IsRelearning))]
-    private void Found() => AfterRelearn(found: true, again: false);
+    private void Found() => _depart(() => AfterRelearn(found: true, again: false));
 
     /// <summary>« Encore à revoir » : l'oubli revient une fois de plus, s'il le peut encore ; le calendrier ne change pas.</summary>
     [RelayCommand(CanExecute = nameof(IsRelearning))]
-    private void Again() => AfterRelearn(found: false, again: true);
+    private void Again() => _depart(() => AfterRelearn(found: false, again: true));
 
     /// <summary>Le second passage est fait : l'oubli suivant, ou le bilan.</summary>
     private void AfterRelearn(bool found, bool again)
@@ -335,44 +348,50 @@ public sealed partial class StudySessionViewModel : ObservableObject, ILeaving
 
     /// <summary>
     /// Élément suivant (ou passer celui-ci) ; après le dernier, les oublis à revoir, puis le bilan. En fin de séance, l'oubli
-    /// en cours est laissé, sans revenir.
+    /// en cours est laissé, sans revenir. Rien ne compte tant que la page de l'élément n'est pas quittée.
     /// </summary>
     [RelayCommand(CanExecute = nameof(IsRunning))]
     private void Next()
     {
-        StopAdvance();
-        if (IsRelearning)
+        _depart(() =>
         {
-            AfterRelearn(found: false, again: false);
-            return;
-        }
-        Record();
-        _session = _session with { Position = _session.Position + 1 };
-        if (_session.Position < Total)
-        {
-            ShowCurrent();
-        }
-        else if (!_session.ToRelearn.IsDefaultOrEmpty)
-        {
-            ShowRelearn();
-        }
-        else
-        {
-            Finish();
-        }
+            StopAdvance();
+            if (IsRelearning)
+            {
+                AfterRelearn(found: false, again: false);
+                return;
+            }
+            Record();
+            _session = _session with { Position = _session.Position + 1 };
+            if (_session.Position < Total)
+            {
+                ShowCurrent();
+            }
+            else if (!_session.ToRelearn.IsDefaultOrEmpty)
+            {
+                ShowRelearn();
+            }
+            else
+            {
+                Finish();
+            }
+        });
     }
 
-    /// <summary>Termine la séance tout de suite ; ce qui n'a pas été vu reste à faire.</summary>
+    /// <summary>Termine la séance tout de suite ; ce qui n'a pas été vu reste à faire. Rien ne compte tant que la page de l'élément n'est pas quittée.</summary>
     [RelayCommand(CanExecute = nameof(IsRunning))]
     private void End()
     {
-        StopAdvance();
-        if (HasActed && !IsRelearning)
+        _depart(() =>
         {
-            Record();
-            _session = _session with { Position = _session.Position + 1 };
-        }
-        Finish();
+            StopAdvance();
+            if (HasActed && !IsRelearning)
+            {
+                Record();
+                _session = _session with { Position = _session.Position + 1 };
+            }
+            Finish();
+        });
     }
 
     /// <summary>Revient à la vue d'où la séance a été lancée.</summary>

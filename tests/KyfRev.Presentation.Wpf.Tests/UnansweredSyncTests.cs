@@ -101,17 +101,25 @@ public sealed class UnansweredSyncTests
         /// <summary>Le champ envoie son texte de lui-même, sans qu'on le lui demande.</summary>
         public void Give() => Text = Written;
 
+        /// <summary>Sa réponse n'arrive qu'avec <see cref="OnItsWay"/> : d'ici là, l'application ne connaît que son texte d'avant.</summary>
+        public bool AnswersLate { get; set; }
+
         public async Task<bool> SyncAsync()
         {
             Asked++;
             var answers = Answers;
-            if (answers)
+            var written = Written;
+            if (answers && !AnswersLate)
             {
-                Text = Written;
+                Text = written;
             }
             if (OnItsWay is { } way)
             {
                 await way.Task.ConfigureAwait(true);
+            }
+            if (answers && AnswersLate)
+            {
+                Text = written;
             }
             return answers;
         }
@@ -276,6 +284,39 @@ public sealed class UnansweredSyncTests
         Assert.IsTrue(Wait(editor.FinishAsync()));
         Assert.AreEqual(surface.Written, OnDisk(vault));
         Assert.AreEqual(SaveState.Saved, editor.State);
+    }
+
+    /// <summary>
+    /// L'enregistrement du départ attend encore la réponse du texte mis en forme quand on revient sur la fiche, dans un nouveau
+    /// champ : c'est le texte de celui à qui il a été demandé qui s'enregistre, avec ses derniers mots, et non celui du nouveau
+    /// champ, qui ne les a pas.
+    /// </summary>
+    [STATestMethod]
+    public void The_departure_save_keeps_the_answer_of_the_field_it_asked_even_after_coming_back()
+    {
+        using var ui = new UiThread();
+        using var vault = new ReadingVault(Body, passage: false);
+        var environment = new EditorEnvironment(new FakeSpelling(), FakeEnvironment.WebData, StartsInMarkdown: false);
+        var editor = new SheetEditorViewModel(vault.App.Sheets.Open(vault.SheetId).Value, vault.App.Editing, vault.App.Sheets, environment) { SaveDelay = TimeSpan.FromHours(1) };
+        var source = new SlowSurface();
+        var visual = new SlowSurface();
+        editor.Attach(source, () => visual);
+        Assert.AreSame(visual, editor.Surface);
+        visual.Type("Derniers mots.\n");
+        var way = new TaskCompletionSource();
+        visual.OnItsWay = way;
+        visual.AnswersLate = true;
+
+        // La fiche est quittée : son texte est demandé, puis elle revient avant la réponse, dans un nouveau texte mis en forme.
+        var saving = editor.SaveAsync();
+        editor.Release();
+        var again = new SlowSurface();
+        editor.Attach(source, () => again);
+        Assert.AreSame(again, editor.Surface);
+        way.SetResult();
+        UiThread.Until(() => saving.IsCompleted);
+
+        Assert.AreEqual(Body + "Derniers mots.\n", OnDisk(vault));
     }
 
     [STATestMethod]

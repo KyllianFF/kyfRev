@@ -570,6 +570,7 @@ public sealed class LockTests
         var saves = sessions.Saves;
         var session = new StudySession(scene.Vaults.Planned, new DateOnly(2026, 11, 7), [new SessionItem(ItemKind.Sheet, "a", "a"), new SessionItem(ItemKind.Sheet, "b", "b")], 0, 0, 0, 0, TimeSpan.Zero, true);
         var study = new StudySessionViewModel(session, sessions, TimeProvider.System, (_, _) => new HeldPage(), () => { }, () => { });
+        study.Begin();
         scene.Shell.Navigate(new NavigationItem("seance", "Séance", "", int.MaxValue, study));
 
         var locking = scene.Locking.LockAsync();
@@ -582,6 +583,7 @@ public sealed class LockTests
 
         // Ce qui s'écrit sur l'élément en cours n'a pas pu être enregistré : la séance reste ouverte, et n'est pas gardée.
         var other = new StudySessionViewModel(session, sessions, TimeProvider.System, (_, _) => new HeldPage(), () => { }, () => { });
+        other.Begin();
         var before = sessions.Saves;
         var leaving = other.LeaveAsync();
         ((HeldPage)other.Current!).Finish(false);

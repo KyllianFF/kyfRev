@@ -1391,10 +1391,10 @@ internal sealed class ReadingVault : IDisposable
 
     public FakeSpelling Spelling { get; } = new();
 
-    public SheetPageViewModel Page(bool markdown = true, bool revising = false, Func<bool>? activeRecall = null, ISpeech? speech = null, INetworkSchemas? schemas = null, bool words = false, SheetSharingViewModel? sharing = null, Func<ReadingColumn>? column = null, SheetActionsViewModel? actions = null, string? sheet = null, PageSetupViewModel? pageSetup = null, Func<Func<SheetPageViewModel?>, AssistantSheetViewModel?>? assistant = null)
+    public SheetPageViewModel Page(bool markdown = true, bool revising = false, Func<bool>? activeRecall = null, ISpeech? speech = null, INetworkSchemas? schemas = null, bool words = false, SheetSharingViewModel? sharing = null, Func<ReadingColumn>? column = null, SheetActionsViewModel? actions = null, string? sheet = null, PageSetupViewModel? pageSetup = null, Func<Func<SheetPageViewModel?>, AssistantSheetViewModel?>? assistant = null, PrintViewModel? print = null)
     {
         SheetPageViewModel? created = null;
-        created = new(App.Sheets, App.Annotations, Bar, sheet ?? SheetId, () => Backs++, OpenedSheets.Add, Links, sheet => new SheetEditorViewModel(sheet, App.Editing, App.Sheets, new EditorEnvironment(Spelling, FakeEnvironment.WebData, markdown, () => schemas)), revising, activeRecall) { ReadAloud = speech is null ? null : new ReadAloudViewModel(speech), MarksDefinedWords = words, OpenPassage = (sheet, passage) => OpenedPassages.Add((sheet, passage)), Sharing = sharing, Column = column, SheetActions = actions, PageSetup = pageSetup, Assistant = assistant?.Invoke(() => created) };
+        created = new(App.Sheets, App.Annotations, Bar, sheet ?? SheetId, () => Backs++, OpenedSheets.Add, Links, sheet => new SheetEditorViewModel(sheet, App.Editing, App.Sheets, new EditorEnvironment(Spelling, FakeEnvironment.WebData, markdown, () => schemas)), revising, activeRecall) { ReadAloud = speech is null ? null : new ReadAloudViewModel(speech), MarksDefinedWords = words, OpenPassage = (sheet, passage) => OpenedPassages.Add((sheet, passage)), Sharing = sharing, Column = column, SheetActions = actions, PageSetup = pageSetup, Assistant = assistant?.Invoke(() => created), Print = print };
         return created;
     }
 
