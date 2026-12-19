@@ -224,11 +224,14 @@ public sealed class UnsavedSchemaTests
             Assert.IsTrue(Island.Bridge.HasOpenSchema);
         }
 
-        /// <summary>Ce que la page demande d'elle-même : ici, d'enregistrer un schéma depuis la liste.</summary>
-        public void SaveFromTheList(string id, string title)
+        /// <summary>
+        /// Ce que la page demande d'elle-même : ici, d'enregistrer depuis la liste un schéma qu'elle a déjà relu. La lecture se fait
+        /// avant, comme dans la liste : faite pendant que le coffre est occupé, elle attendrait qu'il se libère, et l'écriture
+        /// ne trouverait plus rien à attendre.
+        /// </summary>
+        public void SaveFromTheList(SchemaDocument read, string title)
         {
-            var read = Schemas.Read(id).Value;
-            var call = new JsonObject { ["kind"] = "call", ["id"] = 9001, ["method"] = "enregistrerSchema", ["args"] = new JsonArray(id, SchemaText(id, title), read.Fingerprint) };
+            var call = new JsonObject { ["kind"] = "call", ["id"] = 9001, ["method"] = "enregistrerSchema", ["args"] = new JsonArray(read.Id, SchemaText(read.Id, title), read.Fingerprint) };
             Script($"chrome.webview.postMessage({call.ToJsonString()})");
         }
 
@@ -349,30 +352,34 @@ public sealed class UnsavedSchemaTests
 
         // La page dit avoir fini, et un nom changé dans la liste s'écrit encore : le coffre est occupé.
         Task<bool> leaving;
+        var read = scene.Schemas.Read(scene.Site).Value;
         using (scene.Busy())
         {
-            scene.SaveFromTheList(scene.Site, "Réseau du site, v2");
+            scene.SaveFromTheList(read, "Réseau du site, v2");
             UiThread.Until(() => scene.Island.Bridge.IsWriting);
             leaving = scene.Model.LeaveAsync();
             scene.Script("1");
+            Assert.IsTrue(scene.Island.Bridge.IsWriting, "le coffre occupé retient l'écriture");
             Assert.IsFalse(leaving.IsCompleted, "rien n'est fini tant qu'il s'écrit");
         }
         Assert.IsTrue(Wait(leaving));
         StringAssert.Contains(scene.Schemas.Read(scene.Site).Value.Text, "Réseau du site, v2", StringComparison.Ordinal);
 
         // Refusé, il est abandonné, comme tout formulaire : la liste ne garde pas le coffre ouvert.
+        read = scene.Schemas.Read(scene.Site).Value;
         using (Hold(scene.FileOf(scene.Site)))
         {
             Task<bool> refused;
             using (scene.Busy())
             {
-                scene.SaveFromTheList(scene.Site, "Réseau du site, v3");
+                scene.SaveFromTheList(read, "Réseau du site, v3");
                 UiThread.Until(() => scene.Island.Bridge.IsWriting);
                 refused = scene.Model.LeaveAsync();
             }
             Assert.IsTrue(Wait(refused));
             Assert.IsEmpty(scene.Model.Unsaved);
         }
+        StringAssert.Contains(scene.Schemas.Read(scene.Site).Value.Text, "Réseau du site, v2", StringComparison.Ordinal, "refusé, rien n'en est écrit");
 
         // Et si elle dit elle-même qu'il reste quelque chose, c'est un échec, même sans schéma ouvert. Sa réponse à la troisième
         // demande arrive ici avant celle qu'elle enverra d'elle-même, qui n'est plus attendue.
