@@ -22,12 +22,16 @@ namespace KyfRev.Conversion;
 /// renomment. Il tient ensuite le marqueur pendant tout le reste.
 /// </para>
 /// <para>
-/// Il descend alors dossier par dossier, chacun tenu et vérifié de même pendant qu'on efface ce qu'il contient : les fichiers
-/// et les liens d'abord, chacun par un effacement qui ne suit jamais un lien (une jonction, même cassée, est retirée comme
-/// lien, jamais sa cible), puis ses dossiers, par la même descente. Chaque dossier, relâché, s'efface sans récursion : une
-/// jonction posée à sa place entre-temps n'est retirée que comme lien, et un dossier qui n'est pas vide refuse. Le marqueur
-/// part en dernier, puis le dossier. Le retrait s'arrête au premier élément qui ne s'efface pas, et le nomme par son chemin
-/// dans le dossier ; jamais un message d'exception, qui dirait le chemin complet en anglais.
+/// Il descend alors dossier par dossier sans jamais rebâtir un chemin : chaque dossier se liste par son handle, et chaque
+/// élément s'ouvre par son nom relativement à ce handle, sans suivre un lien, puis s'efface par le sien. Un chemin rebâti
+/// pourrait mener ailleurs : Windows retire d'un chemin le point final d'un nom (« d. » y devient « d », peut-être une
+/// jonction voisine), et un dossier tenu, une fois vide, peut devenir sur place un point de montage. Les fichiers et les liens
+/// partent d'abord (une jonction, même cassée, est retirée comme lien, jamais sa cible), puis les dossiers, chacun tenu
+/// pendant qu'on le vide. Chaque dossier, relâché, s'efface sans récursion, rouvert par le handle de son parent : un lien
+/// posé à sa place entre-temps n'est retiré que comme lien, et un dossier qui n'est pas vide refuse. Le marqueur part en
+/// dernier, puis le dossier, par le handle qui le tient depuis sa vérification. Le retrait s'arrête au premier élément qui ne
+/// s'efface pas, et le nomme par son chemin dans le dossier ; jamais un message d'exception, qui dirait le chemin complet en
+/// anglais.
 /// </para>
 /// </remarks>
 /// <param name="disk">
@@ -111,27 +115,24 @@ public sealed class ConversionLeftovers(VaultStorage? disk = null) : IConversion
             LeftoverState.Gone => new LeftoverPurge(LeftoverOutcome.Gone),
             LeftoverState.Changed => new LeftoverPurge(LeftoverOutcome.Changed),
             LeftoverState.Unreachable => new LeftoverPurge(LeftoverOutcome.Refused, leftover.Name, SystemMessage(ErrorPathNotFound)),
+            // Chaque dossier est tenu par son handle pendant qu'on le vide, ce que seul Windows permet ici : ailleurs, rien ne s'efface.
+            _ when !OperatingSystem.IsWindows() => new LeftoverPurge(LeftoverOutcome.Refused, leftover.Name, SystemMessage(ErrorNotSupported)),
             _ => Remove(leftover, cancellation),
         };
     }
 
     /// <summary>
     /// Retire le dossier, ses vérifications de chemin faites : il le tient et le vérifie par son handle, tient son marqueur,
-    /// s'assure qu'aucun coffre n'y est ouvert, puis efface ce qu'il contient, son marqueur, et lui.
+    /// s'assure qu'aucun coffre n'y est ouvert, puis efface ce qu'il contient, son marqueur, et lui, tout par ce handle.
     /// </summary>
+    [SupportedOSPlatform("windows")]
     private LeftoverPurge Remove(ConversionLeftover leftover, CancellationToken cancellation)
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            // Chaque dossier est tenu par son handle pendant qu'on le vide, ce que seul Windows permet ici : ailleurs, rien ne s'efface.
-            return new LeftoverPurge(LeftoverOutcome.Refused, leftover.Name, SystemMessage(ErrorNotSupported));
-        }
         SafeFileHandle? folder = null;
         FileStream? mark = null;
         try
         {
-            string real;
-            List<FileSystemInfo> children;
+            List<HeldFolders.HeldEntry> children;
             try
             {
                 folder = HeldFolders.Open(leftover.Folder);
@@ -141,8 +142,7 @@ public sealed class ConversionLeftovers(VaultStorage? disk = null) : IConversion
                 {
                     return new LeftoverPurge(LeftoverOutcome.Changed);
                 }
-                real = held;
-                children = Children(leftover.Folder);
+                children = HeldFolders.List(folder);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
@@ -163,20 +163,20 @@ public sealed class ConversionLeftovers(VaultStorage? disk = null) : IConversion
                 return new LeftoverPurge(LeftoverOutcome.Held, OpenVaultLock);
             }
             var contents = children.Where(child => !string.Equals(child.Name, VaultConversion.MarkFile, StringComparison.OrdinalIgnoreCase));
-            if (EraseChildren(leftover.Folder, real, string.Empty, contents, cancellation) is { } unfinished)
+            if (EraseChildren(folder, leftover.Folder, string.Empty, contents, cancellation) is { } unfinished)
             {
                 return unfinished;
             }
             // Le marqueur part en dernier, relâché juste avant : jusque-là, aucune conversion ne pouvait le reprendre.
             mark?.Dispose();
             mark = null;
-            if (Erase(MarkOf(leftover), VaultConversion.MarkFile, isFolder: false, cancellation) is { } markFailure)
+            if (EraseIn(folder, VaultConversion.MarkFile, leftover.Folder, string.Empty, cancellation) is { } markFailure)
             {
                 return markFailure;
             }
-            folder.Dispose();
-            folder = null;
-            return Erase(leftover.Folder, leftover.Name, isFolder: true, cancellation) ?? new LeftoverPurge(LeftoverOutcome.Done);
+            // Le dossier enfin, par le handle qui le tient depuis sa vérification.
+            var root = folder;
+            return Erase(leftover.Folder, leftover.Name, () => HeldFolders.Erase(root), cancellation) ?? new LeftoverPurge(LeftoverOutcome.Done);
         }
         finally
         {
@@ -190,21 +190,19 @@ public sealed class ConversionLeftovers(VaultStorage? disk = null) : IConversion
     /// d'abord, puis les dossiers, chacun par sa propre descente. Rien si tout est effacé ; sinon le premier échec, ou l'arrêt
     /// demandé entre deux éléments.
     /// </summary>
-    /// <param name="folder">Le dossier, par le chemin qui y mène tant qu'il est tenu.</param>
-    /// <param name="real">Son chemin réel, lu par son handle : celui où chaque dossier qu'il contient doit être.</param>
+    /// <param name="folder">Le dossier, tenu : chaque élément s'ouvre par son nom, relativement à ce handle.</param>
+    /// <param name="path">Son chemin, que seul <see cref="BeforeErasing"/> reçoit : rien ne s'ouvre ni ne s'efface par lui.</param>
     /// <param name="relative">Son chemin dans le dossier resté ; vide pour le dossier resté lui-même.</param>
-    /// <param name="children">Ce qu'il contient, lu pendant qu'il est tenu.</param>
+    /// <param name="children">Ce qu'il contient, lu par son handle.</param>
     /// <param name="cancellation">L'arrêt demandé.</param>
     [SupportedOSPlatform("windows")]
-    private LeftoverPurge? EraseChildren(string folder, string real, string relative, IEnumerable<FileSystemInfo> children, CancellationToken cancellation)
+    private LeftoverPurge? EraseChildren(SafeFileHandle folder, string path, string relative, IEnumerable<HeldFolders.HeldEntry> children, CancellationToken cancellation)
     {
         foreach (var child in children.OrderBy(child => IsPlainFolder(child.Attributes) ? 1 : 0))
         {
-            var path = Path.Combine(folder, child.Name);
-            var item = Path.Join(relative, child.Name);
             var failure = child.Attributes.HasFlag(FileAttributes.Directory)
-                ? EraseFolder(path, Path.Join(real, child.Name), item, cancellation)
-                : Erase(path, item, isFolder: false, cancellation);
+                ? EraseFolder(folder, child.Name, path, relative, cancellation)
+                : EraseIn(folder, child.Name, path, relative, cancellation);
             if (failure is not null)
             {
                 return failure;
@@ -214,30 +212,31 @@ public sealed class ConversionLeftovers(VaultStorage? disk = null) : IConversion
     }
 
     /// <summary>
-    /// Efface un dossier du dossier resté : tenu par son handle et vérifié (un dossier, et non un lien, à l'endroit attendu),
-    /// il est vidé ; un lien, ou un dossier qui n'est plus où il était, ne l'est pas. Puis, relâché, il s'efface sans récursion.
-    /// Rien s'il est parti entre-temps.
+    /// Efface le dossier <paramref name="name"/> du dossier tenu <paramref name="parent"/> : ouvert par ce handle, sans suivre
+    /// un lien, et tenu, il est vidé si c'est un dossier ; un lien ne l'est pas. Puis, relâché, il s'efface sans récursion, de
+    /// nouveau ouvert par le handle du parent : un lien posé à sa place entre-temps n'est retiré que comme lien, et un dossier
+    /// qui n'est pas vide refuse. Rien s'il est parti entre-temps.
     /// </summary>
     [SupportedOSPlatform("windows")]
-    private LeftoverPurge? EraseFolder(string path, string expected, string item, CancellationToken cancellation)
+    private LeftoverPurge? EraseFolder(SafeFileHandle parent, string name, string parentPath, string parentRelative, CancellationToken cancellation)
     {
         SafeFileHandle? held = null;
         try
         {
-            (string Real, List<FileSystemInfo> Children)? contents = null;
+            List<HeldFolders.HeldEntry>? contents = null;
             try
             {
-                held = HeldFolders.Open(path);
-                if (HeldFolders.FolderPath(held) is { } real && HeldFolders.Same(real, expected))
+                held = HeldFolders.OpenIn(parent, name, toList: true);
+                if (HeldFolders.IsFolder(held))
                 {
-                    contents = (real, Children(path));
+                    contents = HeldFolders.List(held);
                 }
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                return Win32Code(exception) is ErrorFileNotFound or ErrorPathNotFound ? null : Failure(item, exception);
+                return Win32Code(exception) is ErrorFileNotFound or ErrorPathNotFound ? null : Failure(Path.Join(parentRelative, name), exception);
             }
-            if (contents is { } found && EraseChildren(path, found.Real, item, found.Children, cancellation) is { } failure)
+            if (contents is not null && EraseChildren(held, Path.Combine(parentPath, name), Path.Join(parentRelative, name), contents, cancellation) is { } failure)
             {
                 return failure;
             }
@@ -246,12 +245,20 @@ public sealed class ConversionLeftovers(VaultStorage? disk = null) : IConversion
         {
             held?.Dispose();
         }
-        return Erase(path, item, isFolder: true, cancellation);
+        return EraseIn(parent, name, parentPath, parentRelative, cancellation);
     }
 
-    /// <summary>Ce que contient un dossier, sans y descendre, cachés compris, avec ce que chaque élément est.</summary>
-    private static List<FileSystemInfo> Children(string folder) =>
-        [.. new DirectoryInfo(folder).EnumerateFileSystemInfos("*", new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = false })];
+    /// <summary>
+    /// Efface l'élément <paramref name="name"/> du dossier tenu <paramref name="parent"/> : ouvert par ce handle sans suivre un
+    /// lien, il s'efface par le sien, fichier, lien tel quel (jamais sa cible) ou dossier vide.
+    /// </summary>
+    [SupportedOSPlatform("windows")]
+    private LeftoverPurge? EraseIn(SafeFileHandle parent, string name, string parentPath, string parentRelative, CancellationToken cancellation) =>
+        Erase(Path.Combine(parentPath, name), Path.Join(parentRelative, name), () =>
+        {
+            using var item = HeldFolders.OpenIn(parent, name, toList: false);
+            HeldFolders.Erase(item);
+        }, cancellation);
 
     /// <summary>Un dossier qui n'est pas un point d'analyse : il passe après les fichiers et les liens.</summary>
     private static bool IsPlainFolder(FileAttributes attributes) =>
@@ -308,10 +315,14 @@ public sealed class ConversionLeftovers(VaultStorage? disk = null) : IConversion
     }
 
     /// <summary>
-    /// Efface un élément, l'arrêt demandé vérifié juste avant : un fichier, ou un dossier vide, sans jamais suivre un lien (un
-    /// lien s'efface lui-même). Rien s'il est parti ; sinon l'échec, qui le nomme par son chemin dans le dossier.
+    /// Efface un élément par <paramref name="erase"/>, l'arrêt demandé vérifié juste avant. Rien s'il est parti ; sinon
+    /// l'échec, qui le nomme par son chemin dans le dossier.
     /// </summary>
-    private LeftoverPurge? Erase(string path, string item, bool isFolder, CancellationToken cancellation)
+    /// <param name="path">Son chemin, que seul <see cref="BeforeErasing"/> reçoit.</param>
+    /// <param name="item">Son chemin dans le dossier resté, qui le nomme.</param>
+    /// <param name="erase">L'effacement, par son handle.</param>
+    /// <param name="cancellation">L'arrêt demandé.</param>
+    private LeftoverPurge? Erase(string path, string item, Action erase, CancellationToken cancellation)
     {
         if (cancellation.IsCancellationRequested)
         {
@@ -320,23 +331,12 @@ public sealed class ConversionLeftovers(VaultStorage? disk = null) : IConversion
         try
         {
             BeforeErasing?.Invoke(path);
-            if (isFolder)
-            {
-                Directory.Delete(path, recursive: false);
-            }
-            else
-            {
-                File.Delete(path);
-            }
-            return null;
-        }
-        catch (DirectoryNotFoundException)
-        {
+            erase();
             return null;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            return Failure(item, exception);
+            return Win32Code(exception) is ErrorFileNotFound or ErrorPathNotFound ? null : Failure(item, exception);
         }
     }
 

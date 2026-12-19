@@ -68,9 +68,10 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   confirme. Votre coffre n'est pas touché.
 - Si un fichier ne s'efface pas, la fenêtre reste ouverte, le nomme et dit pourquoi ; « Réessayer » recommence. Ce qui
   reste est encore signalé au lancement suivant.
-- kyfRev ne retire que le dossier qu'il a noté, à l'endroit exact où la conversion l'a créé, et n'efface jamais rien
-  au-dehors, même à travers un lien. Un dossier qui a changé depuis n'est jamais vidé : une pastille le dit, et c'est à
-  vous de le retirer. Un dossier ouvert comme coffre dans kyfRev n'est pas vidé non plus.
+- kyfRev ne retire que le dossier qu'il a noté, à l'endroit exact où la conversion l'a créé, et n'efface rien
+  au-dehors : un lien posé dedans, ou à la place d'un de ses dossiers pendant le retrait, est retiré comme lien, sans
+  toucher à ce vers quoi il mène. Un dossier qui a changé depuis, sur un lien par exemple, n'est jamais vidé : une
+  pastille le dit, et c'est à vous de le retirer. Un dossier ouvert comme coffre dans kyfRev n'est pas vidé non plus.
 - La page de la conversion : si son dossier temporaire reste, son message ajoute « kyfRev le signalera au prochain
   lancement. ». Son texte d'aide ne dit plus de le retirer à la main.
 - kyfRev note le dossier dès sa création, parmi les réglages de cet ordinateur : jamais dans le coffre, ni dans l'export

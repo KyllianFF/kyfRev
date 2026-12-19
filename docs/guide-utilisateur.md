@@ -436,7 +436,8 @@ Ce qui sort est en clair, même depuis un coffre chiffré, sauf le coffre comple
   reste ouverte avec « Le dossier n'a pas pu être retiré entièrement », le fichier en cause et la raison : fermez le
   programme qui l'utilise (un aperçu de l'Explorateur, la synchronisation), puis « Réessayer ». Ce qui reste est encore
   signalé au lancement suivant. kyfRev ne retire que le dossier qu'il a noté, à l'endroit exact où la conversion l'a
-  créé, et n'efface jamais rien au-dehors, même à travers un lien. Un dossier qui a changé depuis (remplacé par un lien,
+  créé, et n'efface rien au-dehors : un lien posé dedans, ou à la place d'un de ses dossiers pendant le retrait, est
+  retiré comme lien, sans toucher à ce vers quoi il mène. Un dossier qui a changé depuis (remplacé par un lien,
   par exemple) n'est jamais vidé : la pastille « Ce dossier a changé depuis la conversion : kyfRev n'y touche pas.
   Retirez-le à la main si vous n'en avez plus besoin. » le dit, la bande s'en va et kyfRev l'oublie. Un dossier ouvert
   comme coffre dans kyfRev n'est pas vidé non plus, ni un dossier qu'une conversion utilise encore.

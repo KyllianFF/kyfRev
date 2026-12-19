@@ -228,6 +228,83 @@ public sealed class ConversionLeftoversTests
     }
 
     [TestMethod]
+    public void A_folder_whose_name_ends_with_a_dot_is_emptied_itself_never_the_junction_beside_it()
+    {
+        using var place = new Place();
+        var leftover = place.Leftover("Coffre (en clair)");
+        var notes = Path.Combine(leftover.Folder, "fiches");
+        // Un vrai dossier « d. », que seul un chemin en \\?\ sait écrire : Windows lit « …\d. » comme « …\d ».
+        var dotted = Path.Combine(notes, "d.");
+        Directory.CreateDirectory(@"\\?\" + dotted);
+        File.WriteAllText(@"\\?\" + Path.Combine(dotted, "Atome.md"), "dans le dossier resté");
+        var victim = place.Victim();
+        var before = Place.Snapshot(victim);
+        var linked = false;
+        var leftovers = new Leftovers
+        {
+            BeforeErasing = path =>
+            {
+                if (linked || !path.StartsWith(notes + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+                {
+                    return;
+                }
+                linked = true;
+                // « fiches » listé, un autre compte pose à côté de « d. » une jonction « d » vers ailleurs.
+                FileLinks.CreateDirectoryLink(Path.Combine(notes, "d"), victim);
+            },
+        };
+
+        var purge = leftovers.Purge(leftover);
+
+        Assert.IsTrue(linked);
+        CollectionAssert.AreEqual(before, Place.Snapshot(victim), "rien d'ailleurs n'est effacé : « d. » est lu et vidé lui-même");
+        Assert.IsFalse(Path.Exists(@"\\?\" + dotted), "« d. » est retiré");
+        Assert.AreEqual(new LeftoverPurge(LeftoverOutcome.Refused, "fiches", Windows(145)), purge, "la jonction, posée après la liste, reste : « fiches » ne s'efface pas");
+    }
+
+    [TestMethod]
+    public void A_folder_made_a_mount_point_in_place_once_emptied_never_leads_outside()
+    {
+        using var place = new Place();
+        var leftover = place.Leftover("Coffre (en clair)");
+        var physics = Directory.CreateDirectory(Path.Combine(leftover.Folder, "fiches", "Physique")).FullName;
+        File.WriteAllText(Path.Combine(physics, "Atome.md"), "dans le dossier resté");
+        File.WriteAllText(Path.Combine(physics, "garder.md"), "dans le dossier resté");
+        var victim = place.Victim();
+        var before = Place.Snapshot(victim);
+        var away = Directory.CreateDirectory(Path.Combine(place.Root, "sortis")).FullName;
+        var mounted = false;
+        var leftovers = new Leftovers
+        {
+            BeforeErasing = path =>
+            {
+                if (mounted || !string.Equals(path, Path.Combine(physics, "Atome.md"), StringComparison.Ordinal))
+                {
+                    return;
+                }
+                mounted = true;
+                // « Physique » listé et tenu, un autre compte en sort tout ce qu'il contient, puis en fait, sur place, un point
+                // de montage vers ailleurs : un dossier tenu sans partage de l'effacement ne se renomme pas, mais cela, si.
+                foreach (var file in Directory.GetFiles(physics))
+                {
+                    File.Move(file, Path.Combine(away, Path.GetFileName(file)));
+                }
+                FileLinks.SetMountPoint(physics, victim);
+            },
+        };
+
+        var purge = leftovers.Purge(leftover);
+
+        Assert.IsTrue(mounted);
+        CollectionAssert.AreEqual(before, Place.Snapshot(victim), "les noms listés ne s'effacent jamais à travers le point de montage");
+        Assert.AreEqual(new LeftoverPurge(LeftoverOutcome.Refused, Path.Combine("fiches", "Physique", "Atome.md"), Windows(1921)), purge, "Windows refuse d'ouvrir un nom par le handle d'un dossier devenu point de montage : le retrait s'arrête là");
+        Assert.HasCount(2, Directory.GetFiles(away));
+
+        Assert.AreEqual(new LeftoverPurge(LeftoverOutcome.Done), new Leftovers().Purge(leftover), "on recommence : le point de montage est retiré comme lien");
+        CollectionAssert.AreEqual(before, Place.Snapshot(victim), "et sa cible est intacte");
+    }
+
+    [TestMethod]
     public void A_folder_on_a_substituted_drive_or_with_long_paths_inside_is_removed()
     {
         using var place = new Place();

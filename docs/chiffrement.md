@@ -155,10 +155,13 @@ l'entrée de son index, puis ses objets ; c'est le seul endroit où il efface un
 conversion coupée a laissé s'efface, lui, hors du stockage, à la demande expresse de la personne (`ConversionLeftovers`,
 rangée 61) : le chemin noté sur ce poste, un dossier et non un lien, son nom, son marqueur et l'absence de coffre ouvert
 dedans sont vérifiés au moment d'effacer ; chaque dossier est tenu par son handle, sans suivre un lien ni partager
-l'effacement, et vérifié par ce handle, pendant qu'on efface un à un ce qu'il contient ; puis, relâché, il s'efface sans
-récursion. Un lien posé pendant le retrait n'est retiré que comme lien, jamais suivi. La règle des effacements tient trois
+l'effacement, et listé par ce handle ; chaque élément s'ouvre par son nom relativement à lui, sans suivre un lien, et
+s'efface par son propre handle, sans récursion. Le retrait ne suit ni un lien qui prend la place du dossier ou d'un
+sous-dossier, ni un lien dedans : un lien est retiré comme lien, jamais sa cible. Un lien sur un dossier parent, posé
+avant la vérification, est refusé par celle du chemin final. La règle des effacements tient trois
 comptes exacts, fichier par fichier, sur le code seul (un commentaire, qui finit à toute fin de ligne, n'efface rien) : les
-effacements directs du disque, appelés ou passés comme délégués (`File.Delete`, `info.Delete`, `DeleteOnClose`) ; chaque
+effacements directs du disque, appelés ou passés comme délégués (`File.Delete`, `info.Delete`, `DeleteOnClose`), et
+l'effacement par handle (`SetFileInformationByHandle`) ; chaque
 purge (`.Purge`), quoi qui la reçoive (un stockage, ou l'effacement définitif d'un cas d'usage) ; et chaque `.Delete` qui
 n'efface rien, d'une liste fermée d'écritures exactes (`FileShare.Delete`, `Key.Delete`, `SheetActionsText.Delete`),
 nommé : `backupText.Delete()` ou `cacheKey.Delete()` comptent comme des effacements. Un effacement direct ne peut donc pas
@@ -471,10 +474,14 @@ en clair et le chiffrement ; la présentation n'y accède que par le port `IVaul
   changé depuis la conversion : kyfRev n'y touche pas. Retirez-le à la main si vous n'en avez plus besoin. » Un marqueur
   tenu arrête le retrait avant tout effacement : la fenêtre dit que « .kyfrev-conversion » est utilisé par un autre
   programme. Le retrait tient le marqueur tout du long, et tient ouverts le dossier et chacun de ses sous-dossiers
-  pendant qu'il les vide : aucun ne peut être remplacé par un lien en cours de route. Il efface ce qui est dedans sans
-  jamais suivre un lien (un lien ou une jonction, même cassés, sont retirés comme liens, jamais leur cible), et vide
-  chaque sous-dossier avant de l'effacer, jamais d'un seul coup. Il relâche ensuite le marqueur, l'efface, puis efface
-  le dossier. Rien ne passe par la Corbeille ; sur un disque SSD, un fichier effacé peut encore se retrouver. Le retrait
+  pendant qu'il les vide : aucun ne peut être renommé en cours de route, ni ses dossiers parents. Il ne passe jamais par
+  un chemin rebâti, que Windows pourrait lire autrement (un nom qui finit par un point le perd) : chaque dossier se liste
+  par son handle, et chaque élément s'ouvre par son nom depuis le dossier tenu, sans suivre un lien, puis s'efface par
+  son propre handle. Il ne suit donc ni un lien qui prend la place du dossier ou d'un sous-dossier, même posé sur place
+  une fois ce sous-dossier vidé, ni un lien dedans : un lien ou une jonction, même cassés, sont retirés comme liens,
+  jamais leur cible. Un lien posé avant le retrait sur un dossier parent change le chemin final du dossier : la
+  vérification 1 le refuse, et rien n'est effacé. Il vide chaque sous-dossier avant de l'effacer, jamais d'un seul
+  coup. Il relâche ensuite le marqueur, l'efface, puis efface le dossier par le handle qui le tient depuis le début. Rien ne passe par la Corbeille ; sur un disque SSD, un fichier effacé peut encore se retrouver. Le retrait
   s'arrête au premier élément qui résiste et le nomme par son chemin dans le dossier : utilisé par un autre programme,
   ou refusé, avec le message de Windows dans sa langue, jamais celui de l'exception, qui dirait le chemin complet en
   anglais. La note est alors gardée. « Annuler » l'arrête entre deux éléments : ce qui est retiré l'est, et la note est
@@ -653,8 +660,11 @@ d'échange reste du ressort de BitLocker.
   ne répond plus garde la note. Sur un vrai disque, avec de vraies jonctions : un dossier noté, avec ou sans marqueur,
   est à signaler ; un marqueur tenu le retient ; un dossier parti est oublié, un dossier injoignable gardé ; un dossier
   qui a changé n'est jamais touché. Le compte de la confirmation n'entre pas dans une jonction. Le retrait retire les
-  liens et les jonctions, même cassés, comme liens, et leur cible reste intacte ; le marqueur part après tout le reste,
-  le dossier en dernier. Un fichier tenu l'arrête et est nommé par son chemin dans le dossier ; un fichier en lecture
+  liens et les jonctions, même cassés, comme liens, et leur cible reste intacte ; un dossier « d. » est vidé lui-même,
+  jamais la cible d'une jonction « d » posée à côté ; un sous-dossier vidé puis changé sur place en point de montage
+  n'est jamais traversé : le retrait s'arrête, et le retire comme lien à l'essai suivant ; le marqueur part après tout
+  le reste, le dossier en dernier. L'effacement à la fermeture, celui des volumes qui ne connaissent pas l'effacement
+  immédiat (FAT32, exFAT), est essayé sur un volume NTFS, son refus simulé. Un fichier tenu l'arrête et est nommé par son chemin dans le dossier ; un fichier en lecture
   seule, par le message de Windows ; « Annuler » l'arrête entre deux éléments. Le journal ne contient aucun chemin. La
   bande tient à 470 × 540, 1280 × 720 et 3440 × 1440, sur l'accueil et dans l'espace de travail, et la fenêtre de
   retrait aux mêmes tailles, en clair, sombre, Ardoise et contraste élevé clair et sombre.
