@@ -59,6 +59,12 @@ public sealed partial class ShellViewModel
     /// <returns>Vrai si la fenêtre s'est ouverte.</returns>
     public bool OpenCapture()
     {
+        // kyfRev attend pour se fermer, dès la demande (la saisie ne s'arrête qu'une demi-seconde après) : rien ne s'écrit
+        // par-dessus ce qu'il essaie d'enregistrer.
+        if (Closing is { IsBusy: true } || IsClosing)
+        {
+            return false;
+        }
         // La palette de capture (rangée 25B), quand l'application l'a posée : elle sait dire, elle, qu'un coffre est verrouillé.
         if (ShowCapturePalette is { } show)
         {

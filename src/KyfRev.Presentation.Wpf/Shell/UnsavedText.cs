@@ -17,6 +17,15 @@ internal static partial class UnsavedText
     /// <summary>Les signes qui peuvent s'empiler sur une lettre ; au-delà, ils déborderaient sur les lignes voisines.</summary>
     private const int MarksPerLetter = 3;
 
+    /// <summary>Le drapeau noir (U+1F3F4), que suivent les étiquettes d'un drapeau de région.</summary>
+    private const int BlackFlag = 0x1F3F4;
+
+    /// <summary>L'étiquette de fin (U+E007F), qui clôt un drapeau de région.</summary>
+    private const int CancelTag = 0xE007F;
+
+    /// <summary>Les étiquettes d'un drapeau de région au plus, la fin comprise ; au-delà, ce n'en est pas un, et rien n'en reste.</summary>
+    private const int TagsPerFlag = 32;
+
     /// <summary>Un titre, montrable sur une ligne ; vide s'il n'a aucun signe visible.</summary>
     public static string Name(string name)
     {
@@ -44,8 +53,21 @@ internal static partial class UnsavedText
         var line = new StringBuilder(text.Length);
         var marks = 0;
         var visible = false;
-        foreach (var rune in text.EnumerateRunes())
+        var runes = text.EnumerateRunes().ToList();
+        // Les étiquettes (U+E0020 à U+E007F) ne servent qu'aux drapeaux de régions : elles suivent un drapeau noir (U+1F3F4), et
+        // finissent par l'étiquette de fin. Ailleurs, ou sans fin, elles écriraient un texte caché.
+        var flagEnd = -1;
+        for (var at = 0; at < runes.Count; at++)
         {
+            var rune = runes[at];
+            if (IsTag(rune.Value) && at > flagEnd)
+            {
+                continue;
+            }
+            if (rune.Value == BlackFlag)
+            {
+                flagEnd = FlagEnd(runes, at);
+            }
             if (IsBreak(rune))
             {
                 if (line.Length > 0 && line[^1] != ' ')
@@ -75,23 +97,43 @@ internal static partial class UnsavedText
         return visible ? line.ToString().Trim() : string.Empty;
     }
 
+    /// <summary>
+    /// La place de l'étiquette de fin (U+E007F) du drapeau qui commence en <paramref name="flag"/>, si elle vient dans les
+    /// <see cref="TagsPerFlag"/> étiquettes qui le suivent ; sinon, le drapeau lui-même : aucune de ses étiquettes ne reste.
+    /// </summary>
+    private static int FlagEnd(List<Rune> runes, int flag)
+    {
+        for (var at = flag + 1; at < runes.Count && at <= flag + TagsPerFlag && IsTag(runes[at].Value); at++)
+        {
+            if (runes[at].Value == CancelTag)
+            {
+                return at;
+            }
+        }
+        return flag;
+    }
+
+    /// <summary>Une étiquette : un caractère invisible qui ne sert qu'aux drapeaux de régions.</summary>
+    private static bool IsTag(int rune) => rune is >= 0xE0020 and <= CancelTag;
+
     /// <summary>L'espace ordinaire, la tabulation et toutes les fins de ligne ; l'espace insécable, lui, reste.</summary>
     private static bool IsBreak(Rune rune) => rune.Value is ' ' or 0x2028 or 0x2029 || (Rune.IsControl(rune) && Rune.IsWhiteSpace(rune));
 
     /// <summary>Un signe qui se pose sur le précédent : un accent, ou ce qui choisit l'aspect d'un émoji.</summary>
     private static bool IsMark(Rune rune) => Rune.GetUnicodeCategory(rune) is UnicodeCategory.NonSpacingMark or UnicodeCategory.EnclosingMark or UnicodeCategory.SpacingCombiningMark;
 
-    /// <summary>Un signe qui se voit : une lettre, un chiffre, une ponctuation, un symbole.</summary>
-    private static bool IsSeen(Rune rune) => Rune.IsLetterOrDigit(rune) || Rune.IsPunctuation(rune) || Rune.IsSymbol(rune);
+    /// <summary>Un signe qui se voit : une lettre, un chiffre, une ponctuation, un symbole ; pas la case vide du braille (U+2800).</summary>
+    private static bool IsSeen(Rune rune) => rune.Value != 0x2800 && (Rune.IsLetterOrDigit(rune) || Rune.IsPunctuation(rune) || Rune.IsSymbol(rune));
 
     /// <summary>
     /// Les signes que Unicode laisse ignorer à l'affichage : marques de sens d'écriture, espaces et liants de largeur nulle,
-    /// trait d'union conditionnel, remplissages coréens, opérateurs invisibles. Restent ceux qui composent un émoji : le
-    /// non-liant et le liant (<c>U+200C</c>, <c>U+200D</c>), les sélecteurs de variante et les marques des drapeaux.
+    /// trait d'union conditionnel, remplissages coréens, opérateurs invisibles, annotations interlinéaires (<c>U+FFF9</c> à
+    /// <c>U+FFFB</c>). Restent ceux qui composent un émoji : le non-liant et le liant (<c>U+200C</c>, <c>U+200D</c>), les
+    /// sélecteurs de variante et les marques des drapeaux ; les étiquettes, elles, ne restent qu'après un drapeau noir.
     /// </summary>
     private static bool IsInvisible(int rune) => rune is 0x00AD or 0x034F or 0x061C or 0x115F or 0x1160 or 0x17B4 or 0x17B5
         or (>= 0x180B and <= 0x180F) or 0x200B or 0x200E or 0x200F or (>= 0x202A and <= 0x202E) or (>= 0x2060 and <= 0x206F)
-        or 0x3164 or 0xFEFF or 0xFFA0 or (>= 0xFFF0 and <= 0xFFF8) or (>= 0x1BCA0 and <= 0x1BCA3) or (>= 0x1D173 and <= 0x1D17A)
+        or 0x3164 or 0xFEFF or 0xFFA0 or (>= 0xFFF0 and <= 0xFFFB) or (>= 0x1BCA0 and <= 0x1BCA3) or (>= 0x1D173 and <= 0x1D17A)
         or 0xE0000 or 0xE0001 or (>= 0xE0080 and <= 0xE00FF) or (>= 0xE01F0 and <= 0xE0FFF);
 
     /// <summary>Coupé entre deux signes : un émoji fait de plusieurs caractères, ou une lettre et son accent, restent entiers.</summary>

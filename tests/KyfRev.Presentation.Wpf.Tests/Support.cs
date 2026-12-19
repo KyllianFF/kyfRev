@@ -363,6 +363,98 @@ internal sealed class FakeTime(DateTimeOffset now) : TimeProvider
     public void AdvanceDays(int days) => Now = Now.AddDays(days);
 }
 
+/// <summary>
+/// Horloge qui n'avance qu'à la demande, minuteries comprises : un délai de cinq secondes passe sans les attendre. Ses minuteries
+/// partent sur le fil qui avance l'horloge, dans l'ordre de leurs échéances ; les suites des tâches qu'elles finissent reviennent
+/// au fil de l'interface, qu'il faut ensuite faire tourner.
+/// </summary>
+internal sealed class ManualTime(DateTimeOffset now) : TimeProvider
+{
+    private readonly List<Timer> _timers = [];
+
+    public DateTimeOffset Now { get; private set; } = now;
+
+    public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+
+    public override DateTimeOffset GetUtcNow() => Now;
+
+    public override long GetTimestamp() => Now.UtcTicks;
+
+    public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+    /// <summary>Les minuteries qui attendent encore leur échéance.</summary>
+    public int Waiting => _timers.Count(timer => timer.Due is not null);
+
+    public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+    {
+        var timer = new Timer(this, callback, state);
+        timer.Change(dueTime, period);
+        _timers.Add(timer);
+        return timer;
+    }
+
+    /// <summary>Une tâche qui finit quand l'horloge aura avancé de <paramref name="due"/> : rien n'attend pour de vrai.</summary>
+    public Task After(TimeSpan due)
+    {
+        var reached = new TaskCompletionSource();
+        ITimer? timer = null;
+        timer = CreateTimer(
+            _ =>
+            {
+                timer?.Dispose();
+                reached.TrySetResult();
+            },
+            null,
+            due,
+            Timeout.InfiniteTimeSpan);
+        return reached.Task;
+    }
+
+    /// <summary>Avance l'horloge de <paramref name="by"/> : chaque minuterie échue part, à son heure.</summary>
+    public void Advance(TimeSpan by)
+    {
+        var end = Now + by;
+        while (_timers.Where(timer => timer.Due is { } due && due <= end).OrderBy(timer => timer.Due).FirstOrDefault() is { } next)
+        {
+            Now = next.Due!.Value > Now ? next.Due.Value : Now;
+            next.Fire();
+        }
+        Now = end;
+    }
+
+    private sealed class Timer(ManualTime clock, TimerCallback callback, object? state) : ITimer
+    {
+        private TimeSpan _period = Timeout.InfiniteTimeSpan;
+
+        public DateTimeOffset? Due { get; private set; }
+
+        public bool Change(TimeSpan dueTime, TimeSpan period)
+        {
+            Due = dueTime == Timeout.InfiniteTimeSpan ? null : clock.Now + dueTime;
+            _period = period;
+            return true;
+        }
+
+        public void Fire()
+        {
+            Due = _period == Timeout.InfiniteTimeSpan || _period == TimeSpan.Zero ? null : Due + _period;
+            callback(state);
+        }
+
+        public void Dispose()
+        {
+            Due = null;
+            clock._timers.Remove(this);
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            Dispose();
+            return ValueTask.CompletedTask;
+        }
+    }
+}
+
 /// <summary>Ouverture simulée des lignes du tableau de bord : note ce qui est ouvert.</summary>
 internal sealed class FakeOpener : IReviewOpener
 {

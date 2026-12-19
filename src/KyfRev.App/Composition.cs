@@ -356,8 +356,17 @@ internal static class Composition
                 provider.GetRequiredService<GalleryPageViewModel>());
             // La capture rapide range une note dans la boîte de réception du coffre ouvert.
             shell.Capture = text => provider.GetRequiredService<EditingUseCases>().Capture(text);
-            // Le dialogue de la mise à jour se pose sur toutes les vues.
+            // Le dialogue de la mise à jour se pose sur toutes les vues ; retenue par un texte, elle le dit par un avis.
             shell.Updates = provider.GetRequiredService<UpdateFlow>();
+            shell.Updates.Tell = text => shell.Notice = text;
+            // La fermeture attend ce qui s'écrit, sur la page affichée et dans les vues qui gardent un brouillon ; un enregistrement
+            // pris derrière une longue opération sur le coffre le dit. Ses délais sont des durées : l'horloge du système, même quand
+            // la date est simulée. Demandée pendant un verrouillage, elle attend sa fin.
+            shell.Closing = new ClosingFlow(shell, () => DraftViews(provider), TimeProvider.System, () => provider.GetRequiredService<KyfRevApplication>().Host.IsBusy)
+            {
+                Report = incident => DiagnosticLog.ClosingTrouble(provider.GetRequiredService<ILoggerFactory>().CreateLogger("Fermeture"), incident),
+                Locking = () => provider.GetRequiredService<VaultLocking>().Running,
+            };
             // Un coffre ouvert sur plusieurs postes : la question avant de l'ouvrir, la lecture seule, l'avis d'un autre poste.
             var vaults = provider.GetRequiredService<VaultUseCases>();
             // Son dossier est regardé : ce qu'un autre poste y écrit, par la synchronisation, se relit dans la fiche montrée.

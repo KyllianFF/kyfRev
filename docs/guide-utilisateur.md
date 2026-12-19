@@ -27,7 +27,9 @@ Paramètres › À propos › « Rechercher une mise à jour » regarde si une v
 télécharge aussitôt et vérifie qu'elle est bien celle annoncée et signée, puis demande quand l'installer : « Redémarrer
 maintenant » (kyfRev se ferme, s'installe sans rien vous demander et se rouvre) ou « Plus tard » (elle s'installe quand vous
 fermez kyfRev). Vos fiches, vos réglages, le dossier et les raccourcis ne changent pas. Installé pour tous, Windows demande
-l'autorisation d'un administrateur.
+l'autorisation d'un administrateur. Si un texte ne peut pas être enregistré et que vous revenez à lui, kyfRev reste ouvert,
+rien ne s'installe, et la mise à jour attend la prochaine fermeture ; de même, sans avis, si le coffre se verrouille pendant
+que kyfRev attend votre choix.
 
 Avec « Rechercher une mise à jour au démarrage », coupé au départ, kyfRev regarde à chaque ouverture et vous propose
 « Mettre à jour » ou « Retarder à la prochaine ouverture » ; rien ne se télécharge sans votre accord. La version portable,
@@ -245,7 +247,8 @@ main. Paramètres › Coffre et chiffrement permet d'en ouvrir ou d'en créer un
 ## Écrire
 
 Dans une fiche, « Écrire » ouvre le texte mis en forme ; le code Markdown s'affiche à côté si vous le demandez. L'enregistrement est
-automatique, et l'historique garde les versions précédentes. Le ruban insère images, tableaux, formules, dessins et schémas ;
+automatique, et l'historique garde les versions précédentes. Quand vous fermez kyfRev, il enregistre d'abord ce que vous
+venez d'écrire ; s'il n'y arrive pas, il reste ouvert et dit pourquoi (voir « Protéger »). Le ruban insère images, tableaux, formules, dessins et schémas ;
 Ctrl+Tab et Ctrl+Maj+Tab passent d'un de ses onglets à l'autre sans quitter le texte.
 - Passer de Lire ou Réviser à Écrire, et revenir, garde l'endroit de la fiche : le paragraphe qui était en haut de l'écran
   y reste. Entre Lire et Réviser, le texte ne bouge pas, même quand la barre du texte à trous paraît au-dessus. Le passage
@@ -348,6 +351,29 @@ Ce qui sort est en clair, même depuis un coffre chiffré, sauf le coffre comple
 ## Protéger
 
 - **La corbeille** garde ce que vous supprimez. Seule une suppression définitive, confirmée, l'efface.
+- **Fermer sans rien perdre** : à la croix, avec Alt+F4 ou par « Quitter » de l'icône de la barre d'état, kyfRev enregistre
+  d'abord ce qui s'écrit (une fiche, un fichier ouvert d'ailleurs, un schéma, une définition, un commentaire). Si cela
+  prend plus d'une demi-seconde, la pastille « Enregistrement avant de fermer… » paraît et la saisie s'arrête. Une fiche
+  tenue par un autre programme, comme la synchronisation ou l'antivirus, est réessayée cinq secondes. Si le texte ne peut
+  toujours pas être enregistré, une fenêtre dit pourquoi : « Revenir » (Entrée ou Échap) garde kyfRev ouvert et vous
+  ramène au texte ; « Fermer sans enregistrer » laisse ce texte et passe au suivant, s'il en reste, puis ferme. Tant que la
+  fenêtre est ouverte, kyfRev réessaie toutes
+  les deux secondes quand la cause peut passer d'elle-même (fiche tenue, disque plein, disque du coffre débranché) et se
+  ferme dès que c'est enregistré. Si la fiche a été modifiée hors de kyfRev, « Choisir la version » vous y ramène, et
+  « Fermer » met votre version dans son historique avant de fermer. Ce que la page affichée n'a pas pu enregistrer vient
+  toujours en premier, ce qui demande un choix avant ce qui attend, et « Revenir » y reste ; plusieurs textes en attente
+  passent ensuite un par un. Si la fenêtre est venue au bout de cinq secondes, pendant un enregistrement qui durait encore,
+  elle ne dit que ce que kyfRev savait alors : une fois tout laissé, il vérifie encore chaque vue avant de fermer, et un
+  autre texte peut s'afficher. Pendant l'attente, la croix, la frappe, la navigation (le menu, même montré au survol, les
+  onglets, la recherche), les commandes de la barre (thème, plein écran) et la capture rapide sont arrêtées ; la fenêtre se
+  réduit, s'agrandit et se zoome toujours, et le raccourci de verrouillage répond. Un fichier .md ouvert à ce moment ramène
+  la fenêtre ; il s'ouvre au retour si le texte où l'on revient est enregistré, sinon il est oublié : rouvrez-le une fois le
+  texte réglé. Si le coffre se verrouille pendant que la fenêtre attend votre choix, la fermeture s'arrête et le
+  verrouillage se fait comme d'habitude. Si vous fermez kyfRev pendant qu'il se verrouille, il attend la fin, sous la
+  pastille : verrouillé, il se ferme ; resté ouvert, la fermeture reprend. Si le verrouillage attend une longue opération sur
+  le coffre, la fenêtre « Votre texte n'est pas encore enregistré » paraît au bout de cinq secondes, sans nommer aucun texte :
+  « Revenir » garde kyfRev ouvert et le verrouillage continue, « Fermer sans enregistrer » ferme kyfRev. Quand Windows
+  s'arrête, kyfRev essaie une dernière fois, trois secondes au plus.
 - **Les sauvegardes** se font chaque jour à l'ouverture, dans le dossier `Sauvegardes` à côté du coffre, ou dans celui choisi
   sur cet ordinateur (Paramètres › Sauvegardes et exports › « Changer… »). Elles sont gardées 14 jours, 8 semaines et
   24 mois, une durée qui se règle au même endroit : la raccourcir montre d'abord ce qui partirait, et rien ne part sans

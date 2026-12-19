@@ -330,6 +330,9 @@ public sealed partial class StudySessionViewModel : ObservableObject, ILeaving
     /// <inheritdoc/>
     public void ReturnTo(Unsaved item) => (Current as ILeaving)?.ReturnTo(item);
 
+    /// <inheritdoc/>
+    public Task<Unsaved?> LetGoAsync(Unsaved item) => Current is ILeaving current ? current.LetGoAsync(item) : Task.FromResult<Unsaved?>(null);
+
     /// <summary>
     /// Élément suivant (ou passer celui-ci) ; après le dernier, les oublis à revoir, puis le bilan. En fin de séance, l'oubli
     /// en cours est laissé, sans revenir.

@@ -180,6 +180,13 @@ public sealed partial class DiagnosticLog : ILoggerFactory
     [LoggerMessage(Level = LogLevel.Error, Message = "Une vue n'a pas pu finir, le coffre reste ouvert : {Incident}")]
     public static partial void ViewTrouble(ILogger logger, string incident);
 
+    /// <summary>
+    /// Consigne une erreur imprévue pendant la fermeture de kyfRev, d'une vue ou de la fermeture elle-même : elle compte comme un
+    /// texte refusé, et le message le dit. Sa nature et l'endroit du code, jamais son message.
+    /// </summary>
+    [LoggerMessage(Level = LogLevel.Error, Message = "Erreur imprévue pendant la fermeture, comptée comme un texte non enregistré : {Incident}")]
+    public static partial void ClosingTrouble(ILogger logger, string incident);
+
     [LoggerMessage(Level = LogLevel.Information, Message = "Démarrage de kyfRev {Version} ({Mode}), {System} {Architecture}.")]
     private static partial void LogStarted(ILogger logger, string version, string mode, string system, Architecture architecture);
 

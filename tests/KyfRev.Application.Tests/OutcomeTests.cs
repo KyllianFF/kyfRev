@@ -248,6 +248,33 @@ public sealed class OutcomeTests
     }
 
     [TestMethod]
+    public void The_vault_says_it_is_busy_only_while_an_operation_holds_it()
+    {
+        using var host = new VaultHost();
+        using var vault = System.Reflection.DispatchProxy.Create<KyfRev.Application.Ports.IVault, WatchedVault>();
+        host.Replace(vault);
+        Assert.IsFalse(host.IsBusy, "rien ne le tient");
+
+        using var started = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var holding = Task.Run(() => host.Use(_ =>
+        {
+            started.Set();
+            release.Wait(TimeSpan.FromSeconds(10));
+        }));
+        Assert.IsTrue(started.Wait(TimeSpan.FromSeconds(10)));
+        Assert.IsTrue(host.IsBusy, "un gros import le tient : un enregistrement l'attendrait");
+
+        release.Set();
+        Assert.IsTrue(holding.Wait(TimeSpan.FromSeconds(10)));
+        Assert.IsFalse(host.IsBusy, "rendu");
+
+        ((WatchedVault)(object)vault).Failure = new Suspicion();
+        Assert.IsFalse(host.Use<int>(opened => opened.SheetList().Count).Succeeded);
+        Assert.IsFalse(host.IsBusy, "rendu aussi après un refus");
+    }
+
+    [TestMethod]
     public void The_vault_is_given_back_before_asking_whether_it_is_still_there()
     {
         using var host = new VaultHost();

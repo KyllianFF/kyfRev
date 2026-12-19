@@ -122,21 +122,32 @@ internal sealed partial class App : System.Windows.Application
         {
             window.Show();
         }
-        FollowCaptureKey(window, palette, machine);
+        FollowCaptureKey(window, shell, palette, machine);
         var outside = _services.GetRequiredService<OutsideFileOpener>();
         foreach (var file in files)
         {
             outside.Open(file);
         }
         // Relancé pendant qu'il tourne : la fenêtre revient, même cachée dans la barre d'état, avec les fichiers qu'on lui donne.
+        // Pendant que kyfRev attend pour se fermer, ils attendent « Revenir » : se fermer les perdrait, et son message reste seul.
         _instance?.Listen(() => Dispatcher.BeginInvoke(() =>
         {
             Bring(window);
-            foreach (var file in _instance?.TakeHanded() ?? [])
+            var handed = _instance?.TakeHanded() ?? [];
+            void Open()
             {
-                outside.Open(file);
+                foreach (var file in handed)
+                {
+                    outside.Open(file);
+                }
+            }
+            if (handed.Count == 0 || shell.Closing?.Defer(Open) != true)
+            {
+                Open();
             }
         }));
+        // Le message de la fermeture ramène la fenêtre, même cachée dans la barre d'état (« Quitter » depuis son icône).
+        shell.Closing?.Summon = () => Dispatcher.BeginInvoke(() => Bring(window));
         FollowSessionStartup(machine);
         // Le coffre chiffré se verrouille de lui-même après un temps d'inactivité, ou quand Windows se verrouille.
         _services.GetRequiredService<AutoLock>().Start();
@@ -147,22 +158,19 @@ internal sealed partial class App : System.Windows.Application
             return;
         }
         _updates = _services.GetRequiredService<UpdateFlow>();
-        var closed = false;
-        window.Closed += (_, _) => closed = true;
-        _updates.CloseApplication = () =>
-        {
-            window.Quit();
-            return closed;
-        };
+        // « Redémarrer maintenant » : la fermeture dit, une fois finie, si kyfRev se ferme ou s'il reste ouvert.
+        _updates.CloseApplication = window.QuitAsync;
         _ = _updates.StartAsync(_services.GetRequiredService<MachineSettings>().Current.CheckUpdatesAtStartup);
     }
 
-    /// <summary>Windows ferme la session : une mise à jour prévue attendra la prochaine fermeture de kyfRev.</summary>
+    /// <summary>
+    /// Windows ferme la session : ce qui s'écrit est enregistré une dernière fois, trois secondes au plus, sans retenir Windows ; la
+    /// croix ne cache plus kyfRev, elle le ferme. Une mise à jour prévue attendra la prochaine fermeture de kyfRev.
+    /// </summary>
     protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
     {
         _sessionEnding = true;
-        // La session se ferme : la croix ne cache plus kyfRev, elle le ferme.
-        (MainWindow as ShellWindow)?.LetClose();
+        (MainWindow as ShellWindow)?.SessionEnds();
         base.OnSessionEnding(e);
     }
 
@@ -182,12 +190,12 @@ internal sealed partial class App : System.Windows.Application
     /// <summary>
     /// Le raccourci global de la capture rapide : demandé à Windows seulement si le réglage est actif, maintenant et à
     /// chaque changement. Tapé, il ramène la fenêtre devant et ouvre la capture ; sans coffre ouvert, seule la fenêtre
-    /// revient.
+    /// revient. Pendant que kyfRev attend pour se fermer, il ne fait rien.
     /// </summary>
-    private static void FollowCaptureKey(Window window, CapturePaletteWindow palette, MachineSettings machine)
+    private static void FollowCaptureKey(Window window, ShellViewModel shell, CapturePaletteWindow palette, MachineSettings machine)
     {
         // La palette paraît seule, au-dessus de tout : la fenêtre de kyfRev reste où elle est, même cachée (rangée 25B).
-        var captureKey = new GlobalHotKey(window, () => palette.ShowNear(window));
+        var captureKey = new GlobalHotKey(window, () => Capture(window, shell, palette));
         void Apply() => captureKey.Set(machine.Current.GlobalCapture);
         Apply();
         machine.Changed += (_, _) => Apply();
@@ -225,7 +233,7 @@ internal sealed partial class App : System.Windows.Application
     {
         var actions = new TrayActions(
             Open: () => Bring(window),
-            Capture: () => palette.ShowNear(window),
+            Capture: () => Capture(window, shell, palette),
             Revise: () => OpenToday(window, shell),
             Settings: () =>
             {
@@ -253,6 +261,18 @@ internal sealed partial class App : System.Windows.Application
             }
         };
         return tray;
+    }
+
+    /// <summary>
+    /// La palette de capture, sauf pendant que kyfRev attend pour se fermer, dès la demande : rien ne s'écrit par-dessus ce qu'il
+    /// enregistre.
+    /// </summary>
+    private static void Capture(Window window, ShellViewModel shell, CapturePaletteWindow palette)
+    {
+        if (shell.Closing is not { IsBusy: true } && !shell.IsClosing)
+        {
+            palette.ShowNear(window);
+        }
     }
 
     /// <summary>Ramène kyfRev sur « Aujourd'hui ».</summary>

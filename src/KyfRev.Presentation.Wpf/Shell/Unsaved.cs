@@ -46,6 +46,12 @@ public enum UnsavedCause
 
     /// <summary>La saisie n'est pas finie : il manque le terme, ou l'explication.</summary>
     Incomplete,
+
+    /// <summary>
+    /// Une autre opération de kyfRev tient le coffre (un gros import) : l'enregistrement attend qu'elle finisse. Seule la
+    /// fermeture le constate, quand l'essai en cours ne revient pas.
+    /// </summary>
+    Busy,
 }
 
 /// <summary>Un élément qui reste à enregistrer.</summary>

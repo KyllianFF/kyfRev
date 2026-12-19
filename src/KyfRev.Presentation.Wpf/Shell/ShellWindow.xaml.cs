@@ -114,6 +114,74 @@ public sealed partial class ShellWindow : Window
         WarmUp = new Schemas.SchemaWarmUp(WarmHost, () => shell.AllNavigation
             .Select(entry => entry.Page).OfType<Pages.SchemasPageViewModel>().FirstOrDefault());
         shell.WorkspaceOpening += (_, _) => WarmUp.Schedule();
+        if (shell.Closing is { } closing)
+        {
+            Follow(closing);
+        }
+    }
+
+    /// <summary>
+    /// La fermeture de kyfRev passe par cette fenêtre : elle se ferme, une fois la fermeture acceptée, par le Dispatcher (jamais
+    /// depuis sa propre fermeture) ; elle dit si un éditeur web se montre encore, et cache sa page s'il le faut ; revenu, la
+    /// croix reprend son réglage.
+    /// </summary>
+    private void Follow(ClosingFlow closing)
+    {
+        closing.CloseWindow = () => Dispatcher.BeginInvoke(DispatcherPriority.Normal, Close);
+        closing.ShowsNativeWindow = () => HostsNativeWindow(Page);
+        closing.Kept += (_, _) => _leaving = false;
+        closing.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ClosingFlow.IsPageHidden))
+            {
+                Page.Visibility = closing.IsPageHidden ? Visibility.Hidden : Visibility.Visible;
+            }
+        };
+        _shell.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ShellViewModel.IsClosing) && _shell.IsClosing)
+            {
+                // Le menu montré au survol se referme : on n'y change plus de vue.
+                ClosePeek();
+                // Le clavier quitte ce qu'on écrivait, une fois le voile posé : la saisie s'arrête, même dans un champ de la page. Un
+                // message déjà ouvert le garde.
+                Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+                {
+                    if (_shell.IsClosing && !ClosingDialog.IsKeyboardFocusWithin)
+                    {
+                        ClosingVeil.Focus();
+                    }
+                });
+            }
+        };
+    }
+
+    /// <summary>La fermeture attend sans message ouvert : rien de ce qu'on tape n'arrive à la page ni aux raccourcis.</summary>
+    private bool SwallowsKeys => _shell is { IsClosing: true, Closing.IsDialogOpen: false };
+
+    /// <inheritdoc/>
+    /// <remarks>Pendant l'attente de la fermeture, les touches s'arrêtent ici, Échap et Alt+F4 compris.</remarks>
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        if (SwallowsKeys)
+        {
+            e.Handled = true;
+            return;
+        }
+        base.OnPreviewKeyDown(e);
+    }
+
+    /// <inheritdoc/>
+    protected override void OnPreviewTextInput(TextCompositionEventArgs e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        if (SwallowsKeys)
+        {
+            e.Handled = true;
+            return;
+        }
+        base.OnPreviewTextInput(e);
     }
 
     /// <summary>La préparation de l'îlot des schémas, en arrière-plan.</summary>
@@ -143,6 +211,9 @@ public sealed partial class ShellWindow : Window
     /// <summary>La prochaine fermeture ferme pour de bon, même si la croix cache d'habitude kyfRev.</summary>
     public void LetClose() => _leaving = true;
 
+    /// <summary>Windows ferme la session : la fenêtre se fermera sans rien demander.</summary>
+    private bool _sessionEnds;
+
     /// <summary>Ferme kyfRev pour de bon.</summary>
     public void Quit()
     {
@@ -150,19 +221,77 @@ public sealed partial class ShellWindow : Window
         Close();
     }
 
+    /// <summary>
+    /// Ferme kyfRev pour de bon, et dit, une fois la fermeture finie, s'il se ferme, si une conversion le garde ouvert, si un
+    /// texte qui n'a pas pu être enregistré le garde ouvert (on est revenu à lui), ou si le coffre, en se verrouillant, a arrêté la
+    /// fermeture.
+    /// </summary>
+    public async Task<CloseOutcome> QuitAsync()
+    {
+        var closed = false;
+        void OnClosed(object? sender, EventArgs e) => closed = true;
+        Closed += OnClosed;
+        try
+        {
+            Quit();
+            if (closed)
+            {
+                return CloseOutcome.Closed;
+            }
+            if (_shell.Closing is { IsBusy: true } closing)
+            {
+                return await closing.Ended.ConfigureAwait(true) ? CloseOutcome.Closed
+                    : closing.EndedByLock ? CloseOutcome.Locked
+                    : CloseOutcome.Kept;
+            }
+            return _shell.Closing?.MayClose == true ? CloseOutcome.Closed : CloseOutcome.Converting;
+        }
+        finally
+        {
+            Closed -= OnClosed;
+        }
+    }
+
+    /// <summary>
+    /// Windows ferme la session : un dernier essai d'enregistrer, borné (<see cref="ClosingFlow.SessionPatience"/>), puis la
+    /// fenêtre se fermera sans rien demander. Windows n'est pas retenu.
+    /// </summary>
+    public void SessionEnds()
+    {
+        _sessionEnds = true;
+        _shell.Closing?.SaveBeforeSessionEnds();
+    }
+
     /// <inheritdoc/>
+    /// <remarks>
+    /// Dans cet ordre : une conversion en cours garde kyfRev ouvert ; une fermeture déjà en cours ne se redemande pas (un second
+    /// clic sur la croix ne fait rien) ; une fermeture acceptée, ou la fin de la session, ferme ; la croix, réglage choisi, cache
+    /// kyfRev dans la barre d'état ; sinon chaque vue finit ce qu'elle a en cours, et la fenêtre ne se ferme tout de suite que si
+    /// tout est enregistré (<see cref="ClosingFlow"/>).
+    /// </remarks>
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
     {
         ArgumentNullException.ThrowIfNull(e);
         // Coupée, une conversion laisse un dossier temporaire, le coffre en clair s'il s'agit d'un déchiffrement : la page
         // demande de laisser kyfRev ouvert jusqu'au bout.
         e.Cancel = e.Cancel || _shell.Current.Page is Pages.ConversionPageViewModel { IsConverting: true };
-        // La croix, réglage choisi : kyfRev se cache dans la barre d'état ; il reste prêt pour la capture et les rappels.
-        if (!e.Cancel && !_leaving && ClosesToTray?.Invoke() == true)
+        if (!e.Cancel && !_sessionEnds && _shell.Closing?.MayClose != true)
         {
-            e.Cancel = true;
-            Hide();
-            HiddenToTray?.Invoke(this, EventArgs.Empty);
+            if (_shell.Closing is { IsBusy: true })
+            {
+                e.Cancel = true;
+            }
+            else if (!_leaving && ClosesToTray?.Invoke() == true)
+            {
+                // La croix, réglage choisi : kyfRev se cache dans la barre d'état ; il reste prêt pour la capture et les rappels.
+                e.Cancel = true;
+                Hide();
+                HiddenToTray?.Invoke(this, EventArgs.Empty);
+            }
+            else if (_shell.Closing is { } closing && !closing.Request())
+            {
+                e.Cancel = true;
+            }
         }
         base.OnClosing(e);
     }
@@ -613,6 +742,11 @@ public sealed partial class ShellWindow : Window
 
     private void ToggleMaximized()
     {
+        // kyfRev attend pour se fermer : seule la réduction de la fenêtre reste possible.
+        if (_shell.IsClosing)
+        {
+            return;
+        }
         if (WindowState == WindowState.Maximized)
         {
             SystemCommands.RestoreWindow(this);
@@ -652,7 +786,7 @@ public sealed partial class ShellWindow : Window
     /// <summary>Menu masqué, survoler son bouton le montre par-dessus la page.</summary>
     private void OnMenuButtonEnter(object sender, MouseEventArgs e)
     {
-        if (_shell.IsMenuFolded && _shell.CanToggleMenu && !_shell.IsWelcome)
+        if (_shell.IsMenuFolded && _shell.CanToggleMenu && !_shell.IsWelcome && !_shell.IsClosing)
         {
             _peekTimer?.Stop();
             OpenPeek();
@@ -709,6 +843,10 @@ public sealed partial class ShellWindow : Window
     /// </summary>
     private void OpenPeek()
     {
+        if (_shell.IsClosing)
+        {
+            return;
+        }
         if (_peekWindow is null)
         {
             MenuPeek.Child = null;
@@ -975,6 +1113,9 @@ public sealed partial class ShellWindow : Window
     private void OnCaptureClosed(object sender, DialogClosedEventArgs e) => _ = _shell.AnswerCaptureCommand.ExecuteAsync(e.Choice == DialogChoice.Primary);
 
     private void OnUpdateClosed(object sender, DialogClosedEventArgs e) => _ = _shell.Updates?.AnswerAsync(e.Choice == DialogChoice.Primary);
+
+    /// <summary>« Revenir » (le bouton plein, Entrée, Échap) ou « Fermer » (le bouton écarté) : la fermeture en décide.</summary>
+    private void OnClosingAnswered(object sender, DialogClosedEventArgs e) => _shell.Closing?.Answer(e.Choice);
 
     private void OnOccupiedClosed(object sender, DialogClosedEventArgs e) => _shell.Computers?.Answer(e.Choice);
 
