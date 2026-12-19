@@ -64,9 +64,10 @@ public static partial class VaultConversion
     /// <summary>
     /// Écrit le coffre de <paramref name="plan"/> (préparé par <see cref="PrepareRenewal"/>) avec ses nouvelles clés dans le
     /// nouveau dossier <paramref name="destination"/>, relu et comparé ; la source reste intacte. Elle est lue avec son
-    /// secret actuel, <paramref name="secret"/>.
+    /// secret actuel, <paramref name="secret"/>. La fin de la session Windows, <paramref name="sessionEnd"/>, l'arrête
+    /// (<see cref="Stopped"/>) ; l'échange qui suit (<see cref="Swap"/>) ne la regarde pas.
     /// </summary>
-    public static ConversionResult Renew(EncryptionPlan plan, string secret, bool? isRecoveryKey, string destination, IProgress<ConversionProgress>? progress = null, Action<string>? beforeVerifying = null, VaultStorage? disk = null)
+    public static ConversionResult Renew(EncryptionPlan plan, string secret, bool? isRecoveryKey, string destination, IProgress<ConversionProgress>? progress = null, Action<string>? beforeVerifying = null, VaultStorage? disk = null, CancellationToken sessionEnd = default)
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(secret);
@@ -95,6 +96,7 @@ public static partial class VaultConversion
         {
             using var held = HoldSource(plan.Source);
             using var source = EncryptedVault.Open(plan.Source, oldKey, DiskStorage.Instance);
+            sessionEnd.ThrowIfCancellationRequested();
             temporary = Temporary(destination, disk);
             var expected = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
             var folders = new SortedSet<string>(StringComparer.Ordinal);
@@ -110,6 +112,7 @@ public static partial class VaultConversion
                 var written = 0;
                 foreach (var path in files)
                 {
+                    sessionEnd.ThrowIfCancellationRequested();
                     var content = source.Read(path);
                     renewed.Write(path, content);
                     expected[path] = SHA256.HashData(content);
@@ -119,13 +122,19 @@ public static partial class VaultConversion
                 renewed.Flush();
             }
             beforeVerifying?.Invoke(temporary);
-            if (Reread(temporary, EncryptedVault.ReadHeader(temporary).Open(plan.Password), expected, folders, progress) is { } mismatch)
+            if (Reread(temporary, EncryptedVault.ReadHeader(temporary).Open(plan.Password), expected, folders, progress, sessionEnd) is { } mismatch)
             {
                 return ConversionResult.Refused(mismatch + Discard(temporary, destination, disk, mark));
             }
+            // Le dernier moment où la fin de la session arrête la conversion : le renommage, lui, n'est jamais coupé.
+            sessionEnd.ThrowIfCancellationRequested();
             mark.Remove(disk);
             disk.MoveDirectory(temporary, destination);
             return new ConversionResult(true, $"Coffre chiffré avec ses nouvelles clés dans « {destination} » : {expected.Count} fichiers, chacun relu et vérifié.", expected.Count, plan.RecoveryKey);
+        }
+        catch (OperationCanceledException) when (sessionEnd.IsCancellationRequested)
+        {
+            return ConversionResult.Refused(Stopped(destination) + Discard(temporary, destination, disk, mark));
         }
         catch (Exception exception) when (IsRefusal(exception))
         {

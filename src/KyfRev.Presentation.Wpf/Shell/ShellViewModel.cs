@@ -399,8 +399,15 @@ public sealed partial class ShellViewModel : ObservableObject, IForgetsVault, IS
         SelectedMain = null;
         SelectedSecondary = null;
         Current = new NavigationItem("conversion", EncryptionText.ConversionPage, Icons.Lock, int.MaxValue, page);
+        Conversion = page as Pages.ConversionPageViewModel;
         UpdateResults();
     }
+
+    /// <summary>
+    /// La dernière conversion du coffre montrée ; rien avant la première. Elle tourne peut-être encore quand un fichier pris
+    /// d'ailleurs la recouvre (<see cref="ShowOutside"/>) : la fenêtre la regarde ici, pas dans la page montrée.
+    /// </summary>
+    public Pages.ConversionPageViewModel? Conversion { get; private set; }
 
     /// <summary>Montre l'accueil (<paramref name="page"/>) : aucun coffre n'est ouvert.</summary>
     public void ShowWelcome(object page)

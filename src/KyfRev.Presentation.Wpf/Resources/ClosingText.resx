@@ -21,6 +21,15 @@
   <data name="SessionBlocked" xml:space="preserve">
     <value>Un texte n'est pas enregistré.</value>
   </data>
+  <data name="SessionEncrypting" xml:space="preserve">
+    <value>Le coffre est en cours de chiffrement.</value>
+  </data>
+  <data name="SessionDecrypting" xml:space="preserve">
+    <value>Le coffre est en cours de déchiffrement.</value>
+  </data>
+  <data name="SessionRenewing" xml:space="preserve">
+    <value>Les clés du coffre sont en cours de renouvellement.</value>
+  </data>
   <data name="TitleText" xml:space="preserve">
     <value>Votre texte n'est pas enregistré</value>
   </data>
