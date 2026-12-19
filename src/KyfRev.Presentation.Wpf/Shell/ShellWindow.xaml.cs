@@ -1407,6 +1407,13 @@ public sealed partial class ShellWindow : Window
 
     private void OnArrivalClosed(object sender, RoutedEventArgs e) => _shell.Computers?.CloseArrivalCommand.Execute(null);
 
+    /// <summary>« Retirer » ou « Réessayer » efface, la fenêtre restant ouverte ; « Annuler » et Échap la ferment (rangée 61).</summary>
+    private void OnLeftoverClosed(object sender, DialogClosedEventArgs e) => _shell.Leftovers?.Answer(e.Choice);
+
+    private void OnLeftoverRemovedClosed(object sender, RoutedEventArgs e) => _shell.Leftovers?.CloseRemovedCommand.Execute(null);
+
+    private void OnLeftoverChangedClosed(object sender, RoutedEventArgs e) => _shell.Leftovers?.CloseChangedCommand.Execute(null);
+
     private void OnNoticeClosed(object sender, RoutedEventArgs e) => _shell.CloseNoticeCommand.Execute(null);
 
     /// <summary>La note se tape dès que la fenêtre de capture paraît.</summary>

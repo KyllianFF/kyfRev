@@ -150,6 +150,17 @@ public sealed class CompositionTests
         Assert.AreSame(services.GetRequiredService<ConversionLeftoverUseCases>(), services.GetRequiredService<ConversionLeftoverUseCases>());
     }
 
+    [STATestMethod]
+    public void The_shell_has_the_banner_of_the_folders_left_by_a_conversion_which_shows_them_in_the_explorer()
+    {
+        using var services = KyfRev.App.Composition.Build();
+
+        var leftovers = services.GetRequiredService<ShellViewModel>().Leftovers;
+        Assert.IsNotNull(leftovers, "la bande et la fenêtre de retrait, sur toutes les vues");
+        Assert.AreEqual<Action<string>?>(ShellNames.Reveal, leftovers.Reveal, "le dossier sélectionné dans l'Explorateur");
+        Assert.IsFalse(leftovers.HasBanner, "rien avant la tournée du lancement, que l'application lance");
+    }
+
     [TestMethod]
     public void The_release_date_comes_from_the_metadata_of_the_executable()
     {

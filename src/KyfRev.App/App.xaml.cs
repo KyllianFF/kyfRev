@@ -168,6 +168,9 @@ internal sealed partial class App : System.Windows.Application
         {
             return;
         }
+        // Les dossiers qu'une conversion coupée net a laissés (rangée 61) : vérifiés hors du fil de l'interface, puis signalés
+        // par la bande, la fenêtre montrée ou encore cachée dans la barre d'état.
+        _ = shell.Leftovers?.StartAsync();
         _updates = _services.GetRequiredService<UpdateFlow>();
         // « Redémarrer maintenant » : la fermeture dit, une fois finie, si kyfRev se ferme ou s'il reste ouvert.
         _updates.CloseApplication = window.QuitAsync;

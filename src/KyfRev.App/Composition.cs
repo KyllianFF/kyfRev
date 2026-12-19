@@ -399,6 +399,9 @@ internal static class Composition
             };
             shell.Computers = computers;
             shell.WorkspaceOpening += (_, _) => computers.Show(vaults.State());
+            // Les dossiers de conversion restés (rangée 61) : leur bande au-dessus de toute page, dès le lancement ; « Afficher dans
+            // l'Explorateur » sélectionne le dossier dans son dossier parent.
+            shell.Leftovers = new LeftoverConversionsViewModel(provider.GetRequiredService<ConversionLeftoverUseCases>()) { Reveal = ShellNames.Reveal };
             // Les actions sur une fiche, depuis toutes les vues : la vue affichée se relit après une action, et une fiche ouverte
             // qu'on met à la corbeille se quitte.
             var sheetActions = provider.GetRequiredService<SheetActionsViewModel>();

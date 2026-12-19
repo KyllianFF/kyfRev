@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Ask" xml:space="preserve">
+    <value>Retirer…</value>
+  </data>
+  <data name="BannerDecryptionAfter" xml:space="preserve">
+    <value> dans « {0} » : elle se lit sans mot de passe.</value>
+  </data>
+  <data name="BannerDecryptionBefore" xml:space="preserve">
+    <value>Un déchiffrement interrompu a laissé une partie du coffre </value>
+  </data>
+  <data name="BannerDecryptionStrong" xml:space="preserve">
+    <value>en clair</value>
+  </data>
+  <data name="BannerEncryption" xml:space="preserve">
+    <value>Un chiffrement interrompu a laissé un coffre chiffré inachevé dans « {0} ». Votre coffre n'a pas changé.</value>
+  </data>
+  <data name="BannerRenewal" xml:space="preserve">
+    <value>Un renouvellement des clés interrompu a laissé un coffre inachevé dans « {0} ». Votre coffre garde ses clés.</value>
+  </data>
+  <data name="Changed" xml:space="preserve">
+    <value>Ce dossier a changé depuis la conversion : kyfRev n'y touche pas. Retirez-le à la main si vous n'en avez plus besoin.</value>
+  </data>
+  <data name="Confirm" xml:space="preserve">
+    <value>Retirer</value>
+  </data>
+  <data name="ConfirmDecryption" xml:space="preserve">
+    <value>Ses fichiers seront effacés pour de bon, sans passer par la Corbeille : une partie du coffre en clair s'y trouve. Votre coffre chiffré n'est pas touché.</value>
+  </data>
+  <data name="ConfirmOther" xml:space="preserve">
+    <value>Ses fichiers seront effacés pour de bon, sans passer par la Corbeille. Votre coffre n'est pas touché.</value>
+  </data>
+  <data name="ConfirmTitle" xml:space="preserve">
+    <value>Retirer ce dossier ?</value>
+  </data>
+  <data name="ErrorTitle" xml:space="preserve">
+    <value>Le dossier n'a pas pu être retiré entièrement</value>
+  </data>
+  <data name="FilesMany" xml:space="preserve">
+    <value>{0} fichiers · {1}</value>
+  </data>
+  <data name="FilesOne" xml:space="preserve">
+    <value>{0} fichier · {1}</value>
+  </data>
+  <data name="Held" xml:space="preserve">
+    <value>« {0} » est utilisé par un autre programme. Fermez-le, puis recommencez. Ce qui reste sera encore signalé au prochain lancement.</value>
+  </data>
+  <data name="Later" xml:space="preserve">
+    <value>Plus tard</value>
+  </data>
+  <data name="Refused" xml:space="preserve">
+    <value>« {0} » ne s'efface pas ({1}). Fermez ce qui l'utilise, puis recommencez. Ce qui reste sera encore signalé au prochain lancement.</value>
+  </data>
+  <data name="Removed" xml:space="preserve">
+    <value>Dossier retiré.</value>
+  </data>
+  <data name="Retiring" xml:space="preserve">
+    <value>Retrait…</value>
+  </data>
+  <data name="Retry" xml:space="preserve">
+    <value>Réessayer</value>
+  </data>
+  <data name="Reveal" xml:space="preserve">
+    <value>Afficher dans l'Explorateur</value>
+  </data>
+</root>
