@@ -1,9 +1,16 @@
 using System.Collections.Concurrent;
 using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
+using System.Windows.Threading;
 using KyfRev.Application.Model;
 using KyfRev.Application.Ports;
 using KyfRev.Application.UseCases;
+using KyfRev.DesignSystem;
 using KyfRev.DesignSystem.Controls;
+using KyfRev.DesignSystem.Tokens;
 using KyfRev.Presentation.Wpf.Shell;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -241,18 +248,22 @@ public sealed class LeftoverConversionsTests
         var model = Model(notes, disk);
         Run(model.StartAsync());
         Run(model.RetireCommand.ExecuteAsync(null));
-        var confirming = new List<bool>();
-        model.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName == nameof(LeftoverConversionsViewModel.IsConfirming))
-            {
-                confirming.Add(model.IsConfirming);
-            }
-        };
+        using var shown = new ShownDialog(model);
+        var card = shown.Card;
+        var placed = card.RenderTransform;
 
-        // Le bouton de la fenêtre l'a fermée : elle se rouvre aussitôt, dans le même geste, et l'effacement commence.
-        model.Answer(DialogChoice.Primary);
-        CollectionAssert.AreEqual(ClosedThenOpened, confirming, "rouverte dans le même geste : elle reste à l'écran");
+        // Le bouton de la fenêtre la ferme ; rouverte dans le même geste, elle reste à l'écran : sa carte n'est ni retirée ni
+        // remise à zéro, les transitions actives. Puis l'effacement commence.
+        shown.PressPrimary();
+        Assert.IsTrue(shown.Dialog.IsOpen);
+        Assert.IsFalse(shown.Dialog.IsLeaving, "elle ne s'efface pas");
+        Assert.IsFalse(shown.Dialog.HasAnimatedProperties, "ni elle, ni son voile");
+        Assert.AreSame(card, shown.Card, "la même carte");
+        Assert.AreSame(placed, card.RenderTransform, "sa carte ne remonte pas");
+        Assert.AreEqual(1d, card.Opacity, "ni ne repart de zéro");
+        ShownDialog.Pause(40);
+        Assert.AreEqual(1d, card.Opacity, "aucun fondu ne la refait paraître");
+        Assert.AreEqual(1d, shown.Dialog.Opacity);
         UiThread.Until(() => disk.Purges == 1);
         Assert.IsTrue(model.IsConfirming);
         Assert.IsTrue(model.IsWorking);
@@ -268,6 +279,7 @@ public sealed class LeftoverConversionsTests
 
         Assert.AreEqual(1, disk.Purges);
         Assert.IsFalse(model.IsConfirming, "réussi : la fenêtre se ferme");
+        Assert.IsFalse(shown.Dialog.IsOpen);
         Assert.AreSame(Encrypted, model.Current, "la bande passe au suivant");
         Assert.AreSame(Decrypted, model.Asked, "la fenêtre qui s'efface parle encore du dossier retiré");
         Assert.IsTrue(model.HasRemoved, "« Dossier retiré. »");
@@ -296,12 +308,13 @@ public sealed class LeftoverConversionsTests
     public void A_held_file_then_a_refused_one_stay_in_the_window_with_Retry_and_the_banner_stays()
     {
         using var ui = new UiThread();
-        var notes = new LeftoverNotes(Decrypted);
+        var notes = new LeftoverNotes(Decrypted, Encrypted);
         var disk = new LeftoverDisk();
         disk.Outcomes.Enqueue(new LeftoverPurge(LeftoverOutcome.Held, @"objets\3f\9a1c0e"));
         disk.Outcomes.Enqueue(new LeftoverPurge(LeftoverOutcome.Refused, "fiche.md", "Accès refusé"));
         disk.Outcomes.Enqueue(new LeftoverPurge(LeftoverOutcome.Held));
         disk.Outcomes.Enqueue(new LeftoverPurge(LeftoverOutcome.Refused));
+        disk.Outcomes.Enqueue(new LeftoverPurge(LeftoverOutcome.Held, "fiche.md"));
         var model = Model(notes, disk);
         Run(model.StartAsync());
         Run(model.RetireCommand.ExecuteAsync(null));
@@ -339,11 +352,97 @@ public sealed class LeftoverConversionsTests
         UiThread.Until(() => disk.Purges == 4 && !model.IsWorking);
         Assert.AreEqual(LeftoverText.RefusedOf(Decrypted.Name, string.Empty), model.Error);
 
-        // Le dernier essai réussit : la fenêtre se ferme, et une autre ouverture repart sans échec.
+        // « Annuler » sur l'échec : la fenêtre qui s'efface le montre encore ; rouverte, elle repart sans lui, sur « Retirer ».
+        model.Answer(DialogChoice.Secondary);
+        Assert.IsFalse(model.IsConfirming);
+        Assert.IsTrue(model.HasError, "la fenêtre qui s'efface ne change pas sous les yeux");
+        Run(model.RetireCommand.ExecuteAsync(null));
+        Assert.AreSame(Decrypted, model.Asked);
+        Assert.IsFalse(model.HasError, "une autre ouverture repart sans échec");
+        Assert.IsNull(model.Error);
+        Assert.AreEqual(LeftoverText.Confirm, model.ConfirmLabel);
+
+        // Encore un échec, puis le dernier essai réussit : la fenêtre se ferme, la bande passe au suivant ; ouverte sur lui, la
+        // fenêtre ne garde rien de l'échec du premier.
+        model.Answer(DialogChoice.Primary);
+        UiThread.Until(() => disk.Purges == 5 && !model.IsWorking);
+        Assert.AreEqual(LeftoverText.HeldOf("fiche.md"), model.Error);
         model.Answer(DialogChoice.Primary);
         UiThread.Until(() => !model.IsConfirming);
         Assert.IsTrue(model.HasRemoved);
-        Assert.IsFalse(model.HasBanner);
+        Assert.AreSame(Encrypted, model.Current);
+        Run(model.RetireCommand.ExecuteAsync(null));
+        Assert.AreSame(Encrypted, model.Asked);
+        Assert.IsNull(model.Error);
+        Assert.IsFalse(model.HasError);
+        Assert.AreEqual(LeftoverText.Confirm, model.ConfirmLabel);
+        Assert.AreEqual(LeftoverText.ConfirmOf(ConversionKind.Encryption), model.ConfirmText);
+    }
+
+    [STATestMethod]
+    public void After_a_partial_failure_the_count_says_what_is_left_and_goes_when_it_cannot_be_counted()
+    {
+        using var ui = new UiThread();
+        var disk = new LeftoverDisk();
+        disk.Outcomes.Enqueue(new LeftoverPurge(LeftoverOutcome.Held, @"objets\3f\9a1c0e"));
+        disk.Outcomes.Enqueue(new LeftoverPurge(LeftoverOutcome.Refused, "fiche.md", "Accès refusé"));
+        var model = Model(new LeftoverNotes(Decrypted), disk);
+        Run(model.StartAsync());
+        Run(model.RetireCommand.ExecuteAsync(null));
+        Assert.AreEqual("714 fichiers · 179,6 Mo", model.ContentsLine);
+        var lines = new List<string?>();
+        model.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(LeftoverConversionsViewModel.ContentsLine))
+            {
+                lines.Add(model.ContentsLine);
+            }
+        };
+
+        // Une partie est retirée avant le fichier tenu : la ligne dit ce qui reste, sans s'effacer entre-temps.
+        disk.Contents = new LeftoverContents(12, 4096);
+        model.Answer(DialogChoice.Primary);
+        UiThread.Until(() => disk.Purges == 1 && disk.Measures == 2 && model.ContentsLine != "714 fichiers · 179,6 Mo");
+
+        Assert.AreEqual("12 fichiers · 4 Ko", model.ContentsLine);
+        Assert.AreEqual("12 fichiers · 4 Ko", lines.Single(), "remplacée d'un coup, sans s'effacer entre-temps : pas de saut");
+        Assert.IsTrue(model.HasError, "l'échec reste dit");
+
+        // Le dossier ne se compte plus : la ligne s'en va, comme à l'ouverture.
+        disk.Contents = null;
+        model.Answer(DialogChoice.Primary);
+        UiThread.Until(() => disk.Purges == 2 && disk.Measures == 3 && !model.HasContents);
+        Assert.IsNull(model.ContentsLine);
+        Assert.AreEqual(LeftoverText.RefusedOf("fiche.md", "Accès refusé"), model.Error);
+    }
+
+    [STATestMethod]
+    public void A_count_overtaken_by_another_erasing_is_not_shown()
+    {
+        using var ui = new UiThread();
+        using var gate = new ManualResetEventSlim();
+        var disk = new LeftoverDisk();
+        disk.Outcomes.Enqueue(new LeftoverPurge(LeftoverOutcome.Held, "fiche.md"));
+        disk.Outcomes.Enqueue(new LeftoverPurge(LeftoverOutcome.Held, "fiche.md"));
+        var model = Model(new LeftoverNotes(Decrypted), disk);
+        Run(model.StartAsync());
+        Run(model.RetireCommand.ExecuteAsync(null));
+
+        // Le compte d'après l'échec attend ; « Réessayer » part avant lui.
+        disk.MeasureGate = gate;
+        model.Answer(DialogChoice.Primary);
+        UiThread.Until(() => disk.Measures == 2);
+        disk.MeasureGate = null;
+        disk.Contents = new LeftoverContents(3, 30);
+        model.Answer(DialogChoice.Primary);
+        UiThread.Until(() => disk.Purges == 2 && disk.Measures == 3 && model.ContentsLine == "3 fichiers · 30 octets");
+
+        // Le premier compte arrive enfin, plus ancien : il ne remplace pas celui d'après le second effacement.
+        disk.Contents = new LeftoverContents(500, 5000);
+        gate.Set();
+        UiThread.Until(() => disk.Measured == 3);
+        TestShell.Flush();
+        Assert.AreEqual("3 fichiers · 30 octets", model.ContentsLine);
     }
 
     [STATestMethod]
@@ -427,6 +526,208 @@ public sealed class LeftoverConversionsTests
     }
 
     [STATestMethod]
+    public void Retire_waits_for_a_stopped_erasing_and_the_window_opened_again_does_not_close_by_itself()
+    {
+        using var ui = new UiThread();
+        using var gate = new ManualResetEventSlim();
+        var notes = new LeftoverNotes(Decrypted);
+        var disk = new LeftoverDisk { PurgeGate = gate };
+        var model = Model(notes, disk);
+        Run(model.StartAsync());
+        Run(model.RetireCommand.ExecuteAsync(null));
+        Assert.IsTrue(model.RetireCommand.CanExecute(null));
+        model.Answer(DialogChoice.Primary);
+        UiThread.Until(() => disk.Purges == 1);
+        Assert.IsFalse(model.RetireCommand.CanExecute(null), "pendant l'effacement, « Retirer… » ne répond pas");
+
+        // Échap pendant l'effacement, puis « Retirer… » aussitôt, avant que l'arrêt ne soit vu : la fenêtre ne se rouvre pas.
+        model.Answer(DialogChoice.None);
+        Assert.IsFalse(model.RetireCommand.CanExecute(null), "l'arrêt n'est pas encore vu");
+        Run(model.RetireCommand.ExecuteAsync(null));
+        Assert.IsFalse(model.IsConfirming);
+        gate.Set();
+        UiThread.Until(() => !model.IsWorking);
+
+        Assert.IsFalse(model.IsConfirming);
+        Assert.IsTrue(model.RetireCommand.CanExecute(null), "l'arrêt vu, « Retirer… » répond de nouveau");
+        Assert.AreSame(Decrypted, model.Current, "arrêté : la bande reste");
+        Assert.AreEqual(1, disk.Purges);
+
+        // Rouverte maintenant, elle reste ouverte : rien de l'effacement arrêté ne la ferme.
+        Run(model.RetireCommand.ExecuteAsync(null));
+        TestShell.Flush();
+        Assert.IsTrue(model.IsConfirming);
+        Assert.AreSame(Decrypted, model.Asked);
+        Assert.IsFalse(model.HasError);
+    }
+
+    [STATestMethod]
+    public void A_folder_erased_after_Later_moved_the_banner_on_does_not_close_the_next_one_nor_say_it_is_gone()
+    {
+        using var ui = new UiThread();
+        using var gate = new ManualResetEventSlim();
+        var notes = new LeftoverNotes(Decrypted, Encrypted);
+        var disk = new LeftoverDisk { PurgeGate = gate, StopsWhenCancelled = false };
+        var model = Model(notes, disk);
+        Run(model.StartAsync());
+        Run(model.RetireCommand.ExecuteAsync(null));
+        model.Answer(DialogChoice.Primary);
+        UiThread.Until(() => disk.Purges == 1);
+
+        // Échap sur le premier, « Plus tard », puis « Retirer… » sur le second, pendant que le premier finit de s'effacer.
+        model.Answer(DialogChoice.None);
+        model.LaterCommand.Execute(null);
+        Assert.AreSame(Encrypted, model.Current);
+        Assert.IsFalse(model.RetireCommand.CanExecute(null), "« Retirer… » attend la fin du premier");
+        Run(model.RetireCommand.ExecuteAsync(null));
+        Assert.IsFalse(model.IsConfirming, "la fenêtre ne s'ouvre pas sur le second");
+        Assert.AreSame(Decrypted, model.Asked);
+
+        // Le premier finit, tout entier retiré (l'arrêt est venu trop tard).
+        gate.Set();
+        UiThread.Until(() => !model.IsWorking);
+
+        CollectionAssert.DoesNotContain(notes.Noted.ToList(), Decrypted, "le premier est retiré, et oublié");
+        Assert.AreSame(Encrypted, model.Current, "la bande du second reste");
+        Assert.IsFalse(model.HasRemoved, "« Dossier retiré. » ne parle pas du second, toujours là");
+        Assert.IsFalse(model.HasChanged);
+        CollectionAssert.Contains(notes.Noted.ToList(), Encrypted);
+
+        // « Retirer… » répond de nouveau, sur le second.
+        Run(model.RetireCommand.ExecuteAsync(null));
+        Assert.IsTrue(model.IsConfirming);
+        Assert.AreSame(Encrypted, model.Asked);
+    }
+
+    [STATestMethod]
+    public void A_folder_erased_after_Later_closed_the_last_banner_still_says_it_is_gone()
+    {
+        using var ui = new UiThread();
+        using var gate = new ManualResetEventSlim();
+        var disk = new LeftoverDisk { PurgeGate = gate, StopsWhenCancelled = false };
+        var model = Model(new LeftoverNotes(Decrypted), disk);
+        Run(model.StartAsync());
+        Run(model.RetireCommand.ExecuteAsync(null));
+        model.Answer(DialogChoice.Primary);
+        UiThread.Until(() => disk.Purges == 1);
+        model.Answer(DialogChoice.Secondary);
+        model.LaterCommand.Execute(null);
+        Assert.IsFalse(model.HasBanner);
+
+        gate.Set();
+        UiThread.Until(() => !model.IsWorking);
+
+        Assert.IsTrue(model.HasRemoved, "aucune autre bande : « Dossier retiré. » ne peut parler que de lui");
+        Assert.IsFalse(model.IsConfirming);
+    }
+
+    [STATestMethod]
+    public void An_unexpected_error_while_erasing_is_not_swallowed_and_leaves_the_window_usable()
+    {
+        using var ui = new UiThread();
+        var caught = Unhandled();
+        var fault = new InvalidOperationException("imprévue");
+        var disk = new LeftoverDisk { PurgeFault = fault };
+        var model = Model(new LeftoverNotes(Decrypted), disk);
+        Run(model.StartAsync());
+        Run(model.RetireCommand.ExecuteAsync(null));
+
+        model.Answer(DialogChoice.Primary);
+        UiThread.Until(() => caught.Count > 0);
+
+        Assert.AreSame(fault, caught.Single(), "remontée au fil de l'interface : l'application la consigne comme un arrêt inattendu");
+        Assert.IsFalse(model.IsWorking, "la fenêtre n'est pas figée sur « Retrait… »");
+        Assert.IsTrue(model.CanConfirm);
+        Assert.IsTrue(model.RetireCommand.CanExecute(null));
+        Assert.IsTrue(model.IsConfirming);
+        Assert.AreSame(Decrypted, model.Current, "rien n'est oublié");
+    }
+
+    [STATestMethod]
+    public void An_unexpected_error_while_counting_again_after_a_failure_is_not_swallowed()
+    {
+        using var ui = new UiThread();
+        var caught = Unhandled();
+        var disk = new LeftoverDisk();
+        disk.Outcomes.Enqueue(new LeftoverPurge(LeftoverOutcome.Held, "fiche.md"));
+        var model = Model(new LeftoverNotes(Decrypted), disk);
+        Run(model.StartAsync());
+        Run(model.RetireCommand.ExecuteAsync(null));
+        var fault = new InvalidOperationException("imprévue");
+        disk.MeasureFault = fault;
+
+        model.Answer(DialogChoice.Primary);
+        UiThread.Until(() => caught.Count > 0);
+
+        Assert.AreSame(fault, caught.Single());
+        Assert.IsFalse(model.IsWorking);
+        Assert.AreEqual(LeftoverText.HeldOf("fiche.md"), model.Error, "l'échec reste dit");
+    }
+
+    [STATestMethod]
+    public void An_unexpected_error_while_counting_from_the_button_is_not_swallowed()
+    {
+        using var ui = new UiThread();
+        var caught = Unhandled();
+        var fault = new InvalidOperationException("imprévue");
+        var disk = new LeftoverDisk { MeasureFault = fault };
+        var model = Model(new LeftoverNotes(Decrypted), disk);
+        Run(model.StartAsync());
+
+        // Comme le bouton : la commande est lancée sans être attendue.
+        model.RetireCommand.Execute(null);
+        UiThread.Until(() => caught.Count > 0);
+
+        Assert.AreSame(fault, caught.Single());
+        Assert.IsTrue(model.IsConfirming, "la fenêtre est ouverte, sans la ligne du compte");
+        Assert.IsFalse(model.HasContents);
+        Assert.IsTrue(model.CanConfirm, "elle répond");
+    }
+
+    [STATestMethod]
+    public void An_unexpected_error_in_the_launch_round_is_not_swallowed()
+    {
+        using var ui = new UiThread();
+        var caught = Unhandled();
+        var fault = new InvalidOperationException("imprévue");
+        var model = Model(new LeftoverNotes(Decrypted), new LeftoverDisk { CheckFault = fault });
+
+        // Comme l'application au lancement : la tournée est lancée sans être attendue.
+        model.Start();
+        UiThread.Until(() => caught.Count > 0);
+
+        Assert.AreSame(fault, caught.Single());
+        Assert.IsFalse(model.HasBanner);
+
+        // Sans erreur, la même tournée fait paraître la bande.
+        var fine = Model(new LeftoverNotes(Decrypted), new LeftoverDisk());
+        fine.Start();
+        UiThread.Until(() => fine.HasBanner);
+        Assert.AreSame(Decrypted, fine.Current);
+        Assert.AreEqual(1, caught.Count);
+    }
+
+    [STATestMethod]
+    public void The_banner_can_be_announced_again()
+    {
+        using var ui = new UiThread();
+        var model = Model(new LeftoverNotes(Decrypted), new LeftoverDisk());
+        Run(model.StartAsync());
+        var announced = new List<string>();
+        model.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(LeftoverConversionsViewModel.Announcement))
+            {
+                announced.Add(model.Announcement);
+            }
+        };
+
+        model.AnnounceAgain();
+
+        CollectionAssert.AreEqual(new[] { string.Empty, LeftoverText.BannerOf(Decrypted).Text }, announced, "vidée, puis redite : le lecteur d'écran l'entend de nouveau");
+    }
+
+    [STATestMethod]
     public void The_primary_button_without_an_asked_folder_only_closes()
     {
         using var ui = new UiThread();
@@ -453,6 +754,69 @@ public sealed class LeftoverConversionsTests
     {
         UiThread.Until(() => task.IsCompleted, TimeSpan.FromSeconds(30));
         task.GetAwaiter().GetResult();
+    }
+
+    /// <summary>
+    /// Les erreurs qui remontent au fil de l'interface, là où l'application les consigne comme un arrêt inattendu : notées ici, et
+    /// tenues pour traitées, sans quoi elles arrêteraient l'essai.
+    /// </summary>
+    private static List<Exception> Unhandled()
+    {
+        var caught = new List<Exception>();
+        Dispatcher.CurrentDispatcher.UnhandledException += (_, e) =>
+        {
+            caught.Add(e.Exception);
+            e.Handled = true;
+        };
+        return caught;
+    }
+
+    /// <summary>
+    /// La fenêtre de retrait telle que la pose la fenêtre de kyfRev : un dialogue destructif ouvert par le modèle, qui lui rend le
+    /// bouton choisi, avec les transitions actives (les essais les coupent d'habitude), le temps de l'essai. Montrée, sa carte a
+    /// fini d'arriver.
+    /// </summary>
+    private sealed class ShownDialog : IDisposable
+    {
+        private readonly Window _window;
+
+        public ShownDialog(LeftoverConversionsViewModel model)
+        {
+            var design = new DesignResources(ThemeKind.Light, reducedMotion: false);
+            Dialog = new Dialog { DataContext = model, Content = "Ses fichiers seront effacés pour de bon.", IsDestructive = true };
+            Dialog.SetBinding(Dialog.IsOpenProperty, new Binding(nameof(LeftoverConversionsViewModel.IsConfirming)) { Mode = BindingMode.OneWay });
+            Dialog.SetBinding(Dialog.IsWorkingProperty, new Binding(nameof(LeftoverConversionsViewModel.IsWorking)) { Mode = BindingMode.OneWay });
+            Dialog.SetBinding(Dialog.IsPrimaryEnabledProperty, new Binding(nameof(LeftoverConversionsViewModel.CanConfirm)) { Mode = BindingMode.OneWay });
+            Dialog.Closed += (_, e) => model.Answer(e.Choice);
+            _window = new Window { Content = Dialog, Left = -10000, Top = -10000, Width = 800, Height = 600, ShowActivated = false, ShowInTaskbar = false };
+            _window.Resources.MergedDictionaries.Add(design.Dictionary);
+            Transitions.Skip = false;
+            _window.Show();
+            TestShell.Flush();
+            // Le temps de son arrivée, si elle en a fait une.
+            Pause(600);
+        }
+
+        public Dialog Dialog { get; }
+
+        /// <summary>Laisse passer le temps, le fil de l'interface tournant : les animations avancent.</summary>
+        public static void Pause(int milliseconds)
+        {
+            var until = DateTime.UtcNow.AddMilliseconds(milliseconds);
+            UiThread.Until(() => DateTime.UtcNow >= until);
+        }
+
+        public FrameworkElement Card => (FrameworkElement)Dialog.Template.FindName("Card", Dialog);
+
+        /// <summary>Un clic sur le bouton principal.</summary>
+        public void PressPrimary() =>
+            ((Button)Dialog.Template.FindName(Dialog.PrimaryButtonPart, Dialog)).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+        public void Dispose()
+        {
+            Transitions.Skip = true;
+            _window.Close();
+        }
     }
 }
 
@@ -502,6 +866,7 @@ internal sealed class LeftoverDisk : IConversionLeftovers
 {
     private int _purges;
     private int _measures;
+    private int _measured;
     private volatile bool _cancelled;
 
     public Dictionary<string, LeftoverState> States { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -514,15 +879,29 @@ internal sealed class LeftoverDisk : IConversionLeftovers
 
     public ManualResetEventSlim? MeasureGate { get; set; }
 
+    /// <summary>Une erreur imprévue, levée par la vérification, le compte ou le retrait ; rien : ils se passent bien.</summary>
+    public Exception? CheckFault { get; set; }
+
+    /// <inheritdoc cref="CheckFault"/>
+    public Exception? MeasureFault { get; set; }
+
+    /// <inheritdoc cref="CheckFault"/>
+    public Exception? PurgeFault { get; set; }
+
     public bool StopsWhenCancelled { get; set; } = true;
 
     public int Purges => Volatile.Read(ref _purges);
 
     public bool WasCancelled => _cancelled;
 
-    public LeftoverState Check(ConversionLeftover leftover) => States.GetValueOrDefault(leftover.Folder, LeftoverState.Present);
+    public LeftoverState Check(ConversionLeftover leftover) =>
+        CheckFault is { } fault ? throw fault : States.GetValueOrDefault(leftover.Folder, LeftoverState.Present);
 
+    /// <summary>Les comptes commencés.</summary>
     public int Measures => Volatile.Read(ref _measures);
+
+    /// <summary>Les comptes rendus.</summary>
+    public int Measured => Volatile.Read(ref _measured);
 
     public LeftoverContents? Measure(ConversionLeftover leftover)
     {
@@ -530,13 +909,18 @@ internal sealed class LeftoverDisk : IConversionLeftovers
         var gate = MeasureGate;
         Interlocked.Increment(ref _measures);
         gate?.Wait(TimeSpan.FromSeconds(30));
-        return Contents;
+        Interlocked.Increment(ref _measured);
+        return MeasureFault is { } fault ? throw fault : Contents;
     }
 
     public LeftoverPurge Purge(ConversionLeftover leftover, CancellationToken cancellation = default)
     {
         Interlocked.Increment(ref _purges);
         PurgeGate?.Wait(TimeSpan.FromSeconds(30), CancellationToken.None);
+        if (PurgeFault is { } fault)
+        {
+            throw fault;
+        }
         if (cancellation.IsCancellationRequested)
         {
             _cancelled = true;

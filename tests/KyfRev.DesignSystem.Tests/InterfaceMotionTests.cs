@@ -1325,6 +1325,77 @@ public sealed class InterfaceMotionTests
     }
 
     [STATestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void A_dialog_closed_by_its_button_then_opened_again_in_the_same_gesture_keeps_its_card_as_it_is(bool sidePanel)
+    {
+        var design = new DesignResources(ThemeKind.Light, reducedMotion: false);
+        var dialog = new Dialog { Title = "Retirer ce dossier ?", Content = "Ses fichiers seront effacés pour de bon.", IsSidePanel = sidePanel };
+        var host = Host.Of(design, new Grid { Children = { new Border(), dialog } }, width: 900, height: 600);
+        using var source = new HwndSource(new HwndSourceParameters("kyfRev essai") { Width = 900, Height = 600 }) { RootVisual = host };
+        dialog.IsOpen = true;
+        Host.Layout(host);
+        var card = Host.Part<FrameworkElement>(dialog, "Card");
+        Assert.IsTrue(card.HasAnimatedProperties, "à l'ouverture, sa carte arrive : les transitions sont actives");
+        // Le temps de son arrivée : elle est entière, à sa place (un volet a fini de glisser, sa découpe est retirée).
+        Wait(() => false, 400);
+        Wait(() => !sidePanel || (Transitions.SlidesOf(card) == 1 && card.Clip is null));
+        Assert.AreEqual(1d, card.Opacity, "arrivée");
+        Assert.IsNull(card.Clip);
+        var arrived = Arrivals(card, sidePanel);
+
+        // Comme un modèle qui suit un travail lancé du bouton principal : la fenêtre se ferme sur son bouton, il la rouvre aussitôt.
+        var closings = 0;
+        var reopens = true;
+        dialog.Closed += (_, _) =>
+        {
+            closings++;
+            if (reopens)
+            {
+                dialog.IsOpen = true;
+            }
+        };
+        Host.Part<Button>(dialog, Dialog.PrimaryButtonPart).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Host.Flush();
+
+        Assert.AreEqual(1, closings);
+        Assert.IsTrue(dialog.IsOpen);
+        Assert.IsFalse(dialog.IsLeaving, "elle ne s'efface pas");
+        Assert.IsFalse(dialog.HasAnimatedProperties, "ni elle, ni son voile");
+        Assert.AreEqual(1d, dialog.Opacity);
+        Assert.AreSame(card, Host.Part<FrameworkElement>(dialog, "Card"), "la même carte, pas une autre");
+        CollectionAssert.AreEqual(arrived, Arrivals(card, sidePanel), "sa carte ne rejoue pas son arrivée : ni fondu qui repart de zéro, ni montée, ni glissement");
+        Assert.AreEqual(1d, card.Opacity);
+        Assert.IsNull(card.Clip, "ni découpée");
+        Wait(() => false, 300);
+        Assert.AreEqual(Visibility.Visible, dialog.Visibility);
+        Assert.IsTrue(dialog.IsHitTestVisible);
+        Assert.AreEqual(1d, dialog.Opacity);
+        Assert.AreEqual(1d, card.Opacity);
+        CollectionAssert.AreEqual(arrived, Arrivals(card, sidePanel));
+
+        // Fermée par son bouton sans être rouverte dans le geste, puis rouverte avant d'être partie : c'est une autre ouverture,
+        // sa carte arrive de nouveau.
+        reopens = false;
+        Host.Part<Button>(dialog, Dialog.SecondaryButtonPart).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Assert.IsTrue(dialog.IsLeaving);
+        dialog.IsOpen = true;
+        Host.Layout(host);
+        Host.Flush();
+        CollectionAssert.AreNotEqual(arrived, Arrivals(card, sidePanel), "une autre ouverture rejoue l'arrivée");
+        Assert.AreEqual(2, closings);
+        dialog.IsOpen = false;
+        Wait(() => !dialog.IsLeaving);
+    }
+
+    /// <summary>
+    /// Les arrivées de la carte d'un dialogue : pour une carte au milieu, le trajet de sa montée (chacune en pose un neuf) ; pour
+    /// un volet, le nombre de ses glissements.
+    /// </summary>
+    private static List<object> Arrivals(FrameworkElement card, bool sidePanel) =>
+        sidePanel ? [Transitions.SlidesOf(card)] : [card.RenderTransform];
+
+    [STATestMethod]
     public void An_animation_started_again_and_again_is_cut_before_it_closes_the_application()
     {
         var design = new DesignResources(ThemeKind.Light, reducedMotion: false);

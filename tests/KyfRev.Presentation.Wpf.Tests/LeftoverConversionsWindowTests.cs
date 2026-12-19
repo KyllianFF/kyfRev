@@ -20,10 +20,11 @@ using Look = KyfRev.Presentation.Wpf.Tests.ClosingWindowTests.Look;
 namespace KyfRev.Presentation.Wpf.Tests;
 
 /// <summary>
-/// Rangée 61 : le dossier de conversion resté, dans la fenêtre. La bande au-dessus de l'accueil et de l'espace de travail, la
-/// fenêtre qui le retire (sa confirmation, « Retrait… », l'échec sous son texte) et ses pastilles, de 470 × 540 à l'ultra-large,
-/// en clair, sombre, Ardoise et contraste élevé clair et sombre. Avec <c>KYFREV_CAPTURES</c> (un dossier), chaque essai y écrit
-/// l'image qu'il a regardée. Les chemins sont inventés.
+/// Rangée 61 : le dossier de conversion resté, dans la fenêtre. La bande au-dessus du déverrouillage, de l'accueil et de l'espace
+/// de travail, la fenêtre qui le retire (sa confirmation, « Retrait… », l'échec sous son texte) et ses pastilles, de 470 × 540 à
+/// l'ultra-large, en clair, sombre, Ardoise et contraste élevé clair et sombre ; le focus, qui ne se perd pas quand la bande ou
+/// sa fenêtre s'en va, et l'annonce, refaite quand la fenêtre paraît. Avec <c>KYFREV_CAPTURES</c> (un dossier), chaque essai y
+/// écrit l'image qu'il a regardée. Les chemins sont inventés.
 /// </summary>
 [TestClass]
 [DoNotParallelize]
@@ -175,6 +176,190 @@ public sealed class LeftoverConversionsWindowTests
     }
 
     [STATestMethod]
+    public void After_a_failure_enter_does_not_erase_again_the_focus_waits_on_cancel()
+    {
+        using var scene = new Scene(1280, 720, Look.Clair, welcome: true, activated: true);
+        using var gate = new ManualResetEventSlim();
+        scene.Disk.PurgeGate = gate;
+        scene.Disk.Outcomes.Enqueue(new LeftoverPurge(LeftoverOutcome.Held, @"objets\3f\9a1c0e"));
+        var window = scene.Window;
+        var dialog = window.LeftoverDialog;
+        var closings = new List<DialogChoice>();
+        dialog.Closed += (_, e) => closings.Add(e.Choice);
+        Assert.IsTrue(window.LeftoverRetireButton.Focus());
+        Press(window.LeftoverRetireButton);
+        Settle();
+        var (primary, secondary) = (Part<Button>(dialog, Dialog.PrimaryButtonPart), Part<Button>(dialog, Dialog.SecondaryButtonPart));
+        Press(primary);
+        UiThread.Until(() => scene.Disk.Purges == 1);
+        gate.Set();
+        UiThread.Until(() => !scene.Leftovers.IsWorking);
+        Settle();
+        Assert.IsTrue(dialog.IsOpen);
+        Assert.AreEqual(LeftoverText.Retry, primary.Content);
+
+        Assert.AreSame(secondary, Keyboard.FocusedElement, "le travail fini, le focus reste sur « Annuler »");
+        // Entrée, là où est le focus : elle annule, elle ne relance pas l'effacement.
+        ((UIElement)Keyboard.FocusedElement).RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(window), 0, Key.Enter) { RoutedEvent = Keyboard.KeyDownEvent });
+        Settle();
+
+        CollectionAssert.AreEqual(new[] { DialogChoice.Primary, DialogChoice.Secondary }, closings, "pas de second « Réessayer »");
+        Assert.AreEqual(1, scene.Disk.Purges);
+        Assert.IsFalse(dialog.IsOpen);
+        Assert.IsTrue(window.LeftoverBanner.IsVisible, "la bande reste");
+        Assert.AreSame(window.LeftoverRetireButton, Keyboard.FocusedElement, "le focus revient à « Retirer… »");
+    }
+
+    [STATestMethod]
+    public void When_the_last_banner_goes_the_focus_it_held_goes_to_the_page()
+    {
+        // « Plus tard », au clavier, sur la seule bande.
+        using (var scene = new Scene(1280, 720, Look.Clair, welcome: true, activated: true))
+        {
+            var window = scene.Window;
+            Assert.IsTrue(window.LeftoverLaterButton.Focus());
+            Press(window.LeftoverLaterButton);
+            Settle();
+            Assert.IsFalse(window.LeftoverBanner.IsVisible);
+            Assert.IsTrue(window.Page.IsKeyboardFocusWithin, "le focus va à la page, pas nulle part");
+        }
+
+        // « Plus tard » sur la première de deux : la suivante paraît, le focus reste sur la croix.
+        using (var scene = new Scene(1280, 720, Look.Clair, welcome: true, activated: true, noted: [LeftoverConversionsTests.Decrypted, LeftoverConversionsTests.Encrypted]))
+        {
+            var window = scene.Window;
+            Assert.IsTrue(window.LeftoverLaterButton.Focus());
+            Press(window.LeftoverLaterButton);
+            Settle();
+            Assert.AreSame(LeftoverConversionsTests.Encrypted, scene.Leftovers.Current);
+            Assert.AreSame(window.LeftoverLaterButton, Keyboard.FocusedElement, "la bande est encore là : le focus aussi");
+        }
+
+        // Retiré, depuis la fenêtre, avec le focus : la fenêtre se ferme, la bande s'en va, le focus va à la page.
+        using (var scene = new Scene(1280, 720, Look.Clair, welcome: true, activated: true))
+        {
+            var window = scene.Window;
+            Assert.IsTrue(window.LeftoverRetireButton.Focus());
+            Press(window.LeftoverRetireButton);
+            Settle();
+            Assert.IsTrue(window.LeftoverDialog.IsKeyboardFocusWithin);
+            Press(Part<Button>(window.LeftoverDialog, Dialog.PrimaryButtonPart));
+            UiThread.Until(() => !scene.Leftovers.IsConfirming);
+            Settle();
+            Assert.IsFalse(window.LeftoverBanner.IsVisible);
+            Assert.IsTrue(scene.Leftovers.HasRemoved);
+            Assert.IsTrue(window.Page.IsKeyboardFocusWithin, "le focus va à la page, pas nulle part");
+        }
+
+        // Le focus ailleurs, dans la page : il y reste.
+        using (var scene = new Scene(1280, 720, Look.Clair, welcome: true, activated: true))
+        {
+            var window = scene.Window;
+            Assert.IsTrue(window.Page.MoveFocus(new TraversalRequest(FocusNavigationDirection.Last)));
+            var kept = Keyboard.FocusedElement;
+            Press(window.LeftoverLaterButton);
+            Settle();
+            Assert.AreSame(kept, Keyboard.FocusedElement);
+        }
+    }
+
+    [STATestMethod]
+    public void Escape_while_erasing_gives_the_focus_back_to_Retire_once_the_stop_is_seen()
+    {
+        using var scene = new Scene(1280, 720, Look.Clair, welcome: true, activated: true);
+        using var gate = new ManualResetEventSlim();
+        scene.Disk.PurgeGate = gate;
+        var window = scene.Window;
+        var dialog = window.LeftoverDialog;
+        Assert.IsTrue(window.LeftoverRetireButton.Focus());
+        Press(window.LeftoverRetireButton);
+        Settle();
+        Press(Part<Button>(dialog, Dialog.PrimaryButtonPart));
+        UiThread.Until(() => scene.Disk.Purges == 1);
+        Settle();
+        Assert.IsFalse(window.LeftoverRetireButton.IsEnabled, "« Retirer… » ne répond pas pendant l'effacement");
+
+        // Échap : la fenêtre se ferme, mais « Retirer… », éteint, ne peut pas encore reprendre le focus.
+        ((UIElement)Keyboard.FocusedElement).RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(window), 0, Key.Escape) { RoutedEvent = Keyboard.KeyDownEvent });
+        Settle();
+        Assert.IsFalse(dialog.IsOpen);
+        Assert.IsFalse(window.LeftoverRetireButton.IsEnabled);
+
+        // L'arrêt vu : « Retirer… » répond, et reprend le focus.
+        gate.Set();
+        UiThread.Until(() => !scene.Leftovers.IsWorking);
+        Settle();
+        Assert.IsTrue(window.LeftoverRetireButton.IsEnabled);
+        Assert.AreSame(window.LeftoverRetireButton, Keyboard.FocusedElement);
+        Assert.IsTrue(window.LeftoverBanner.IsVisible);
+    }
+
+    [STATestMethod]
+    public void Launched_in_the_tray_the_banner_is_announced_again_once_when_the_window_appears()
+    {
+        using var scene = new Scene(1280, 720, Look.Clair, welcome: true, shown: false);
+        var window = scene.Window;
+        Assert.IsFalse(window.IsVisible);
+        Assert.IsTrue(scene.Leftovers.HasBanner, "la bande est là, fenêtre cachée");
+        var texts = new List<string>();
+        System.ComponentModel.DependencyPropertyDescriptor.FromProperty(TextBlock.TextProperty, typeof(LiveText)).AddValueChanged(window.LeftoverAnnounce, (_, _) => texts.Add(window.LeftoverAnnounce.Text));
+        var sentence = LeftoverText.BannerOf(LeftoverConversionsTests.Decrypted).Text;
+
+        window.Show();
+        Settle();
+
+        CollectionAssert.AreEqual(new[] { string.Empty, sentence }, texts, "vidée puis redite : annoncée de nouveau, fenêtre visible");
+
+        // Cachée puis remontrée : une fois suffit.
+        window.Hide();
+        window.Show();
+        Settle();
+        Assert.HasCount(2, texts);
+    }
+
+    [STATestMethod]
+    public void Shown_at_once_the_banner_is_announced_only_once()
+    {
+        using var scene = new Scene(1280, 720, Look.Clair, welcome: true);
+        var window = scene.Window;
+        var texts = new List<string>();
+        System.ComponentModel.DependencyPropertyDescriptor.FromProperty(TextBlock.TextProperty, typeof(LiveText)).AddValueChanged(window.LeftoverAnnounce, (_, _) => texts.Add(window.LeftoverAnnounce.Text));
+
+        window.Hide();
+        window.Show();
+        Settle();
+
+        Assert.IsEmpty(texts, "annoncée fenêtre visible : rien à redire");
+    }
+
+    [STATestMethod]
+    [DataRow(1280, 720, Look.Clair)]
+    [DataRow(470, 540, Look.Ardoise)]
+    public void On_the_unlock_screen_the_banner_reads_above_the_page_and_leaves_the_password_its_focus(int width, int height, Look look)
+    {
+        using var scene = new Scene(width, height, look, welcome: false, unlock: true);
+        var window = scene.Window;
+        Assert.IsInstanceOfType<UnlockPageViewModel>(scene.Shell.Current.Page, "le déverrouillage, comme sur la maquette 61A");
+        var password = Descendants(window).OfType<PasswordBox>().Single(box => box.Name == "PasswordBox");
+        UiThread.Until(() => password.IsFocused);
+
+        var banner = window.LeftoverBanner;
+        Assert.IsTrue(banner.IsVisible, "au-dessus du déverrouillage aussi");
+        var content = (FrameworkElement)window.Content;
+        Assert.IsLessThanOrEqualTo(window.Page.TranslatePoint(default, content).Y + 0.5, banner.TranslatePoint(new Point(0, banner.ActualHeight), content).Y, "la bande passe avant la page");
+        Assert.IsTrue(password.IsFocused, "elle ne prend pas le focus : on tape son mot de passe d'abord");
+        Assert.IsFalse(banner.IsKeyboardFocusWithin);
+        Assert.AreEqual(width < 600, window.LeftoverRow.IsStacked, "étroite, les boutons passent sous le texte");
+        foreach (var button in new ButtonBase[] { window.LeftoverRevealButton, window.LeftoverRetireButton, window.LeftoverLaterButton })
+        {
+            Assert.IsGreaterThanOrEqualTo(button.DesiredSize.Width - button.Margin.Left - button.Margin.Right - 0.5, button.ActualWidth, $"« {button.Content} » entier");
+        }
+        AssertFits(window, banner);
+        AssertFits(window, window.Page);
+        Capture(window, $"61-bande-deverrouillage-{width}-{Name(look)}");
+    }
+
+    [STATestMethod]
     [DataRow(470, 540, Look.Clair)]
     [DataRow(470, 540, Look.Sombre)]
     [DataRow(470, 540, Look.Ardoise)]
@@ -249,6 +434,11 @@ public sealed class LeftoverConversionsWindowTests
         Assert.AreEqual(LeftoverText.HeldOf(@"objets\3f\9a1c0e"), error.Message);
         Assert.AreEqual("Réessayer", primary.Content);
         Assert.IsTrue(primary.IsEnabled);
+        // Après l'échec non plus, Entrée ne déclenche pas « Réessayer » : il n'est pas le bouton par défaut, et le focus, rendu à
+        // la fin du travail, reste sur « Annuler ».
+        Assert.IsFalse(primary.IsDefault, "Entrée ne déclenche pas « Réessayer »");
+        Assert.AreSame(secondary, FocusManager.GetFocusedElement(FocusManager.GetFocusScope(dialog)), "le focus reste sur « Annuler »");
+        CollectionAssert.AreEqual(new[] { DialogChoice.Primary }, closings, "rien d'autre n'a fermé la fenêtre");
         var confirmBottom = window.LeftoverConfirmText.TranslatePoint(new Point(0, window.LeftoverConfirmText.ActualHeight), dialog).Y;
         Assert.IsGreaterThanOrEqualTo(confirmBottom, error.TranslatePoint(default, dialog).Y, "sous le texte");
         Assert.IsLessThanOrEqualTo(primary.TranslatePoint(default, dialog).Y, error.TranslatePoint(new Point(0, error.ActualHeight), dialog).Y, "au-dessus des boutons");
@@ -439,7 +629,18 @@ public sealed class LeftoverConversionsWindowTests
         private readonly UiThread _ui = new();
         private readonly TestVaults? _vaults;
 
-        public Scene(int width, int height, Look look, bool welcome, bool activated = false, IReadOnlyList<ConversionLeftover>? noted = null)
+        /// <param name="width">La largeur de la fenêtre.</param>
+        /// <param name="height">Sa hauteur.</param>
+        /// <param name="look">Son thème.</param>
+        /// <param name="welcome">L'accueil ; sinon l'espace de travail, sur « Aujourd'hui ».</param>
+        /// <param name="activated">La fenêtre est au premier plan : le clavier y est.</param>
+        /// <param name="noted">Les dossiers notés ; celui d'un déchiffrement coupé si rien n'est dit.</param>
+        /// <param name="unlock">Le déverrouillage d'un coffre chiffré, comme sur la maquette 61A, au lieu de l'accueil.</param>
+        /// <param name="shown">
+        /// La fenêtre se montre avant la tournée du lancement ; sinon elle reste cachée, comme lancée dans la barre d'état, et
+        /// l'essai la montre.
+        /// </param>
+        public Scene(int width, int height, Look look, bool welcome, bool activated = false, IReadOnlyList<ConversionLeftover>? noted = null, bool unlock = false, bool shown = true)
         {
             var test = new TestShell(look is Look.Sombre or Look.ContrasteSombre);
             if (look == Look.Ardoise)
@@ -454,14 +655,28 @@ public sealed class LeftoverConversionsWindowTests
             Shell = test.Shell;
             Leftovers = LeftoverConversionsTests.Model(new LeftoverNotes([.. noted ?? [LeftoverConversionsTests.Decrypted]]), Disk, Revealed.Add);
             Shell.Leftovers = Leftovers;
-            if (welcome)
+            if (unlock)
+            {
+                _vaults = new TestVaults(AppMode.Portable);
+                _vaults.CreateEncryptedVault(_vaults.Planned);
+                VaultStartup.Run(Shell, _vaults.App.Vaults, _vaults.Picker);
+            }
+            else if (welcome)
             {
                 _vaults = new TestVaults(AppMode.Development);
                 Shell.ShowWelcome(new WelcomePageViewModel(_vaults.App.Vaults, _vaults.Picker, new AppState("1.0.0-essai", AppMode.Development, null, null, null), _ => { }));
             }
             Window = new ShellWindow(Shell) { ShowActivated = activated, Left = -10000, Top = -10000, Width = width, Height = height, WindowStartupLocation = WindowStartupLocation.Manual };
             Window.Resources.MergedDictionaries.Add(test.Design.Dictionary);
-            Window.Show();
+            if (shown)
+            {
+                Window.Show();
+            }
+            else
+            {
+                // Cachée dans la barre d'état : elle existe, sans paraître.
+                new System.Windows.Interop.WindowInteropHelper(Window).EnsureHandle();
+            }
             if (activated)
             {
                 Window.Activate();
