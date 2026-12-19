@@ -27,8 +27,8 @@ public sealed class ClosingEngineTests
         {
             test.Appearance.Preference = KyfRev.Application.Model.ThemePreference.Slate;
         }
-        var flow = new ClosingFlow(test.Shell);
-        test.Shell.Closing = flow;
+        var flow = new LeavingFlow(test.Shell);
+        test.Shell.Leaving = flow;
         var page = vault.Page(markdown: false);
         page.LoadCommand.Execute(null);
         test.Shell.Navigate(new NavigationItem("fiche", "Mitose", Icons.Document, int.MaxValue, page));
@@ -66,7 +66,7 @@ public sealed class ClosingEngineTests
             // « Revenir » : le moteur revient, la page reprend sa place.
             window.ClosingDialog.Close(DialogChoice.None);
             TestShell.Flush();
-            Assert.IsFalse(test.Shell.IsClosing);
+            Assert.IsFalse(test.Shell.IsLeaving);
             Assert.IsTrue(window.Page.IsVisible);
             UiThread.Until(() => loop.IsCompleted, TimeSpan.FromSeconds(20));
         }

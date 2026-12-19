@@ -168,7 +168,7 @@ public sealed class SessionEndTests
 
         // De la place sur le disque : l'essai suivant du message passe.
         scene.Draft.Left.Clear();
-        scene.Pass(ClosingFlow.RetryGap);
+        scene.Pass(LeavingFlow.RetryGap);
 
         CollectionAssert.AreEqual(PostedRemovedClosed, scene.Block.Calls);
         Assert.IsEmpty(scene.Ends, "kyfRev se ferme comme d'habitude ; il ne relance pas l'arrêt");
@@ -261,7 +261,7 @@ public sealed class SessionEndTests
             if (note == "fin de la session, dernier essai")
             {
                 // Le dernier essai ne revient pas : ses trois secondes passent.
-                Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background, () => scene.Time.Advance(ClosingFlow.SessionPatience));
+                Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background, () => scene.Time.Advance(LeavingFlow.SessionPatience));
             }
         };
 
@@ -354,8 +354,8 @@ public sealed class SessionEndTests
         public SessionScene()
         {
             var test = new TestShell();
-            Flow = new ClosingFlow(test.Shell, () => [Draft], Time);
-            test.Shell.Closing = Flow;
+            Flow = new LeavingFlow(test.Shell, () => [Draft], Time);
+            test.Shell.Leaving = Flow;
             Window = new ShellWindow(test.Shell) { ShowActivated = false, Left = -10000, Top = -10000, Width = 800, Height = 600, WindowStartupLocation = WindowStartupLocation.Manual };
             Window.Resources.MergedDictionaries.Add(test.Design.Dictionary);
             Window.ShutdownBlock = Block;
@@ -369,7 +369,7 @@ public sealed class SessionEndTests
 
         public ShellWindow Window { get; }
 
-        public ClosingFlow Flow { get; }
+        public LeavingFlow Flow { get; }
 
         public nint Handle { get; }
 

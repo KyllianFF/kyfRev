@@ -479,7 +479,7 @@ public sealed partial class ShellViewModel : ObservableObject, IForgetsVault, IS
     public void Navigate(NavigationItem item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        if (IsWelcome || IsClosing)
+        if (IsWelcome || IsLeaving)
         {
             return;
         }
@@ -517,7 +517,7 @@ public sealed partial class ShellViewModel : ObservableObject, IForgetsVault, IS
     [RelayCommand]
     public void OpenPalette()
     {
-        if (IsClosing)
+        if (IsLeaving)
         {
             return;
         }
@@ -583,7 +583,7 @@ public sealed partial class ShellViewModel : ObservableObject, IForgetsVault, IS
     [RelayCommand]
     public void ToggleFocusMode()
     {
-        if (Layout == NavigationLayout.Tabs || IsClosing)
+        if (Layout == NavigationLayout.Tabs || IsLeaving)
         {
             return;
         }
@@ -601,7 +601,7 @@ public sealed partial class ShellViewModel : ObservableObject, IForgetsVault, IS
     [RelayCommand]
     private void ToggleTheme()
     {
-        if (!IsClosing)
+        if (!IsLeaving)
         {
             Appearance.Preference = Appearance.IsDark ? ThemePreference.Light : Appearance.ChosenDark;
         }
@@ -611,7 +611,7 @@ public sealed partial class ShellViewModel : ObservableObject, IForgetsVault, IS
     [RelayCommand]
     public void ToggleFullScreen()
     {
-        if (!IsClosing)
+        if (!IsLeaving)
         {
             IsFullScreen = !IsFullScreen;
         }
@@ -693,7 +693,7 @@ public sealed partial class ShellViewModel : ObservableObject, IForgetsVault, IS
     [RelayCommand]
     public void ShowHelp()
     {
-        if (IsClosing)
+        if (IsLeaving)
         {
             return;
         }
@@ -706,7 +706,7 @@ public sealed partial class ShellViewModel : ObservableObject, IForgetsVault, IS
     [RelayCommand]
     public void ShowGuide()
     {
-        if (IsClosing)
+        if (IsLeaving)
         {
             return;
         }
@@ -766,7 +766,7 @@ public sealed partial class ShellViewModel : ObservableObject, IForgetsVault, IS
 
     partial void OnSelectedTabChanged(NavigationItem? value)
     {
-        if (value is not null && IsClosing)
+        if (value is not null && IsLeaving)
         {
             KeepSelection();
         }
@@ -852,7 +852,7 @@ public sealed partial class ShellViewModel : ObservableObject, IForgetsVault, IS
 
     partial void OnSelectedMainChanged(NavigationItem? value)
     {
-        if (value is not null && IsClosing)
+        if (value is not null && IsLeaving)
         {
             KeepSelection();
         }
@@ -865,7 +865,7 @@ public sealed partial class ShellViewModel : ObservableObject, IForgetsVault, IS
 
     partial void OnSelectedSecondaryChanged(NavigationItem? value)
     {
-        if (value is not null && IsClosing)
+        if (value is not null && IsLeaving)
         {
             KeepSelection();
         }

@@ -70,8 +70,8 @@ public sealed class ClosingLetGoTests
         var test = new TestShell();
         test.Shell.Navigate(new NavigationItem("fiche", "Mitose", KyfRev.DesignSystem.Controls.Icons.Document, int.MaxValue, view));
         var time = new ManualTime(ClosingFlowTests.Scene.Start);
-        var flow = new ClosingFlow(test.Shell, time: time);
-        test.Shell.Closing = flow;
+        var flow = new LeavingFlow(test.Shell, time: time);
+        test.Shell.Leaving = flow;
         var closes = 0;
         flow.CloseWindow = () => closes++;
         using var held = new FileStream(SheetFile(vault), FileMode.Open, FileAccess.Read, FileShare.Read);

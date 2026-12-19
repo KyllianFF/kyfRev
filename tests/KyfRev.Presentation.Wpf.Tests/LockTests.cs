@@ -343,8 +343,8 @@ public sealed class LockTests
         // Une définition inachevée ne retient pas le coffre : la vue a fini, en l'abandonnant au verrouillage.
         draft.Finishes = unfinished;
         scene.Drafts.Add(draft);
-        var closing = new ClosingFlow(scene.Shell, () => scene.Drafts, new ManualTime(ClosingFlowTests.Scene.Start));
-        scene.Shell.Closing = closing;
+        var closing = new LeavingFlow(scene.Shell, () => scene.Drafts, new ManualTime(ClosingFlowTests.Scene.Start));
+        scene.Shell.Leaving = closing;
         var kept = 0;
         closing.Kept += (_, _) => kept++;
 
@@ -354,7 +354,7 @@ public sealed class LockTests
         var locking = scene.Locking.LockAsync();
         UiThread.Until(() => locking.IsCompleted);
 
-        Assert.IsFalse(closing.IsDialogOpen || closing.IsBusy || scene.Shell.IsClosing, "plus de message");
+        Assert.IsFalse(closing.IsDialogOpen || closing.IsBusy || scene.Shell.IsLeaving, "plus de message");
         Assert.AreEqual(1, kept);
         Assert.IsFalse(closing.Ended.Result, "kyfRev reste ouvert ; une mise à jour attendrait la prochaine fermeture");
         Assert.IsTrue(closing.EndedByLock, "sans qu'un texte le retienne : aucun avis de la mise à jour");
@@ -379,8 +379,8 @@ public sealed class LockTests
         var draft = new ClosingFlowTests.FakeView { Finishes = true };
         draft.Left.Add(new Unsaved(UnsavedKind.Definition, "Aire", UnsavedCause.Incomplete));
         scene.Drafts.Add(draft);
-        var closing = new ClosingFlow(scene.Shell, () => scene.Drafts, new ManualTime(ClosingFlowTests.Scene.Start));
-        scene.Shell.Closing = closing;
+        var closing = new LeavingFlow(scene.Shell, () => scene.Drafts, new ManualTime(ClosingFlowTests.Scene.Start));
+        scene.Shell.Leaving = closing;
         Assert.IsFalse(closing.Request());
         UiThread.Until(() => closing.IsDialogOpen);
 
@@ -408,8 +408,8 @@ public sealed class LockTests
         var draft = new ClosingFlowTests.FakeView();
         draft.Left.Add(new Unsaved(UnsavedKind.Sheet, "Mitose", UnsavedCause.Refused));
         scene.Drafts.Add(draft);
-        var closing = new ClosingFlow(scene.Shell, () => scene.Drafts, new ManualTime(ClosingFlowTests.Scene.Start));
-        scene.Shell.Closing = closing;
+        var closing = new LeavingFlow(scene.Shell, () => scene.Drafts, new ManualTime(ClosingFlowTests.Scene.Start));
+        scene.Shell.Leaving = closing;
         Assert.IsFalse(closing.Request());
         UiThread.Until(() => closing.IsDialogOpen);
 
@@ -434,13 +434,13 @@ public sealed class LockTests
         scene.Drafts.Add(draft);
         var closes = 0;
         var shown = 0;
-        var closing = new ClosingFlow(scene.Shell, () => scene.Drafts, new ManualTime(ClosingFlowTests.Scene.Start))
+        var closing = new LeavingFlow(scene.Shell, () => scene.Drafts, new ManualTime(ClosingFlowTests.Scene.Start))
         {
             Locking = () => scene.Locking.Running,
             CloseWindow = () => closes++,
         };
-        closing.PropertyChanged += (_, e) => shown += e.PropertyName == nameof(ClosingFlow.IsDialogOpen) && closing.IsDialogOpen ? 1 : 0;
-        scene.Shell.Closing = closing;
+        closing.PropertyChanged += (_, e) => shown += e.PropertyName == nameof(LeavingFlow.IsDialogOpen) && closing.IsDialogOpen ? 1 : 0;
+        scene.Shell.Leaving = closing;
 
         // Le verrouillage attend que la vue ait fini ; la croix, pendant ce temps : la fermeture attend, sans rien demander.
         var locking = scene.Locking.LockAsync();
@@ -490,12 +490,12 @@ public sealed class LockTests
         scene.Drafts.Add(draft);
         var time = new ManualTime(ClosingFlowTests.Scene.Start);
         var closes = 0;
-        var closing = new ClosingFlow(scene.Shell, () => scene.Drafts, time)
+        var closing = new LeavingFlow(scene.Shell, () => scene.Drafts, time)
         {
             Locking = () => scene.Locking.Running,
             CloseWindow = () => closes++,
         };
-        scene.Shell.Closing = closing;
+        scene.Shell.Leaving = closing;
 
         // Le verrouillage attend une longue opération sur le coffre ; la croix, pendant ce temps.
         var locking = scene.Locking.LockAsync();

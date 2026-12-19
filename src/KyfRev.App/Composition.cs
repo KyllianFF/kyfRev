@@ -364,7 +364,7 @@ internal static class Composition
             // la date est simulée. Demandée pendant un verrouillage, elle attend sa fin. Son journal est pris ici : à la fin de la
             // session, les services peuvent déjà être rendus quand une erreur arrive.
             var closingLog = provider.GetRequiredService<ILoggerFactory>().CreateLogger("Fermeture");
-            shell.Closing = new ClosingFlow(shell, () => DraftViews(provider), TimeProvider.System, () => provider.GetRequiredService<KyfRevApplication>().Host.IsBusy)
+            shell.Leaving = new LeavingFlow(shell, () => DraftViews(provider), TimeProvider.System, () => provider.GetRequiredService<KyfRevApplication>().Host.IsBusy)
             {
                 Report = incident => DiagnosticLog.ClosingTrouble(closingLog, incident),
                 Locking = () => provider.GetRequiredService<VaultLocking>().Running,

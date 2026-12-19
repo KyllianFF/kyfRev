@@ -71,7 +71,7 @@ public sealed class VaultLocking(
             return KeepOpen();
         }
         // Le message de la fermeture ouvert, et un coffre à verrouiller : la fermeture s'arrête là.
-        if (shell.Closing is { IsBusy: true, IsDialogOpen: true } closing)
+        if (shell.Leaving is { IsBusy: true, IsDialogOpen: true } closing)
         {
             closing.Abandon();
         }
@@ -91,7 +91,7 @@ public sealed class VaultLocking(
 
     /// <summary>
     /// Le verrouillage en cours, jusqu'à sa fin : vrai s'il a verrouillé le coffre ; rien quand il n'y en a pas. Une fermeture
-    /// demandée pendant ce temps attend sa fin (<see cref="ClosingFlow.Locking"/>).
+    /// demandée pendant ce temps attend sa fin (<see cref="LeavingFlow.Locking"/>).
     /// </summary>
     public Task<bool>? Running { get; private set; }
 
@@ -199,8 +199,8 @@ public sealed class VaultLocking(
     /// </summary>
     /// <param name="forLock">Un verrouillage, qui peut arrêter la fermeture ; sinon une conversion, qui attend.</param>
     private bool IsClosing(bool forLock) =>
-        shell.Closing is { AnswersWindows: true }
-        || (!(forLock && shell.Closing is { IsBusy: true, IsDialogOpen: true }) && (shell.IsClosing || shell.Closing is { IsBusy: true }));
+        shell.Leaving is { AnswersWindows: true }
+        || (!(forLock && shell.Leaving is { IsBusy: true, IsDialogOpen: true }) && (shell.IsLeaving || shell.Leaving is { IsBusy: true }));
 
     /// <summary>Arrête les recherches, sans rien faire oublier : le coffre, qu'elles tenaient, se libère à la fiche en cours.</summary>
     private void StopSearches()
