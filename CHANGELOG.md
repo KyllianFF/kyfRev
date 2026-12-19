@@ -137,6 +137,10 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   conversion suivante vers la même destination le nomme et demande de le retirer à la main.
 - Fermer kyfRev : pendant une conversion, la croix garde kyfRev ouvert même quand un fichier .md ouvert d'ailleurs la
   recouvre. Avant, elle ne regardait que la page affichée.
+- Une conversion refusée ou arrêtée efface son dossier temporaire sans jamais suivre un lien. Avant, si quelqu'un d'autre
+  pouvait écrire à côté de la destination et remplaçait l'un de ses dossiers par un lien au mauvais moment, le nettoyage
+  pouvait effacer des fichiers ailleurs. Si un lien a pris la place du dossier lui-même, rien n'y est effacé, et le
+  message le dit.
 
 ## [1.1.0-beta.7] - 2026-12-16
 

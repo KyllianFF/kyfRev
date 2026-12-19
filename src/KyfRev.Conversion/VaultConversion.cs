@@ -5,6 +5,7 @@ using KyfRev.Infrastructure.Vault;
 using KyfRev.Infrastructure.Vault.Analysis;
 using KyfRev.Infrastructure.Vault.Files;
 using KyfRev.Infrastructure.Vault.Ids;
+using Microsoft.Win32.SafeHandles;
 
 namespace KyfRev.Conversion;
 
@@ -34,18 +35,20 @@ public sealed record ConversionResult(bool Succeeded, string Message, int Files 
 /// n'y est écrit, pas même le verrou. La conversion s'écrit d'abord dans un dossier temporaire voisin, chaque fichier y est
 /// relu et comparé à l'original par son SHA-256, puis le dossier prend son nom en une seule opération : une conversion coupée
 /// ne laisse jamais de coffre à moitié écrit. Toute écriture passe par un <see cref="VaultStorage"/> (le disque, ou dans les
-/// essais un disque qui échoue à chaque écriture tour à tour), sauf la pose du marqueur, créé et tenu d'un même geste.
+/// essais un disque qui échoue à chaque écriture tour à tour), sauf la pose du marqueur, créé et tenu d'un même geste, et le
+/// nettoyage du dossier temporaire d'une conversion refusée, qui tient chaque dossier par son handle pendant qu'il le vide.
 /// </summary>
 /// <remarks>
 /// <para>
 /// Une conversion crée son dossier temporaire, vérifie qu'il est vide, puis y pose un marqueur (<see cref="MarkFile"/>),
 /// qu'elle tient et retire juste avant de lui donner le nom de la destination. Elle n'efface que ce dossier-là, le sien :
-/// refusée, elle le retire. Deux fenêtres restent sans marqueur : avant sa pose (pour un chiffrement, le temps de poser
-/// l'en-tête d'un coffre vide), et entre son retrait et le renommage. Coupée net (arrêt brutal, disque perdu), elle peut
-/// laisser son dossier, marqué ou non, et aucune conversion ne l'efface ensuite : tant qu'un dossier qui porte le nom exact
-/// d'un dossier temporaire de la destination est là, une conversion vers elle refuse et le nomme, pour qu'on le retire à la
-/// main, ou par kyfRev à la demande (<c>ConversionLeftovers</c>). Une source qui porte le marqueur, ou dont un dossier
-/// parent le porte, est refusée. Une erreur imprévue laisse le dossier en place, marqué, et la conversion suivante le nomme.
+/// refusée, elle le retire, sans jamais suivre un lien. Deux fenêtres restent sans marqueur : avant sa pose (pour un
+/// chiffrement, le temps de poser l'en-tête d'un coffre vide), et entre son retrait et le renommage. Coupée net (arrêt
+/// brutal, disque perdu), elle peut laisser son dossier, marqué ou non, et aucune conversion ne l'efface ensuite : tant
+/// qu'un dossier qui porte le nom exact d'un dossier temporaire de la destination est là, une conversion vers elle refuse
+/// et le nomme, pour qu'on le retire à la main, ou par kyfRev à la demande (<c>ConversionLeftovers</c>). Une source qui
+/// porte le marqueur, ou dont un dossier parent le porte, est refusée. Une erreur imprévue laisse le dossier en place,
+/// marqué, et la conversion suivante le nomme.
 /// </para>
 /// <para>
 /// Le dossier temporaire créé et trouvé vide, avant tout fichier, la conversion le donne à qui veut le noter (<c>created</c>) :
@@ -96,6 +99,12 @@ public static partial class VaultConversion
     internal const string OpenInKyfRev = "Ce coffre est ouvert dans kyfRev : fermez-le, puis recommencez.";
 
     private static readonly string[] Excluded = [VaultLayout.LockFile, VaultLayout.LockInfoFile];
+
+    /// <summary>
+    /// Pour les essais : ce qui arrive juste avant chaque effacement du nettoyage (<see cref="Discard"/>), par son chemin
+    /// complet ; seulement pour l'essai qui le pose, les essais tournant en parallèle.
+    /// </summary>
+    internal static readonly AsyncLocal<Action<string>?> BeforeDiscarding = new();
 
     /// <summary>
     /// Prépare le chiffrement du coffre en clair <paramref name="source"/>, sans rien écrire : la clé de données est tirée au
@@ -668,11 +677,15 @@ public static partial class VaultConversion
 
     /// <summary>
     /// Le seul point de la conversion qui efface un dossier : son propre dossier temporaire, créé par cette exécution et trouvé
-    /// vide (<see cref="Temporary"/> ne le rend qu'alors), reconnu aussi à son nom. Son marqueur part en dernier : tenu, ou
-    /// repris, ou reposé s'il manque, pendant que tout le reste s'efface, il n'est relâché qu'ensuite, et effacé avec le
-    /// dossier. S'il ne peut être ni repris ni reposé, le dossier est vidé tout de même : il n'appartient qu'à cette
-    /// conversion. Le marqueur que la conversion tient encore, s'il y en a un, est relâché dans tous les cas. Rend de quoi dire
-    /// ce qui reste, et ce qu'il faut en faire.
+    /// vide (<see cref="Temporary"/> ne le rend qu'alors), reconnu aussi à son nom. Il le tient par son handle, sans suivre un
+    /// lien ni partager l'effacement, et vérifie par ce handle que c'est un dossier, et non un lien qui aurait pris sa place :
+    /// un lien n'est jamais vidé. Il efface alors ce qu'il contient par la descente du retrait d'un dossier resté
+    /// (<see cref="HeldErasure"/>) : chaque dossier tenu et vérifié pendant qu'on le vide, un lien retiré comme lien, jamais
+    /// suivi, même posé pendant le nettoyage. Son marqueur part en dernier : tenu, ou repris, ou reposé s'il manque, pendant
+    /// que tout le reste s'efface, il n'est relâché qu'ensuite, puis effacé ; enfin le dossier, relâché, s'efface sans
+    /// récursion. Si le marqueur ne peut être ni repris ni reposé, le dossier est vidé tout de même : il n'appartient qu'à
+    /// cette conversion. Le marqueur que la conversion tient encore, s'il y en a un, est relâché dans tous les cas. Rend de
+    /// quoi dire ce qui reste, et ce qu'il faut en faire.
     /// </summary>
     private static string Discard(string? temporary, string destination, VaultStorage disk, ConversionMark? mark = null)
     {
@@ -681,24 +694,50 @@ public static partial class VaultConversion
             mark?.Dispose();
             return string.Empty;
         }
+        if (!OperatingSystem.IsWindows())
+        {
+            // Chaque dossier est tenu par son handle pendant qu'on le vide, ce que seul Windows permet ici.
+            mark?.Dispose();
+            return NotRemoved(temporary, "seul Windows le retire sans suivre un lien");
+        }
+        SafeFileHandle? folder = null;
         try
         {
-            mark = mark is { IsHeld: true } ? mark : ConversionMark.TryHold(temporary);
-            foreach (var entry in disk.Entries(temporary).Where(entry => !string.Equals(entry.Name, MarkFile, StringComparison.OrdinalIgnoreCase)))
+            folder = HeldFolders.Open(temporary);
+            // Par le handle : un dossier, et non un lien posé à sa place, avant le marqueur ou pendant qu'il était relâché.
+            if (HeldFolders.FolderPath(folder) is not { } real)
             {
-                disk.Purge(entry.FullName);
+                return NotRemoved(temporary, "il a été remplacé par un lien, que le nettoyage ne suit pas");
             }
+            // Tenu, il ne se renomme plus, ni ses parents : son chemin réel mène à lui jusqu'au bout.
+            mark = mark is { IsHeld: true } ? mark : ConversionMark.TryHold(real);
+            var erasure = new HeldErasure(BeforeDiscarding.Value);
+            var contents = HeldErasure.Children(real).Where(child => !string.Equals(child.Name, MarkFile, StringComparison.OrdinalIgnoreCase));
+            var failure = erasure.EraseChildren(real, real, string.Empty, contents);
             mark?.Dispose();
-            disk.Purge(temporary);
-            return string.Empty;
+            failure ??= erasure.Erase(Path.Combine(real, MarkFile), MarkFile, isFolder: false);
+            folder.Dispose();
+            failure ??= erasure.Erase(real, Path.GetFileName(real), isFolder: true);
+            return failure is null ? string.Empty : NotRemoved(temporary, failure.Error.Message);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
+            return NotRemoved(temporary, exception.Message);
+        }
+        finally
+        {
             mark?.Dispose();
-            // Marqué ou non, son nom suffit : la conversion suivante vers la même destination refuse tant qu'il est là.
-            return $" Le dossier temporaire « {temporary} » n'a pas pu être retiré ({exception.Message}) : retirez-le à la main (après un déchiffrement, il contient le coffre en clair). Tant qu'il est là, une conversion vers la même destination refuse.";
+            folder?.Dispose();
         }
     }
+
+    /// <summary>
+    /// Le dossier temporaire <paramref name="temporary"/> n'a pas pu être retiré, pour la raison <paramref name="why"/> : ce
+    /// qu'il faut en faire. Marqué ou non, son nom suffit : la conversion suivante vers la même destination refuse tant qu'il
+    /// est là.
+    /// </summary>
+    private static string NotRemoved(string temporary, string why) =>
+        $" Le dossier temporaire « {temporary} » n'a pas pu être retiré ({why}) : retirez-le à la main (après un déchiffrement, il contient le coffre en clair). Tant qu'il est là, une conversion vers la même destination refuse.";
 
     private static string Relative(string root, string path) => Path.GetRelativePath(root, path).Replace(Path.DirectorySeparatorChar, '/');
 

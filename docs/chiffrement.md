@@ -150,13 +150,15 @@ fichier un objet, et il pose ses propres fichiers par le disque qu'on lui donne.
 lecture seule s'y ouvrent sans rien savoir du chiffrement ; la racine de composition choisit le stockage.
 
 La règle « rien ne s'efface » tient toujours : le stockage n'efface que par `Purge`, à la demande expresse depuis la
-corbeille, et pour le dossier temporaire qu'une conversion vient de créer, et son marqueur. Le coffre chiffré y retire
-l'entrée de son index, puis ses objets ; c'est le seul endroit où il efface un objet. Le dossier temporaire qu'une
-conversion coupée a laissé s'efface, lui, hors du stockage, à la demande expresse de la personne (`ConversionLeftovers`,
-rangée 61) : le chemin noté sur ce poste, un dossier et non un lien, son nom, son marqueur et l'absence de coffre ouvert
-dedans sont vérifiés au moment d'effacer ; chaque dossier est tenu par son handle, sans suivre un lien ni partager
-l'effacement, et vérifié par ce handle, pendant qu'on efface un à un ce qu'il contient ; puis, relâché, il s'efface sans
-récursion. Un lien posé pendant le retrait n'est retiré que comme lien, jamais suivi. La règle des effacements tient trois
+corbeille, et pour le marqueur d'une conversion, juste avant qu'elle renomme son dossier temporaire. Le coffre chiffré y
+retire l'entrée de son index, puis ses objets ; c'est le seul endroit où il efface un objet. Deux dossiers temporaires
+s'effacent, eux, hors du stockage, par la même descente (`HeldErasure`) : celui d'une conversion refusée ou arrêtée, par
+elle-même (reconnu à son nom, un dossier et non un lien), et celui qu'une conversion coupée a laissé, à la demande
+expresse de la personne (`ConversionLeftovers`, rangée 61 : le chemin noté sur ce poste, un dossier et non un lien, son
+nom, son marqueur et l'absence de coffre ouvert dedans sont vérifiés au moment d'effacer). Chaque dossier est tenu par son
+handle, sans suivre un lien ni partager l'effacement, et vérifié par ce handle, pendant qu'on efface un à un ce qu'il
+contient ; puis, relâché, il s'efface sans récursion. Un lien posé pendant le nettoyage ou le retrait n'est retiré que
+comme lien, jamais suivi. La règle des effacements tient trois
 comptes exacts, fichier par fichier, sur le code seul (un commentaire, qui finit à toute fin de ligne, n'efface rien) : les
 effacements directs du disque, appelés ou passés comme délégués (`File.Delete`, `info.Delete`, `DeleteOnClose`) ; chaque
 purge (`.Purge`), quoi qui la reçoive (un stockage, ou l'effacement définitif d'un cas d'usage) ; et chaque `.Delete` qui
@@ -235,8 +237,11 @@ kyfrev-coffre cle-de-recuperation <coffre chiffré>
   renommage. Un déchiffrement coupé net dans la seconde laisse le coffre entier en clair, sans marqueur.
 - **Une conversion n'efface que son propre dossier temporaire**, celui qu'elle a créé et trouvé vide. Refusée, elle le
   retire, son marqueur en dernier : tenu (ou repris, ou reposé s'il avait déjà été retiré) pendant que tout le reste
-  s'efface, il n'est relâché qu'ensuite, et effacé avec le dossier. S'il ne peut être ni repris ni reposé, le dossier est
-  vidé tout de même : il n'appartient qu'à elle. Si un fichier ne s'efface pas (un aperçu de l'Explorateur, un logiciel de
+  s'efface, il n'est relâché qu'ensuite, puis effacé, et le dossier après lui. S'il ne peut être ni repris ni reposé, le
+  dossier est vidé tout de même : il n'appartient qu'à elle. Le nettoyage ne suit jamais un lien : il tient le dossier
+  ouvert, et chacun de ses sous-dossiers pendant qu'il le vide, pour qu'aucun ne soit remplacé par un lien en cours de
+  route, et retire un lien comme lien, jamais sa cible. Si un lien a pris la place du dossier lui-même (un autre compte qui
+  peut écrire à côté de la destination), rien n'y est effacé, et le message le dit. Si un fichier ne s'efface pas (un aperçu de l'Explorateur, un logiciel de
   synchronisation le tient ouvert), le dossier reste, et le message le nomme et demande de le retirer à la main. Une erreur
   imprévue (ni le disque, ni les droits, ni le chiffrement, ni un chemin refusé) remonte telle quelle et laisse le dossier
   en place, marqué : la conversion suivante le nomme.
@@ -646,6 +651,12 @@ d'échange reste du ressort de BitLocker.
   atteinte par son chemin, par une jonction, par un nom court ou par un lecteur substitué ; une source atteinte par un
   lecteur substitué sur un sous-dossier n'est pas touchée. La clé qui relit le coffre écrit est effacée, même quand la
   relecture échoue.
+- **Le nettoyage face aux jonctions**, sur un vrai disque : dans chaque sens, un dossier temporaire remplacé par une
+  jonction vers un autre dossier avant la pose du marqueur, puis une conversion refusée : rien de cet autre dossier n'est
+  effacé, la jonction reste et le message la nomme. Un sous-dossier remplacé par une jonction pendant le nettoyage d'un
+  déchiffrement est retiré comme lien : ni le fichier du même nom ni l'arbre du même nom, ailleurs, ne sont touchés ; le
+  dossier qu'on vide, ses parents et le dossier temporaire ne se renomment pas. Un dossier temporaire qui ne se liste plus
+  reste, marqué et nommé.
 - **Le dossier d'une conversion coupée** : dans chaque sens, la note est prise une fois, sur le dossier temporaire tout
   juste créé et vide ; refusée avant de le créer, la conversion ne note rien. Le dossier est noté par son chemin réel, à
   côté de la destination ; parti à la fin, il est oublié ; resté (un fichier tenu, une erreur imprévue), sa note est

@@ -1,10 +1,10 @@
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using KyfRev.Application.Ports;
 using KyfRev.Conversion;
 using KyfRev.Infrastructure.Vault.Files;
 using KyfRev.Infrastructure.Vault.Tests.Support;
 using KyfRev.Tests.Support;
+using static KyfRev.Infrastructure.Vault.Tests.Support.FolderRights;
 using Leftovers = KyfRev.Conversion.ConversionLeftovers;
 
 namespace KyfRev.Infrastructure.Vault.Tests;
@@ -479,44 +479,6 @@ public sealed class ConversionLeftoversTests
 
     /// <summary>Le message de Windows pour ce code, tel que le retrait le donne.</summary>
     private static string Windows(int code) => Marshal.GetPInvokeErrorMessage(code).TrimEnd().TrimEnd('.');
-
-    /// <summary>Renomme le dossier, puis le remet : faux si Windows refuse.</summary>
-    private static bool TryRename(string folder)
-    {
-        try
-        {
-            Directory.Move(folder, folder + "-renomme");
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            return false;
-        }
-        Directory.Move(folder + "-renomme", folder);
-        return true;
-    }
-
-    /// <summary>Interdit à ce compte de lister le dossier, jusqu'à la libération (par <c>icacls</c>, comme un droit retiré).</summary>
-    private static Denial Deny(string folder)
-    {
-        var account = $@"{Environment.UserDomainName}\{Environment.UserName}";
-        Icacls($"\"{folder}\" /deny \"{account}:(RD)\"");
-        return new Denial(() => Icacls($"\"{folder}\" /remove:d \"{account}\""));
-    }
-
-    private static void Icacls(string arguments)
-    {
-        using var icacls = Process.Start(new ProcessStartInfo("icacls.exe", arguments) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true })!;
-        icacls.StandardOutput.ReadToEnd();
-        icacls.StandardError.ReadToEnd();
-        icacls.WaitForExit();
-        Assert.AreEqual(0, icacls.ExitCode, $"icacls {arguments}");
-    }
-
-    /// <summary>Un droit retiré, rendu à la libération.</summary>
-    private sealed class Denial(Action restore) : IDisposable
-    {
-        public void Dispose() => restore();
-    }
 
     /// <summary>Un dossier jetable, à côté duquel des conversions coupées ont laissé leur dossier temporaire.</summary>
     private sealed class Place : IDisposable

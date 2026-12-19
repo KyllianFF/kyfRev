@@ -127,13 +127,15 @@ public sealed partial class ArchitectureTests
     /// T1 : rien n'est effacé, sauf neuf exceptions : la rotation des copies de sauvegarde (le nom
     /// et le dossier de la copie vérifiés), les deux fichiers temporaires de l'écriture atomique et
     /// de la sauvegarde, le dossier d'une extension téléchargée du catalogue (dans le dossier des
-    /// téléchargements), le dossier temporaire d'une conversion et son marqueur, le dossier temporaire
+    /// téléchargements), le dossier temporaire d'une conversion refusée ou arrêtée (reconnu à son nom,
+    /// tenu par son handle et vérifié, un dossier et non un lien) et son marqueur, le dossier temporaire
     /// qu'une conversion coupée a laissé, retiré à la demande expresse de la personne (le chemin noté,
     /// un dossier et non un lien, son nom, son marqueur et l'absence de coffre ouvert vérifiés au moment
-    /// d'effacer ; chaque dossier tenu par son handle pendant qu'on le vide, élément par élément, sans
-    /// récursion ni lien suivi ; la bande ne le demande qu'après la confirmation « Retirer »), l'effacement
-    /// demandé depuis la corbeille, et les fichiers des mises à jour (un installateur téléchargé, son
-    /// début, la mise à jour retenue : leur nom et leur dossier vérifiés). Trois comptes exacts, fichier par fichier, sur le code seul (les
+    /// d'effacer ; la bande ne le demande qu'après la confirmation « Retirer »), l'effacement demandé
+    /// depuis la corbeille, et les fichiers des mises à jour (un installateur téléchargé, son début, la
+    /// mise à jour retenue : leur nom et leur dossier vérifiés). Les deux dossiers temporaires se vident
+    /// par la même descente (<c>HeldErasure</c>) : chaque dossier tenu par son handle pendant qu'on le
+    /// vide, élément par élément, sans récursion ni lien suivi. Trois comptes exacts, fichier par fichier, sur le code seul (les
     /// lignes de commentaire n'effacent rien) : les effacements directs du disque (le disque applique
     /// <c>Purge</c> à un dossier ou à un fichier) ; chaque purge, quoi qui la reçoive (le coffre
     /// chiffré retire l'entrée de son index puis efface ses objets, et lui seul efface un objet que
@@ -148,7 +150,7 @@ public sealed partial class ArchitectureTests
         var src = Path.Combine(RepositoryRoot(), "src");
         var deletions = new Dictionary<string, int>(StringComparer.Ordinal)
         {
-            ["KyfRev.Conversion/ConversionLeftovers.cs"] = 2,
+            ["KyfRev.Conversion/HeldErasure.cs"] = 2,
             ["KyfRev.Infrastructure.Vault/Backups/VaultBackups.cs"] = 1,
             ["KyfRev.Extensions.Host/CatalogueReader.cs"] = 1,
             ["KyfRev.Extensions.Host/UpdatePackages.cs"] = 1,
@@ -159,7 +161,7 @@ public sealed partial class ArchitectureTests
         var purges = new Dictionary<string, int>(StringComparer.Ordinal)
         {
             ["KyfRev.Application/UseCases/ConversionLeftoverUseCases.cs"] = 1,
-            ["KyfRev.Conversion/VaultConversion.cs"] = 3,
+            ["KyfRev.Conversion/VaultConversion.cs"] = 1,
             ["KyfRev.Infrastructure.Vault/VaultSession.Trash.cs"] = 1,
             ["KyfRev.Infrastructure.Crypto/EncryptedStorage.cs"] = 1,
             ["KyfRev.Infrastructure.Crypto/EncryptedVault.cs"] = 1,
@@ -210,27 +212,34 @@ public sealed partial class ArchitectureTests
             Assert.Contains("File.Delete(temporary)", Code(file), file);
         }
         var conversion = Code("KyfRev.Conversion/VaultConversion.cs");
-        Assert.Contains("!IsTemporaryOf(destination, temporary)", conversion, "la conversion n'efface que son dossier temporaire, reconnu à son nom");
-        Assert.Contains("disk.Purge(temporary)", conversion);
-        Assert.Contains("disk.Purge(_path)", conversion, "et son marqueur, juste avant de prendre le nom de la destination");
-        Assert.Contains("disk.Purge(entry.FullName)", conversion, "ce que contient le dossier temporaire, son marqueur excepté, qui part en dernier");
+        Assert.Contains("disk.Purge(_path)", conversion, "son marqueur, juste avant de prendre le nom de la destination");
+        var cleanup = conversion[conversion.IndexOf("private static string Discard(", StringComparison.Ordinal)..conversion.IndexOf("private static string NotRemoved(", StringComparison.Ordinal)];
+        Assert.Contains("!IsTemporaryOf(destination, temporary)", cleanup, "la conversion n'efface que son dossier temporaire, reconnu à son nom");
+        Assert.Contains("folder = HeldFolders.Open(temporary)", cleanup, "tenu par son handle, sans suivre un lien");
+        Assert.Contains("HeldFolders.FolderPath(folder) is not { } real", cleanup, "et vérifié par ce handle : un dossier, et non un lien qui aurait pris sa place");
+        Assert.Contains("erasure.EraseChildren(real, real, string.Empty, contents)", cleanup, "vidé par la descente qui tient chaque dossier, son marqueur excepté");
+        Assert.Contains("failure ??= erasure.Erase(real, Path.GetFileName(real), isFolder: true)", cleanup, "puis, son marqueur parti, effacé sans récursion");
+        Assert.DoesNotContain("recursive: true", conversion, "jamais un effacement récursif, qui suivrait un lien posé pendant le nettoyage");
         var leftovers = Code("KyfRev.Conversion/ConversionLeftovers.cs");
-        var purge = leftovers[leftovers.IndexOf("public LeftoverPurge Purge(", StringComparison.Ordinal)..leftovers.IndexOf("private LeftoverPurge? EraseChildren(", StringComparison.Ordinal)];
+        var purge = leftovers[leftovers.IndexOf("public LeftoverPurge Purge(", StringComparison.Ordinal)..leftovers.IndexOf("private static LeftoverPurge Outcome(", StringComparison.Ordinal)];
         Assert.Contains("return Inspect(leftover) switch", purge, "un dossier resté ne s'efface que vérifié au moment d'effacer");
         Assert.Contains("folder = HeldFolders.Open(leftover.Folder)", purge, "tenu par son handle, sans suivre un lien");
         Assert.Contains("HeldFolders.FolderPath(folder) is not { } held || !HeldFolders.Same(held, HeldFolders.Resolved(leftover.Folder))", purge, "et vérifié par ce handle : un dossier, à l'endroit noté");
         Assert.Contains("mark = HoldMark(MarkOf(leftover))", purge, "son marqueur tenu pendant tout le reste");
         Assert.Contains("VaultConversion.IsOpenElsewhere(leftover.Folder)", purge, "aucun coffre ouvert dedans");
-        var folder = leftovers[leftovers.IndexOf("private LeftoverPurge? EraseFolder(", StringComparison.Ordinal)..leftovers.IndexOf("private static List<FileSystemInfo> Children(", StringComparison.Ordinal)];
-        Assert.Contains("held = HeldFolders.Open(path)", folder, "chaque dossier dedans tenu pendant qu'on le vide");
-        Assert.Contains("HeldFolders.FolderPath(held) is { } real && HeldFolders.Same(real, expected)", folder, "et vérifié de même avant d'y descendre");
+        Assert.Contains("erasure.EraseChildren(leftover.Folder, real, string.Empty, contents)", purge, "vidé par la même descente");
         var inspect = leftovers[leftovers.IndexOf("private LeftoverState? Inspect(", StringComparison.Ordinal)..leftovers.IndexOf("private static bool IsPlainFolder(string folder)", StringComparison.Ordinal)];
         Assert.Contains("_disk.RealPath(folder), folder, StringComparison.OrdinalIgnoreCase", inspect, "le chemin noté, sans lien qui mène ailleurs");
         Assert.Contains("VaultConversion.IsTemporaryOf(leftover.Destination, folder)", inspect, "le nom d'un dossier temporaire de la destination notée");
         Assert.Contains("IsPlainFolder(folder)", inspect, "un dossier, et non un lien");
-        Assert.Contains("Directory.Delete(path, recursive: false)", leftovers, "un dossier vide, sans récursion : un lien s'efface lui-même");
-        Assert.Contains("File.Delete(path)", leftovers);
-        Assert.DoesNotContain("recursive: true", leftovers, "jamais un effacement récursif, qui suivrait un lien posé pendant le retrait");
+        var erasure = Code("KyfRev.Conversion/HeldErasure.cs");
+        var folder = erasure[erasure.IndexOf("private ErasureFailure? EraseFolder(", StringComparison.Ordinal)..erasure.IndexOf("public static List<FileSystemInfo> Children(", StringComparison.Ordinal)];
+        Assert.Contains("held = HeldFolders.Open(path)", folder, "chaque dossier dedans tenu pendant qu'on le vide");
+        Assert.Contains("HeldFolders.FolderPath(held) is { } real && HeldFolders.Same(real, expected)", folder, "et vérifié de même avant d'y descendre");
+        Assert.Contains("Directory.Delete(path, recursive: false)", erasure, "un dossier vide, sans récursion : un lien s'efface lui-même");
+        Assert.Contains("File.Delete(path)", erasure);
+        Assert.DoesNotContain("recursive: true", erasure, "jamais un effacement récursif, qui suivrait un lien posé pendant qu'on vide");
+        Assert.DoesNotContain("recursive: true", leftovers);
         Assert.Contains("leftovers.Purge(leftover, cancellation)", Code("KyfRev.Application/UseCases/ConversionLeftoverUseCases.cs"), "le retrait d'un dossier resté passe par son cas d'usage");
         var removed = Code("KyfRev.Presentation.Wpf/Pages/DataSettingsViewModel.cs");
         Assert.Contains("_annotations.Purge(passage.Id)", removed, "« Éléments supprimés » efface une annotation par son cas d'usage");
