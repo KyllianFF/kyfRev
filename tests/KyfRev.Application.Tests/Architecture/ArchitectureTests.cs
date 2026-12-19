@@ -131,7 +131,7 @@ public sealed partial class ArchitectureTests
     /// qu'une conversion coupée a laissé, retiré à la demande expresse de la personne (le chemin noté,
     /// un dossier et non un lien, son nom, son marqueur et l'absence de coffre ouvert vérifiés au moment
     /// d'effacer ; chaque dossier tenu par son handle pendant qu'on le vide, élément par élément, sans
-    /// récursion ni lien suivi), l'effacement
+    /// récursion ni lien suivi ; la bande ne le demande qu'après la confirmation « Retirer »), l'effacement
     /// demandé depuis la corbeille, et les fichiers des mises à jour (un installateur téléchargé, son
     /// début, la mise à jour retenue : leur nom et leur dossier vérifiés). Trois comptes exacts, fichier par fichier, sur le code seul (les
     /// lignes de commentaire n'effacent rien) : les effacements directs du disque (le disque applique
@@ -164,6 +164,7 @@ public sealed partial class ArchitectureTests
             ["KyfRev.Infrastructure.Crypto/EncryptedStorage.cs"] = 1,
             ["KyfRev.Infrastructure.Crypto/EncryptedVault.cs"] = 1,
             ["KyfRev.Presentation.Wpf/Pages/DataSettingsViewModel.cs"] = 2,
+            ["KyfRev.Presentation.Wpf/Shell/LeftoverConversionsViewModel.cs"] = 1,
         };
         var harmless = new Dictionary<string, int>(StringComparer.Ordinal)
         {
