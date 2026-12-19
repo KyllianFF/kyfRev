@@ -90,10 +90,10 @@ public sealed class UpdateFlowTests
     public async Task A_conversion_keeps_kyfRev_open_and_the_update_waits_for_its_closing()
     {
         using var scene = new Scene();
-        scene.Flow.CloseApplication = () => false;
+        scene.Flow.CloseApplication = () => Task.FromResult(CloseOutcome.Converting);
         await scene.Flow.CheckCommand.ExecuteAsync(null);
 
-        scene.Flow.RestartNowCommand.Execute(null);
+        await scene.Flow.RestartNowCommand.ExecuteAsync(null);
 
         Assert.AreEqual(SettingsHubText.UpdateCannotClose, scene.Flow.Error);
         Assert.AreEqual(SettingsHubText.UpdateAtExitOf("1.2.0"), scene.Flow.Message);
@@ -101,8 +101,46 @@ public sealed class UpdateFlowTests
         Assert.IsFalse(scene.Installs.Started.Single().Reopen);
 
         scene.Flow.CloseApplication = null;
-        scene.Flow.RestartNowCommand.Execute(null);
+        await scene.Flow.RestartNowCommand.ExecuteAsync(null);
         Assert.AreEqual(SettingsHubText.UpdateCannotClose, scene.Flow.Error, "sans fenêtre à fermer, de même");
+    }
+
+    [TestMethod]
+    public async Task A_text_that_cannot_be_saved_keeps_kyfRev_open_and_the_update_installs_at_the_next_closing()
+    {
+        using var scene = new Scene();
+        var told = new List<string>();
+        scene.Flow.Tell = told.Add;
+        scene.Flow.CloseApplication = () => Task.FromResult(CloseOutcome.Kept);
+        await scene.Flow.CheckCommand.ExecuteAsync(null);
+
+        await scene.Flow.AnswerAsync(primary: true);
+
+        CollectionAssert.AreEqual(new[] { ClosingText.UpdateKept }, told, "un avis le dit");
+        Assert.AreEqual(string.Empty, scene.Flow.Error, "ce n'est pas une erreur de la mise à jour");
+        Assert.AreEqual(SettingsHubText.UpdateAtExitOf("1.2.0"), scene.Flow.Message);
+        Assert.IsEmpty(scene.Installs.Started, "rien ne s'installe pendant que kyfRev reste ouvert");
+        scene.Flow.ExitLaunch!.Invoke();
+        Assert.IsFalse(scene.Installs.Started.Single().Reopen, "à la fermeture suivante, elle s'installe, sans rouvrir kyfRev");
+    }
+
+    [TestMethod]
+    public async Task A_lock_that_stops_the_closing_says_nothing_and_the_update_installs_at_the_next_closing()
+    {
+        using var scene = new Scene();
+        var told = new List<string>();
+        scene.Flow.Tell = told.Add;
+        scene.Flow.CloseApplication = () => Task.FromResult(CloseOutcome.Locked);
+        await scene.Flow.CheckCommand.ExecuteAsync(null);
+
+        await scene.Flow.AnswerAsync(primary: true);
+
+        Assert.IsEmpty(told, "aucun texte ne retient kyfRev : l'avis le dirait à tort");
+        Assert.AreEqual(string.Empty, scene.Flow.Error);
+        Assert.AreEqual(SettingsHubText.UpdateAtExitOf("1.2.0"), scene.Flow.Message);
+        Assert.IsEmpty(scene.Installs.Started);
+        scene.Flow.ExitLaunch!.Invoke();
+        Assert.IsFalse(scene.Installs.Started.Single().Reopen, "elle s'installe à la prochaine fermeture, sans rouvrir kyfRev");
     }
 
     [TestMethod]
@@ -603,7 +641,7 @@ public sealed class UpdateFlowTests
                 CloseApplication = () =>
                 {
                     Closes++;
-                    return true;
+                    return Task.FromResult(CloseOutcome.Closed);
                 },
             };
         }

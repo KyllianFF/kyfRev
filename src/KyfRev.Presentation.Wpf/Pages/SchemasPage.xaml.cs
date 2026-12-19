@@ -115,7 +115,7 @@ internal sealed partial class SchemasPage : UserControl
 
     private void OnShellChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(ShellViewModel.IsPaletteOpen) or nameof(ShellViewModel.IsHelpOpen) or nameof(ShellViewModel.Zoom))
+        if (e.PropertyName is nameof(ShellViewModel.IsPaletteOpen) or nameof(ShellViewModel.IsHelpOpen) or nameof(ShellViewModel.IsClosing) or nameof(ShellViewModel.Zoom))
         {
             UpdateShell();
         }
@@ -156,14 +156,17 @@ internal sealed partial class SchemasPage : UserControl
         print.Close();
     }
 
-    /// <summary>L'îlot est recouvert de son image quand la palette, l'aide, la fenêtre « Imprimer » ou celle d'avant l'envoi à l'assistant sont ouvertes.</summary>
+    /// <summary>
+    /// L'îlot est recouvert de son image quand la palette, l'aide, la fenêtre « Imprimer » ou celle d'avant l'envoi à l'assistant
+    /// sont ouvertes, et pendant que kyfRev attend pour se fermer : la saisie s'arrête, et son message se voit.
+    /// </summary>
     private void UpdateShell()
     {
         if (Island is not { } island)
         {
             return;
         }
-        _ = island.SetCoveredAsync(_shell is { IsPaletteOpen: true } or { IsHelpOpen: true } || _page?.Print.IsOpen == true || _page?.Assistant?.IsConfirming == true);
+        _ = island.SetCoveredAsync(_shell is { IsPaletteOpen: true } or { IsHelpOpen: true } or { IsClosing: true } || _page?.Print.IsOpen == true || _page?.Assistant?.IsConfirming == true);
         if (_shell is { } shell)
         {
             island.SetZoom(shell.Zoom);

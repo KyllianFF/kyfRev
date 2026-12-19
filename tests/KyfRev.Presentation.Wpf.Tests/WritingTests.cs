@@ -382,7 +382,7 @@ public sealed class WritingTests
     }
 
     [STATestMethod]
-    public void Leaving_the_view_or_closing_the_window_saves_the_last_stroke()
+    public void Leaving_the_view_or_closing_kyfRev_saves_the_last_stroke_before_the_window_closes()
     {
         using var scene = new Scene();
         scene.Editor.SaveDelay = TimeSpan.FromHours(1);
@@ -396,8 +396,10 @@ public sealed class WritingTests
         TestShell.Flush();
         scene.Select(0, 0);
         scene.Type("B");
-        scene.Window.Close();
+        // La fermeture de kyfRev demande d'abord la dernière frappe ; la fenêtre ne se ferme qu'ensuite (rangée 60).
+        Assert.IsTrue(ClosingFlowTests.ClosesAfterSaving(scene.Page), "tout est enregistré : la fenêtre peut se fermer");
         Assert.AreEqual("BA" + Body, scene.OnDisk);
+        scene.Window.Close();
     }
 
     [STATestMethod]

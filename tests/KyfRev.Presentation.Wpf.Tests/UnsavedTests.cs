@@ -210,6 +210,31 @@ public sealed class UnsavedTests
     }
 
     [TestMethod]
+    public void Tags_stay_only_in_a_flag_and_neither_annotations_nor_the_blank_braille_cell_make_a_name()
+    {
+        static string NameOf(string name) => new Unsaved(UnsavedKind.Sheet, name, UnsavedCause.Held).Name;
+
+        // Des étiquettes hors d'un drapeau écriraient un texte caché dans le nom.
+        Assert.AreEqual("Mitose", NameOf("Mi\U000E0068\U000E0069to\U000E007Fse"));
+        Assert.AreEqual(string.Empty, NameOf("\U000E0041\U000E0042"));
+        Assert.AreEqual("\U0001F3F4\U000E0067\U000E0062\U000E0077\U000E006C\U000E0073\U000E007F OSPF", NameOf("\U0001F3F4\U000E0067\U000E0062\U000E0077\U000E006C\U000E0073\U000E007F OSPF"), "le drapeau du pays de Galles reste");
+        Assert.AreEqual("\U0001F3F4 OSPF", NameOf("\U0001F3F4 \U000E0067\U000E0062 OSPF"), "une étiquette séparée du drapeau ne le suit plus");
+        Assert.AreEqual("\U0001F3F4\U000E0067\U000E007F x", NameOf("\U0001F3F4\U000E0067\U000E007F\U000E0062 x"), "après l'étiquette de fin, la suite n'est plus du drapeau");
+
+        // Après un drapeau, 32 étiquettes au plus, la fin comprise : sans fin à temps, aucune ne reste.
+        static string Tags(int count) => string.Concat(Enumerable.Repeat("\U000E0061", count));
+        Assert.AreEqual("\U0001F3F4 x", NameOf("\U0001F3F4" + Tags(5) + " x"), "sans étiquette de fin");
+        Assert.AreEqual("\U0001F3F4" + Tags(31) + "\U000E007F x", NameOf("\U0001F3F4" + Tags(31) + "\U000E007F x"), "la fin à la 32e");
+        Assert.AreEqual("\U0001F3F4 x", NameOf("\U0001F3F4" + Tags(32) + "\U000E007F x"), "la fin à la 33e : trop tard");
+        Assert.AreEqual("\U0001F3F4x", NameOf("\U0001F3F4" + Tags(40) + "x"));
+
+        // Annotations interlinéaires, case vide du braille : rien de visible.
+        Assert.AreEqual("Mitose", NameOf("\ufff9Mi\ufffato\ufffbse"));
+        Assert.AreEqual(string.Empty, NameOf("\u2800\u2800"));
+        Assert.AreEqual("a\u2800b", NameOf("a\u2800b"), "parmi des lettres, elle reste ce qu'elle est");
+    }
+
+    [TestMethod]
     [DataRow("« Ｃ：＼Ｃｏｕｒｓ » est refusé.", DisplayName = "en pleine largeur")]
     [DataRow("« C:\u200B\\Cours » est refusé.", DisplayName = "coupé par une espace de largeur nulle")]
     [DataRow("« ﬁches/Mitose.md » est refusé.", DisplayName = "en ligature")]

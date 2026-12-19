@@ -7,6 +7,43 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 
 ## [Non publié]
 
+### Ajouté
+- Fermer kyfRev ne perd plus rien sans le dire. Jusqu'à présent, il se fermait même quand l'enregistrement avait échoué.
+- Fermer kyfRev : à la croix, avec Alt+F4, par « Quitter » de l'icône de la barre d'état ou par « Redémarrer maintenant »
+  d'une mise à jour, kyfRev enregistre d'abord ce qui s'écrit : la fiche, un fichier ouvert d'ailleurs, un schéma, une
+  définition, un commentaire. Si tout est enregistré, il se ferme sans rien montrer.
+- Fermer kyfRev : si l'enregistrement prend plus d'une demi-seconde, la pastille « Enregistrement avant de fermer… »
+  paraît et la saisie s'arrête. Une fiche tenue par un autre programme (la synchronisation, l'antivirus) est réessayée
+  cinq secondes au plus.
+- Fermer kyfRev : au-delà de ces cinq secondes, ou pour toute autre raison, une fenêtre dit ce qui n'est pas enregistré
+  et pourquoi. Si la fiche est tenue, le disque plein ou le coffre introuvable, kyfRev réessaie toutes les deux secondes
+  et se ferme dès que c'est enregistré.
+- Dans cette fenêtre, « Revenir à la fiche » (ou au schéma, au fichier, à la définition, au commentaire), Entrée ou Échap
+  garde kyfRev ouvert et vous ramène à ce qui attend, même depuis une autre vue. « Fermer sans enregistrer » laisse ce
+  texte et passe au suivant, s'il en reste, puis ferme.
+- Fiche modifiée hors de kyfRev : « Fermer » met d'abord votre version dans son historique. Si c'est impossible, kyfRev
+  reste ouvert et le dit.
+- Plusieurs textes en attente : ce que la page affichée n'a pas pu enregistrer vient en premier, puis ce qui demande un
+  choix, puis ce qui attend. Tant que la page affichée a un texte en attente, revenir vous y laisse.
+- La fenêtre paraît au bout de cinq secondes, même si un enregistrement dure encore. Une fois tout laissé, un autre texte
+  peut alors s'afficher avant la fermeture.
+- Pendant l'attente, la croix, la frappe, la navigation (le menu, même montré au survol, les onglets, la recherche), les
+  commandes de la barre (thème, plein écran) et la capture rapide sont arrêtées. La fenêtre se réduit, s'agrandit et se
+  zoome toujours, et le raccourci de verrouillage répond.
+- Un fichier .md ouvert pendant l'attente s'ouvre quand vous revenez, si le texte où vous revenez est enregistré. Sinon,
+  il est oublié.
+- Verrouillage : si le coffre se verrouille pendant que la fenêtre attend votre choix, la fermeture s'arrête, puis le
+  verrouillage se fait comme d'habitude.
+- Verrouillage : si vous fermez kyfRev pendant que le coffre se verrouille, il attend la fin, sous la pastille.
+  Verrouillé, kyfRev se ferme ; resté ouvert, la fermeture reprend.
+- Si ce verrouillage attend une longue opération sur le coffre, la fenêtre « Votre texte n'est pas encore enregistré »
+  paraît au bout de cinq secondes, sans nommer aucun texte. Le bouton de retour garde kyfRev ouvert et le verrouillage
+  continue ; « Fermer sans enregistrer » ferme kyfRev.
+- Mise à jour : si un texte garde kyfRev ouvert après « Redémarrer maintenant », rien ne s'installe. Un avis le dit, et la
+  mise à jour s'installera à la prochaine fermeture. Si c'est le verrouillage du coffre qui arrête la fermeture, aucun
+  avis : elle s'installera de même.
+- Arrêt de Windows : kyfRev essaie une dernière fois d'enregistrer, trois secondes au plus, sans retenir Windows.
+
 ### Corrigé
 - Écrire : un enregistrement qui avait échoué, parce que la synchronisation ou l'antivirus tenait la fiche, est retenté
   quand vous revenez à la lecture, imprimez ou verrouillez le coffre. Avant, « Lire » ne répondait plus et le coffre

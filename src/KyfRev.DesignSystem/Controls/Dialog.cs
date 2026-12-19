@@ -83,6 +83,21 @@ public class Dialog : ContentControl
     public static readonly DependencyProperty IsWideProperty =
         DependencyProperty.Register(nameof(IsWide), typeof(bool), typeof(Dialog), new PropertyMetadata(false));
 
+    /// <summary>
+    /// Le bouton secondaire fait ce qu'on ne voudrait pas par mégarde (fermer sans enregistrer) : il s'écarte à gauche de la carte,
+    /// sans couleur, et le principal, seul bouton plein, reste à droite. Le clavier va au principal à l'ouverture, et Entrée comme
+    /// Échap y mènent toujours, même quand le secondaire a le focus. Sous <see cref="NarrowWidth"/>, les deux s'empilent sur
+    /// toute la largeur, le principal au-dessus (<see cref="IsStacked"/>).
+    /// </summary>
+    public static readonly DependencyProperty IsSecondaryApartProperty =
+        DependencyProperty.Register(nameof(IsSecondaryApart), typeof(bool), typeof(Dialog), new PropertyMetadata(false, (dialog, _) => ((Dialog)dialog).UpdateFromBottom()));
+
+    private static readonly DependencyPropertyKey IsStackedPropertyKey =
+        DependencyProperty.RegisterReadOnly(nameof(IsStacked), typeof(bool), typeof(Dialog), new PropertyMetadata(false));
+
+    /// <summary>Propriété <see cref="IsStacked"/>.</summary>
+    public static readonly DependencyProperty IsStackedProperty = IsStackedPropertyKey.DependencyProperty;
+
     /// <summary>Propriété <see cref="IsDestructive"/>.</summary>
     public static readonly DependencyProperty IsDestructiveProperty =
         DependencyProperty.Register(nameof(IsDestructive), typeof(bool), typeof(Dialog), new PropertyMetadata(false));
@@ -177,6 +192,16 @@ public class Dialog : ContentControl
     /// <summary>Un volet dans une place trop étroite : il vient du bas, sur toute la largeur.</summary>
     public bool IsFromBottom => (bool)GetValue(IsFromBottomProperty);
 
+    /// <inheritdoc cref="IsSecondaryApartProperty"/>
+    public bool IsSecondaryApart
+    {
+        get => (bool)GetValue(IsSecondaryApartProperty);
+        set => SetValue(IsSecondaryApartProperty, value);
+    }
+
+    /// <summary>Le bouton secondaire est écarté, dans une place trop étroite : les deux boutons s'empilent, le principal au-dessus.</summary>
+    public bool IsStacked => (bool)GetValue(IsStackedProperty);
+
     /// <summary>Ouvert ; fermé par défaut.</summary>
     public bool IsOpen
     {
@@ -262,6 +287,12 @@ public class Dialog : ContentControl
             Close(DialogChoice.None);
             e.Handled = true;
         }
+        else if (IsOpen && IsSecondaryApart && e.Key == Key.Enter && !e.Handled)
+        {
+            // Le bouton écarté ne prend pas Entrée : elle remonte jusqu'ici, et mène au principal, comme partout ailleurs.
+            Close(DialogChoice.Primary);
+            e.Handled = true;
+        }
         base.OnKeyDown(e);
     }
 
@@ -301,8 +332,8 @@ public class Dialog : ContentControl
                     Transitions.Enter(card, DesignKeys.NormalDuration, Transitions.DialogRise, kind: MotionKinds.Surfaces);
                 }
             }
-            // Une fois le dialogue affiché, le focus va au premier élément qui le prend.
-            Dispatcher.BeginInvoke(DispatcherPriority.Input, FocusFirst);
+            // Une fois le dialogue affiché, le focus va au premier élément qui le prend ; à côté d'un bouton écarté, au principal.
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, IsSecondaryApart ? FocusPrimary : FocusFirst);
         }
         else
         {
@@ -360,6 +391,15 @@ public class Dialog : ContentControl
 
     private void FocusFirst() => MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
 
+    /// <summary>Le clavier va au bouton principal ; s'il ne le prend pas, au premier élément qui le prend.</summary>
+    private void FocusPrimary()
+    {
+        if (IsOpen && _primaryButton?.Focus() != true)
+        {
+            FocusFirst();
+        }
+    }
+
     /// <inheritdoc/>
     protected override void OnRenderSizeChanged(SizeChangedInfo sizeInfo)
     {
@@ -367,7 +407,12 @@ public class Dialog : ContentControl
         UpdateFromBottom();
     }
 
-    private void UpdateFromBottom() => SetValue(IsFromBottomPropertyKey, IsSidePanel && ActualWidth > 0 && ActualWidth < NarrowWidth);
+    private void UpdateFromBottom()
+    {
+        var narrow = ActualWidth is > 0 and < NarrowWidth;
+        SetValue(IsFromBottomPropertyKey, IsSidePanel && narrow);
+        SetValue(IsStackedPropertyKey, IsSecondaryApart && narrow);
+    }
 
     /// <summary>Un clic à côté d'un volet le referme, comme Échap ; à côté d'une fenêtre au milieu, il ne fait rien.</summary>
     private void OnScrimPressed(object sender, MouseButtonEventArgs e)

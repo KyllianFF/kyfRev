@@ -11,7 +11,8 @@ namespace KyfRev.Presentation.Wpf.Editing;
 
 /// <summary>
 /// Le corps de l'écriture : le texte qui se modifie à sa place ou, sur demande, le code et son rendu. Quitter la
-/// vue, ou fermer la fenêtre, enregistre ce qui ne l'est pas encore.
+/// vue enregistre ce qui ne l'est pas encore ; fermer la fenêtre aussi, par la fermeture de kyfRev (<see cref="ClosingFlow"/>),
+/// qui le dit quand ce n'est pas possible.
 /// </summary>
 internal sealed partial class SheetEditorView : UserControl
 {
@@ -48,7 +49,6 @@ internal sealed partial class SheetEditorView : UserControl
         Loaded += (_, _) =>
         {
             _window = Window.GetWindow(this);
-            _window?.Closing += OnWindowClosing;
             _shell = _window?.DataContext as ShellViewModel;
             _shell?.PropertyChanged += OnShellChanged;
             if (_page is { IsVisualShown: true } page && Visual is null)
@@ -61,7 +61,6 @@ internal sealed partial class SheetEditorView : UserControl
         };
         Unloaded += (_, _) =>
         {
-            _window?.Closing -= OnWindowClosing;
             _window = null;
             _shell?.PropertyChanged -= OnShellChanged;
             _shell = null;
@@ -531,7 +530,7 @@ internal sealed partial class SheetEditorView : UserControl
 
     private void OnShellChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(ShellViewModel.IsPaletteOpen) or nameof(ShellViewModel.IsHelpOpen))
+        if (e.PropertyName is nameof(ShellViewModel.IsPaletteOpen) or nameof(ShellViewModel.IsHelpOpen) or nameof(ShellViewModel.IsClosing))
         {
             UpdateCover();
         }
@@ -541,8 +540,12 @@ internal sealed partial class SheetEditorView : UserControl
         }
     }
 
+    /// <summary>
+    /// Le texte mis en forme se recouvre de son image sous ce qui se pose sur lui : un volet ou un dialogue de la page, la palette,
+    /// l'aide, et l'attente de la fermeture de kyfRev, qui arrête la saisie et montre son message.
+    /// </summary>
     private void UpdateCover() =>
-        _ = Visual?.SetCoveredAsync(_pageCovered || _shell is { IsPaletteOpen: true } or { IsHelpOpen: true } || _page is { IsLinkOpen: true } or { IsFormulaOpen: true } or { IsGalleryOpen: true } or { IsDiagramEditorOpen: true } or { IsNetworkChoiceOpen: true } or { IsHistoryOpen: true } or { IsComparingConflict: true });
+        _ = Visual?.SetCoveredAsync(_pageCovered || _shell is { IsPaletteOpen: true } or { IsHelpOpen: true } or { IsClosing: true } || _page is { IsLinkOpen: true } or { IsFormulaOpen: true } or { IsGalleryOpen: true } or { IsDiagramEditorOpen: true } or { IsNetworkChoiceOpen: true } or { IsHistoryOpen: true } or { IsComparingConflict: true });
 
     private void UpdateZoom()
     {
@@ -577,22 +580,6 @@ internal sealed partial class SheetEditorView : UserControl
         {
             e.Handled = true;
             _page?.ChooseProposalCommand.Execute(sheet);
-        }
-    }
-
-    /// <summary>La fenêtre attend la fin de l'enregistrement : la dernière frappe n'est pas perdue.</summary>
-    private void OnWindowClosing(object? sender, CancelEventArgs e)
-    {
-        if (_page is not { } page)
-        {
-            return;
-        }
-        var saved = page.SaveAsync();
-        if (!saved.IsCompleted)
-        {
-            var frame = new DispatcherFrame();
-            saved.ContinueWith(_ => frame.Continue = false, TaskScheduler.Default);
-            Dispatcher.PushFrame(frame);
         }
     }
 }

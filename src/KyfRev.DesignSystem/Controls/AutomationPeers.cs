@@ -1,5 +1,6 @@
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
+using System.Windows.Controls;
 
 namespace KyfRev.DesignSystem.Controls;
 
@@ -10,7 +11,7 @@ namespace KyfRev.DesignSystem.Controls;
 /// </summary>
 internal static class AutomationPeers
 {
-    /// <summary>Dialogue : un volet marqué « dialogue », nommé par son titre.</summary>
+    /// <summary>Dialogue : un volet marqué « dialogue », nommé par son titre, décrit par ce qu'il dit.</summary>
     internal sealed class DialogPeer(Dialog owner) : FrameworkElementAutomationPeer(owner)
     {
         protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Pane;
@@ -18,6 +19,17 @@ internal static class AutomationPeers
         protected override string GetClassNameCore() => nameof(Dialog);
 
         protected override string GetNameCore() => NameOr(AutomationProperties.GetName(owner), owner.Title);
+
+        /// <summary>
+        /// Ce que dit le dialogue, lu après son titre : l'aide donnée, sinon son contenu quand il n'est qu'un texte (une phrase, un
+        /// <see cref="TextBlock"/>) ; un formulaire, lui, se lit champ par champ.
+        /// </summary>
+        protected override string GetHelpTextCore() => NameOr(AutomationProperties.GetHelpText(owner), owner.Content switch
+        {
+            string text => text,
+            TextBlock block => block.Text,
+            _ => string.Empty,
+        });
     }
 
     /// <summary>Notification : un groupe nommé par son titre (ou son message), décrit par son message.</summary>

@@ -474,12 +474,12 @@ public sealed partial class ShellViewModel : ObservableObject, IForgetsVault, IS
         }
     }
 
-    /// <summary>Ouvre la page d'une entrée ; rien tant que l'accueil est affiché.</summary>
+    /// <summary>Ouvre la page d'une entrée ; rien tant que l'accueil est affiché, ni pendant que kyfRev attend pour se fermer.</summary>
     [RelayCommand]
     public void Navigate(NavigationItem item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        if (IsWelcome)
+        if (IsWelcome || IsClosing)
         {
             return;
         }
@@ -513,10 +513,14 @@ public sealed partial class ShellViewModel : ObservableObject, IForgetsVault, IS
         }
     }
 
-    /// <summary>Ouvre la recherche, vide.</summary>
+    /// <summary>Ouvre la recherche, vide ; rien pendant que kyfRev attend pour se fermer.</summary>
     [RelayCommand]
     public void OpenPalette()
     {
+        if (IsClosing)
+        {
+            return;
+        }
         IsHelpOpen = false;
         PaletteQuery = string.Empty;
         UpdateResults();
@@ -579,7 +583,7 @@ public sealed partial class ShellViewModel : ObservableObject, IForgetsVault, IS
     [RelayCommand]
     public void ToggleFocusMode()
     {
-        if (Layout == NavigationLayout.Tabs)
+        if (Layout == NavigationLayout.Tabs || IsClosing)
         {
             return;
         }
@@ -595,11 +599,23 @@ public sealed partial class ShellViewModel : ObservableObject, IForgetsVault, IS
     /// <summary>Passe du thème clair au thème sombre, ou l'inverse. Ce choix remplace « comme Windows » ; il se retrouve dans les Paramètres.</summary>
     /// <remarks>Le sombre que l'on avait choisi est celui que l'on retrouve : « Sombre » reste « Sombre ». Sans choix, c'est « Ardoise ».</remarks>
     [RelayCommand]
-    private void ToggleTheme() => Appearance.Preference = Appearance.IsDark ? ThemePreference.Light : Appearance.ChosenDark;
+    private void ToggleTheme()
+    {
+        if (!IsClosing)
+        {
+            Appearance.Preference = Appearance.IsDark ? ThemePreference.Light : Appearance.ChosenDark;
+        }
+    }
 
-    /// <summary>Passe en plein écran, ou en sort (F11).</summary>
+    /// <summary>Passe en plein écran, ou en sort (F11) ; rien pendant que kyfRev attend pour se fermer.</summary>
     [RelayCommand]
-    public void ToggleFullScreen() => IsFullScreen = !IsFullScreen;
+    public void ToggleFullScreen()
+    {
+        if (!IsClosing)
+        {
+            IsFullScreen = !IsFullScreen;
+        }
+    }
 
     /// <summary>Sort du plein écran (Échap) ; le menu revient s'il était parti pour une présentation.</summary>
     [RelayCommand]
@@ -673,19 +689,27 @@ public sealed partial class ShellViewModel : ObservableObject, IForgetsVault, IS
         Zoom = Math.Min(zoom, ZoomLimit);
     }
 
-    /// <summary>Affiche l'aide, sur ses raccourcis.</summary>
+    /// <summary>Affiche l'aide, sur ses raccourcis ; rien pendant que kyfRev attend pour se fermer.</summary>
     [RelayCommand]
     public void ShowHelp()
     {
+        if (IsClosing)
+        {
+            return;
+        }
         IsPaletteOpen = false;
         IsGuideShown = false;
         IsHelpOpen = true;
     }
 
-    /// <summary>Affiche l'aide sur le guide, lu dans kyfRev.</summary>
+    /// <summary>Affiche l'aide sur le guide, lu dans kyfRev ; rien pendant que kyfRev attend pour se fermer.</summary>
     [RelayCommand]
     public void ShowGuide()
     {
+        if (IsClosing)
+        {
+            return;
+        }
         IsPaletteOpen = false;
         IsGuideShown = true;
         IsHelpOpen = true;
@@ -742,10 +766,25 @@ public sealed partial class ShellViewModel : ObservableObject, IForgetsVault, IS
 
     partial void OnSelectedTabChanged(NavigationItem? value)
     {
-        if (value is not null)
+        if (value is not null && IsClosing)
+        {
+            KeepSelection();
+        }
+        else if (value is not null)
         {
             Navigate(value);
         }
+    }
+
+    /// <summary>
+    /// Pendant que kyfRev attend pour se fermer, un clic dans le menu (même montré au survol) ou dans les onglets ne change pas de
+    /// vue : la sélection revient à la vue affichée, dont le texte attend d'être enregistré.
+    /// </summary>
+    private void KeepSelection()
+    {
+        SelectedMain = MainNavigation.Contains(Current) ? Current : null;
+        SelectedSecondary = SecondaryNavigation.Contains(Current) ? Current : null;
+        SelectedTab = TabNavigation.Contains(Current) ? Current : null;
     }
 
     private static void Activate(NavigationItem item) => (item.Page as INavigationAware)?.OnNavigatedTo();
@@ -813,7 +852,11 @@ public sealed partial class ShellViewModel : ObservableObject, IForgetsVault, IS
 
     partial void OnSelectedMainChanged(NavigationItem? value)
     {
-        if (value is not null)
+        if (value is not null && IsClosing)
+        {
+            KeepSelection();
+        }
+        else if (value is not null)
         {
             SelectedSecondary = null;
             Current = value;
@@ -822,7 +865,11 @@ public sealed partial class ShellViewModel : ObservableObject, IForgetsVault, IS
 
     partial void OnSelectedSecondaryChanged(NavigationItem? value)
     {
-        if (value is not null)
+        if (value is not null && IsClosing)
+        {
+            KeepSelection();
+        }
+        else if (value is not null)
         {
             SelectedMain = null;
             Current = value;
