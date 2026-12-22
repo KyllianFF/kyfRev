@@ -398,6 +398,20 @@ internal static class Composition
                     opened.BackCommand.Execute(null);
                 }
             };
+            // Avant la corbeille, la fiche ouverte se quitte comme par « Retour » : son texte s'enregistre, ou le message le dit (V1).
+            sheetActions.LeaveSheet = async id =>
+            {
+                if (shell.Current.Page is not SheetPageViewModel opened || opened.SheetId != id)
+                {
+                    return true;
+                }
+                opened.BackCommand.Execute(null);
+                if (shell.Leaving is { } leaving)
+                {
+                    await leaving.DepartedAsync().ConfigureAwait(true);
+                }
+                return !ReferenceEquals(shell.Current.Page, opened);
+            };
             shell.SheetActions = sheetActions;
             // Les notions à ne pas confondre (rangée 33E) : la fenêtre qui déclare un groupe, et la séance qui les fait se suivre.
             var confusables = provider.GetRequiredService<KyfRevApplication>().Confusables;

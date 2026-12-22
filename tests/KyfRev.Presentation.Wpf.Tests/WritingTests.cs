@@ -13,6 +13,7 @@ using KyfRev.DesignSystem.Tokens;
 using KyfRev.Presentation.Wpf.Editing;
 using KyfRev.Presentation.Wpf.Pages;
 using KyfRev.Presentation.Wpf.Reading;
+using KyfRev.Presentation.Wpf.Shell;
 
 namespace KyfRev.Presentation.Wpf.Tests;
 
@@ -27,12 +28,12 @@ public sealed class WritingTests
     {
         private readonly UiThread _ui = new();
 
-        public Scene(string body = Body, double width = 1400, ThemeKind theme = ThemeKind.Light, PrintViewModel? print = null)
+        public Scene(string body = Body, double width = 1400, ThemeKind theme = ThemeKind.Light, PrintViewModel? print = null, Action? back = null)
         {
             Vault = new ReadingVault(body, passage: false);
             Test = new TestShell();
             Test.Design.Theme = theme;
-            Page = Vault.Page(print: print);
+            Page = Vault.Page(print: print, back: back);
             Page.LoadCommand.Execute(null);
             UiThread.Until(() => !Page.IsLoading);
             SheetPage = new SheetPage { DataContext = Page, Width = width, Height = 900 };
@@ -546,15 +547,32 @@ public sealed class WritingTests
     [STATestMethod]
     public void Back_saves_first_then_leaves()
     {
-        using var scene = new Scene();
+        Action? back = null;
+        using var scene = new Scene(back: () => back!());
+        var (shell, from) = Shown(scene, out back);
         scene.Editor.SaveDelay = TimeSpan.FromHours(1);
 
         scene.Select(0, 0);
         scene.Type("A");
         scene.Page.BackCommand.Execute(null);
-        UiThread.Until(() => scene.Vault.Backs == 1);
+        UiThread.Until(() => ReferenceEquals(shell.Current, from));
 
-        Assert.AreEqual("A" + Body, scene.OnDisk);
+        Assert.AreEqual("A" + Body, scene.OnDisk, "le texte est sur le disque quand la vue d'avant paraît");
+    }
+
+    /// <summary>
+    /// La page de la scène, affichée dans une coquille qui sait quitter une page (rangée 60, lot 2) : « Retour » ramène à la vue
+    /// d'avant, après l'avoir enregistrée.
+    /// </summary>
+    private static (ShellViewModel Shell, NavigationItem From) Shown(Scene scene, out Action back)
+    {
+        var shell = scene.Test.Shell;
+        shell.ShowWorkspace();
+        var from = shell.Current;
+        shell.GoTo(new NavigationItem(CorePages.Sheet, "Fiche", string.Empty, int.MaxValue, scene.Page));
+        shell.Leaving = new LeavingFlow(shell);
+        back = () => shell.GoTo(from);
+        return (shell, from);
     }
 
     [STATestMethod]
@@ -764,7 +782,10 @@ public sealed class WritingTests
     [STATestMethod]
     public void A_change_on_disk_is_a_conflict_that_writes_nothing()
     {
-        using var scene = new Scene();
+        Action? back = null;
+        using var scene = new Scene(back: () => back!());
+        var (shell, _) = Shown(scene, out back);
+        var shown = shell.Current;
         Assert.IsTrue(scene.Vault.App.Editing.Save(scene.Vault.SheetId, "Sur le disque.", scene.Vault.App.Sheets.Open(scene.Vault.SheetId).Value.Fingerprint, 99).Succeeded);
 
         scene.Select(0, 0);
@@ -781,9 +802,16 @@ public sealed class WritingTests
         TestShell.Flush();
         UiThread.Until(() => !scene.Page.StopWritingCommand.IsRunning);
         Assert.IsTrue(scene.Page.IsWriting, "On ne quitte pas sans trancher.");
+        // « Retour » ne quitte pas sans trancher non plus : le message des deux versions s'ouvre, et la fiche reste.
         scene.Page.BackCommand.Execute(null);
-        UiThread.Until(() => !scene.Page.BackCommand.IsRunning);
-        Assert.AreEqual(0, scene.Vault.Backs);
+        var flow = shell.Leaving!;
+        UiThread.Until(() => flow.IsDialogOpen);
+        Assert.AreSame(shown, shell.Current);
+        Assert.AreEqual(ClosingText.Of(new Unsaved(UnsavedKind.Sheet, "Mitose", UnsavedCause.Conflict), new Departure(null)).Close, flow.DialogClose);
+        flow.Answer(KyfRev.DesignSystem.Controls.DialogChoice.Primary);
+        TestShell.Flush();
+        Assert.AreSame(shown, shell.Current);
+        Assert.AreEqual("Sur le disque.", scene.OnDisk);
     }
 
     [STATestMethod]

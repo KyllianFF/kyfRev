@@ -475,7 +475,7 @@
                           IsOpen="{Binding HasNotice, Mode=OneWay}" Closed="OnNoticeClosed" />
         <!-- kyfRev enregistre avant de se fermer, depuis plus d'une demi-seconde (rangée 60A) : l'attente finit d'elle-même, rien à fermer. -->
         <kyf:Notification x:Name="ClosingPill" DockPanel.Dock="Top" Severity="Info" Placement="Toast" IsClosable="False"
-                          Message="{x:Static shell:ClosingText.Waiting}" IsOpen="{Binding Leaving.IsWaiting, Mode=OneWay, FallbackValue=False}" />
+                          Message="{Binding Leaving.WaitingText, Mode=OneWay, FallbackValue={x:Static shell:ClosingText.Waiting}}" IsOpen="{Binding Leaving.IsWaiting, Mode=OneWay, FallbackValue=False}" />
         <Grid>
           <ContentControl x:Name="Page" Content="{Binding Current.Page}" Focusable="False" IsTabStop="False" />
           <!-- L'image de la vue quittée : elle tient la place tant que la suivante n'est pas assez visible (voir HoldPage
@@ -729,7 +729,7 @@
     <!-- kyfRev attend pour se fermer (rangée 60) : un voile sans couleur prend la souris (le clavier, la fenêtre le garde) ; la page
          reste à voir, sous la pastille de l'attente. Il passe devant tout, fenêtres des actions et du partage comprises, et le message
          devant lui. -->
-    <Border x:Name="ClosingVeil" Grid.Row="1" Background="Transparent" Focusable="True" FocusVisualStyle="{x:Null}" AutomationProperties.Name="{x:Static shell:ClosingText.Waiting}"
+    <Border x:Name="ClosingVeil" Grid.Row="1" Background="Transparent" Focusable="True" FocusVisualStyle="{x:Null}" AutomationProperties.Name="{Binding Leaving.WaitingText, Mode=OneWay, FallbackValue={x:Static shell:ClosingText.Waiting}}"
             Visibility="{Binding IsLeaving, Converter={StaticResource Visible}}" />
 
     <!-- Le message, quand quelque chose ne peut pas être enregistré : « Revenir », seul bouton plein, à droite ; « Fermer… » écarté à

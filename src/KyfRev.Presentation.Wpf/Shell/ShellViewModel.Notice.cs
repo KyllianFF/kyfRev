@@ -45,7 +45,7 @@ public sealed partial class ShellViewModel
             before = Current;
             Arrive(item);
             arrived?.Invoke();
-        });
+        }, NameOf(item));
         return () => Depart(() =>
         {
             if (before is not null && ReferenceEquals(Current, item))

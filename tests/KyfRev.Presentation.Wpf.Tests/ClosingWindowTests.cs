@@ -20,7 +20,7 @@ namespace KyfRev.Presentation.Wpf.Tests;
 /// </summary>
 [TestClass]
 [DoNotParallelize]
-public sealed class ClosingWindowTests
+public sealed partial class ClosingWindowTests
 {
     private const string Ospf = "Routage OSPF";
 

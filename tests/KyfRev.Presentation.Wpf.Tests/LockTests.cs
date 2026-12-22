@@ -370,6 +370,42 @@ public sealed class LockTests
         }
     }
 
+    /// <summary>
+    /// Critère 38, par le vrai verrouillage : pendant l'essai d'un départ, il est refusé et le départ continue ; le message du départ
+    /// ouvert, il l'arrête, on reste sur la fiche, puis il se fait comme d'habitude.
+    /// </summary>
+    [STATestMethod]
+    public void A_lock_during_a_departure_waits_for_the_attempt_and_stops_the_message()
+    {
+        using var ui = new UiThread();
+        using var scene = new Scene();
+        scene.OpenEncrypted(remember: false);
+        var flow = new LeavingFlow(scene.Shell, () => scene.Drafts, new ManualTime(ClosingFlowTests.Scene.Start));
+        scene.Shell.Leaving = flow;
+        var page = new ClosingFlowTests.FakeView { Hang = new TaskCompletionSource<bool>() };
+        page.Left.Add(new Unsaved(UnsavedKind.Sheet, "Mitose", UnsavedCause.Refused));
+        var sheet = new NavigationItem("fiche", "Mitose", string.Empty, int.MaxValue, page);
+        scene.Shell.GoTo(sheet);
+        scene.Shell.GoTo(scene.Shell.MainNavigation[1]);
+        Assert.IsTrue(flow.IsDeparting);
+
+        var refused = scene.Locking.LockAsync();
+        UiThread.Until(() => refused.IsCompleted);
+        Assert.IsFalse(refused.Result, "pendant l'essai, le verrouillage est refusé");
+        Assert.IsTrue(flow.IsDeparting, "et le départ continue");
+
+        page.Hang.SetResult(false);
+        page.Hang = null;
+        UiThread.Until(() => flow.IsDialogOpen);
+        var locking = scene.Locking.LockAsync();
+        UiThread.Until(() => locking.IsCompleted);
+
+        Assert.IsFalse(flow.IsDeparting || flow.IsDialogOpen || scene.Shell.IsLeaving, "le départ s'arrête");
+        Assert.AreSame(sheet, scene.Shell.Current, "on reste sur la fiche");
+        Assert.IsFalse(locking.Result, "son texte refusé garde le coffre ouvert, comme d'habitude");
+        Assert.AreEqual(ShellText.LockKeptOpen, scene.Shell.Notice);
+    }
+
     [STATestMethod]
     public void While_windows_waits_for_the_answer_the_lock_waits_too_even_with_the_message_open()
     {
