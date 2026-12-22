@@ -393,6 +393,23 @@ internal sealed class ManualTime(DateTimeOffset now) : TimeProvider
         return timer;
     }
 
+    /// <summary>
+    /// Attend <paramref name="done"/>, qui dépend du disque : le vrai temps passe, et cette horloge avec lui, cinq fois plus vite.
+    /// </summary>
+    public void Until(Func<bool> done)
+    {
+        var clock = global::System.Diagnostics.Stopwatch.StartNew();
+        var passed = TimeSpan.Zero;
+        UiThread.Until(() =>
+        {
+            var now = clock.Elapsed * 5;
+            Advance(now - passed);
+            passed = now;
+            TestShell.Flush();
+            return done();
+        }, TimeSpan.FromSeconds(30));
+    }
+
     /// <summary>Une tâche qui finit quand l'horloge aura avancé de <paramref name="due"/> : rien n'attend pour de vrai.</summary>
     public Task After(TimeSpan due)
     {

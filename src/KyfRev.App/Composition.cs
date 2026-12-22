@@ -209,6 +209,8 @@ internal static class Composition
             {
                 // Les conflits réglés (rangée 37A) se défont depuis la corbeille.
                 Conflicts = provider.GetRequiredService<MaintenanceUseCases>(),
+                // Toutes les vues finissent d'abord : l'autre coffre ouvert, elles oublient tout de celui-ci.
+                LeaveVault = name => provider.GetRequiredService<ShellViewModel>().Leaving?.DepartAsync(name, everything: true) ?? Task.FromResult(true),
                 // Un coffre chiffré choisi d'ici attend sa clé : son écran la demande, l'actuel restant ouvert derrière.
                 Settle = (state, retry) => provider.GetRequiredService<ShellViewModel>().Computers?.SettleAsync(state, retry) ?? Task.FromResult<AppState?>(null),
                 VaultLocked = state => VaultStartup.ShowUnlock(
@@ -368,6 +370,7 @@ internal static class Composition
             {
                 Report = incident => DiagnosticLog.ClosingTrouble(closingLog, incident),
                 Locking = () => provider.GetRequiredService<VaultLocking>().Running,
+                LockRetry = () => provider.GetRequiredService<VaultLocking>().Retry,
             };
             // Un coffre ouvert sur plusieurs postes : la question avant de l'ouvrir, la lecture seule, l'avis d'un autre poste.
             var vaults = provider.GetRequiredService<VaultUseCases>();
@@ -545,6 +548,7 @@ internal static class Composition
             () => SearchingViews(provider))
         {
             Report = incident => DiagnosticLog.ViewTrouble(provider.GetRequiredService<ILoggerFactory>().CreateLogger("Verrouillage"), incident),
+            Idle = () => provider.GetRequiredService<IUserPresence>().Idle,
         });
         services.AddSingleton(provider =>
         {
@@ -711,15 +715,15 @@ internal static class Composition
 
     /// <summary>
     /// Les vues qui peuvent garder un brouillon à enregistrer avant le verrouillage, même quand elles ne sont pas affichées : les
-    /// définitions, et les schémas, dont l'îlot reste ouvert quand on quitte la vue.
+    /// définitions, les schémas, dont l'îlot reste ouvert quand on quitte la vue, et le formulaire des citations.
     /// </summary>
-    private static ILeaving[] DraftViews(IServiceProvider provider)
+    internal static ILeaving[] DraftViews(IServiceProvider provider)
     {
         var shell = provider.GetRequiredService<ShellViewModel>();
         return
         [
             provider.GetRequiredService<DefinitionsPageViewModel>(),
-            .. shell.AllNavigation.Select(entry => entry.Page).OfType<SchemasPageViewModel>(),
+            .. shell.AllNavigation.Select(entry => entry.Page).Where(page => page is SchemasPageViewModel or QuotesPageViewModel).Cast<ILeaving>(),
         ];
     }
 
@@ -828,7 +832,7 @@ internal static class Composition
 
     /// <summary>Le coffre d'exemple de <paramref name="offers"/>, ouvert par la section des données ; rien sans son dossier.</summary>
     internal static Func<Task<string?>>? SampleOpener(WelcomeOffers offers, Func<DataSettingsViewModel> data) =>
-        offers.SampleFolder is { } folder ? () => data().OpenSampleAsync(() => offers.CreateSample(folder)) : null;
+        offers.SampleFolder is { } folder ? () => data().OpenSampleAsync(() => offers.CreateSample(folder), folder) : null;
 
     /// <summary>Le dossier du coffre d'exemple : « ExempleCoffre », à côté du coffre prévu ; rien sans coffre prévu.</summary>
     internal static string? SampleFolderOf(string? planned) =>

@@ -75,7 +75,11 @@ public sealed class QuoteRow
     public IRelayCommand Trash { get; }
 
     /// <summary>Le début de la citation : toutes les lignes ont les mêmes boutons, lui les distingue.</summary>
-    private string Beginning => Text.Length <= 40 ? Text : string.Concat(Text.AsSpan(0, 40), "…");
+    private string Beginning => BeginningOf(Text);
+
+    /// <summary>Les 40 premiers signes d'une citation, puis « … » si elle est plus longue ; jamais la moitié d'un émoji.</summary>
+    internal static string BeginningOf(string text) =>
+        text.Length <= 40 ? text : string.Concat(text.AsSpan(0, char.IsHighSurrogate(text[39]) ? 39 : 40), "…");
 
     /// <summary>Le nom du bouton « Source ».</summary>
     public string SourceName => QuotesText.OpenSourceOf(Beginning);
@@ -108,9 +112,10 @@ public sealed class TrashedQuoteRow
 
 /// <summary>
 /// La vue « Citations », du module du même nom, comme dans la 0.x : consultation, recherche, ajout et
-/// modification ; « Supprimer » range dans la corbeille.
+/// modification ; « Supprimer » range dans la corbeille. Le formulaire ouvert reste quand on quitte la vue ; la fermeture de
+/// kyfRev et le verrouillage l'enregistrent, comme une définition (<see cref="ILeaving"/>).
 /// </summary>
-public sealed partial class QuotesPageViewModel : ObservableObject, INavigationAware
+public sealed partial class QuotesPageViewModel : ObservableObject, INavigationAware, ILeaving
 {
     private static readonly CultureInfo French = CultureInfo.GetCultureInfo("fr-FR");
 
@@ -119,6 +124,21 @@ public sealed partial class QuotesPageViewModel : ObservableObject, INavigationA
     private List<QuoteRow> _all = [];
     private Quote? _editing;
     private Quote? _toTrash;
+
+    /// <summary>Ce que le formulaire montrait en s'ouvrant : rien n'y a changé tant qu'il le montre encore.</summary>
+    private QuoteFields? _opened;
+
+    /// <summary>Le coffre a refusé ce formulaire ; rien avant, ou s'il n'a pas été tenté.</summary>
+    private Refusal? _refused;
+
+    /// <summary>Le formulaire s'enregistre au plus en autant de fois : on peut encore y écrire pendant ce temps.</summary>
+    private const int FormSaves = 3;
+
+    /// <summary>L'enregistrement du formulaire en cours : un seul à la fois.</summary>
+    private Task<bool>? _savingForm;
+
+    /// <summary>« Annuler » : ce qui s'écrivait encore finit, sans rien écrire de plus ni rouvrir le formulaire.</summary>
+    private bool _givenUp;
 
     /// <summary>La citation ouverte depuis la recherche globale : seule montrée.</summary>
     private string? _target;
@@ -396,7 +416,7 @@ public sealed partial class QuotesPageViewModel : ObservableObject, INavigationA
             ReferenceOf(quote.Content),
             quote.AddedOn is { } day ? QuotesText.AddedOnOf(day.ToString("d MMM yyyy", French)) : null,
             hasLink ? new RelayCommand(() => _links.Open(address!)) : null,
-            new RelayCommand(() => OpenForm(quote)),
+            new RelayCommand(() => _ = OpenFormAsync(quote)),
             new RelayCommand(() =>
             {
                 _toTrash = quote;
@@ -439,10 +459,25 @@ public sealed partial class QuotesPageViewModel : ObservableObject, INavigationA
 
     /// <summary>« Nouvelle citation ».</summary>
     [RelayCommand]
-    private void NewQuote() => OpenForm(null);
+    private Task NewQuoteAsync() => OpenFormAsync(null);
 
-    private void OpenForm(Quote? quote)
+    /// <summary>
+    /// Ouvre le formulaire, une fois finie la citation qui s'enregistre encore, refermée au clic sur « Enregistrer » : refusée, elle se
+    /// rouvre avec son texte, et garde la place.
+    /// </summary>
+    private async Task OpenFormAsync(Quote? quote)
     {
+        while ((AnswerFormCommand.ExecutionTask is { IsCompleted: false } answering ? answering : _savingForm) is { IsCompleted: false } saving)
+        {
+            await Task.WhenAny(saving).ConfigureAwait(true);
+            if (IsFormOpen)
+            {
+                return;
+            }
+            // Enregistrée pendant l'attente, elle n'a plus le texte de la ligne où elle a été choisie.
+            quote = _all.FirstOrDefault(row => row.Quote.Path == quote?.Path)?.Quote ?? quote;
+        }
+        _givenUp = false;
         _editing = quote;
         FormError = null;
         FormTitle = quote is null ? QuotesText.NewQuote : QuotesText.EditQuote;
@@ -456,8 +491,13 @@ public sealed partial class QuotesPageViewModel : ObservableObject, INavigationA
         SourceAddress = content?.Source.Address ?? string.Empty;
         Context = content?.Context ?? string.Empty;
         TagsText = content is null ? string.Empty : string.Join(", ", content.Tags);
+        _opened = Fields;
+        _refused = null;
         IsFormOpen = true;
     }
+
+    /// <summary>Tout ce que le formulaire contient.</summary>
+    private QuoteFields Fields => new(Text, Author, Date, SourceKind.Value, SourceTitle, SourcePage, SourceAddress, Context, TagsText);
 
     /// <summary>La réponse au formulaire : un refus le laisse ouvert, avec ce qui a été saisi.</summary>
     [RelayCommand]
@@ -466,14 +506,62 @@ public sealed partial class QuotesPageViewModel : ObservableObject, INavigationA
         IsFormOpen = false;
         if (!confirmed)
         {
+            _givenUp = true;
             FormError = null;
             return;
         }
+        await SaveFormAsync().ConfigureAwait(true);
+    }
+
+    /// <summary>
+    /// Enregistre le formulaire, ce qui s'y ajoute entre-temps compris, puis le ferme et relit la liste ; un refus le laisse ouvert,
+    /// avec sa raison. Un seul enregistrement à la fois, que tous ceux qui le demandent attendent : deux créeraient deux citations.
+    /// </summary>
+    private async Task SaveFormAsync()
+    {
+        var (added, wrote) = (_editing is null, false);
+        for (var saves = 0; saves < FormSaves; saves++)
+        {
+            var saving = _savingForm ??= WriteFormAsync();
+            try
+            {
+                if (!await saving.ConfigureAwait(true))
+                {
+                    IsFormOpen = !_givenUp;
+                    break;
+                }
+            }
+            finally
+            {
+                if (ReferenceEquals(_savingForm, saving))
+                {
+                    _savingForm = null;
+                }
+            }
+            wrote = true;
+            if (_givenUp || Fields == _opened)
+            {
+                IsFormOpen = false;
+                FormError = null;
+                Error = null;
+                Message = added ? QuotesText.Added : QuotesText.Modified;
+                break;
+            }
+        }
+        if (wrote)
+        {
+            await ReloadAsync().ConfigureAwait(true);
+        }
+    }
+
+    /// <summary>Écrit une fois ce que contient le formulaire ; faux si ce n'est pas possible : <see cref="FormError"/> dit pourquoi.</summary>
+    private async Task<bool> WriteFormAsync()
+    {
+        var written = Fields;
         if (Text.Trim().Length == 0)
         {
             FormError = QuotesText.TextRequired;
-            IsFormOpen = true;
-            return;
+            return false;
         }
         var content = new QuoteContent(
             Text.Trim(),
@@ -484,17 +572,64 @@ public sealed partial class QuotesPageViewModel : ObservableObject, INavigationA
             [.. TagsText.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)]);
         var editing = _editing;
         var outcome = await Task.Run(() => editing is null ? _quotes.Add(content) : _quotes.Modify(editing.Path, content)).ConfigureAwait(true);
+        _refused = Refusal.Of(outcome);
         if (!outcome.Succeeded)
         {
             FormError = outcome.Error;
-            IsFormOpen = true;
-            return;
+            return false;
         }
-        FormError = null;
-        Error = null;
-        Message = editing is null ? QuotesText.Added : QuotesText.Modified;
-        await ReloadAsync().ConfigureAwait(true);
+        // Enregistrée : ce qui s'y écrirait encore changerait cette citation, au lieu d'en créer une autre.
+        (_editing, _opened) = (outcome.Value, written);
+        return true;
     }
+
+    /// <summary>
+    /// Avant que kyfRev se ferme ou que le coffre se verrouille, le formulaire modifié s'enregistre, comme avec « Enregistrer ».
+    /// Toujours vrai : refusé, ou sans son texte, il reste ouvert, et <see cref="Unsaved"/> le nomme.
+    /// </summary>
+    public async Task<bool> LeaveAsync()
+    {
+        // « Enregistrer » vient d'être cliqué : la même citation ne s'ajoute pas deux fois.
+        await (AnswerFormCommand.ExecutionTask ?? Task.CompletedTask).ConfigureAwait(true);
+        if (Remaining is { Cause: not UnsavedCause.Incomplete })
+        {
+            await SaveFormAsync().ConfigureAwait(true);
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Ce qui reste à enregistrer du formulaire, et pourquoi ; rien s'il est fermé, vide, ou tel qu'il s'est ouvert. Le début du
+    /// texte tient lieu de titre.
+    /// </summary>
+    private Unsaved? Remaining
+    {
+        get
+        {
+            var fields = Fields;
+            if (!IsFormOpen || fields == _opened || fields.IsBlank)
+            {
+                return null;
+            }
+            var text = Text.Trim();
+            var name = QuoteRow.BeginningOf(text);
+            return text.Length == 0 ? new Unsaved(UnsavedKind.Quote, string.Empty, UnsavedCause.Incomplete)
+                : _refused is { } refusal ? UnsavedCauses.Because(UnsavedKind.Quote, name, refusal)
+                : new Unsaved(UnsavedKind.Quote, name, UnsavedCause.Refused);
+        }
+    }
+
+    /// <inheritdoc/>
+    public bool HasUnsavedDraft => Remaining is not null;
+
+    /// <inheritdoc/>
+    public IReadOnlyList<Unsaved> Unsaved => Remaining is { } quote ? [quote] : [];
+
+    /// <summary>Le clavier est redemandé dans le texte du formulaire.</summary>
+    internal event EventHandler? InputFocusAsked;
+
+    /// <inheritdoc/>
+    public void ReturnTo(Unsaved item) => InputFocusAsked?.Invoke(this, EventArgs.Empty);
 
     /// <summary>La réponse à la mise à la corbeille.</summary>
     [RelayCommand]
@@ -519,5 +654,15 @@ public sealed partial class QuotesPageViewModel : ObservableObject, INavigationA
         }
         Message = done;
         await ReloadAsync().ConfigureAwait(true);
+    }
+
+    /// <summary>Les champs du formulaire, tels qu'ils sont saisis.</summary>
+    private sealed record QuoteFields(string Text, string Author, string Date, SourceKind? Kind, string SourceTitle, string Page, string Address, string Context, string Tags)
+    {
+        /// <summary>Rien n'y est écrit ni choisi.</summary>
+        public bool IsBlank => Kind is null && new[] { Text, Author, Date, SourceTitle, Page, Address, Context, Tags }.All(string.IsNullOrWhiteSpace);
+
+        /// <summary>Jamais ce qui est saisi : écrit par mégarde dans le journal, il n'y mettrait pas une citation.</summary>
+        public override string ToString() => nameof(QuoteFields);
     }
 }

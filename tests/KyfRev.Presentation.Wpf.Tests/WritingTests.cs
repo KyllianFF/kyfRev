@@ -305,6 +305,42 @@ public sealed class WritingTests
     }
 
     /// <summary>
+    /// Critère 48 (Q2) : pendant un échec, Ctrl+P n'ouvre pas l'impression, et le bandeau dit pourquoi, même refermé juste avant ; la
+    /// fiche libérée, l'aperçu s'ouvre avec les derniers mots.
+    /// </summary>
+    [STATestMethod]
+    public void Printing_during_a_failure_does_not_open_and_the_banner_says_why()
+    {
+        using var scene = new Scene(print: new PrintViewModel());
+        var print = scene.Page.Print!;
+        scene.Editor.SaveDelay = TimeSpan.FromHours(1);
+        scene.Source.Document.Insert(0, "Derniers mots. ");
+
+        using (new FileStream(SheetFile(scene), FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            var printing = scene.Page.RequestPrintCommand.ExecuteAsync(null);
+            UiThread.Until(() => printing.IsCompleted);
+            Assert.IsFalse(print.IsOpen);
+            Assert.AreEqual(SaveState.Failed, scene.Editor.State);
+            var why = scene.Editor.Problem;
+            Assert.IsNotNull(why);
+            TestShell.Flush();
+            Assert.IsTrue(scene.SheetPage.WritingProblem.IsVisible);
+
+            scene.Editor.DismissProblemCommand.Execute(null);
+            printing = scene.Page.RequestPrintCommand.ExecuteAsync(null);
+            UiThread.Until(() => printing.IsCompleted);
+            Assert.IsFalse(print.IsOpen);
+            Assert.AreEqual(why, scene.Editor.Problem, "refermé, il revient");
+        }
+
+        scene.Page.RequestPrintCommand.Execute(null);
+        UiThread.Until(() => print.IsOpen);
+        StringAssert.Contains(scene.OnDisk, "Derniers mots.", StringComparison.Ordinal);
+        Assert.IsFalse(scene.Editor.HasProblem);
+    }
+
+    /// <summary>
     /// La mise en page écrite en tête de la fiche (rangée 36E) : le champ ne la montre pas, chaque enregistrement la garde,
     /// et le ruban la change ou la retire comme une frappe.
     /// </summary>

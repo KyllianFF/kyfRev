@@ -531,7 +531,8 @@ public sealed class RetriedSaveTests
             Wait(editor.ShowMarkdownAsync(true));
             Assert.IsFalse(editor.IsMarkdownShown);
             Assert.AreSame(page, editor.Surface);
-            Assert.IsFalse(editor.HasProblem, "rien de nouveau ne se dit, comme pour « Lire »");
+            Assert.AreEqual("L'éditeur ne répond pas encore : vous restez dans le texte mis en forme, pour ne pas perdre vos derniers mots. Réessayez dans un instant.", editor.Problem, "et le bandeau le dit (M1)");
+            Assert.IsFalse(editor.IsMarkdownOn, "le bouton est relâché");
             Assert.AreEqual(string.Empty, source.Document.Text);
 
             // Elle répond pendant l'attente : le code s'ouvre avec tout ce qui a été collé.
@@ -540,9 +541,162 @@ public sealed class RetriedSaveTests
             page.Receive(new TextEvent(1, Body + "COLLAGE\n"));
             Wait(switching);
             Assert.IsTrue(editor.IsMarkdownShown);
+            Assert.IsFalse(editor.HasProblem, "l'éditeur a répondu : son message s'en va");
             Assert.AreEqual(Body + "COLLAGE\n", source.Document.Text);
             Assert.IsTrue(Wait(editor.FinishAsync()));
             Assert.AreEqual(Body + "COLLAGE\n", OnDisk(vault));
+        }
+    }
+
+    /// <summary>L'éditeur figé finit par répondre, sans que l'on redemande le Markdown : enregistré, son message s'en va aussi.</summary>
+    [STATestMethod]
+    public void The_message_of_a_silent_page_goes_away_once_it_is_saved()
+    {
+        using var ui = new UiThread();
+        using var vault = new ReadingVault(Body, passage: false);
+        var (editor, page, _) = WritingInPage(vault);
+        using (page)
+        {
+            PasteALot(editor, page);
+            Wait(editor.ShowMarkdownAsync(true));
+            Assert.AreEqual(EditingText.VisualSilent, editor.Problem);
+
+            page.Receive(new TextEvent(null, Body));
+            Assert.IsTrue(Wait(editor.FinishAsync()));
+
+            Assert.IsFalse(editor.HasProblem, "même sans rien avoir écrit : le texte est celui du disque");
+        }
+    }
+
+    /// <summary>Ctrl+P, l'éditeur figé : l'impression n'aurait pas les derniers mots ; elle ne s'ouvre pas, et le bandeau le dit.</summary>
+    [STATestMethod]
+    public void Printing_with_a_silent_page_does_not_open_and_says_so()
+    {
+        using var ui = new UiThread();
+        using var vault = new ReadingVault(Body, passage: false);
+        var print = new PrintViewModel();
+        var sheet = vault.Page(markdown: false, print: print);
+        Wait(sheet.LoadCommand.ExecuteAsync(null));
+        sheet.ToggleWritingCommand.Execute(null);
+        UiThread.Until(() => sheet.Editor is not null);
+        using var page = new VisualEditor(string.Empty, _ => Outcome.Refused<byte[]>("non"), new FakeSpelling(), FakeEnvironment.WebData);
+        sheet.Editor!.SaveDelay = TimeSpan.FromHours(1);
+        sheet.Editor.Attach(new MarkdownEditor(), () => page);
+        page.Receive(new ReadyEvent());
+        page.Receive(new TextLoadedEvent());
+        page.Receive(new EditedEvent());
+
+        Wait(sheet.RequestPrintCommand.ExecuteAsync(null));
+        Assert.IsFalse(print.IsOpen);
+        Assert.AreEqual(EditingText.VisualSilent, sheet.Editor.Problem);
+
+        page.Receive(new TextEvent(null, Body + "Suite.\n"));
+        Wait(sheet.RequestPrintCommand.ExecuteAsync(null));
+        Assert.IsTrue(print.IsOpen);
+        Assert.IsFalse(sheet.Editor.HasProblem);
+    }
+
+    /// <summary>La fiche quittée sans que l'éditeur ait rendu ses derniers mots : au retour, jamais « Rien n'est perdu ».</summary>
+    [STATestMethod]
+    public void A_page_left_before_it_gave_its_last_words_never_says_nothing_is_lost()
+    {
+        using var ui = new UiThread();
+        using var vault = new ReadingVault(Body, passage: false);
+        var (editor, page, source) = WritingInPage(vault);
+        using (page)
+        {
+            page.Receive(new EditedEvent());
+            var saving = editor.SaveAsync();
+            editor.Release();
+            Wait(saving);
+
+            Assert.AreEqual(EditingText.VisualStoppedEarly, editor.Problem);
+            Assert.AreEqual(SaveState.Modified, editor.State);
+
+            // Rouverte en Markdown, le bandeau dit vrai ; dans le texte mis en forme, il n'a plus de sens.
+            editor.Attach(source, () => null);
+            Assert.IsTrue(editor.IsMarkdownShown);
+            Assert.AreEqual(EditingText.VisualStoppedEarly, editor.Problem);
+        }
+    }
+
+    /// <summary>La même, au retour dans le texte mis en forme : le bandeau ne dit pas que la fiche s'écrit en Markdown.</summary>
+    [STATestMethod]
+    public void A_page_left_early_and_opened_again_does_not_speak_of_markdown()
+    {
+        using var ui = new UiThread();
+        using var vault = new ReadingVault(Body, passage: false);
+        var (editor, page, source) = WritingInPage(vault);
+        using (page)
+        {
+            page.Receive(new EditedEvent());
+            var saving = editor.SaveAsync();
+            editor.Release();
+            Wait(saving);
+            Assert.AreEqual(EditingText.VisualStoppedEarly, editor.Problem);
+
+            using var again = new VisualEditor(string.Empty, _ => Outcome.Refused<byte[]>("non"), new FakeSpelling(), FakeEnvironment.WebData);
+            editor.Attach(source, () => again);
+
+            Assert.IsTrue(editor.IsVisualShown);
+            Assert.IsFalse(editor.HasProblem);
+        }
+    }
+
+    /// <summary>
+    /// Critère 46 : arrêté avec une frappe qu'il n'a pas rendue, l'éditeur laisse le Markdown, et le bandeau dit que les derniers mots
+    /// peuvent manquer, même une fois enregistré ce qu'il avait donné ; sans rien en attente, « Rien n'est perdu ».
+    /// </summary>
+    [STATestMethod]
+    [DataRow(true, "Le texte mis en forme s'est arrêté : la fiche s'écrit ici en Markdown. Les tout derniers mots peuvent manquer : relisez la fin de ce que vous écriviez.")]
+    [DataRow(false, "Le texte mis en forme s'est arrêté : la fiche s'écrit ici en Markdown. Rien n'est perdu.")]
+    public void A_page_that_stops_says_whether_the_last_words_may_be_missing(bool typed, string said)
+    {
+        using var ui = new UiThread();
+        using var vault = new ReadingVault(Body, passage: false);
+        var (editor, page, source) = WritingInPage(vault);
+        using (page)
+        {
+            page.Receive(new EditedEvent());
+            page.Receive(new TextEvent(null, Body + "Suite.\n"));
+            if (typed)
+            {
+                page.Receive(new EditedEvent());
+            }
+
+            Wait(editor.VisualFailedAsync(opened: page.IsReady));
+
+            Assert.IsTrue(editor.IsMarkdownShown);
+            Assert.AreEqual(said, editor.Problem);
+            Assert.AreEqual(Body + "Suite.\n", source.Document.Text);
+            Assert.IsTrue(Wait(editor.FinishAsync()));
+            Assert.AreEqual(Body + "Suite.\n", OnDisk(vault));
+            Assert.AreEqual(said, editor.Problem, "l'enregistrement ne l'efface pas : il reste la fin à relire");
+
+            // Le moteur redit toutes les quelques secondes que la page ne répond pas : déjà dit, et le bandeau fermé le reste.
+            Wait(editor.VisualFailedAsync(opened: true));
+            Assert.AreEqual(said, editor.Problem);
+            editor.DismissProblemCommand.Execute(null);
+            Wait(editor.VisualFailedAsync(opened: true));
+            Assert.IsFalse(editor.HasProblem);
+        }
+    }
+
+    /// <summary>Arrêté pendant que l'on écrivait déjà en Markdown : il avait tout donné en le quittant.</summary>
+    [STATestMethod]
+    public void A_page_that_stops_behind_the_code_says_nothing_is_lost()
+    {
+        using var ui = new UiThread();
+        using var vault = new ReadingVault(Body, passage: false);
+        var (editor, page, _) = WritingInPage(vault);
+        using (page)
+        {
+            Wait(editor.ShowMarkdownAsync(true));
+            Assert.IsTrue(editor.IsMarkdownShown);
+
+            Wait(editor.VisualFailedAsync(opened: true));
+
+            Assert.AreEqual(EditingText.VisualStopped, editor.Problem);
         }
     }
 

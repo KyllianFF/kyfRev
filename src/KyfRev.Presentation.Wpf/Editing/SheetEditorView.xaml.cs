@@ -504,7 +504,7 @@ internal sealed partial class SheetEditorView : UserControl
         visual.Failed += (_, reason) =>
         {
             page.Environment.Report?.Invoke($"le texte mis en forme ne s'ouvre pas : {reason}");
-            _ = page.VisualFailedAsync(visual.MissesEngine);
+            _ = page.VisualFailedAsync(visual.MissesEngine, visual.IsReady);
         };
         visual.Restarted += (_, reason) => page.Environment.Report?.Invoke($"moteur web du texte mis en forme : {reason}, relancé");
         visual.SnapshotClicked += (_, _) => CoveredTextClicked?.Invoke();

@@ -80,6 +80,21 @@ public sealed class ClosingDepartureTextTests
         Assert.AreEqual(new ClosingMessage("Votre commentaire n'est pas enregistré", $"Un autre programme utilise la fiche « {Named(Ospf)} », peut-être la synchronisation ou l'antivirus. kyfRev réessaie, et ouvrira « {Named("Carnet")} » dès que ce sera fait.", "Revenir au commentaire", "Continuer sans enregistrer"), Of(UnsavedKind.Comment, Ospf, UnsavedCause.Held, ToNotebook));
     }
 
+    /// <summary>Changer de coffre (V1) : un schéma, une définition ou une citation en attente disent quel coffre s'ouvrira.</summary>
+    [TestMethod]
+    public void Changing_vaults_names_the_other_vault_for_every_kind_of_draft()
+    {
+        var vault = new Departure("Réseaux");
+        var tail = $", peut-être la synchronisation ou l'antivirus. kyfRev réessaie, et ouvrira « {Named("Réseaux")} » dès que ce sera fait.";
+        Assert.AreEqual($"Un autre programme utilise le schéma « {Named("Site")} »{tail}", Of(UnsavedKind.Schema, "Site", UnsavedCause.Held, vault).Text);
+        Assert.AreEqual($"Un autre programme utilise la définition « {Named("Aire")} »{tail}", Of(UnsavedKind.Definition, "Aire", UnsavedCause.Held, vault).Text);
+        Assert.AreEqual(new ClosingMessage("Votre texte n'est pas enregistré", $"Un autre programme utilise la citation « {Named("Rien ne se perd")} »{tail}", "Revenir à la citation", "Continuer sans enregistrer"), Of(UnsavedKind.Quote, "Rien ne se perd", UnsavedCause.Held, vault));
+        Assert.AreEqual($"Un autre programme, peut-être la synchronisation ou l'antivirus, utilise la citation. kyfRev réessaie, et ouvrira « {Named("Réseaux")} » dès que ce sera fait.", Of(UnsavedKind.Quote, string.Empty, UnsavedCause.Held, vault).Text);
+        Assert.AreEqual("Continuer sans la garder", Of(UnsavedKind.Quote, string.Empty, UnsavedCause.Incomplete, vault).Close);
+        Assert.AreEqual("Ce schéma a été modifié hors de kyfRev. Choisissez la version à garder avant de continuer.", Of(UnsavedKind.Schema, "Site", UnsavedCause.Conflict, vault).Text);
+        Assert.AreEqual("Cette définition a été modifiée hors de kyfRev. Choisissez la version à garder avant de continuer.", Of(UnsavedKind.Definition, "Aire", UnsavedCause.Conflict, vault).Text);
+    }
+
     [TestMethod]
     public void Several_items_waiting_name_the_destination_too()
     {

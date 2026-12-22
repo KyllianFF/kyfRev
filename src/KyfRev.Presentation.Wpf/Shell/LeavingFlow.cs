@@ -178,7 +178,7 @@ public sealed partial class LeavingFlow : ObservableObject
     public bool EndedByLock { get; private set; }
 
     /// <summary>La pastille « Enregistrement avant de fermer… » : la saisie est arrêtée, et aucun message n'est ouvert.</summary>
-    public bool IsWaiting => IsBusy && _shell.IsLeaving && !IsDialogOpen;
+    public bool IsWaiting => (IsBusy || _coversLock) && _shell.IsLeaving && !IsDialogOpen;
 
     /// <summary>Le message est ouvert.</summary>
     [ObservableProperty]
@@ -236,6 +236,12 @@ public sealed partial class LeavingFlow : ObservableObject
     /// </summary>
     public Func<Task<bool>?>? Locking { get; init; }
 
+    /// <summary>
+    /// L'essai d'un verrouillage resté à faire, ou annulé, s'il dure encore (<c>VaultLocking.Retry</c>) : un départ n'est pas refusé
+    /// pour lui, et son premier essai passe après ; rien : aucun.
+    /// </summary>
+    public Func<Task?>? LockRetry { get; init; }
+
     /// <summary>kyfRev reste ouvert : on est revenu. La croix cache de nouveau kyfRev dans la barre d'état, si c'est le réglage.</summary>
     public event EventHandler? Kept;
 
@@ -269,6 +275,9 @@ public sealed partial class LeavingFlow : ObservableObject
         EndedByLock = false;
         _ended = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         Reset();
+        // La pastille d'un verrouillage devient celle de la fermeture, qui attend sa fin.
+        _coversLock = false;
+        WaitingText = ClosingText.Waiting;
         if (Locking?.Invoke() is { IsCompleted: false } locking)
         {
             _ = GuardAsync(run, AfterLockAsync(run, locking));
@@ -519,7 +528,8 @@ public sealed partial class LeavingFlow : ObservableObject
         {
             if (TryRead(() => other.Unsaved, out var items))
             {
-                known.AddRange(items.Select(item => new Pending(other, item)));
+                // Rien n'a encore commencé, derrière l'essai d'un verrouillage : ces vues attendent le même coffre.
+                known.AddRange(items.Select(item => new Pending(other, busy && !current && working is null ? new Unsaved(item.Kind, item.Name, UnsavedCause.Busy) : item)));
             }
         }
         var remaining = Remaining(known);
@@ -924,29 +934,29 @@ public sealed partial class LeavingFlow : ObservableObject
 
     /// <summary>
     /// Un essai : chaque vue finit, dans l'ordre ; l'essai en cours pour cette fermeture, s'il y en a un. Un essai lancé pour une
-    /// fermeture d'avant (on est revenu, puis on a refermé) n'est pas repris : le nouveau part après lui.
+    /// fermeture d'avant (on est revenu, puis on a refermé) n'est pas repris : le nouveau part après lui, et après celui d'un
+    /// verrouillage qui l'attend peut-être aussi.
     /// </summary>
     private Task<IReadOnlyList<Pending>> Attempt(int run)
     {
-        if (_attempt is { IsCompleted: false } running)
+        if (_attempt is { IsCompleted: false } running && _attemptRun == run)
         {
-            if (_attemptRun == run)
-            {
-                return running;
-            }
-            _attempt = AfterAsync(running, run);
+            return running;
         }
-        else
-        {
-            _attempt = AttemptAsync(run);
-        }
+        _attempt = AfterAsync(run, _attempt, LockRetry?.Invoke());
         _attemptRun = run;
         return _attempt;
     }
 
-    private async Task<IReadOnlyList<Pending>> AfterAsync(Task stale, int run)
+    private async Task<IReadOnlyList<Pending>> AfterAsync(int run, params Task?[] stale)
     {
-        await Task.WhenAny(stale).ConfigureAwait(true);
+        foreach (var task in stale)
+        {
+            if (task is { IsCompleted: false })
+            {
+                await Task.WhenAny(task).ConfigureAwait(true);
+            }
+        }
         return await AttemptAsync(run).ConfigureAwait(true);
     }
 
@@ -1046,9 +1056,9 @@ public sealed partial class LeavingFlow : ObservableObject
         {
             views.Add(page);
         }
-        if (IsDeparting)
+        if (IsDeparting && !_everything)
         {
-            // Un départ n'attend que la page qu'il quitte.
+            // Changer de vue n'attend que la page quittée ; changer de coffre, toutes les vues.
             return views;
         }
         if (TryRead(() => _drafts().ToList(), out var drafts))
@@ -1100,6 +1110,7 @@ public sealed partial class LeavingFlow : ObservableObject
         SchemasPageViewModel => UnsavedKind.Schema,
         OutsideFilePageViewModel => UnsavedKind.OutsideFile,
         DefinitionsPageViewModel => UnsavedKind.Definition,
+        QuotesPageViewModel => UnsavedKind.Quote,
         _ => UnsavedKind.Sheet,
     };
 

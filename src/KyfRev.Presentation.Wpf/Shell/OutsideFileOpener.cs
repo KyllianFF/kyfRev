@@ -22,6 +22,7 @@ public sealed class OutsideFileOpener
         _services = services with
         {
             OpenOther = Open,
+            Leave = shell.Leaving is null ? null : () => shell.Leaving.DepartAsync(),
             Tell = said => shell.Notice = said,
         };
     }

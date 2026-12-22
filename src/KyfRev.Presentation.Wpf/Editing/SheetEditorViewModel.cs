@@ -866,6 +866,11 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         _visual = null;
         var surface = IsMarkdownShown ? source : VisualOrFallback();
         IsMarkdownShown = ReferenceEquals(surface, source);
+        if (IsVisualShown && Problem is EditingText.VisualStopped or EditingText.VisualStoppedEarly)
+        {
+            // Le texte mis en forme est rouvert : la fiche ne s'écrit plus en Markdown.
+            Problem = null;
+        }
         surface.ReplaceAll(SheetPageLine.Without(left));
         _surface = surface;
         Hook(surface, true);
@@ -879,14 +884,23 @@ public sealed partial class SheetEditorViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Le texte mis en forme s'est arrêté : l'écriture continue en Markdown, sans rien perdre. Si le moteur WebView2 manque à
-    /// l'ordinateur, le message le dit.
+    /// Le texte mis en forme s'est arrêté, ou n'a pas pu s'ouvrir : l'écriture continue en Markdown, avec ce qu'on en a reçu. Le
+    /// message le dit : le moteur WebView2 manque à l'ordinateur, l'éditeur ne s'est jamais ouvert, ou il s'est arrêté en cours de
+    /// route, et alors si ses dernières frappes manquent peut-être. WebView2 redit toutes les quelques secondes qu'une page ne répond
+    /// pas : l'arrêt déjà dit, et le Markdown ouvert, rien de plus.
     /// </summary>
-    internal async Task VisualFailedAsync(bool missesEngine = false)
+    internal async Task VisualFailedAsync(bool missesEngine = false, bool opened = false)
     {
+        if (!IsVisualAvailable && IsMarkdownShown)
+        {
+            return;
+        }
         IsVisualAvailable = false;
         _visualProvider = null;
-        Problem = missesEngine ? EditingText.VisualEngineMissing : EditingText.VisualUnavailable;
+        Problem = missesEngine ? EditingText.VisualEngineMissing
+            : !opened ? EditingText.VisualUnavailable
+            : !IsMarkdownShown && _surface is { IsUpToDate: false } ? EditingText.VisualStoppedEarly
+            : EditingText.VisualStopped;
         if (!IsMarkdownShown)
         {
             await ShowMarkdownAsync(true).ConfigureAwait(true);
@@ -895,8 +909,8 @@ public sealed partial class SheetEditorViewModel : ObservableObject
 
     /// <summary>
     /// Passe d'une façon d'écrire à l'autre, sans rien perdre ni enregistrer. Tant que le texte mis en forme n'a pas donné ses
-    /// dernières frappes, on y reste, comme « Lire » reste dans l'écriture : le code s'ouvrirait sans elles, et les remplacerait.
-    /// Arrêté, il ne les donnera plus : l'écriture continue avec ce qu'on en a.
+    /// dernières frappes, on y reste, comme « Lire » reste dans l'écriture, et le message le dit : le code s'ouvrirait sans elles, et
+    /// les remplacerait. Arrêté, il ne les donnera plus : l'écriture continue avec ce qu'on en a.
     /// </summary>
     public async Task ShowMarkdownAsync(bool markdown)
     {
@@ -913,11 +927,37 @@ public sealed partial class SheetEditorViewModel : ObservableObject
                 _surface = to;
                 Hook(to, true);
                 IsMarkdownShown = ReferenceEquals(to, source);
+                ForgetSilence();
                 await RefreshPreviewAsync().ConfigureAwait(true);
                 to.Focus();
             }
+            else if (!synced && !_released && ReferenceEquals(_surface, from))
+            {
+                Problem = EditingText.VisualSilent;
+            }
         }
         OnPropertyChanged(nameof(IsMarkdownOn));
+    }
+
+    /// <summary>L'éditeur a répondu : son message s'en va.</summary>
+    private void ForgetSilence()
+    {
+        if (Problem == EditingText.VisualSilent)
+        {
+            Problem = null;
+        }
+    }
+
+    /// <summary>
+    /// Pourquoi <see cref="FinishAsync"/> vient de rendre faux, pour ce qui l'a demandé (« Imprimer ») : un refus ou un conflit se dit
+    /// déjà au-dessus du texte ; un éditeur qui n'a pas donné ses dernières frappes, non.
+    /// </summary>
+    internal void TellWhyUnfinished()
+    {
+        if (!HasFailed && !HasConflict)
+        {
+            Problem = EditingText.VisualSilent;
+        }
     }
 
     /// <summary>
@@ -1031,6 +1071,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         {
             Problem = null;
         }
+        ForgetSilence();
         _refusal = null;
         State = SaveState.Saved;
     }
@@ -1263,7 +1304,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
                 else
                 {
                     // Le texte mis en forme s'est arrêté avant de donner sa dernière frappe : rien n'est marqué enregistré.
-                    Problem = EditingText.VisualUnavailable;
+                    Problem = EditingText.VisualStoppedEarly;
                     State = SaveState.Modified;
                     return;
                 }
@@ -1299,7 +1340,11 @@ public sealed partial class SheetEditorViewModel : ObservableObject
                 _saved = current;
                 _mustWrite = false;
                 HasChanged = true;
-                Problem = null;
+                // L'éditeur arrêté reste dit après l'enregistrement de ce qu'il avait rendu : il reste la fin à relire.
+                if (Problem is not (EditingText.VisualStopped or EditingText.VisualStoppedEarly))
+                {
+                    Problem = null;
+                }
             }
             while (_again);
             _unanswered = !synced;

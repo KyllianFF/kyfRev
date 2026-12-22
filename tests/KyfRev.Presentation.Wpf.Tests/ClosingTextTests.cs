@@ -102,6 +102,16 @@ public sealed class ClosingTextTests
     }
 
     [TestMethod]
+    public void A_quote_is_named_by_its_first_words_and_says_when_it_is_not_finished()
+    {
+        Assert.AreEqual(new ClosingMessage("Votre texte n'est pas enregistré", $"Un autre programme utilise la citation « {Named("Rien ne se perd…")} », peut-être la synchronisation ou l'antivirus. {Retry}", "Revenir à la citation", "Fermer sans enregistrer"), Of(UnsavedKind.Quote, "Rien ne se perd…", UnsavedCause.Held));
+        Assert.AreEqual($"Un autre programme, peut-être la synchronisation ou l'antivirus, utilise la citation. {Retry}", Of(UnsavedKind.Quote, string.Empty, UnsavedCause.Held).Text);
+        Assert.AreEqual($"« {Named("Rien ne se perd…")} » n'a pas pu être enregistrée. Ce coffre est ouvert en lecture seule.", Of(UnsavedKind.Quote, "Rien ne se perd…", UnsavedCause.Refused, "Ce coffre est ouvert en lecture seule.").Text);
+        Assert.AreEqual("La citation n'a pas pu être enregistrée.", Of(UnsavedKind.Quote, string.Empty, UnsavedCause.Refused).Text);
+        Assert.AreEqual(new ClosingMessage("Cette citation n'est pas finie", "Le texte de la citation est obligatoire.", "Revenir à la citation", "Fermer sans la garder"), Of(UnsavedKind.Quote, string.Empty, UnsavedCause.Incomplete));
+    }
+
+    [TestMethod]
     public void Several_held_or_waiting_for_the_vault_name_the_first_and_count_the_others()
     {
         Assert.AreEqual(

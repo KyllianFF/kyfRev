@@ -378,4 +378,31 @@
   <data name="CloseView" xml:space="preserve">
     <value>Continuer</value>
   </data>
+  <data name="WaitingLock" xml:space="preserve">
+    <value>Enregistrement avant de verrouiller…</value>
+  </data>
+  <data name="TitleIncompleteQuote" xml:space="preserve">
+    <value>Cette citation n'est pas finie</value>
+  </data>
+  <data name="IncompleteQuote" xml:space="preserve">
+    <value>Le texte de la citation est obligatoire.</value>
+  </data>
+  <data name="ReturnQuote" xml:space="preserve">
+    <value>Revenir à la citation</value>
+  </data>
+  <data name="HeldQuote" xml:space="preserve">
+    <value>Un autre programme utilise la citation « {0} », peut-être la synchronisation ou l'antivirus. kyfRev réessaie, et se fermera dès que ce sera fait.</value>
+  </data>
+  <data name="HeldQuoteNameless" xml:space="preserve">
+    <value>Un autre programme, peut-être la synchronisation ou l'antivirus, utilise la citation. kyfRev réessaie, et se fermera dès que ce sera fait.</value>
+  </data>
+  <data name="RefusedQuoteNameless" xml:space="preserve">
+    <value>La citation n'a pas pu être enregistrée.</value>
+  </data>
+  <data name="HeldQuoteView" xml:space="preserve">
+    <value>Un autre programme utilise la citation « {0} », peut-être la synchronisation ou l'antivirus. kyfRev réessaie, et {1} dès que ce sera fait.</value>
+  </data>
+  <data name="HeldQuoteNamelessView" xml:space="preserve">
+    <value>Un autre programme, peut-être la synchronisation ou l'antivirus, utilise la citation. kyfRev réessaie, et {0} dès que ce sera fait.</value>
+  </data>
 </root>

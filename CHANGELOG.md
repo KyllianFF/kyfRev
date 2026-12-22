@@ -22,8 +22,18 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   texte et ouvre la vue demandée.
 - Une autre demande pendant l'attente change la vue qui s'ouvrira : la dernière l'emporte. Fermer kyfRev pendant
   l'attente prend sa place, avec les textes de la fermeture.
-- Les définitions et les schémas se quittent toujours sans attendre : ils gardent leur brouillon, que la fermeture et le
-  verrouillage rattrapent.
+- Les définitions, les schémas et les citations se quittent toujours sans attendre : ils gardent leur brouillon, que la
+  fermeture et le verrouillage rattrapent.
+- Citations : un formulaire modifié s'enregistre quand vous fermez kyfRev ou que le coffre se verrouille. Avant, il
+  disparaissait en silence. Sans son texte, « Cette citation n'est pas finie » vous le dit à la fermeture ; au
+  verrouillage, il est abandonné.
+- Verrouillage : une fiche tenue par un autre programme, ou un coffre occupé, est réessayé cinq secondes, sous la pastille
+  « Enregistrement avant de verrouiller… ». Ensuite, un avis dit que le coffre n'est pas encore verrouillé ; kyfRev réessaie
+  toutes les deux secondes et le verrouille dès que c'est enregistré. Une frappe ou un clic dans kyfRev l'annule.
+- Verrouiller pendant que kyfRev quitte une fiche n'est plus sans effet : vous restez sur la fiche, puis le coffre se
+  verrouille.
+- Changer de coffre depuis les Paramètres enregistre d'abord ce qui attend, dans toutes les vues, ou dit pourquoi ce n'est
+  pas possible. « Revenir » garde le coffre actuel.
 - Mettre à la corbeille la fiche ouverte la quitte d'abord : son texte s'enregistre, ou la fenêtre le dit, et « Revenir »
   la garde hors de la corbeille.
 - Fermer kyfRev ne perd plus rien sans le dire. Jusqu'à présent, il se fermait même quand l'enregistrement avait échoué.
@@ -73,6 +83,12 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   après l'avoir retenu. Elle attend la prochaine fermeture.
 
 ### Corrigé
+- Écrire : si l'éditeur ne répond pas quand vous demandez le Markdown, ou s'il s'arrête, un message le dit, et dit si vos
+  derniers mots peuvent manquer. Avant, rien ne s'affichait dans le premier cas, et « Rien n'est perdu » dans le second.
+- Imprimer (Ctrl+P) ne s'ouvre plus sur une version sans vos derniers mots quand l'enregistrement échoue : le message
+  au-dessus du texte dit pourquoi.
+- « Ajouter au coffre… » d'un fichier qui ne peut pas être enregistré dit pourquoi, au lieu de ne rien faire.
+- La fenêtre s'agrandit et se zoome vraiment pendant que kyfRev enregistre avant de fermer ou de changer de vue.
 - Écrire : un enregistrement qui avait échoué, parce que la synchronisation ou l'antivirus tenait la fiche, est retenté
   quand vous revenez à la lecture, imprimez ou verrouillez le coffre. Avant, « Lire » ne répondait plus et le coffre
   refusait de se verrouiller tant que vous n'aviez pas cliqué sur « Réessayer » ou retouché le texte.

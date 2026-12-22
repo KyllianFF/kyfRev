@@ -20,6 +20,27 @@ public sealed partial class ShellViewModel
     [ObservableProperty]
     public partial bool IsLeaving { get; internal set; }
 
+    /// <summary>
+    /// Une frappe (vrai) ou un clic (faux) dans la fenêtre : l'utilisateur est là, et un verrouillage qui restait à faire
+    /// (<see cref="VaultLocking"/>) s'annule.
+    /// </summary>
+    internal event EventHandler<bool>? Touched;
+
+    /// <summary>La fenêtre vient de recevoir une frappe (<paramref name="byKey"/>) ou un clic.</summary>
+    internal void Touch(bool byKey) => Touched?.Invoke(this, byKey);
+
+    /// <summary>
+    /// Le clavier entre dans un éditeur web, dont les frappes ne passent pas par la fenêtre : par un clic de l'utilisateur, ou de
+    /// lui-même, quand le voile se retire. Seul <see cref="VaultLocking"/> sait si quelqu'un a touché à quelque chose.
+    /// </summary>
+    internal event EventHandler? WebEntered;
+
+    /// <summary>La fenêtre vient de voir le clavier entrer dans un éditeur web.</summary>
+    internal void EnterWeb() => WebEntered?.Invoke(this, EventArgs.Empty);
+
+    /// <summary>Le clavier est dans un éditeur web, la fenêtre au premier plan (la fenêtre le donne) ; rien : jamais.</summary>
+    internal Func<bool>? WebHoldsKeyboard { get; set; }
+
     /// <summary><see cref="Arrive"/> pose la sélection du menu et la vue : les changements qu'il fait ne redemandent pas d'y aller.</summary>
     private bool _arriving;
 
