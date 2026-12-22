@@ -128,6 +128,10 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 - Définitions : ouvrir « Nouvelle définition » depuis une recherche, sans rien y écrire, ne retient plus la conversion du
   coffre.
 
+### Sécurité
+- Un fichier dont l'en-tête se cite lui-même fermait kyfRev d'un coup à son ouverture. La bibliothèque qui lit ces
+  en-têtes, YamlDotNet, passe en 18.1.2 ([GHSA-r5w3-c3gf-w53h](https://github.com/advisories/GHSA-r5w3-c3gf-w53h)).
+
 ## [1.1.0-beta.7] - 2026-12-16
 
 ### En bref
