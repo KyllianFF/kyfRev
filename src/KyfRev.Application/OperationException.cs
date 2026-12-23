@@ -37,4 +37,10 @@ public abstract class OperationException : Exception
     /// connaît pas ne se redit pas.
     /// </summary>
     public virtual bool IsRule => false;
+
+    /// <summary>
+    /// La sorte de refus, pour un journal : un nom de code, jamais un chemin ni un texte venu d'ailleurs, à la différence du
+    /// message. Sans précision, le nom du type.
+    /// </summary>
+    public virtual string Nature => GetType().Name;
 }
