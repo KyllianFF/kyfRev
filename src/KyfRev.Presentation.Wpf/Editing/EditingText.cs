@@ -135,6 +135,14 @@ public static class EditingText
     /// <summary>Ce qui s'est passé, en cas de conflit.</summary>
     public const string ConflictMessage = "Cette fiche a été modifiée hors de kyfRev depuis son ouverture. Rien n'est perdu : choisissez la version à garder, l'autre va dans l'historique.";
 
+    /// <summary>« Votre texte du 17 décembre à 18 h 42 n'avait pas pu être enregistré, et la fiche a changé depuis. … ».</summary>
+    public static string KeptConflictOf(DateTimeOffset at)
+    {
+        var local = at.ToLocalTime();
+        var when = local.ToString(local.Day == 1 ? "'1er' MMMM 'à' H' h 'mm" : "d MMMM 'à' H' h 'mm", CultureInfo.GetCultureInfo("fr-FR"));
+        return $"Votre texte du {when} n'avait pas pu être enregistré, et la fiche a changé depuis. Choisissez la version à garder, l'autre va dans l'historique.";
+    }
+
     /// <summary>Garder le texte en cours d'écriture.</summary>
     public const string KeepMine = "Garder ma version";
 

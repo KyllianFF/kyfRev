@@ -17,6 +17,22 @@ public sealed partial class ShellViewModel
     /// <summary>Il y a un avis.</summary>
     public bool HasNotice => Notice is not null;
 
+    /// <summary>L'avis montré qui nomme une fiche du coffre ouvert.</summary>
+    private string? _vaultNotice;
+
+    /// <summary>Montre un avis qui nomme une fiche du coffre ouvert : il s'en va avec lui (<see cref="ForgetVaultNotice"/>).</summary>
+    public void TellOfVault(string text) => _vaultNotice = Notice = text;
+
+    /// <summary>Le coffre se verrouille, ou laisse sa place à un autre : l'avis qui nommait une de ses fiches s'en va.</summary>
+    public void ForgetVaultNotice()
+    {
+        if (Notice == _vaultNotice)
+        {
+            Notice = null;
+        }
+        _vaultNotice = null;
+    }
+
     /// <summary>Ferme l'avis.</summary>
     [RelayCommand]
     private void CloseNotice() => Notice = null;

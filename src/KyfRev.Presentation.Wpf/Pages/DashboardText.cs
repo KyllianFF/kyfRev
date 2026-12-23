@@ -266,6 +266,27 @@ public static class DashboardText
     /// <summary>« Elle sera créée dans « {0} », et entre en révision aujourd'hui (J0). ».</summary>
     public static string NewSheetInOf(object folder) => Format("NewSheetIn", folder);
 
+    /// <summary>« « X » a un texte en attente, et la fiche a changé depuis. ».</summary>
+    public static string KeptChangedOf(object sheet) => Format("KeptChanged", sheet);
+
+    /// <summary>« « X » a un texte en attente. » : la fiche est encore tenue par un autre programme.</summary>
+    public static string KeptWaitingOf(object sheet) => Format("KeptWaiting", sheet);
+
+    /// <summary>« « X » et une autre fiche ont un texte en attente. ».</summary>
+    public static string KeptAndOneOf(object sheet) => Format("KeptAndOne", sheet);
+
+    /// <summary>« « X » et 3 autres fiches ont un texte en attente. ».</summary>
+    public static string KeptAndOthersOf(object sheet, object others) => Format("KeptAndOthers", sheet, others);
+
+    /// <summary>« Le texte de « X », resté en attente à la fermeture, est maintenant enregistré. ».</summary>
+    public static string KeptSavedOf(object sheet) => Format("KeptSaved", sheet);
+
+    /// <summary>« Le texte de « X » et d'une autre fiche, resté en attente à la fermeture, est maintenant enregistré. ».</summary>
+    public static string KeptSavedAndOneOf(object sheet) => Format("KeptSavedAndOne", sheet);
+
+    /// <summary>« Le texte de « X » et de 3 autres fiches, resté en attente à la fermeture, est maintenant enregistré. ».</summary>
+    public static string KeptSavedAndOthersOf(object sheet, object others) => Format("KeptSavedAndOthers", sheet, others);
+
     private static string Format(string name, params object[] values) => string.Format(CultureInfo.CurrentCulture, Text(name), values);
 
     private static string Text(string name) =>

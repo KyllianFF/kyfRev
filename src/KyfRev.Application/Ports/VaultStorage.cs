@@ -81,6 +81,12 @@ public abstract class VaultStorage
     /// <summary>Remplace le fichier, ou le crée, de façon atomique : après une coupure, il est l'ancien ou le nouveau.</summary>
     public abstract void Replace(string path, ReadOnlySpan<byte> content);
 
+    /// <summary>
+    /// Vrai si ce fichier peut se remplacer en ce moment, demandé une fois et sans attendre, là où <see cref="Replace"/> insiste
+    /// près d'une seconde : un autre programme qui le tient, ou un droit qui manque, dit non.
+    /// </summary>
+    public virtual bool IsFree(string path) => true;
+
     /// <summary>Comme <see cref="Directory.CreateDirectory(string)"/>.</summary>
     public abstract void CreateDirectory(string path);
 
@@ -92,7 +98,8 @@ public abstract class VaultStorage
 
     /// <summary>
     /// Efface pour de bon un fichier, ou un dossier avec tout ce qu'il contient ; rien à faire s'il n'existe pas. Seuls
-    /// l'effacement demandé depuis la corbeille et le dossier temporaire d'une conversion y recourent.
+    /// l'effacement demandé depuis la corbeille, le dossier temporaire d'une conversion et le texte gardé à part d'une fiche,
+    /// une fois enregistré ou écarté, y recourent.
     /// </summary>
     /// <exception cref="LeftOnDiskException">L'effacement a eu lieu, mais une part est restée sur le disque.</exception>
     public abstract void Purge(string path);

@@ -496,7 +496,20 @@ internal static class Composition
                 var machine = provider.GetRequiredService<MachineSettings>();
                 if (provider.GetRequiredService<VaultUseCases>().State().Vault is { } root)
                 {
-                    shell.Notice = VaultPageLayouts.Open(root, machine, provider.GetRequiredService<SettingsUseCases>(), provider.GetRequiredService<SheetUseCases>(), provider.GetRequiredService<EditingUseCases>(), provider.GetRequiredService<FirstUse>()) ?? shell.Notice;
+                    // Les textes gardés à part d'abord : la mise en page écrit elle aussi dans les fiches, et les ferait passer pour
+                    // changées depuis.
+                    var back = provider.GetRequiredService<EditingUseCases>().ReturnKept() is { Succeeded: true } returned ? KeptLines.NoticeOf(returned.Value) : null;
+                    var page = VaultPageLayouts.Open(root, machine, provider.GetRequiredService<SettingsUseCases>(), provider.GetRequiredService<SheetUseCases>(), provider.GetRequiredService<EditingUseCases>(), provider.GetRequiredService<FirstUse>());
+                    if (back is not null)
+                    {
+                        // La mise en page ne se dit qu'une fois par coffre et par poste : les deux dans le même avis, sinon la
+                        // seconde phrase effacerait la première.
+                        shell.TellOfVault(page is null ? back : $"{back} {page}");
+                    }
+                    else
+                    {
+                        shell.Notice = page ?? shell.Notice;
+                    }
                 }
                 else
                 {
@@ -599,6 +612,8 @@ internal static class Composition
                 ? count.Value
                 : null;
         dashboard.OpenResisting = () => Open(CorePages.Statistics);
+        var editing = provider.GetRequiredService<EditingUseCases>();
+        dashboard.KeptToChoose = () => editing.KeptToChoose() is { Succeeded: true } kept ? kept.Value : [];
         // La colonne de droite d'Aujourd'hui, repliée ou non (rangée 40A) : comme on l'a laissée sur ce poste.
         dashboard.IsSideFolded = machine.Current.TodaySideFolded;
         dashboard.SideFoldedChanged = folded => machine.Update(preferences => preferences with { TodaySideFolded = folded });
@@ -690,6 +705,7 @@ internal static class Composition
             view.Forget();
         }
         provider.GetRequiredService<SettingsPageViewModel>().Forget();
+        provider.GetRequiredService<ShellViewModel>().ForgetVaultNotice();
         provider.GetRequiredService<ShellViewModel>().ShowWorkspace();
     }
 
@@ -710,6 +726,7 @@ internal static class Composition
         provider.GetRequiredService<MermaidEngine>().Reset();
         provider.GetRequiredService<ActiveModules>().Load(null);
         provider.GetRequiredService<LockDelay>().Clear();
+        provider.GetRequiredService<ShellViewModel>().ForgetVaultNotice();
         provider.GetRequiredService<ShellViewModel>().Computers?.Show(provider.GetRequiredService<VaultUseCases>().State());
     }
 

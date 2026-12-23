@@ -572,7 +572,7 @@ public sealed partial class DashboardPageViewModel : ObservableObject, INavigati
 
     /// <summary>Points à vérifier dans le coffre ; rien s'il n'y en a pas.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasHealthWarning), nameof(HasManyWarnings), nameof(WarningsTitle), nameof(ShowsHealthLine), nameof(ShowsPriorityLine))]
+    [NotifyPropertyChangedFor(nameof(HasHealthWarning), nameof(HasManyWarnings), nameof(WarningsTitle), nameof(ShowsKeptLine), nameof(ShowsHealthLine), nameof(ShowsPriorityLine))]
     public partial string? HealthWarning { get; private set; }
 
     /// <summary>Un avertissement de santé est affiché.</summary>
@@ -596,25 +596,44 @@ public sealed partial class DashboardPageViewModel : ObservableObject, INavigati
 
     /// <summary>Fiches qui attendent un rappel depuis trop longtemps ; rien s'il n'y en a pas.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasPriorityWarning), nameof(HasManyWarnings), nameof(WarningsTitle), nameof(ShowsHealthLine), nameof(ShowsPriorityLine))]
+    [NotifyPropertyChangedFor(nameof(HasPriorityWarning), nameof(HasManyWarnings), nameof(WarningsTitle), nameof(ShowsKeptLine), nameof(ShowsHealthLine), nameof(ShowsPriorityLine))]
     public partial string? PriorityWarning { get; private set; }
 
     /// <summary>Un avertissement de rappels en souffrance est affiché.</summary>
     public bool HasPriorityWarning => PriorityWarning is not null;
 
+    /// <summary>Les textes de fiches gardés à part qui attendent encore (rangée 60, lot 3) ; rien s'il n'y en a pas.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasKeptWarning), nameof(HasManyWarnings), nameof(WarningsTitle), nameof(ShowsKeptLine), nameof(ShowsHealthLine), nameof(ShowsPriorityLine))]
+    public partial string? KeptWarning { get; private set; }
+
+    /// <summary>Un texte gardé à part attend.</summary>
+    public bool HasKeptWarning => KeptWarning is not null;
+
+    /// <summary>La fiche que nomme <see cref="KeptWarning"/>.</summary>
+    private string? _keptSheet;
+
+    /// <summary>Ce qui lit les textes gardés à part dans le coffre ouvert ; rien : la ligne ne se montre pas.</summary>
+    public Func<IReadOnlyList<KeptText>>? KeptToChoose { get; set; }
+
     /// <summary>
     /// Plusieurs avertissements (rangée 40B) : ils tiennent en une ligne, « 2 points d'attention », qui se déplie sur place.
     /// Un seul reste écrit en entier.
     /// </summary>
-    public bool HasManyWarnings => HasHealthWarning && HasPriorityWarning;
+    public bool HasManyWarnings => WarningCount > 1;
+
+    private int WarningCount => (HasKeptWarning ? 1 : 0) + (HasHealthWarning ? 1 : 0) + (HasPriorityWarning ? 1 : 0);
 
     /// <summary>« 2 points d'attention ».</summary>
-    public string WarningsTitle => DashboardText.WarningsOf((HasHealthWarning ? 1 : 0) + (HasPriorityWarning ? 1 : 0));
+    public string WarningsTitle => DashboardText.WarningsOf(WarningCount);
 
     /// <summary>La ligne des avertissements est dépliée ; repliée à chaque visite.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowsHealthLine), nameof(ShowsPriorityLine))]
+    [NotifyPropertyChangedFor(nameof(ShowsKeptLine), nameof(ShowsHealthLine), nameof(ShowsPriorityLine))]
     public partial bool AreWarningsOpen { get; set; }
+
+    /// <summary>Le texte qui attend est écrit : seul, ou la ligne dépliée.</summary>
+    public bool ShowsKeptLine => HasKeptWarning && (!HasManyWarnings || AreWarningsOpen);
 
     /// <summary>L'avertissement de santé est écrit : seul, ou la ligne dépliée.</summary>
     public bool ShowsHealthLine => HasHealthWarning && (!HasManyWarnings || AreWarningsOpen);
@@ -731,6 +750,7 @@ public sealed partial class DashboardPageViewModel : ObservableObject, INavigati
         _freshHealth = null;
         _countsDiskLater = false;
         PriorityWarning = null;
+        ShowKept([]);
         Error = null;
         IsLoading = false;
         StartLabel = SessionText.StartNothing;
@@ -750,7 +770,7 @@ public sealed partial class DashboardPageViewModel : ObservableObject, INavigati
         {
             // Le calcul lit tout le coffre : hors du fil de l'interface. La liste d'abord : les problèmes qu'il faut chercher
             // sur le disque, les plus longs à lire, suivent.
-            var (outcome, cards) = await Task.Run(() => (_reminders.DashboardFirst(), ReadCards())).ConfigureAwait(true);
+            var (outcome, cards, kept) = await Task.Run(() => (_reminders.DashboardFirst(), ReadCards(), KeptToChoose?.Invoke() ?? [])).ConfigureAwait(true);
             if (generation != _generation)
             {
                 return;
@@ -759,6 +779,7 @@ public sealed partial class DashboardPageViewModel : ObservableObject, INavigati
             {
                 _countsDiskLater = true;
                 _freshHealth = null;
+                ShowKept(kept);
                 Show(outcome.Value, cards);
             }
             else
@@ -819,6 +840,23 @@ public sealed partial class DashboardPageViewModel : ObservableObject, INavigati
             }
             Cards = [.. Cards.Where(card => !_extensionCards.Contains(card)), .. added];
             _extensionCards = added;
+        }
+    }
+
+    /// <summary>La ligne des textes qui attendent, et la fiche où mène son lien.</summary>
+    private void ShowKept(IReadOnlyList<KeptText> kept)
+    {
+        _keptSheet = KeptLines.FirstOf(kept)?.SheetId;
+        KeptWarning = KeptLines.LineOf(kept);
+    }
+
+    /// <summary>« Ouvrir la fiche » dont le texte attend : en écriture, où il est repris et où se choisit la version à garder.</summary>
+    [RelayCommand]
+    private void OpenKept()
+    {
+        if (_keptSheet is { } sheet)
+        {
+            _opener.WriteSheet(sheet);
         }
     }
 

@@ -30,7 +30,7 @@ public interface ILeaving
 
     /// <summary>
     /// kyfRev se ferme sans cet élément de <see cref="Unsaved"/>, comme on l'a choisi : ce qui peut encore se garder se garde. Une
-    /// fiche modifiée hors de kyfRev met ainsi le texte d'ici dans son historique. Rien si c'est fait, ou s'il n'y a rien à garder ;
+    /// fiche modifiée hors de kyfRev met ainsi le texte d'ici dans son historique, et le texte qu'elle gardait à part ne reviendra pas. Rien si c'est fait, ou s'il n'y a rien à garder ;
     /// sinon ce qui l'en empêche, et kyfRev reste ouvert.
     /// </summary>
     Task<Unsaved?> LetGoAsync(Unsaved item) => Task.FromResult<Unsaved?>(null);

@@ -309,4 +309,8 @@ public sealed record OpenedSheet(
     DateOnly? CreatedOn,
     DateTimeOffset ModifiedAt,
     ReviewState Review,
-    ImmutableArray<AnnotationView> Annotations);
+    ImmutableArray<AnnotationView> Annotations)
+{
+    /// <summary>Son texte gardé à part, s'il y en a un qui attend encore : l'écriture le reprend.</summary>
+    public KeptText? Kept { get; init; }
+}

@@ -120,7 +120,7 @@ public sealed class OutsideFileTests
         Assert.AreEqual(EditingText.NoImageOutside, outside.AddImage("a.png", Png).Error);
         Assert.AreEqual(EditingText.NoHistoryOutside, outside.RestoreVersion("v", "x").Error);
         Assert.IsEmpty(outside.Sheets().Value);
-        Assert.IsTrue(outside.KeepAsVersion("# Mien\n").Succeeded);
+        Assert.IsTrue(outside.LetGoAsync("# Mien\n", known: null, mustKeep: true).Result.Succeeded);
         Assert.AreEqual("# Mien\n", File.ReadAllText(Directory.GetFiles(Path.Combine(_root, "Poste", "ailleurs")).Single()), "le texte tapé est gardé sur ce poste");
         var opened = new OutsideFileUseCases(new OutsideFiles()).Open(path).Value;
         Assert.IsInstanceOfType<SheetSaved>(outside.Save("# Cours\n\nSuite.\n", opened.Fingerprint, 1).Value);

@@ -248,17 +248,25 @@ main. Paramètres › Coffre et chiffrement permet d'en ouvrir ou d'en créer un
 
 Dans une fiche, « Écrire » ouvre le texte mis en forme ; le code Markdown s'affiche à côté si vous le demandez. L'enregistrement est
 automatique, et l'historique garde les versions précédentes. Quand vous fermez kyfRev, il enregistre d'abord ce que vous
-venez d'écrire ; s'il n'y arrive pas, il reste ouvert et dit pourquoi (voir « Protéger »). Le ruban insère images, tableaux, formules, dessins et schémas ;
+venez d'écrire ; s'il n'y arrive pas, il garde votre texte à part et vous le rend à la prochaine ouverture, ou reste ouvert
+et dit pourquoi (voir « Protéger »). Le ruban insère images, tableaux, formules, dessins et schémas ;
 Ctrl+Tab et Ctrl+Maj+Tab passent d'un de ses onglets à l'autre sans quitter le texte.
 - **Quitter la fiche sans rien perdre** : changer de vue (le menu, les onglets, Ctrl+1 à 9, la recherche, un lien,
   « Retour », « Suivant » en séance) enregistre d'abord la fiche. S'il n'y a rien à enregistrer, la vue change aussitôt.
   Si cela prend plus d'une demi-seconde, la pastille « Enregistrement avant de quitter la fiche… » paraît et la saisie
   s'arrête ; une fiche tenue par un autre programme est réessayée cinq secondes. Ensuite, une fenêtre dit pourquoi et
   nomme la vue qui s'ouvrira : « Revenir à la fiche » (Entrée ou Échap) vous y laisse, le texte intact ; « Continuer sans
-  enregistrer » ouvre la vue demandée, et le disque garde le dernier enregistrement réussi. Tant que la fenêtre est
+  enregistrer » ouvre la vue demandée : votre texte va dans l'historique de la fiche si le coffre peut l'y mettre, et la
+  fiche garde le dernier enregistrement réussi. Tant que la fenêtre est
   ouverte, kyfRev réessaie toutes les deux secondes, et la vue s'ouvre seule dès que c'est enregistré. Une autre demande
   pendant l'attente change la vue qui s'ouvrira. Un fichier ouvert d'ailleurs suit la même règle. Les définitions, les
   schémas et les citations se quittent sans attendre : leur brouillon reste là au retour.
+- **Un texte resté en attente** : si kyfRev s'est fermé avant d'avoir pu enregistrer une fiche, son texte revient à
+  l'ouverture du coffre. La fiche n'a pas changé : il y est enregistré, et un avis le dit. Elle a changé depuis :
+  Aujourd'hui l'affiche, et « Ouvrir la fiche » vous mène au choix habituel, avec la date de votre texte : « Comparer »,
+  « Garder ma version » ou « Recharger la version du disque ». La version que vous ne gardez pas va dans l'historique. Tant
+  que vous n'avez pas choisi, le texte attend. Une fiche encore tenue par un autre programme, ou présente en double, reste aussi signalée dans
+  Aujourd'hui ; la passer en Écrire, une fois libre, l'enregistre.
 - **Si le texte mis en forme ne répond pas** : « Afficher le Markdown » vous laisse dans le texte mis en forme, et un
   message le dit ; réessayez un peu après. S'il s'arrête, la fiche continue en Markdown, et le message dit si vos derniers
   mots peuvent manquer.
@@ -367,12 +375,14 @@ Ce qui sort est en clair, même depuis un coffre chiffré, sauf le coffre comple
 - **Fermer sans rien perdre** : à la croix, avec Alt+F4 ou par « Quitter » de l'icône de la barre d'état, kyfRev enregistre
   d'abord ce qui s'écrit (une fiche, un fichier ouvert d'ailleurs, un schéma, une définition, une citation, un commentaire). Si cela
   prend plus d'une demi-seconde, la pastille « Enregistrement avant de fermer… » paraît et la saisie s'arrête. Une fiche
-  tenue par un autre programme, comme la synchronisation ou l'antivirus, est réessayée cinq secondes. Si le texte ne peut
-  toujours pas être enregistré, une fenêtre dit pourquoi : « Revenir » (Entrée ou Échap) garde kyfRev ouvert et vous
+  tenue par un autre programme, comme la synchronisation ou l'antivirus, est réessayée cinq secondes. Ensuite, kyfRev se
+  ferme : le texte de la fiche est gardé à part, dans le coffre (chiffré s'il l'est), et revient à la prochaine ouverture.
+  Il en va de même, sans attendre, si la fiche a été modifiée hors de kyfRev. Si le texte ne peut être ni enregistré ni
+  gardé à part (disque plein, coffre introuvable, fiche disparue), ou si ce n'est pas celui d'une fiche, une fenêtre dit pourquoi : « Revenir » (Entrée ou Échap) garde kyfRev ouvert et vous
   ramène au texte ; « Fermer sans enregistrer » laisse ce texte et passe au suivant, s'il en reste, puis ferme. Tant que la
   fenêtre est ouverte, kyfRev réessaie toutes
   les deux secondes quand la cause peut passer d'elle-même (fiche tenue, disque plein, disque du coffre débranché) et se
-  ferme dès que c'est enregistré. Si la fiche a été modifiée hors de kyfRev, « Choisir la version » vous y ramène, et
+  ferme dès que c'est enregistré. Si une fiche modifiée hors de kyfRev n'a pas pu être gardée à part, « Choisir la version » vous y ramène, et
   « Fermer » met votre version dans son historique avant de fermer. Ce que la page affichée n'a pas pu enregistrer vient
   toujours en premier, ce qui demande un choix avant ce qui attend, et « Revenir » y reste ; plusieurs textes en attente
   passent ensuite un par un. Si la fenêtre est venue au bout de cinq secondes, pendant un enregistrement qui durait encore,
@@ -391,7 +401,7 @@ Ce qui sort est en clair, même depuis un coffre chiffré, sauf le coffre comple
   enregistrer » ouvre l'autre.
 - **Arrêter Windows sans rien perdre** : à l'arrêt, au redémarrage ou à la déconnexion, kyfRev enregistre d'abord ce qui
   s'écrit, trois secondes au plus ; une fiche tenue par un autre programme est réessayée pendant ce temps. Si tout est
-  enregistré, Windows continue. Sinon, kyfRev retient Windows : son écran liste kyfRev avec la raison « Un texte n'est pas
+  enregistré, ou gardé à part, Windows continue. Sinon, kyfRev retient Windows : son écran liste kyfRev avec la raison « Un texte n'est pas
   enregistré. », sans titre de fiche, et la fenêtre de kyfRev revient, même cachée dans la barre d'état, avec le message
   habituel. Si le texte s'enregistre pendant ce temps (fiche libérée, place retrouvée), ou si vous choisissez « Fermer sans
   enregistrer », kyfRev se ferme ; il ne relance pas un arrêt que vous avez annulé sur l'écran de Windows. « Revenir »

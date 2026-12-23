@@ -8,6 +8,17 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 ## [Non publié]
 
 ### Ajouté
+- Le texte d'une fiche qui n'a pas pu être enregistré n'est plus perdu quand kyfRev se ferme ou s'arrête d'un coup. Il est
+  gardé à part, dans le coffre (chiffré si le coffre l'est), et revient à la prochaine ouverture.
+- Fermer kyfRev sur une fiche encore tenue après cinq secondes, ou modifiée ailleurs, ne demande donc plus rien. La
+  fenêtre ne paraît que si le texte ne peut pas non plus être gardé à part puis rendu : disque plein, coffre introuvable,
+  fiche disparue.
+- À l'ouverture du coffre, si la fiche n'a pas changé, son texte y est enregistré et un avis le dit ; l'ancien va dans
+  l'historique.
+- Si la fiche a changé entre-temps, un avis et une ligne d'Aujourd'hui le disent. « Ouvrir la fiche » vous mène aux deux
+  versions, avec la date de votre texte ; celle que vous ne gardez pas va dans l'historique.
+- « Fermer sans enregistrer » et « Continuer sans enregistrer » mettent ce texte dans l'historique de la fiche, si le
+  coffre peut l'y mettre : il ne revient pas de lui-même.
 - Quitter une fiche ne perd plus rien sans le dire. Jusqu'à présent, la nouvelle vue paraissait tout de suite, et un
   enregistrement qui échouait emportait le texte avec la page.
 - Quitter une fiche, en Lire, en Réviser ou en Écrire (le menu, les onglets, Ctrl+1 à 9, la recherche, un lien, « Retour »,
@@ -43,13 +54,13 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 - Fermer kyfRev : si l'enregistrement prend plus d'une demi-seconde, la pastille « Enregistrement avant de fermer… »
   paraît et la saisie s'arrête. Une fiche tenue par un autre programme (la synchronisation, l'antivirus) est réessayée
   cinq secondes au plus.
-- Fermer kyfRev : au-delà de ces cinq secondes, ou pour toute autre raison, une fenêtre dit ce qui n'est pas enregistré
-  et pourquoi. Si la fiche est tenue, le disque plein ou le coffre introuvable, kyfRev réessaie toutes les deux secondes
+- Fermer kyfRev : au-delà de ces cinq secondes, ou pour toute autre raison, une fenêtre dit ce qui n'est ni enregistré ni
+  gardé à part, et pourquoi. Si la fiche est tenue, le disque plein ou le coffre introuvable, kyfRev réessaie toutes les deux secondes
   et se ferme dès que c'est enregistré.
 - Dans cette fenêtre, « Revenir à la fiche » (ou au schéma, au fichier, à la définition, au commentaire), Entrée ou Échap
   garde kyfRev ouvert et vous ramène à ce qui attend, même depuis une autre vue. « Fermer sans enregistrer » laisse ce
   texte et passe au suivant, s'il en reste, puis ferme.
-- Fiche modifiée hors de kyfRev : « Fermer » met d'abord votre version dans son historique. Si c'est impossible, kyfRev
+- Fiche modifiée hors de kyfRev, si votre version n'a pas pu être gardée à part : « Fermer » la met dans l'historique. Si c'est impossible, kyfRev
   reste ouvert et le dit.
 - Plusieurs textes en attente : ce que la page affichée n'a pas pu enregistrer vient en premier, puis ce qui demande un
   choix, puis ce qui attend. Tant que la page affichée a un texte en attente, revenir vous y laisse.
@@ -71,8 +82,8 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   mise à jour s'installera à la prochaine fermeture. Si c'est le verrouillage du coffre qui arrête la fermeture, aucun
   avis : elle s'installera de même.
 - Arrêt de Windows : à l'arrêt, au redémarrage ou à la déconnexion, kyfRev enregistre d'abord ce qui s'écrit, trois
-  secondes au plus. Si tout est enregistré, Windows continue.
-- Arrêt de Windows, texte non enregistré : kyfRev retient Windows. Son écran dit « Un texte n'est pas enregistré. », sans
+  secondes au plus. Si tout est enregistré, ou gardé à part, Windows continue.
+- Arrêt de Windows, texte ni enregistré ni gardé à part : kyfRev retient Windows. Son écran dit « Un texte n'est pas enregistré. », sans
   titre de fiche, et la fenêtre de kyfRev revient avec le message habituel, même cachée dans la barre d'état.
 - Si le texte s'enregistre entre-temps, kyfRev se ferme ; de même avec « Fermer sans enregistrer ». Le bouton de retour
   le garde ouvert, et il ne retient plus Windows.

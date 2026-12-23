@@ -18,7 +18,7 @@ public sealed class UnansweredSyncTests
     /// Un champ comme le texte mis en forme : ce qui s'y tape n'arrive à l'application qu'à la demande, et seulement quand
     /// il répond.
     /// </summary>
-    private sealed class SlowSurface : IEditorSurface
+    internal sealed class SlowSurface : IEditorSurface
     {
         public event EventHandler? TextEdited;
 
