@@ -245,32 +245,30 @@ public sealed partial class LeavingFlow : ObservableObject
     /// <summary>
     /// La fenêtre va se fermer : chaque vue finit ce qu'elle a en cours. Vrai si tout est déjà enregistré : la fenêtre se ferme
     /// tout de suite. Faux sinon, la fermeture annulée : la suite se déroule d'elle-même, et ferme la fenêtre par
-    /// <see cref="CloseWindow"/>, ou la garde ouverte. Faux aussi, sans rien faire, pendant une fermeture déjà en cours.
+    /// <see cref="CloseWindow"/>, ou la garde ouverte. Faux aussi, sans rien faire, pendant une fermeture déjà en cours. Pendant un
+    /// départ, la fermeture prend sa place : la destination est oubliée, l'essai en cours se poursuit dans le nouveau tour, les vues
+    /// à brouillon s'y ajoutent, et les textes redeviennent ceux de la fermeture.
     /// </summary>
     public bool Request()
     {
-        if (IsBusy)
+        if (IsBusy && !IsDeparting)
         {
             return false;
+        }
+        if (IsDeparting)
+        {
+            // Le message du départ se referme : celui de la fermeture le remplacera s'il le faut. Le voile reste.
+            IsDialogOpen = false;
+            EndDeparture();
+            // La destination est oubliée : le menu revient sur la vue affichée, où « Revenir » laissera.
+            _shell.KeepSelection();
         }
         var run = ++_run;
         MayClose = false;
         IsBusy = true;
         EndedByLock = false;
         _ended = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _accepted.Clear();
-        _settingAside.Clear();
-        _told.Clear();
-        _released.Clear();
-        _visited.Clear();
-        _lockShown = false;
-        _lockWait = null;
-        AnswersWindows = false;
-        _letting = null;
-        _last = [];
-        _lastIsWhole = false;
-        _shown = null;
-        _shownGroup = [];
+        Reset();
         if (Locking?.Invoke() is { IsCompleted: false } locking)
         {
             _ = GuardAsync(run, AfterLockAsync(run, locking));
@@ -327,7 +325,7 @@ public sealed partial class LeavingFlow : ObservableObject
         if (IsBusy)
         {
             _run++;
-            EndedByLock = byLock;
+            EndedByLock = byLock && !IsDeparting;
             Keep();
             _deferred.Clear();
         }
@@ -399,131 +397,13 @@ public sealed partial class LeavingFlow : ObservableObject
     public bool Defer(Action action)
     {
         ArgumentNullException.ThrowIfNull(action);
-        if (!IsBusy)
+        // Pendant un départ, il devient la destination (K1) : la dernière demande l'emporte.
+        if (!IsBusy || IsDeparting)
         {
             return false;
         }
         _deferred.Add(action);
         return true;
-    }
-
-    /// <summary>
-    /// Windows demande s'il peut fermer la session : la fermeture commence, ou continue, sans rien attendre. Vrai si rien ne reste
-    /// à enregistrer : elle est finie, la fenêtre peut se fermer. Jusqu'à la réponse (<see cref="AnswersWindows"/>), rien ne
-    /// s'ouvre et la fenêtre ne se ferme pas d'elle-même.
-    /// </summary>
-    public bool BeginSessionEnd()
-    {
-        // Rien d'asynchrone n'a encore tourné : la retenue est en place avant la moindre suite de la fermeture.
-        var nothingLeft = !IsBusy && Request();
-        AnswersWindows = true;
-        return nothingLeft;
-    }
-
-    /// <summary>
-    /// Windows ferme la session : la fermeture en cours a <see cref="SessionPatience"/> pour finir, le fil de l'interface tournant
-    /// pendant ce temps, une fiche tenue réessayée comme d'habitude ; une fermeture qui a déjà dit ce qui reste essaie une fois de
-    /// plus. Vrai si tout est enregistré, ou laissé comme on l'a choisi : la fermeture est finie, et la fenêtre peut se fermer.
-    /// Faux sinon : elle reste en cours, sans message, jusqu'à <see cref="ShowRefused"/>. L'attente s'arrête dès qu'il n'y a plus
-    /// qu'un message à montrer.
-    /// </summary>
-    public bool SaveBeforeSessionEnds()
-    {
-        if (BeginSessionEnd())
-        {
-            return true;
-        }
-        var ended = Ended;
-        if (IsBusy && !ended.IsCompleted)
-        {
-            var shown = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            _sessionShown = shown;
-            if (_shown is not null && !_answering && _lockWait is not { IsCompleted: false })
-            {
-                _ = GuardAsync(_run, TryAgainAsync(_run));
-            }
-            PumpUntil(Task.WhenAny(ended, shown.Task));
-            _sessionShown = null;
-        }
-        return !IsBusy && MayClose;
-    }
-
-    /// <summary>
-    /// Un essai de plus, pour une fermeture qui a déjà dit ce qui reste : ce qui a pu passer depuis s'enregistre, et ce qu'on a
-    /// choisi de laisser sans avoir pu le garder se garde, si c'est possible maintenant.
-    /// </summary>
-    private async Task TryAgainAsync(int run)
-    {
-        var left = await Attempt(run).ConfigureAwait(true);
-        if (run != _run)
-        {
-            return;
-        }
-        _ = Took(left);
-        await SetAsideAgainAsync(run, left).ConfigureAwait(true);
-        if (run != _run)
-        {
-            return;
-        }
-        var remaining = Remaining(left);
-        if (remaining.Count == 0)
-        {
-            Finish(closeWindow: true);
-            return;
-        }
-        Present(remaining);
-        Open();
-    }
-
-    /// <summary>
-    /// Le fil de l'interface tourne, sans rendre la main, jusqu'à ce que <paramref name="done"/> finisse, ou
-    /// <see cref="SessionPatience"/> au plus : Windows attend la réponse.
-    /// </summary>
-    private void PumpUntil(Task done)
-    {
-        var dispatcher = Dispatcher.CurrentDispatcher;
-        var frame = new DispatcherFrame();
-        void Stop() => dispatcher.BeginInvoke(DispatcherPriority.Send, () => frame.Continue = false);
-        using var limit = _time.CreateTimer(_ => Stop(), null, SessionPatience, Timeout.InfiniteTimeSpan);
-        _ = done.ContinueWith(_ => Stop(), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
-        Dispatcher.PushFrame(frame);
-    }
-
-    /// <summary>
-    /// Windows est retenu, la réponse rendue : le message s'ouvre sur ce qui reste, et ce qui peut passer seul est réessayé toutes
-    /// les deux secondes. Enregistré entre-temps, la fenêtre se ferme ; revenu entre-temps, rien ne s'ouvre.
-    /// </summary>
-    public void ShowRefused()
-    {
-        AnswersWindows = false;
-        if (!IsBusy)
-        {
-            if (MayClose)
-            {
-                CloseWindow?.Invoke();
-            }
-            return;
-        }
-        if (IsDialogOpen)
-        {
-            Summon?.Invoke();
-            return;
-        }
-        var run = _run;
-        _ = GuardAsync(run, _lockWait is { IsCompleted: false } locking ? ShowLockAsync(run, locking) : ShowAsync(run, AtDeadline()));
-    }
-
-    /// <summary>
-    /// Le tour de Windows est fini, et la session continue : la fermeture redevient celle de la croix. Une fermeture finie pour
-    /// Windows ne vaut plus : la prochaine croix redemande tout.
-    /// </summary>
-    public void SessionGoesOn()
-    {
-        AnswersWindows = false;
-        if (!IsBusy)
-        {
-            MayClose = false;
-        }
     }
 
     /// <summary>La saisie s'arrête au bout d'une demi-seconde, si la fermeture n'est pas finie.</summary>
@@ -551,6 +431,7 @@ public sealed partial class LeavingFlow : ObservableObject
         // Jamais pendant la fermeture de la fenêtre elle-même : ce qui suit peut la ramener devant.
         await Task.Yield();
         var deadline = _time.GetUtcNow() + HeldPatience;
+        var hurried = _hurried;
         while (run == _run)
         {
             var left = await UntilAsync(attempt, deadline - _time.GetUtcNow()).ConfigureAwait(true);
@@ -570,7 +451,7 @@ public sealed partial class LeavingFlow : ObservableObject
                 return;
             }
             var now = _time.GetUtcNow();
-            if (now >= deadline || remaining.Any(pending => Said(pending).Cause != UnsavedCause.Held))
+            if (hurried || now >= deadline || remaining.Any(pending => Said(pending).Cause != UnsavedCause.Held))
             {
                 await ShowAsync(run, remaining).ConfigureAwait(true);
                 return;
@@ -728,7 +609,8 @@ public sealed partial class LeavingFlow : ObservableObject
             && (causes.All(cause => cause is UnsavedCause.Held or UnsavedCause.Busy) || causes[0] is UnsavedCause.DiskFull or UnsavedCause.Unreachable);
         _shown = first;
         _shownGroup = groups ? remaining : [first];
-        var message = groups ? ClosingText.OfSeveral([.. remaining.Select(Said)]) : ClosingText.Of(Said(first));
+        var departure = IsDeparting ? new Departure(_destination) : (Departure?)null;
+        var message = groups ? ClosingText.OfSeveral([.. remaining.Select(Said)], departure) : ClosingText.Of(Said(first), departure);
         (DialogTitle, DialogMessage, DialogReturn, DialogClose) = (message.Title, message.Text, message.Return, message.Close);
     }
 
@@ -902,26 +784,40 @@ public sealed partial class LeavingFlow : ObservableObject
     }
 
     /// <summary>
-    /// « Revenir » : kyfRev reste ouvert, et ramène à l'élément, une fois sa page affichée. Un fichier reçu pendant l'attente
-    /// s'ouvre ensuite, si cette page n'a plus rien à enregistrer ; sinon il est oublié : l'ouvrir la ferait quitter.
+    /// « Revenir » : kyfRev reste ouvert, et ramène à l'élément, une fois sa page affichée. Sur une autre vue, y aller est un
+    /// départ de la page affichée comme un autre (L1) : ce que la fermeture avait laissé ne vaut plus, et un échec dit tout de
+    /// suite ce qui reste, sans nouvelle attente ; le clavier revient à l'élément une fois arrivé, et jamais si l'on reste. Un
+    /// fichier reçu pendant l'attente s'ouvre ensuite, si cette page n'a plus rien à enregistrer ; sinon il est oublié.
     /// </summary>
     private async Task ReturnAsync(Pending shown)
     {
-        var run = ++_run;
+        ++_run;
         Keep();
         var deferred = _deferred.ToList();
         _deferred.Clear();
-        var arrived = true;
         if (!ReferenceEquals(_shell.Current.Page, shown.View)
             && _shell.AllNavigation.Concat(_shell.HiddenNavigation).FirstOrDefault(entry => ReferenceEquals(entry.Page, shown.View)) is { } item)
         {
-            // Le clavier ne revient à l'élément qu'une fois sa page affichée.
-            arrived = false;
-            _shell.GoTo(item, () => arrived = true);
+            _impatient = true;
+            try
+            {
+                _shell.GoTo(item, () => _ = GuardAsync(_run, ReturnToAsync(shown, deferred)));
+            }
+            finally
+            {
+                _impatient = false;
+            }
+            return;
         }
-        // La page affichée, mise en page et chargée : le clavier peut y revenir.
+        await ReturnToAsync(shown, deferred).ConfigureAwait(true);
+    }
+
+    /// <summary>Le clavier revient à l'élément, sa page affichée, mise en page et chargée ; puis ce qui attendait qu'on revienne.</summary>
+    private async Task ReturnToAsync(Pending shown, List<Action> deferred)
+    {
+        var run = _run;
         await Dispatcher.Yield(DispatcherPriority.ContextIdle);
-        if (run != _run || IsBusy || !arrived)
+        if (run != _run || IsBusy)
         {
             return;
         }
@@ -939,13 +835,21 @@ public sealed partial class LeavingFlow : ObservableObject
     private void Keep()
     {
         IsBusy = false;
-        MayClose = false;
+        // Un départ ne touche pas à ce qu'a décidé la fermeture.
+        MayClose &= IsDeparting;
         IsDialogOpen = false;
         IsPageHidden = false;
         _shell.IsLeaving = false;
         OnPropertyChanged(nameof(IsWaiting));
         _shown = null;
         _shownGroup = [];
+        if (IsDeparting)
+        {
+            // Un départ n'a jamais touché à la fermeture : on reste, la sélection du menu revient à la vue affichée.
+            EndDeparture();
+            _shell.KeepSelection();
+            return;
+        }
         AnswersWindows = false;
         Kept?.Invoke(this, EventArgs.Empty);
         Settled?.Invoke(this, EventArgs.Empty);
@@ -960,6 +864,11 @@ public sealed partial class LeavingFlow : ObservableObject
     {
         _run++;
         IsDialogOpen = false;
+        if (IsDeparting)
+        {
+            Arrive();
+            return;
+        }
         MayClose = true;
         IsBusy = false;
         OnPropertyChanged(nameof(IsWaiting));
@@ -1136,6 +1045,11 @@ public sealed partial class LeavingFlow : ObservableObject
         if (_shell.Current.Page is ILeaving page)
         {
             views.Add(page);
+        }
+        if (IsDeparting)
+        {
+            // Un départ n'attend que la page qu'il quitte.
+            return views;
         }
         if (TryRead(() => _drafts().ToList(), out var drafts))
         {

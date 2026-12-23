@@ -250,6 +250,15 @@ Dans une fiche, « Écrire » ouvre le texte mis en forme ; le code Markdown s'a
 automatique, et l'historique garde les versions précédentes. Quand vous fermez kyfRev, il enregistre d'abord ce que vous
 venez d'écrire ; s'il n'y arrive pas, il reste ouvert et dit pourquoi (voir « Protéger »). Le ruban insère images, tableaux, formules, dessins et schémas ;
 Ctrl+Tab et Ctrl+Maj+Tab passent d'un de ses onglets à l'autre sans quitter le texte.
+- **Quitter la fiche sans rien perdre** : changer de vue (le menu, les onglets, Ctrl+1 à 9, la recherche, un lien,
+  « Retour », « Suivant » en séance) enregistre d'abord la fiche. S'il n'y a rien à enregistrer, la vue change aussitôt.
+  Si cela prend plus d'une demi-seconde, la pastille « Enregistrement avant de quitter la fiche… » paraît et la saisie
+  s'arrête ; une fiche tenue par un autre programme est réessayée cinq secondes. Ensuite, une fenêtre dit pourquoi et
+  nomme la vue qui s'ouvrira : « Revenir à la fiche » (Entrée ou Échap) vous y laisse, le texte intact ; « Continuer sans
+  enregistrer » ouvre la vue demandée, et le disque garde le dernier enregistrement réussi. Tant que la fenêtre est
+  ouverte, kyfRev réessaie toutes les deux secondes, et la vue s'ouvre seule dès que c'est enregistré. Une autre demande
+  pendant l'attente change la vue qui s'ouvrira. Un fichier ouvert d'ailleurs suit la même règle. Les définitions et les
+  schémas se quittent sans attendre : leur brouillon reste là au retour.
 - Passer de Lire ou Réviser à Écrire, et revenir, garde l'endroit de la fiche : le paragraphe qui était en haut de l'écran
   y reste. Entre Lire et Réviser, le texte ne bouge pas, même quand la barre du texte à trous paraît au-dessus. Le passage
   se fait en fondu enchaîné ; animations réduites ou coupées (Paramètres › Apparence), il est net, au même endroit.

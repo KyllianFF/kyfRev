@@ -193,8 +193,14 @@ public sealed class ReviewNavigation : IReviewOpener
     /// <param name="sheetId">La fiche.</param>
     /// <param name="start">Le début du texte, dans le texte affiché.</param>
     /// <param name="finish">Sa fin.</param>
-    public void OpenSheetAt(string sheetId, int? start, int? finish) =>
-        OpenSheet(sheetId, revising: false, range: start is { } from && finish is { } to && to > from ? (from, to) : null);
+    public void OpenSheetAt(string sheetId, int? start, int? finish) => OpenSheetAt(sheetId, start, finish, arrived: null);
+
+    /// <summary>Comme <see cref="OpenSheetAt(string, int?, int?)"/>, et <paramref name="arrived"/> une fois la fiche affichée.</summary>
+    internal void OpenSheetAt(string sheetId, int? start, int? finish, Action? arrived) =>
+        OpenSheet(sheetId, revising: false, range: start is { } from && finish is { } to && to > from ? (from, to) : null, arrived: arrived);
+
+    /// <summary>Ouvre une fiche pour la relire, et <paramref name="arrived"/> une fois affichée.</summary>
+    internal void OpenSheet(string sheetId, Action? arrived) => OpenSheet(sheetId, revising: false, arrived: arrived);
 
     /// <inheritdoc/>
     public void WriteSheet(string sheetId) => OpenSheet(sheetId, revising: false, writes: true);
@@ -331,10 +337,17 @@ public sealed class ReviewNavigation : IReviewOpener
         }
     }
 
-    private void OpenSheet(string sheetId, bool revising, string? passageId = null, bool writes = false, (int Start, int End)? range = null, bool prints = false, bool revisesIfDue = false)
+    private void OpenSheet(string sheetId, bool revising, string? passageId = null, bool writes = false, (int Start, int End)? range = null, bool prints = false, bool revisesIfDue = false, Action? arrived = null)
     {
         var shell = Shell;
         var from = shell.Current;
+        // La fiche est déjà affichée, et rien de plus n'est demandé (un passage, un texte, réviser, écrire, imprimer) : on y reste, sans
+        // page neuve ni rechargement.
+        if (from.Page is SheetPageViewModel shown && shown.SheetId == sheetId && passageId is null && range is null && !revising && !revisesIfDue && !writes && !prints)
+        {
+            shell.GoTo(from, arrived);
+            return;
+        }
         var page = SheetPage(sheetId, () => shell.GoTo(from), revising, ActiveRecall, inSession: false, passageId, range);
         page.RevisesIfDue = revisesIfDue;
         RememberModes(page);
@@ -353,6 +366,7 @@ public sealed class ReviewNavigation : IReviewOpener
             {
                 page.LoadCommand.Execute(null);
             }
+            arrived?.Invoke();
         });
     }
 
@@ -445,7 +459,7 @@ public sealed class ReviewNavigation : IReviewOpener
             study!.Interrupt();
             shell.GoTo(from);
         }
-        study = new StudySessionViewModel(session, _sessions, _time, (item, activeRecall) => ItemPage(item, activeRecall, Leave), () => shell.GoTo(from), shell.ToggleFullScreen, shell.Depart)
+        study = new StudySessionViewModel(session, _sessions, _time, (item, activeRecall) => ItemPage(item, activeRecall, Leave), () => shell.GoTo(from), shell.ToggleFullScreen, arrive => shell.Depart(arrive))
         {
             Relearn = RelearnRules.Of(_machine?.Current ?? new MachinePreferences()),
         };

@@ -31,7 +31,7 @@ public sealed class ClosingExitsTests
         var shell = scene.Shell;
         var pages = 0;
         var session = new StudySession("coffre", new DateOnly(2026, 12, 19), [new SessionItem(ItemKind.Sheet, "a", "a"), new SessionItem(ItemKind.Sheet, "b", "b")], 0, 0, 0, 0, TimeSpan.Zero, true);
-        var study = new StudySessionViewModel(session, new MemorySessions(), TimeProvider.System, (_, _) => ++pages, () => { }, () => { }, shell.Depart);
+        var study = new StudySessionViewModel(session, new MemorySessions(), TimeProvider.System, (_, _) => ++pages, () => { }, () => { }, arrive => shell.Depart(arrive));
         study.Begin();
         scene.Page.Hang = new TaskCompletionSource<bool>();
         var shown = shell.Current;
@@ -73,6 +73,9 @@ public sealed class ClosingExitsTests
 
         // La fermeture arrêtée, kyfRev reste ouvert : les sorties reprennent.
         scene.Flow.Abandon();
+        // La page rend sa réponse : la quitter ne la fait plus attendre.
+        scene.Page.Hang.SetResult(true);
+        TestShell.Flush();
         shell.GoTo(main, () => arrived++);
         Assert.AreSame(main, shell.Current);
         Assert.AreSame(main, shell.SelectedMain);
@@ -155,6 +158,8 @@ public sealed class ClosingExitsTests
         Assert.AreEqual(0, sessions.Saves, "la séance gardée n'est pas remplacée par une séance qui ne s'affiche pas");
         Assert.AreSame(kept, sessions.Kept);
         flow.Abandon();
+        page.Hang.SetResult(true);
+        TestShell.Flush();
 
         navigation.OpenWorkload(DashboardFilter.Passages);
         Assert.AreSame(workload, shell.Current.Page);
@@ -237,6 +242,8 @@ public sealed class ClosingExitsTests
         Assert.AreSame(item, shell.Current, "un autre fichier attend aussi");
         Assert.AreEqual(1, arrived);
         flow.Abandon();
+        file.Hang.SetResult(true);
+        TestShell.Flush();
 
         back();
         Assert.AreSame(welcome, shell.Current, "« Fermer le fichier » revient à l'accueil");

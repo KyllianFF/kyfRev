@@ -453,7 +453,7 @@ public sealed partial class ShellWindow : Window
         e.Cancel = e.Cancel || _shell.Current.Page is Pages.ConversionPageViewModel { IsConverting: true };
         if (!e.Cancel && !Session.AppClosing && _shell.Leaving?.MayClose != true)
         {
-            if (_shell.Leaving is { IsBusy: true })
+            if (_shell.Leaving is { IsBusy: true, IsDeparting: false })
             {
                 e.Cancel = true;
             }

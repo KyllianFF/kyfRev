@@ -2271,15 +2271,12 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
         }
     }
 
-    /// <summary>Revient à la vue d'où la fiche a été ouverte ; ce qui s'écrit est d'abord enregistré.</summary>
+    /// <summary>
+    /// Revient à la vue d'où la fiche a été ouverte. Ce qui s'écrit est d'abord enregistré, par le départ de la page
+    /// (<see cref="Shell.LeavingFlow.Leave"/>), qui dit ce qui en empêche : l'attendre ici le ferait deux fois.
+    /// </summary>
     [RelayCommand]
-    private async Task BackAsync()
-    {
-        if (Editor is not { } editor || await editor.FinishAsync().ConfigureAwait(true))
-        {
-            _back();
-        }
-    }
+    private void Back() => _back();
 
     private void OpenEditor()
     {

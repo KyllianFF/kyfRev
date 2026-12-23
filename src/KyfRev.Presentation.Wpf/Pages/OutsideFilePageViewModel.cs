@@ -269,15 +269,12 @@ public sealed partial class OutsideFilePageViewModel : ObservableObject, ILeavin
     [RelayCommand]
     private void ShowInExplorer() => _services.Reveal(Path);
 
-    /// <summary>Revient à ce qui était ouvert, sans coffre.</summary>
+    /// <summary>
+    /// Revient à ce qui était ouvert, sans coffre : la page se quitte comme toute autre (<see cref="ShellViewModel.Depart"/>), qui
+    /// enregistre d'abord, et dit ce qui en empêche.
+    /// </summary>
     [RelayCommand]
-    private async Task CloseFileAsync()
-    {
-        if (await LeaveAsync().ConfigureAwait(true))
-        {
-            Close?.Invoke();
-        }
-    }
+    private void CloseFile() => Close?.Invoke();
 
     /// <summary>Referme le problème affiché.</summary>
     [RelayCommand]

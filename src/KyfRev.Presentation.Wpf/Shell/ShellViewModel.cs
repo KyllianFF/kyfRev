@@ -469,10 +469,10 @@ public sealed partial class ShellViewModel : ObservableObject, IForgetsVault, IS
         {
             Activate(start);
         }
-        else if (!IsLeaving)
+        else if (!HoldsTheView)
         {
-            // Le coffre vient de s'ouvrir, sans sortie à attendre : la page d'avant (l'accueil, le déverrouillage) est finie.
-            Arrive(start);
+            // La page d'avant (l'accueil, le déverrouillage, un fichier pris d'ailleurs par-dessus) se quitte comme toute autre.
+            Leave(() => Arrive(start), NameOf(start));
         }
     }
 
@@ -487,6 +487,11 @@ public sealed partial class ShellViewModel : ObservableObject, IForgetsVault, IS
     [RelayCommand]
     public void NavigateToPosition(string position)
     {
+        // Pastille ou message du départ : le clavier ne change pas la destination ; un fichier reçu, lui, la change (K1).
+        if (IsLeaving)
+        {
+            return;
+        }
         var reachable = MainNavigation.Concat(HiddenNavigation).ToList();
         if (int.TryParse(position, NumberStyles.None, CultureInfo.InvariantCulture, out var rank) && rank >= 1 && rank <= reachable.Count)
         {

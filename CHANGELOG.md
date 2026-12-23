@@ -8,6 +8,24 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 ## [Non publié]
 
 ### Ajouté
+- Quitter une fiche ne perd plus rien sans le dire. Jusqu'à présent, la nouvelle vue paraissait tout de suite, et un
+  enregistrement qui échouait emportait le texte avec la page.
+- Quitter une fiche, en Lire, en Réviser ou en Écrire (le menu, les onglets, Ctrl+1 à 9, la recherche, un lien, « Retour »,
+  « Suivant » en séance, un fichier .md reçu) : kyfRev l'enregistre d'abord. S'il n'y a rien à enregistrer, ou si c'est
+  enregistré aussitôt, la vue change sans rien montrer. Il en va de même pour un fichier ouvert d'ailleurs.
+- Si l'enregistrement prend plus d'une demi-seconde, la pastille « Enregistrement avant de quitter la fiche… » paraît et
+  la saisie s'arrête. Ensuite, comme à la fermeture : une fiche tenue est réessayée cinq secondes, puis une fenêtre dit
+  pourquoi, et nomme la vue qui s'ouvrira (« … et ouvrira « Carnet » dès que ce sera fait. »). Dès que c'est enregistré,
+  la vue s'ouvre seule.
+- Dans cette fenêtre, « Revenir à la fiche » garde la fiche, et le menu revient sur elle. « Continuer sans enregistrer »
+  (ou « Continuer quand même », « Continuer sans la garder », « Continuer sans ma version », « Continuer ») laisse ce
+  texte et ouvre la vue demandée.
+- Une autre demande pendant l'attente change la vue qui s'ouvrira : la dernière l'emporte. Fermer kyfRev pendant
+  l'attente prend sa place, avec les textes de la fermeture.
+- Les définitions et les schémas se quittent toujours sans attendre : ils gardent leur brouillon, que la fermeture et le
+  verrouillage rattrapent.
+- Mettre à la corbeille la fiche ouverte la quitte d'abord : son texte s'enregistre, ou la fenêtre le dit, et « Revenir »
+  la garde hors de la corbeille.
 - Fermer kyfRev ne perd plus rien sans le dire. Jusqu'à présent, il se fermait même quand l'enregistrement avait échoué.
 - Fermer kyfRev : à la croix, avec Alt+F4, par « Quitter » de l'icône de la barre d'état ou par « Redémarrer maintenant »
   d'une mise à jour, kyfRev enregistre d'abord ce qui s'écrit : la fiche, un fichier ouvert d'ailleurs, un schéma, une

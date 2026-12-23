@@ -648,14 +648,15 @@ public sealed class ExtensionEngine : IDisposable, IExtensionFaults
         }
         var first = TextAt(arguments, 0);
         var options = arguments.ValueKind == JsonValueKind.Array && arguments.GetArrayLength() > 1 && arguments[1].ValueKind == JsonValueKind.Object ? arguments[1] : default;
-        if (method == "fiches.ouvrir")
-        {
-            var problem = screen.OpenSheet(first ?? string.Empty, NumberOf(options, "debut"), NumberOf(options, "fin"));
-            return problem is null ? new { type = "reponse", n, resultat = (object?)null } : refused(problem);
-        }
+        // Ouvrir une fiche attend aussi l'utilisateur, quand la page affichée ne peut pas être quittée : sa patience ne court pas.
         _waitingOnUser.Add(id);
         try
         {
+            if (method == "fiches.ouvrir")
+            {
+                var problem = await screen.OpenSheetAsync(first ?? string.Empty, NumberOf(options, "debut"), NumberOf(options, "fin")).ConfigureAwait(true);
+                return problem is null ? new { type = "reponse", n, resultat = (object?)null } : refused(problem);
+            }
             var (answer, refusal) = await screen.AskSelectionAsync(new SelectionAsk(manifest.Name, first ?? string.Empty, options.ValueKind == JsonValueKind.Object ? TextOf(options, "fiche") : null, !IsFalse(options, "saisie"))).ConfigureAwait(true);
             return answer is null
                 ? refused(refusal ?? "sélection impossible")
