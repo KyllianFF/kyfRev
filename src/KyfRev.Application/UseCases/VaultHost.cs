@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using KyfRev.Application.Ports;
 
 namespace KyfRev.Application.UseCases;
@@ -13,6 +14,9 @@ public sealed class VaultHost : IDisposable
 
     private readonly Lock _gate = new();
     private IVault? _vault;
+
+    /// <summary>Ce qui a été promis au coffre (<see cref="UseSoonAsync"/>) et ne s'est pas encore fait, dans l'ordre.</summary>
+    private readonly ConcurrentQueue<Task> _promised = new();
 
     /// <summary>Le dossier de <see cref="_vault"/>, tenu à part : il se lit sans passer par <see cref="_gate"/>.</summary>
     private volatile string? _root;
@@ -54,6 +58,7 @@ public sealed class VaultHost : IDisposable
     {
         lock (_gate)
         {
+            KeepPromises();
             // Retiré d'abord : même si sa fermeture échoue, plus rien ne l'atteint.
             var vault = _vault;
             _vault = null;
@@ -72,6 +77,7 @@ public sealed class VaultHost : IDisposable
         OperationException refused;
         lock (_gate)
         {
+            KeepPromises();
             if (_vault is null)
             {
                 return Outcome.Refused<T>(NoVaultOpen, isRule: true);
@@ -94,6 +100,75 @@ public sealed class VaultHost : IDisposable
         // Le coffre est rendu d'abord : un partage réseau disparu met de longues secondes à le dire, et personne n'a à les
         // attendre pour lire un autre coffre, ou fermer celui-ci.
         return Outcome.Refused<T>(refused.Message, CauseOf(refused, vault), refused.IsRule);
+    }
+
+    /// <summary>
+    /// Promet <paramref name="action"/> au coffre ouvert, sans l'attendre : elle se fait dès qu'il est libre, avant toute opération
+    /// qui l'attendait déjà, et au plus tard juste avant qu'il se ferme. Ce que l'utilisateur vient de décider se fait donc, sans
+    /// qu'une longue opération le retienne. L'issue, pour qui veut l'attendre.
+    /// </summary>
+    public async Task<Outcome<Done>> UseSoonAsync(Action<IVault> action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        // Une tâche qui n'a pas commencé : une erreur inattendue y reste, pour qui attend l'issue, et n'atteint pas l'opération qui
+        // trouve la promesse sur son chemin.
+        var promise = new Task<(IVault? Vault, OperationException? Refused)>(
+            () =>
+            {
+                var vault = _vault;
+                try
+                {
+                    if (vault is not null)
+                    {
+                        action(vault);
+                    }
+                    return (vault, null);
+                }
+                catch (OperationException exception)
+                {
+                    return (vault, exception);
+                }
+            },
+            CancellationToken.None,
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        _promised.Enqueue(promise);
+        _ = Task.Run(() =>
+        {
+            lock (_gate)
+            {
+                KeepPromises();
+            }
+        });
+        return await promise.ConfigureAwait(false) switch
+        {
+            (null, _) => Outcome.Refused<Done>(NoVaultOpen, isRule: true),
+            ({ } vault, { } refused) => Outcome.Refused<Done>(refused.Message, CauseOf(refused, vault), refused.IsRule),
+            _ => Outcome.Done(),
+        };
+    }
+
+    /// <summary>
+    /// Fait ce qui a été promis ; à appeler en tenant <see cref="_gate"/>. Une opération qui en appelle une autre ne s'interrompt
+    /// pas pour cela.
+    /// </summary>
+    private void KeepPromises()
+    {
+        if (_running > 0)
+        {
+            return;
+        }
+        _running++;
+        try
+        {
+            while (_promised.TryDequeue(out var promise))
+            {
+                promise.RunSynchronously(TaskScheduler.Default);
+            }
+        }
+        finally
+        {
+            _running--;
+        }
     }
 
     /// <summary>
@@ -125,6 +200,7 @@ public sealed class VaultHost : IDisposable
         IVault? previous;
         lock (_gate)
         {
+            KeepPromises();
             previous = _vault;
             _vault = vault;
             _root = vault.Root;

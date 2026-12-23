@@ -76,6 +76,19 @@ public sealed record Unsaved(UnsavedKind Kind, string Name, UnsavedCause Cause, 
     /// <summary>Pour <see cref="UnsavedCause.Refused"/>, la phrase de kyfRev qui dit pourquoi, sur une ligne ; rien sinon.</summary>
     public string? Reason { get; } = Cause == UnsavedCause.Refused ? UnsavedText.Reason(Reason) : null;
 
+    /// <summary>
+    /// Son dernier texte est gardé à part dans le coffre, et reviendra au lancement suivant : kyfRev peut se fermer sans rien
+    /// demander. Le même élément, gardé ou non, reste le même : l'égalité n'en tient pas compte.
+    /// </summary>
+    public bool IsKept { get; init; }
+
+    /// <summary>La même sorte, le même nom, la même cause et la même raison.</summary>
+    public bool Equals(Unsaved? other) =>
+        other is not null && (Kind, Name, Cause, Reason) == (other.Kind, other.Name, other.Cause, other.Reason);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine(Kind, Name, Cause, Reason);
+
     /// <summary>La sorte et la cause seulement : écrit par mégarde dans le journal, il n'y mettrait pas le titre d'une fiche chiffrée.</summary>
     public override string ToString() => $"{Kind}, {Cause}";
 }

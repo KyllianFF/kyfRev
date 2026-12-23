@@ -474,6 +474,9 @@ internal sealed class OutsideEditedFile(string path, OutsideFileUseCases files, 
 
     public Outcome<string> AddImage(string name, ReadOnlyMemory<byte> content) => Outcome.Refused<string>(EditingText.NoImageOutside);
 
+    public Task<Outcome<Done>> LetGoAsync(string body, string? known, bool mustKeep) => Task.Run(() => KeepAsVersion(body));
+
+    /// <summary>Garde ce texte sur ce poste, dans un fichier daté.</summary>
     public Outcome<Done> KeepAsVersion(string body)
     {
         try

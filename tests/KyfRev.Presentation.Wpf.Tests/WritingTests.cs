@@ -483,9 +483,12 @@ public sealed class WritingTests
         var title = scene.Vault.App.Sheets.Open(scene.Vault.SheetId).Value.Title;
         var versions = scene.Vault.App.Editing.Versions(scene.Vault.SheetId).Value.Count;
 
+        // Une longue pause le temps de regarder l'état : à dix millisecondes, l'enregistrement pouvait passer avant.
+        scene.Editor.SaveDelay = TimeSpan.FromHours(1);
         scene.Select(Body.Length, 0);
         scene.Type("Une suite.");
         Assert.AreNotEqual(SaveState.Saved, scene.Editor.State);
+        scene.Editor.SaveDelay = TimeSpan.FromMilliseconds(10);
         scene.WaitSaved();
         scene.Type(" Encore.");
         scene.WaitSaved();

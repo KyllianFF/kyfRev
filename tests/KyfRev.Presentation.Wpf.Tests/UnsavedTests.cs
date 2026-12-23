@@ -86,7 +86,7 @@ public sealed class UnsavedTests
 
         public Outcome<string> AddImage(string name, ReadOnlyMemory<byte> content) => Outcome.Refused<string>("non");
 
-        public Outcome<Done> KeepAsVersion(string body) => Outcome.Done();
+        public Task<Outcome<Done>> LetGoAsync(string body, string? known, bool mustKeep) => Task.FromResult(Outcome.Done());
 
         public Outcome<SaveResult> RestoreVersion(string name, string fingerprint) => Outcome.Refused<SaveResult>("non");
 

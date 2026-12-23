@@ -111,6 +111,53 @@ public sealed record LockInfoFile(string Machine, long Process, DateTimeOffset S
     }
 }
 
+/// <summary>
+/// <c>.suivi/en-attente/&lt;id&gt;.json</c> : le texte d'une fiche qui n'a pas pu être enregistré, en attendant qu'il le soit.
+/// </summary>
+/// <param name="Format">Version du format.</param>
+/// <param name="Sheet">Identifiant de la fiche, celui du nom du fichier.</param>
+/// <param name="From">Empreinte du fichier de la fiche dont ce texte est parti : elle dit si la fiche a changé depuis.</param>
+/// <param name="At">Quand il a été gardé.</param>
+/// <param name="Body">Le corps, tel qu'il serait allé dans la fiche.</param>
+/// <param name="Unknown">Champs inconnus, conservés.</param>
+public sealed record KeptTextFile(long Format, string Sheet, string From, DateTimeOffset At, string Body, UnknownProperties Unknown)
+{
+    /// <summary>La taille au-delà de laquelle le fichier ne se lit pas : aucune fiche n'en approche.</summary>
+    public const long MaximumLength = 50 * 1024 * 1024;
+
+    /// <summary>La fiche seulement : écrit par mégarde dans le journal, il n'y mettrait pas son texte.</summary>
+    public override string ToString() => Sheet;
+
+    /// <summary>Lit le fichier.</summary>
+    /// <exception cref="VaultFormatException">Le fichier est illisible : il est signalé et laissé en place.</exception>
+    public static KeptTextFile Read(ReadOnlySpan<byte> json)
+    {
+        var obj = Fields.ParseObject(json);
+        return new KeptTextFile(
+            Fields.Integer(obj, "format", 0, uint.MaxValue),
+            Fields.String(obj, "fiche"),
+            Fields.String(obj, "depart"),
+            Fields.Instant(obj, "le"),
+            Fields.String(obj, "texte"),
+            UnknownProperties.From(Fields.Unknown(obj, "format", "fiche", "depart", "le", "texte")));
+    }
+
+    /// <summary>Contenu du fichier : JSON indenté, avec un saut de ligne final.</summary>
+    public byte[] Write()
+    {
+        var obj = new JsonObject
+        {
+            ["format"] = Format,
+            ["fiche"] = Sheet,
+            ["depart"] = From,
+            ["le"] = InstantText.Format(At),
+            ["texte"] = Body,
+        };
+        Fields.AddUnknown(obj, Unknown.Properties);
+        return SerdeJson.PrettyFile(obj);
+    }
+}
+
 /// <summary>État d'un journal d'opération.</summary>
 public enum OperationState
 {

@@ -146,23 +146,43 @@ public sealed class ClosingLetGoTests
     }
 
     [STATestMethod]
-    public void A_sheet_held_by_another_program_cannot_take_my_version_and_says_so()
+    public void A_sheet_held_by_another_program_still_takes_my_version_in_its_history()
     {
         using var ui = new UiThread();
         using var vault = new ReadingVault(Body, passage: false);
         var (page, _) = InConflict(vault);
         var item = page.Unsaved.Single();
-        var before = History(vault).Count;
+        var before = History(vault);
 
-        Unsaved? refused;
         using (new FileStream(SheetFile(vault), FileMode.Open, FileAccess.Read, FileShare.None))
         {
-            refused = Wait(page.LetGoAsync(item));
+            Assert.IsNull(Wait(page.LetGoAsync(item)), "l'historique n'a pas besoin de la fiche");
         }
 
+        StringAssert.Contains(History(vault).Except(before).Single(), "Ma suite.", StringComparison.Ordinal);
+    }
+
+    [STATestMethod]
+    public void A_history_that_cannot_take_my_version_says_so()
+    {
+        using var ui = new UiThread();
+        using var vault = new ReadingVault(Body, passage: false);
+        var (page, _) = InConflict(vault);
+        var item = page.Unsaved.Single();
+        // Un fichier a pris la place du dossier de ses versions : rien ne peut y entrer.
+        var folder = Path.Combine(vault.Root, ".suivi", "versions", vault.SheetId);
+        if (Directory.Exists(folder))
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+        Directory.CreateDirectory(Path.GetDirectoryName(folder)!);
+        File.WriteAllText(folder, string.Empty);
+
+        var refused = Wait(page.LetGoAsync(item));
+
         Assert.IsNotNull(refused);
-        Assert.AreEqual((UnsavedKind.Sheet, "Mitose", UnsavedCause.Held), (refused.Kind, refused.Name, refused.Cause));
-        Assert.HasCount(before, History(vault), "rien n'est rangé à moitié");
+        Assert.AreEqual((UnsavedKind.Sheet, "Mitose"), (refused.Kind, refused.Name));
+        Assert.IsTrue(page.Unsaved.Single().Cause == UnsavedCause.Conflict, "le choix reste à faire");
     }
 
     [STATestMethod]

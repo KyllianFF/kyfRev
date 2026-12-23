@@ -508,7 +508,8 @@ public sealed class EncryptedVault : IDisposable
 
     /// <summary>
     /// Efface pour de bon un fichier, ou un dossier et tout ce qu'il contient : il quitte l'index, écrit aussitôt, puis ses
-    /// objets sont effacés. Seul l'effacement demandé depuis la corbeille y recourt.
+    /// objets sont effacés. Seuls l'effacement demandé depuis la corbeille et le
+    /// texte gardé à part d'une fiche, une fois enregistré ou écarté, y recourent.
     /// </summary>
     /// <exception cref="VaultCryptoException">Ni fichier ni dossier ne porte ce chemin.</exception>
     /// <exception cref="LeftOnDiskException">
@@ -547,6 +548,9 @@ public sealed class EncryptedVault : IDisposable
                 : $"« {path} » a quitté le coffre, mais {left.Count} de ses objets n'ont pas pu être effacés : {objects}. Ils restent sur le disque ; aucune sauvegarde ne les recopie.");
         }
     }
+
+    /// <summary>L'objet de ce fichier et l'index peuvent se remplacer en ce moment (<see cref="VaultStorage.IsFree"/>).</summary>
+    public bool IsFree(string path) => Disk.IsFree(ObjectPath(EntryOf(path).Object)) && Disk.IsFree(Path.Combine(Root, IndexFile));
 
     /// <summary>La taille en clair d'un fichier : celle de son objet, moins ce qu'ajoute le chiffrement.</summary>
     public long LengthOf(string path) => Math.Max(0, Disk.LengthOf(ObjectPath(EntryOf(path).Object)) - SealedFile.Overhead);

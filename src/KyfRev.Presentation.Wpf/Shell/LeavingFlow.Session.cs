@@ -25,7 +25,8 @@ public sealed partial class LeavingFlow
     /// <summary>
     /// Windows ferme la session : la fermeture en cours a <see cref="SessionPatience"/> pour finir, le fil de l'interface tournant
     /// pendant ce temps, une fiche tenue réessayée comme d'habitude ; une fermeture qui a déjà dit ce qui reste essaie une fois de
-    /// plus. Vrai si tout est enregistré, ou laissé comme on l'a choisi : la fermeture est finie, et la fenêtre peut se fermer.
+    /// plus. Vrai si tout est enregistré, gardé à part, ou laissé comme on l'a choisi : la fermeture est finie, et la fenêtre peut se
+    /// fermer.
     /// Faux sinon : elle reste en cours, sans message, jusqu'à <see cref="ShowRefused"/>. L'attente s'arrête dès qu'il n'y a plus
     /// qu'un message à montrer.
     /// </summary>
@@ -46,6 +47,11 @@ public sealed partial class LeavingFlow
             }
             PumpUntil(Task.WhenAny(ended, shown.Task));
             _sessionShown = null;
+            if (IsBusy && !_answering && _lockWait is not { IsCompleted: false } && _lastIsWhole && ToAsk(Remaining(_last)).Count == 0)
+            {
+                // Le temps de Windows est passé, mais tout ce qui reste est gardé à part.
+                Finish(closeWindow: true);
+            }
         }
         return !IsBusy && MayClose;
     }
@@ -67,7 +73,7 @@ public sealed partial class LeavingFlow
         {
             return;
         }
-        var remaining = Remaining(left);
+        var remaining = ToAsk(Remaining(left));
         if (remaining.Count == 0)
         {
             Finish(closeWindow: true);

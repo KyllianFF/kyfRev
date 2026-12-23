@@ -19,6 +19,10 @@ namespace KyfRev.Presentation.Wpf.Shell;
 /// <item>Le message présente d'abord ce qui reste sur la page affichée, puis ce qui demande un choix, un à la fois, puis ce qui
 /// attend. Message ouvert : un essai toutes les deux secondes pour ce qui peut passer seul (fichier tenu, disque plein, coffre
 /// introuvable, coffre occupé) ; kyfRev se ferme dès que tout est enregistré. Pour le reste, il attend le choix.</item>
+/// <item>Le texte d'une fiche gardé à part dans le coffre (<see cref="Unsaved.IsKept"/>) ne demande rien : il revient au lancement
+/// suivant. kyfRev insiste encore ses cinq secondes sur une fiche tenue, puis se ferme sans message ; deux versions ne se règlent
+/// pas en attendant, il se ferme tout de suite. Le message ne nomme que le reste. Un départ, lui, demande toujours : la fiche quittée
+/// ne reviendrait pas d'elle-même.</item>
 /// <item>« Revenir » (Entrée, Échap) garde kyfRev ouvert et ramène à l'élément, même depuis une autre vue. « Fermer » laisse ce que
 /// le message nomme : une fiche modifiée ailleurs met d'abord le texte d'ici dans son historique, et si c'est impossible, kyfRev
 /// reste ouvert et le dit ; puis vient l'élément suivant. Une vue dont on a tout laissé n'est plus attendue. Le message venu à
@@ -29,7 +33,7 @@ namespace KyfRev.Presentation.Wpf.Shell;
 /// s'ouvre, sans aucun nom. Quand Windows ferme la session, c'est la même fermeture, bornée à trois secondes
 /// (<see cref="SaveBeforeSessionEnds"/>) : rien ne s'ouvre et la fenêtre ne se ferme pas d'elle-même tant que Windows attend la
 /// réponse ; retenu, le message s'ouvre ensuite (<see cref="ShowRefused"/>).
-/// Jusqu'au lot 3, rien n'est gardé à part : kyfRev reste ouvert à chaque échec, et le dit. Ni le nom ni la raison de ce qui
+/// Ce qui n'a pas pu être gardé à part garde kyfRev ouvert, et il le dit. Ni le nom ni la raison de ce qui
 /// reste ne vont au journal. Une erreur imprévue, d'une vue ou de la fermeture elle-même, va au journal (sa nature et l'endroit du
 /// code) et devient un refus sans nom : le message et « Fermer » restent toujours là.
 /// </summary>
@@ -545,9 +549,21 @@ public sealed partial class LeavingFlow : ObservableObject
         return remaining;
     }
 
+    /// <summary>
+    /// Ce qu'il faut demander, parmi ce qui reste : pas un texte gardé à part, qui revient au lancement suivant. Relu au dernier
+    /// moment : une frappe d'après l'essai n'est pas dans la copie. Ce qu'on a choisi de laisser sans avoir pu le ranger se demande
+    /// encore. Un départ demande tout, comme un relevé fait pendant que l'essai dure.
+    /// </summary>
+    private List<Pending> ToAsk(IReadOnlyList<Pending> remaining) =>
+        [.. remaining.Where(pending => IsDeparting || !_lastIsWhole || _settingAside.ContainsKey(pending) || !IsKept(pending))];
+
+    private bool IsKept(Pending pending) =>
+        TryRead(() => pending.View.Unsaved, out var items) && items.Any(item => item.IsKept && Key(new Pending(pending.View, item)) == Key(pending));
+
     /// <summary>Ouvre le message sur ce qui reste, ou le met à jour ; ce qui peut passer seul est réessayé toutes les deux secondes.</summary>
-    private async Task ShowAsync(int run, IReadOnlyList<Pending> remaining)
+    private async Task ShowAsync(int run, IReadOnlyList<Pending> left)
     {
+        var remaining = ToAsk(left);
         if (remaining.Count == 0)
         {
             Finish(closeWindow: true);
@@ -651,7 +667,7 @@ public sealed partial class LeavingFlow : ObservableObject
                 {
                     return;
                 }
-                var remaining = Remaining(left);
+                var remaining = ToAsk(Remaining(left));
                 if (remaining.Count == 0)
                 {
                     Finish(closeWindow: true);
@@ -692,7 +708,8 @@ public sealed partial class LeavingFlow : ObservableObject
     /// laisse seul, en gardant ce qui peut l'être. Ce qui n'a pas pu se garder une première fois, et dont le message l'a dit, se
     /// laisse sans autre essai : « Fermer » reste toujours possible. Le message venu à l'échéance ne disait que ce que l'on savait :
     /// tout laissé, un essai entier passe d'abord, avec la même patience, sans plus attendre ce qu'on a laissé ; la fenêtre ne se
-    /// ferme que s'il ne trouve plus rien.
+    /// ferme que s'il ne trouve plus rien. Une copie d'avant de ce qui attend s'écarte aussi, pour ne pas revenir ; si elle n'a pas
+    /// pu l'être, le choix vaut quand même.
     /// </summary>
     private async Task LetGoAsync(int run, Pending shown)
     {
@@ -701,8 +718,13 @@ public sealed partial class LeavingFlow : ObservableObject
         {
             if (_shownGroup.Count > 1 || Waits(Said(shown).Cause))
             {
-                foreach (var pending in _shownGroup)
+                foreach (var pending in _shownGroup.ToList())
                 {
+                    _ = await SetAsideAsync(pending).ConfigureAwait(true);
+                    if (run != _run)
+                    {
+                        return;
+                    }
                     Settle(pending, null);
                 }
             }

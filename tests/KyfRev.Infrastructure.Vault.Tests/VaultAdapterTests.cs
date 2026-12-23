@@ -402,6 +402,14 @@ public abstract class VaultAdapterTests(StorageKind storage)
         Assert.IsInstanceOfType<SheetSaved>(vault.SaveBody(id, "Corps.\n", vault.OpenSheet(id, Now.Day).Fingerprint, 1, Now));
         vault.KeepAsVersion(id, "Brouillon.\n", Now);
         var version = vault.Versions(id)[0].Name;
+        var fingerprint = vault.OpenSheet(id, Now.Day).Fingerprint;
+        vault.KeepApart(id, "En attente.\n", "sha256:aa", Now);
+        Assert.IsTrue(vault.HoldsKept(id, "En attente.\n", "sha256:aa"));
+        Assert.AreEqual(("En attente.\n", true), (vault.KeptToChoose().Single().Body, vault.OpenSheet(id, Now.Day).Kept!.SheetChanged));
+        vault.ForgetKept(id);
+        vault.KeepApart(id, "Écarté.\n", fingerprint, Now);
+        vault.SetKeptAside(id, "Écarté.\n", Now);
+        Assert.IsEmpty(vault.ReturnKept(Now).Saved);
         Assert.IsNotNull(vault.ReadVersion(id, version));
         Assert.IsInstanceOfType<SheetSaved>(vault.RestoreVersion(id, version, vault.OpenSheet(id, Now.Day).Fingerprint, Now));
         Assert.Contains("carte.png", vault.AddResource(id, "carte.png", [1, 2]));
