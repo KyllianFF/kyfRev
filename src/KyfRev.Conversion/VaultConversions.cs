@@ -38,22 +38,23 @@ public sealed class VaultConversions(PasswordParameters? parameters = null) : IV
     /// <param name="draft">Le chiffrement préparé par <see cref="PrepareEncryption"/>.</param>
     /// <param name="destination">Un nouveau dossier.</param>
     /// <param name="progress">Les fichiers écrits, puis relus ; rien : rien n'est dit.</param>
+    /// <param name="sessionEnd">La fin de la session Windows : la conversion s'arrête et efface ce qu'elle a écrit.</param>
     /// <exception cref="ArgumentException">Le chiffrement n'a pas été préparé par cette conversion.</exception>
-    public ConversionReport Encrypt(EncryptionDraft draft, string destination, IProgress<ConversionProgress>? progress = null)
+    public ConversionReport Encrypt(EncryptionDraft draft, string destination, IProgress<ConversionProgress>? progress = null, CancellationToken sessionEnd = default)
     {
         ArgumentNullException.ThrowIfNull(draft);
         if (draft is not EncryptionPlan plan)
         {
             throw new ArgumentException("Ce chiffrement n'a pas été préparé par cette conversion.", nameof(draft));
         }
-        return Report(VaultConversion.Encrypt(plan, destination, progress), destination);
+        return Report(VaultConversion.Encrypt(plan, destination, progress, sessionEnd: sessionEnd), destination);
     }
 
     /// <inheritdoc/>
-    public ConversionReport Decrypt(string source, string destination, VaultSecret secret, IProgress<ConversionProgress>? progress = null)
+    public ConversionReport Decrypt(string source, string destination, VaultSecret secret, IProgress<ConversionProgress>? progress = null, CancellationToken sessionEnd = default)
     {
         ArgumentNullException.ThrowIfNull(secret);
-        return Report(VaultConversion.Decrypt(source, destination, secret.Text, progress: progress, isRecoveryKey: secret.IsRecoveryKey), destination);
+        return Report(VaultConversion.Decrypt(source, destination, secret.Text, progress: progress, isRecoveryKey: secret.IsRecoveryKey, sessionEnd: sessionEnd), destination);
     }
 
     /// <inheritdoc/>
@@ -65,14 +66,14 @@ public sealed class VaultConversions(PasswordParameters? parameters = null) : IV
     }
 
     /// <inheritdoc/>
-    public ConversionReport Renew(EncryptionDraft draft, VaultSecret current, string destination, IProgress<ConversionProgress>? progress = null)
+    public ConversionReport Renew(EncryptionDraft draft, VaultSecret current, string destination, IProgress<ConversionProgress>? progress = null, CancellationToken sessionEnd = default)
     {
         ArgumentNullException.ThrowIfNull(current);
         if (draft is not EncryptionPlan plan)
         {
             throw new ArgumentException("Ce renouvellement n'a pas été préparé par cette conversion.", nameof(draft));
         }
-        return Report(VaultConversion.Renew(plan, current.Text, current.IsRecoveryKey, destination, progress), destination);
+        return Report(VaultConversion.Renew(plan, current.Text, current.IsRecoveryKey, destination, progress, sessionEnd: sessionEnd), destination);
     }
 
     /// <inheritdoc/>
@@ -85,7 +86,7 @@ public sealed class VaultConversions(PasswordParameters? parameters = null) : IV
     }
 
     private static ConversionReport Report(ConversionResult result, string destination) =>
-        new(result.Succeeded, result.Message, destination, result.Files);
+        new(result.Succeeded, result.Message, destination, result.Files) { LeftBehind = result.LeftBehind };
 
     /// <summary>Les réglages d'une préparation : ceux donnés, avec un sel neuf ; à défaut, ceux que ce poste calibre.</summary>
     private PasswordParameters Parameters() =>

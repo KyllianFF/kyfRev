@@ -45,6 +45,28 @@ public enum ConversionStage
     Failed,
 }
 
+/// <summary>Ce qu'est devenue la conversion que la fin de la session Windows a arrêtée (<see cref="ConversionPageViewModel.StopForSessionEnd"/>).</summary>
+public enum SessionEndStop
+{
+    /// <summary>Aucune conversion ne tournait.</summary>
+    NothingRunning,
+
+    /// <summary>Elle s'est arrêtée entre deux fichiers et a effacé son dossier temporaire : rien n'est resté.</summary>
+    Erased,
+
+    /// <summary>Elle s'est arrêtée, mais son dossier temporaire n'a pas pu être effacé : il reste, marqué.</summary>
+    LeftBehind,
+
+    /// <summary>Elle en était à donner son nom au dossier : elle a fini.</summary>
+    Finished,
+
+    /// <summary>Elle a levé une erreur imprévue : son dossier temporaire peut rester, marqué.</summary>
+    Broke,
+
+    /// <summary>Elle n'a pas fini dans le délai : son dossier temporaire reste.</summary>
+    NotInTime,
+}
+
 /// <summary>Le mot de passe d'un futur coffre chiffré, tel que sa page le passe : rien de lui ne s'affiche ni ne se garde.</summary>
 /// <param name="password">Le mot de passe.</param>
 /// <param name="confirmation">Le mot de passe, tapé une seconde fois.</param>
@@ -110,6 +132,18 @@ public sealed partial class ConversionPageViewModel : ObservableObject
 
     /// <summary>La clé du coffre était retenue sur ce poste : la nouvelle l'est aussi.</summary>
     private bool _wasRemembered;
+
+    /// <summary>La conversion qui tourne, hors du fil de l'interface ; rien hors d'une conversion.</summary>
+    private Task<ConversionReport>? _running;
+
+    /// <summary>Ce qui arrête la conversion qui tourne quand la session Windows se termine ; rien hors d'une conversion.</summary>
+    private CancellationTokenSource? _sessionEnd;
+
+    /// <summary>
+    /// La session Windows se termine (<see cref="StopForSessionEnd"/>) : une conversion qui commencerait encore, son coffre fermé
+    /// pendant la fin de la session, s'arrête avant d'écrire quoi que ce soit.
+    /// </summary>
+    private bool _sessionEnded;
 
     /// <summary>La page d'une conversion du coffre ouvert, <paramref name="source"/>.</summary>
     /// <param name="vaults">Ouverture, fermeture et conversion des coffres.</param>
@@ -508,11 +542,11 @@ public sealed partial class ConversionPageViewModel : ObservableObject
         {
             if (IsRenewal && _current is { } current)
             {
-                await ConvertAsync(progress => _vaults.Renew(draft, current, progress)).ConfigureAwait(true);
+                await ConvertAsync((progress, sessionEnd) => _vaults.Renew(draft, current, progress, sessionEnd)).ConfigureAwait(true);
             }
             else
             {
-                await ConvertAsync(progress => _vaults.Encrypt(draft, progress)).ConfigureAwait(true);
+                await ConvertAsync((progress, sessionEnd) => _vaults.Encrypt(draft, progress, sessionEnd)).ConfigureAwait(true);
             }
         }
         finally
@@ -568,7 +602,7 @@ public sealed partial class ConversionPageViewModel : ObservableObject
             return;
         }
         var parent = Parent;
-        await ConvertAsync(progress => _vaults.Decrypt(Source, parent, given, progress)).ConfigureAwait(true);
+        await ConvertAsync((progress, sessionEnd) => _vaults.Decrypt(Source, parent, given, progress, sessionEnd)).ConfigureAwait(true);
     }
 
     /// <summary>« Annuler » : la conversion n'a pas commencé ; le coffre, resté ouvert, revient.</summary>
@@ -635,8 +669,34 @@ public sealed partial class ConversionPageViewModel : ObservableObject
         return false;
     }
 
-    /// <summary>La conversion, hors du fil de l'interface, avec sa progression ; puis ce qu'elle a fait.</summary>
-    private async Task ConvertAsync(Func<IProgress<ConversionProgress>, ConversionReport> convert)
+    /// <summary>
+    /// La session Windows se termine pour de bon (<c>WM_ENDSESSION</c>) pendant la conversion : elle s'arrête entre deux fichiers
+    /// et efface son dossier temporaire, ou finit si elle en est à lui donner son nom. Attend au plus <paramref name="patience"/>,
+    /// sur le fil de l'interface : rien de ce que fait la conversion ne l'attend, sa progression se poste. Rend ce qu'elle est
+    /// devenue, pour le journal. Aucune ne tourne : celle qui se prépare (le coffre se ferme pour elle) ne commencera plus.
+    /// </summary>
+    public SessionEndStop StopForSessionEnd(TimeSpan patience)
+    {
+        _sessionEnded = true;
+        if (_running is not { } running || _sessionEnd is not { } sessionEnd)
+        {
+            return SessionEndStop.NothingRunning;
+        }
+        sessionEnd.Cancel();
+        // Finie, réussie ou non : une conversion qui lève ne se rattrape pas ici, c'est son attente qui la fait remonter.
+        var settled = Task.WaitAny([running], patience) == 0;
+        return !settled ? SessionEndStop.NotInTime
+            : !running.IsCompletedSuccessfully ? SessionEndStop.Broke
+            : running.Result.Succeeded ? SessionEndStop.Finished
+            : running.Result.LeftBehind ? SessionEndStop.LeftBehind
+            : SessionEndStop.Erased;
+    }
+
+    /// <summary>
+    /// La conversion, hors du fil de l'interface, avec sa progression ; puis ce qu'elle a fait. La fin de la session Windows peut
+    /// l'arrêter (<see cref="StopForSessionEnd"/>).
+    /// </summary>
+    private async Task ConvertAsync(Func<IProgress<ConversionProgress>, CancellationToken, ConversionReport> convert)
     {
         Error = null;
         Stage = ConversionStage.Converting;
@@ -645,17 +705,36 @@ public sealed partial class ConversionPageViewModel : ObservableObject
         Total = 0;
         // Un compte par fichier : l'interface le montre à son rythme, pas à celui de la conversion.
         var progress = new PacedProgress<ConversionProgress>(Show);
-        var report = await RunAsync(EncryptionText.Converting, () => Outcome.Of(convert(progress))).ConfigureAwait(true);
-        progress.Flush();
-        Destination = report.Value.Succeeded ? report.Value.Destination : null;
-        if (report.Value.Succeeded)
+        using var sessionEnd = new CancellationTokenSource();
+        if (_sessionEnded)
         {
-            Result = WhatComesNext(report.Value.Message);
+            await sessionEnd.CancelAsync().ConfigureAwait(true);
+        }
+        BusyMessage = EncryptionText.Converting;
+        IsBusy = true;
+        ConversionReport report;
+        try
+        {
+            _sessionEnd = sessionEnd;
+            _running = Task.Run(() => convert(progress, sessionEnd.Token));
+            report = await _running.ConfigureAwait(true);
+        }
+        finally
+        {
+            _running = null;
+            _sessionEnd = null;
+            IsBusy = false;
+        }
+        progress.Flush();
+        Destination = report.Succeeded ? report.Destination : null;
+        if (report.Succeeded)
+        {
+            Result = WhatComesNext(report.Message);
             Stage = ConversionStage.Done;
         }
         else
         {
-            Result = report.Value.Message;
+            Result = report.Message;
             Stage = ConversionStage.Failed;
         }
     }

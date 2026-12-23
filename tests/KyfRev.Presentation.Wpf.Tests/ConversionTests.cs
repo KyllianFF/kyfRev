@@ -681,14 +681,15 @@ public sealed partial class ConversionTests
 
         public string FreeDestination(string parent, string name) => Path.Combine(parent, name);
 
-        public ConversionReport Encrypt(EncryptionDraft draft, string destination, IProgress<ConversionProgress>? progress = null)
+        public ConversionReport Encrypt(EncryptionDraft draft, string destination, IProgress<ConversionProgress>? progress = null, CancellationToken sessionEnd = default)
         {
             Volatile.Write(ref _progress, progress);
-            _released.Wait(Slow);
+            // Elle ne regarde pas la fin de la session : cet essai ne la demande pas.
+            _released.Wait(Slow, CancellationToken.None);
             return new ConversionReport(true, "Fait.", destination, 2);
         }
 
-        public ConversionReport Decrypt(string source, string destination, VaultSecret secret, IProgress<ConversionProgress>? progress = null) => throw new NotSupportedException();
+        public ConversionReport Decrypt(string source, string destination, VaultSecret secret, IProgress<ConversionProgress>? progress = null, CancellationToken sessionEnd = default) => throw new NotSupportedException();
     }
 
     /// <summary>Une vue qui cherche : l'essai compte ses arrêts et ses reprises.</summary>

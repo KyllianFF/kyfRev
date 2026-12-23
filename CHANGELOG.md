@@ -138,6 +138,24 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   perdu, et le coffre ne se verrouillait pas à cet instant, même sans rien de tapé.
 - Définitions : ouvrir « Nouvelle définition » depuis une recherche, sans rien y écrire, ne retient plus la conversion du
   coffre.
+- Arrêt de Windows : une conversion du coffre (« Chiffrer ce coffre… », « Déchiffrer vers un dossier… »,
+  « Renouveler toutes les clés… ») n'est plus coupée en plein travail par l'arrêt, le redémarrage ou la déconnexion.
+  Avant, son dossier temporaire restait à côté de la destination, en clair après un déchiffrement, et rien ne le
+  retirait, pas même le lancement suivant. La source n'a jamais été touchée.
+- Arrêt de Windows pendant une conversion : kyfRev retient Windows. Son écran liste kyfRev avec la raison
+  « Le coffre est en cours de chiffrement. », « Le coffre est en cours de déchiffrement. » ou
+  « Les clés du coffre sont en cours de renouvellement. ». La fenêtre de kyfRev revient si elle était réduite, sans
+  autre message : la page de la conversion montre où elle en est.
+- La conversion finie, réussie ou non, kyfRev ne retient plus Windows et reste ouvert sur le résultat, avec ce qui
+  reste à faire. Il ne se ferme pas de lui-même : relancez l'arrêt si vous l'aviez annulé.
+- Si vous arrêtez quand même, ou si Windows passe outre (il peut le faire seul au bout de quelques secondes), kyfRev
+  arrête la conversion entre deux fichiers et efface son dossier temporaire, dix secondes au plus. Rien n'est laissé en
+  clair, et la source n'a pas changé. Une conversion qui en est à donner son nom au dossier finit : ce dernier renommage
+  n'est jamais coupé.
+- Au-delà de ces dix secondes, le dossier temporaire reste, comme après une coupure de courant ou un plantage. La
+  conversion suivante vers la même destination le nomme et demande de le retirer à la main.
+- Fermer kyfRev : pendant une conversion, la croix garde kyfRev ouvert même quand un fichier .md ouvert d'ailleurs la
+  recouvre. Avant, elle ne regardait que la page affichée.
 
 ### Sécurité
 - Un fichier dont l'en-tête se cite lui-même fermait kyfRev d'un coup à son ouverture. La bibliothèque qui lit ces

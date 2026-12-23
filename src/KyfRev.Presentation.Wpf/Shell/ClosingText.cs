@@ -56,6 +56,18 @@ public static partial class ClosingText
     /// </summary>
     public static string SessionBlocked => Text(nameof(SessionBlocked));
 
+    /// <summary>
+    /// La raison que montre l'écran de Windows quand une conversion du coffre retient l'arrêt de la session : « Le coffre est en
+    /// cours de chiffrement. », « Le coffre est en cours de déchiffrement. » ou « Les clés du coffre sont en cours de
+    /// renouvellement. ».
+    /// </summary>
+    public static string SessionConverting(Pages.ConversionDirection direction) => Text(direction switch
+    {
+        Pages.ConversionDirection.Encrypt => "SessionEncrypting",
+        Pages.ConversionDirection.Renew => "SessionRenewing",
+        _ => "SessionDecrypting",
+    });
+
     /// <summary>Le nom tel qu'il se pose dans une phrase : isolé de ce qui l'entoure.</summary>
     internal static string Isolated(string name) => IsolateStart + name + IsolateEnd;
 

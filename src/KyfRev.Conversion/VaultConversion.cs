@@ -15,6 +15,12 @@ namespace KyfRev.Conversion;
 /// <param name="RecoveryKey">La clé de récupération d'un coffre qu'on vient de chiffrer, à montrer une seule fois.</param>
 public sealed record ConversionResult(bool Succeeded, string Message, int Files = 0, string? RecoveryKey = null)
 {
+    /// <summary>
+    /// Arrêtée par la fin de la session Windows, la conversion n'a pas pu effacer son dossier temporaire : il reste, marqué, en
+    /// clair après un déchiffrement, et le message le nomme.
+    /// </summary>
+    public bool LeftBehind { get; init; }
+
     /// <summary>Un refus : rien n'a été écrit.</summary>
     /// <param name="message">Pourquoi, à montrer tel quel.</param>
     public static ConversionResult Refused(string message) => new(false, message);
@@ -42,9 +48,9 @@ public sealed record ConversionResult(bool Succeeded, string Message, int Files 
 /// place, marqué, et la conversion suivante le nomme.
 /// </para>
 /// <para>
-/// Un chiffrement se fait d'un coup (<see cref="Encrypt(string, string, string, PasswordParameters, Action{string}, VaultStorage, IProgress{ConversionProgress})"/>),
+/// Un chiffrement se fait d'un coup (<see cref="Encrypt(string, string, string, PasswordParameters, Action{string}, VaultStorage, IProgress{ConversionProgress}, CancellationToken)"/>),
 /// ou en deux temps : <see cref="Prepare"/> tire la clé de données et la clé de récupération sans rien écrire, pour qu'on
-/// note celle-ci, puis <see cref="Encrypt(EncryptionPlan, string, IProgress{ConversionProgress}, Action{string}, VaultStorage)"/>
+/// note celle-ci, puis <see cref="Encrypt(EncryptionPlan, string, IProgress{ConversionProgress}, Action{string}, VaultStorage, CancellationToken)"/>
 /// écrit le coffre chiffré. Chaque conversion dit où elle en est : les fichiers écrits, puis les fichiers relus.
 /// </para>
 /// </remarks>
@@ -65,6 +71,19 @@ public static partial class VaultConversion
     /// <summary>Le refus d'un chiffrement préparé déjà libéré : sa clé de données est effacée.</summary>
     internal const string Abandoned = "Ce chiffrement préparé a été abandonné et sa clé effacée : préparez-le de nouveau. Rien n'a été écrit.";
 
+    /// <summary>
+    /// La conversion arrêtée par la fin de la session Windows, entre deux fichiers, son dossier temporaire effacé : rien n'a été
+    /// écrit dans <paramref name="destination"/>. kyfRev n'arrête une conversion que pour cette raison.
+    /// </summary>
+    internal static string Stopped(string destination) => $"La conversion a été arrêtée par la fin de la session Windows : rien n'a été écrit dans « {destination} ».";
+
+    /// <summary>
+    /// Le refus d'une conversion arrêtée par la fin de la session : <see cref="Stopped"/>, puis ce que <see cref="Discard"/> a dit
+    /// du dossier temporaire, s'il n'a pas pu l'effacer (<see cref="ConversionResult.LeftBehind"/>).
+    /// </summary>
+    private static ConversionResult StoppedBySessionEnd(string destination, string leftover) =>
+        new(false, Stopped(destination) + leftover) { LeftBehind = leftover.Length > 0 };
+
     /// <summary>Le plus de noms qu'essaie <see cref="FreeDestination"/> : le nom voulu, puis « (2) » à « (1000) ».</summary>
     private const int MaximumDestinations = 1000;
 
@@ -76,7 +95,7 @@ public static partial class VaultConversion
     /// <summary>
     /// Prépare le chiffrement du coffre en clair <paramref name="source"/>, sans rien écrire : la clé de données est tirée au
     /// hasard et enveloppée par le mot de passe (une dérivation) et par une clé de récupération neuve, à noter avant la
-    /// conversion (<see cref="Encrypt(EncryptionPlan, string, IProgress{ConversionProgress}, Action{string}, VaultStorage)"/>).
+    /// conversion (<see cref="Encrypt(EncryptionPlan, string, IProgress{ConversionProgress}, Action{string}, VaultStorage, CancellationToken)"/>).
     /// </summary>
     /// <param name="source">Le coffre en clair ; rien n'y est écrit.</param>
     /// <param name="password">Le mot de passe du coffre chiffré, d'au moins <see cref="MinimumPasswordLength"/> caractères.</param>
@@ -101,7 +120,8 @@ public static partial class VaultConversion
     /// <param name="beforeVerifying">Pour les essais : ce qui arrive au dossier temporaire entre l'écriture et la vérification.</param>
     /// <param name="disk">Là où la conversion écrit : le disque par défaut.</param>
     /// <param name="progress">Les fichiers écrits, puis relus ; rien : rien n'est dit.</param>
-    public static ConversionResult Encrypt(string source, string destination, string password, PasswordParameters parameters, Action<string>? beforeVerifying = null, VaultStorage? disk = null, IProgress<ConversionProgress>? progress = null)
+    /// <param name="sessionEnd">La fin de la session Windows (<see cref="Stopped"/>).</param>
+    public static ConversionResult Encrypt(string source, string destination, string password, PasswordParameters parameters, Action<string>? beforeVerifying = null, VaultStorage? disk = null, IProgress<ConversionProgress>? progress = null, CancellationToken sessionEnd = default)
     {
         ArgumentNullException.ThrowIfNull(password);
         source = Path.GetFullPath(source);
@@ -116,7 +136,7 @@ public static partial class VaultConversion
         }
         var prepared = Planned(source, password, parameters);
         using var plan = prepared.Plan;
-        return plan is null ? ConversionResult.Refused(prepared.Refusal) : Encrypt(plan, destination, progress, beforeVerifying, disk);
+        return plan is null ? ConversionResult.Refused(prepared.Refusal) : Encrypt(plan, destination, progress, beforeVerifying, disk, sessionEnd);
     }
 
     /// <summary>
@@ -129,7 +149,8 @@ public static partial class VaultConversion
     /// <param name="progress">Les fichiers écrits, puis relus ; rien : rien n'est dit.</param>
     /// <param name="beforeVerifying">Pour les essais : ce qui arrive au dossier temporaire entre l'écriture et la vérification.</param>
     /// <param name="disk">Là où la conversion écrit : le disque par défaut.</param>
-    public static ConversionResult Encrypt(EncryptionPlan plan, string destination, IProgress<ConversionProgress>? progress = null, Action<string>? beforeVerifying = null, VaultStorage? disk = null)
+    /// <param name="sessionEnd">La fin de la session Windows (<see cref="Stopped"/>).</param>
+    public static ConversionResult Encrypt(EncryptionPlan plan, string destination, IProgress<ConversionProgress>? progress = null, Action<string>? beforeVerifying = null, VaultStorage? disk = null, CancellationToken sessionEnd = default)
     {
         ArgumentNullException.ThrowIfNull(plan);
         disk ??= DiskStorage.Instance;
@@ -149,7 +170,7 @@ public static partial class VaultConversion
             {
                 return refusal;
             }
-            return Encrypted(plan, dataKey, destination, progress, beforeVerifying, disk);
+            return Encrypted(plan, dataKey, destination, progress, beforeVerifying, disk, sessionEnd);
         }
         finally
         {
@@ -168,7 +189,8 @@ public static partial class VaultConversion
     /// <param name="disk">Là où la conversion écrit : le disque par défaut.</param>
     /// <param name="progress">Les fichiers écrits, puis relus ; rien : rien n'est dit.</param>
     /// <param name="isRecoveryKey">Ce qu'est le secret, quand l'appelant le sait ; rien : sa forme le dit.</param>
-    public static ConversionResult Decrypt(string source, string destination, string secret, Action<string>? beforeVerifying = null, VaultStorage? disk = null, IProgress<ConversionProgress>? progress = null, bool? isRecoveryKey = null)
+    /// <param name="sessionEnd">La fin de la session Windows (<see cref="Stopped"/>).</param>
+    public static ConversionResult Decrypt(string source, string destination, string secret, Action<string>? beforeVerifying = null, VaultStorage? disk = null, IProgress<ConversionProgress>? progress = null, bool? isRecoveryKey = null, CancellationToken sessionEnd = default)
     {
         ArgumentNullException.ThrowIfNull(secret);
         disk ??= DiskStorage.Instance;
@@ -192,6 +214,7 @@ public static partial class VaultConversion
         {
             using var held = HoldSource(source);
             using var vault = EncryptedVault.Open(source, dataKey, DiskStorage.Instance);
+            sessionEnd.ThrowIfCancellationRequested();
             temporary = Temporary(destination, disk);
             mark = ConversionMark.Take(temporary);
             var expected = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
@@ -203,6 +226,7 @@ public static partial class VaultConversion
             var written = 0;
             foreach (var path in files)
             {
+                sessionEnd.ThrowIfCancellationRequested();
                 var content = vault.Read(path);
                 var target = VaultLayout.Absolute(temporary, path);
                 disk.CreateDirectory(Path.GetDirectoryName(target)!);
@@ -218,6 +242,7 @@ public static partial class VaultConversion
             var verified = 0;
             foreach (var (path, hash) in expected)
             {
+                sessionEnd.ThrowIfCancellationRequested();
                 if (!CryptographicOperations.FixedTimeEquals(hash, SHA256.HashData(disk.ReadAllBytes(VaultLayout.Absolute(temporary, path)))))
                 {
                     return ConversionResult.Refused($"« {path} » ne se relit pas à l'identique : rien n'a été écrit dans « {destination} »." + Discard(temporary, destination, disk, mark));
@@ -225,9 +250,15 @@ public static partial class VaultConversion
                 verified++;
                 progress?.Report(new ConversionProgress(ConversionStep.Verifying, verified, expected.Count));
             }
+            // Le dernier moment où la fin de la session arrête la conversion : le renommage, lui, n'est jamais coupé.
+            sessionEnd.ThrowIfCancellationRequested();
             mark.Remove(disk);
             disk.MoveDirectory(temporary, destination);
             return new ConversionResult(true, $"Coffre déchiffré dans « {destination} » : {expected.Count} fichiers, chacun relu et vérifié. Il est en clair : rangez-le à l'abri.", expected.Count);
+        }
+        catch (OperationCanceledException) when (sessionEnd.IsCancellationRequested)
+        {
+            return StoppedBySessionEnd(destination, Discard(temporary, destination, disk, mark));
         }
         catch (Exception exception) when (IsRefusal(exception))
         {
@@ -289,12 +320,12 @@ public static partial class VaultConversion
     /// Relit le coffre chiffré écrit dans <paramref name="temporary"/> avec la clé que son en-tête vient de rendre, puis
     /// efface cette clé, que la relecture réussisse ou non. Rend ce qui manque ou diffère.
     /// </summary>
-    internal static string? Reread(string temporary, byte[] key, SortedDictionary<string, byte[]> expected, SortedSet<string> folders, IProgress<ConversionProgress>? progress = null)
+    internal static string? Reread(string temporary, byte[] key, SortedDictionary<string, byte[]> expected, SortedSet<string> folders, IProgress<ConversionProgress>? progress = null, CancellationToken sessionEnd = default)
     {
         try
         {
             using var reopened = EncryptedVault.Open(temporary, key, DiskStorage.Instance);
-            return Mismatch(expected, folders, reopened, progress);
+            return Mismatch(expected, folders, reopened, progress, sessionEnd);
         }
         finally
         {
@@ -340,7 +371,7 @@ public static partial class VaultConversion
     /// <paramref name="destination"/>. Les contrôles sont faits ; <paramref name="dataKey"/> est la copie de la clé que la
     /// conversion efface ensuite.
     /// </summary>
-    private static ConversionResult Encrypted(EncryptionPlan plan, byte[] dataKey, string destination, IProgress<ConversionProgress>? progress, Action<string>? beforeVerifying, VaultStorage disk)
+    private static ConversionResult Encrypted(EncryptionPlan plan, byte[] dataKey, string destination, IProgress<ConversionProgress>? progress, Action<string>? beforeVerifying, VaultStorage disk, CancellationToken sessionEnd)
     {
         var source = plan.Source;
         string? temporary = null;
@@ -348,6 +379,7 @@ public static partial class VaultConversion
         try
         {
             using var held = HoldSource(plan.Source);
+            sessionEnd.ThrowIfCancellationRequested();
             temporary = Temporary(destination, disk);
             var expected = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
             var folders = new SortedSet<string>(StringComparer.Ordinal);
@@ -366,6 +398,7 @@ public static partial class VaultConversion
                 var written = 0;
                 foreach (var (file, relative) in files)
                 {
+                    sessionEnd.ThrowIfCancellationRequested();
                     var content = File.ReadAllBytes(file);
                     vault.Write(relative, content);
                     expected[relative] = SHA256.HashData(content);
@@ -376,14 +409,23 @@ public static partial class VaultConversion
             }
             beforeVerifying?.Invoke(temporary);
 
+            // Arrêtée pendant le dernier fichier, la conversion n'a pas à dériver le mot de passe pour relire.
+            sessionEnd.ThrowIfCancellationRequested();
+
             // La vérification repart de l'en-tête écrit, avec le mot de passe : une erreur d'enveloppe se verrait ici.
-            if (Reread(temporary, EncryptedVault.ReadHeader(temporary).Open(plan.Password), expected, folders, progress) is { } mismatch)
+            if (Reread(temporary, EncryptedVault.ReadHeader(temporary).Open(plan.Password), expected, folders, progress, sessionEnd) is { } mismatch)
             {
                 return ConversionResult.Refused(mismatch + Discard(temporary, destination, disk, mark));
             }
+            // Le dernier moment où la fin de la session arrête la conversion : le renommage, lui, n'est jamais coupé.
+            sessionEnd.ThrowIfCancellationRequested();
             mark.Remove(disk);
             disk.MoveDirectory(temporary, destination);
             return new ConversionResult(true, $"Coffre chiffré dans « {destination} » : {expected.Count} fichiers, chacun relu et vérifié. La source n'a pas changé.", expected.Count, plan.RecoveryKey);
+        }
+        catch (OperationCanceledException) when (sessionEnd.IsCancellationRequested)
+        {
+            return StoppedBySessionEnd(destination, Discard(temporary, destination, disk, mark));
         }
         catch (Exception exception) when (IsRefusal(exception))
         {
@@ -554,7 +596,7 @@ public static partial class VaultConversion
     }
 
     /// <summary>Ce qui manque ou diffère entre le coffre relu et la source ; chaque fichier relu fait avancer la progression.</summary>
-    private static string? Mismatch(SortedDictionary<string, byte[]> expected, SortedSet<string> folders, EncryptedVault reopened, IProgress<ConversionProgress>? progress)
+    private static string? Mismatch(SortedDictionary<string, byte[]> expected, SortedSet<string> folders, EncryptedVault reopened, IProgress<ConversionProgress>? progress, CancellationToken sessionEnd)
     {
         if (!expected.Keys.SequenceEqual(reopened.Files, StringComparer.Ordinal) || !folders.SetEquals(reopened.Folders))
         {
@@ -563,6 +605,7 @@ public static partial class VaultConversion
         var verified = 0;
         foreach (var (path, hash) in expected)
         {
+            sessionEnd.ThrowIfCancellationRequested();
             if (!CryptographicOperations.FixedTimeEquals(hash, SHA256.HashData(reopened.Read(path))))
             {
                 return $"« {path} » ne se relit pas à l'identique : rien n'a été écrit.";

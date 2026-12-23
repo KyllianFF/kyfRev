@@ -16,7 +16,7 @@ namespace KyfRev.Presentation.Wpf.Tests;
 /// attendre. La raison posée est la vraie, relue par <c>ShutdownBlockReasonQuery</c>. Rien n'arrête ni ne déconnecte la session.
 /// </summary>
 [TestClass]
-public sealed class SessionEndTests
+public sealed partial class SessionEndTests
 {
     private const string Ospf = "Routage OSPF";
     private const string Reason = "Un texte n'est pas enregistré.";
