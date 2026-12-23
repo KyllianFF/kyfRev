@@ -13,21 +13,48 @@ namespace KyfRev.Infrastructure.Vault.Json;
 /// </summary>
 internal static partial class Fields
 {
-    private static readonly JsonDocumentOptions DocumentOptions = new() { AllowTrailingCommas = false, CommentHandling = JsonCommentHandling.Disallow };
+    private static readonly JsonDocumentOptions DocumentOptions = new() { AllowTrailingCommas = false, CommentHandling = JsonCommentHandling.Disallow, AllowDuplicateProperties = false };
 
-    /// <summary>Analyse un fichier JSON dont la racine doit être un objet.</summary>
+    /// <summary>
+    /// Analyse un fichier JSON dont la racine doit être un objet. Un nom écrit deux fois dans un objet, ou un texte qui n'en est pas
+    /// un (la moitié d'un caractère : <c>\ud800</c> seul), le rend illisible ici : .NET ne le dirait sinon qu'en lisant le champ, par
+    /// une erreur que personne n'attend, et le coffre ne s'ouvrirait plus.
+    /// </summary>
     public static JsonObject ParseObject(ReadOnlySpan<byte> utf8)
     {
         JsonNode? root;
         try
         {
+            CheckTexts(utf8);
             root = JsonNode.Parse(utf8, documentOptions: DocumentOptions);
         }
-        catch (JsonException exception)
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException)
         {
             throw new VaultFormatException($"JSON invalide : {exception.Message}", exception);
         }
         return root as JsonObject ?? throw new VaultFormatException("la racine doit être un objet JSON");
+    }
+
+    /// <summary>Chaque nom et chaque texte se lit ; seuls ceux qui portent un échappement peuvent cacher la moitié d'un caractère.</summary>
+    /// <exception cref="InvalidOperationException">L'un d'eux n'est pas un texte.</exception>
+    private static void CheckTexts(ReadOnlySpan<byte> utf8)
+    {
+        if (!System.Text.Unicode.Utf8.IsValid(utf8))
+        {
+            throw new VaultFormatException("fichier non encodé en UTF-8");
+        }
+        if (utf8.IndexOf("\\u"u8) < 0)
+        {
+            return;
+        }
+        var reader = new Utf8JsonReader(utf8);
+        while (reader.Read())
+        {
+            if (reader.TokenType is JsonTokenType.String or JsonTokenType.PropertyName && reader.ValueIsEscaped)
+            {
+                _ = reader.GetString();
+            }
+        }
     }
 
     public static bool Has(JsonObject obj, string key) => obj.ContainsKey(key);

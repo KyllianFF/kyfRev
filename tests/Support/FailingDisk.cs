@@ -4,7 +4,7 @@ using KyfRev.Infrastructure.Vault.Files;
 namespace KyfRev.Tests.Support;
 
 /// <summary>
-/// Le disque, qui échoue à la demande : l'écriture numéro <see cref="FailAt"/> lève une <see cref="IOException"/>, et avec
+/// Le disque, qui échoue à la demande : l'écriture numéro <see cref="FailAt"/> lève une <see cref="System.IO.IOException"/>, et avec
 /// <see cref="Cut"/> toutes les suivantes aussi, comme après une coupure. Chaque appel qui peut écrire compte pour une
 /// écriture : création, remplacement, dossier, déplacement, effacement. Les lectures passent toujours, sauf le parcours
 /// du coffre quand <see cref="WalkFails"/> le demande.
@@ -32,7 +32,7 @@ internal sealed class FailingDisk : VaultStorage
     /// <summary>Ce qui arrive juste avant la création d'un dossier : un autre programme qui prend le même nom, par exemple.</summary>
     public Action<string>? BeforeCreatingDirectory { get; set; }
 
-    /// <summary>Vrai : parcourir le coffre lève une <see cref="IOException"/>, comme un disque débranché.</summary>
+    /// <summary>Vrai : parcourir le coffre lève une <see cref="System.IO.IOException"/>, comme un disque débranché.</summary>
     public bool WalkFails { get; set; }
 
     /// <summary>L'erreur que lève la lecture d'un chemin réel (un disque qui ne répond plus, un chemin refusé) ; rien : elle passe.</summary>
@@ -64,6 +64,8 @@ internal sealed class FailingDisk : VaultStorage
         _disk.Replace(path, content);
     }
 
+    public override bool IsFree(string path) => _disk.IsFree(path);
+
     public override void CreateDirectory(string path)
     {
         BeforeCreatingDirectory?.Invoke(path);
@@ -94,7 +96,7 @@ internal sealed class FailingDisk : VaultStorage
     public override IReadOnlyList<string> Files(string folder, string pattern) => _disk.Files(folder, pattern);
 
     public override IReadOnlyList<StorageEntry> AllEntries(string folder) =>
-        WalkFails ? throw new IOException($"Disque débranché : « {folder} ».") : _disk.AllEntries(folder);
+        WalkFails ? throw new System.IO.IOException($"Disque débranché : « {folder} ».") : _disk.AllEntries(folder);
 
     /// <summary>Ce qui arrive juste après la lecture d'un chemin réel, avant qu'il soit rendu : un autre programme qui le change.</summary>
     public Action<string>? AfterRealPath { get; set; }
@@ -125,7 +127,7 @@ internal sealed class FailingDisk : VaultStorage
         if (FailAt is { } failAt && (Writes == failAt || (Cut && Writes > failAt)))
         {
             Failures++;
-            throw new IOException($"Coupure simulée à l'écriture {Writes} : « {path} ».");
+            throw new System.IO.IOException($"Coupure simulée à l'écriture {Writes} : « {path} ».");
         }
     }
 }

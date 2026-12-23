@@ -8,6 +8,45 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 ## [Non publié]
 
 ### Ajouté
+- Le texte d'une fiche qui n'a pas pu être enregistré n'est plus perdu quand kyfRev se ferme ou s'arrête d'un coup. Il est
+  gardé à part, dans le coffre (chiffré si le coffre l'est), et revient à la prochaine ouverture.
+- Fermer kyfRev sur une fiche encore tenue après cinq secondes, ou modifiée ailleurs, ne demande donc plus rien. La
+  fenêtre ne paraît que si le texte ne peut pas non plus être gardé à part puis rendu : disque plein, coffre introuvable,
+  fiche disparue.
+- À l'ouverture du coffre, si la fiche n'a pas changé, son texte y est enregistré et un avis le dit ; l'ancien va dans
+  l'historique.
+- Si la fiche a changé entre-temps, un avis et une ligne d'Aujourd'hui le disent. « Ouvrir la fiche » vous mène aux deux
+  versions, avec la date de votre texte ; celle que vous ne gardez pas va dans l'historique.
+- « Fermer sans enregistrer » et « Continuer sans enregistrer » mettent ce texte dans l'historique de la fiche, si le
+  coffre peut l'y mettre : il ne revient pas de lui-même.
+- Quitter une fiche ne perd plus rien sans le dire. Jusqu'à présent, la nouvelle vue paraissait tout de suite, et un
+  enregistrement qui échouait emportait le texte avec la page.
+- Quitter une fiche, en Lire, en Réviser ou en Écrire (le menu, les onglets, Ctrl+1 à 9, la recherche, un lien, « Retour »,
+  « Suivant » en séance, un fichier .md reçu) : kyfRev l'enregistre d'abord. S'il n'y a rien à enregistrer, ou si c'est
+  enregistré aussitôt, la vue change sans rien montrer. Il en va de même pour un fichier ouvert d'ailleurs.
+- Si l'enregistrement prend plus d'une demi-seconde, la pastille « Enregistrement avant de quitter la fiche… » paraît et
+  la saisie s'arrête. Ensuite, comme à la fermeture : une fiche tenue est réessayée cinq secondes, puis une fenêtre dit
+  pourquoi, et nomme la vue qui s'ouvrira (« … et ouvrira « Carnet » dès que ce sera fait. »). Dès que c'est enregistré,
+  la vue s'ouvre seule.
+- Dans cette fenêtre, « Revenir à la fiche » garde la fiche, et le menu revient sur elle. « Continuer sans enregistrer »
+  (ou « Continuer quand même », « Continuer sans la garder », « Continuer sans ma version », « Continuer ») laisse ce
+  texte et ouvre la vue demandée.
+- Une autre demande pendant l'attente change la vue qui s'ouvrira : la dernière l'emporte. Fermer kyfRev pendant
+  l'attente prend sa place, avec les textes de la fermeture.
+- Les définitions, les schémas et les citations se quittent toujours sans attendre : ils gardent leur brouillon, que la
+  fermeture et le verrouillage rattrapent.
+- Citations : un formulaire modifié s'enregistre quand vous fermez kyfRev ou que le coffre se verrouille. Avant, il
+  disparaissait en silence. Sans son texte, « Cette citation n'est pas finie » vous le dit à la fermeture ; au
+  verrouillage, il est abandonné.
+- Verrouillage : une fiche tenue par un autre programme, ou un coffre occupé, est réessayé cinq secondes, sous la pastille
+  « Enregistrement avant de verrouiller… ». Ensuite, un avis dit que le coffre n'est pas encore verrouillé ; kyfRev réessaie
+  toutes les deux secondes et le verrouille dès que c'est enregistré. Une frappe ou un clic dans kyfRev l'annule.
+- Verrouiller pendant que kyfRev quitte une fiche n'est plus sans effet : vous restez sur la fiche, puis le coffre se
+  verrouille.
+- Changer de coffre depuis les Paramètres enregistre d'abord ce qui attend, dans toutes les vues, ou dit pourquoi ce n'est
+  pas possible. « Revenir » garde le coffre actuel.
+- Mettre à la corbeille la fiche ouverte la quitte d'abord : son texte s'enregistre, ou la fenêtre le dit, et « Revenir »
+  la garde hors de la corbeille.
 - Fermer kyfRev ne perd plus rien sans le dire. Jusqu'à présent, il se fermait même quand l'enregistrement avait échoué.
 - Fermer kyfRev : à la croix, avec Alt+F4, par « Quitter » de l'icône de la barre d'état ou par « Redémarrer maintenant »
   d'une mise à jour, kyfRev enregistre d'abord ce qui s'écrit : la fiche, un fichier ouvert d'ailleurs, un schéma, une
@@ -15,13 +54,13 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 - Fermer kyfRev : si l'enregistrement prend plus d'une demi-seconde, la pastille « Enregistrement avant de fermer… »
   paraît et la saisie s'arrête. Une fiche tenue par un autre programme (la synchronisation, l'antivirus) est réessayée
   cinq secondes au plus.
-- Fermer kyfRev : au-delà de ces cinq secondes, ou pour toute autre raison, une fenêtre dit ce qui n'est pas enregistré
-  et pourquoi. Si la fiche est tenue, le disque plein ou le coffre introuvable, kyfRev réessaie toutes les deux secondes
+- Fermer kyfRev : au-delà de ces cinq secondes, ou pour toute autre raison, une fenêtre dit ce qui n'est ni enregistré ni
+  gardé à part, et pourquoi. Si la fiche est tenue, le disque plein ou le coffre introuvable, kyfRev réessaie toutes les deux secondes
   et se ferme dès que c'est enregistré.
 - Dans cette fenêtre, « Revenir à la fiche » (ou au schéma, au fichier, à la définition, au commentaire), Entrée ou Échap
   garde kyfRev ouvert et vous ramène à ce qui attend, même depuis une autre vue. « Fermer sans enregistrer » laisse ce
   texte et passe au suivant, s'il en reste, puis ferme.
-- Fiche modifiée hors de kyfRev : « Fermer » met d'abord votre version dans son historique. Si c'est impossible, kyfRev
+- Fiche modifiée hors de kyfRev, si votre version n'a pas pu être gardée à part : « Fermer » la met dans l'historique. Si c'est impossible, kyfRev
   reste ouvert et le dit.
 - Plusieurs textes en attente : ce que la page affichée n'a pas pu enregistrer vient en premier, puis ce qui demande un
   choix, puis ce qui attend. Tant que la page affichée a un texte en attente, revenir vous y laisse.
@@ -43,8 +82,8 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   mise à jour s'installera à la prochaine fermeture. Si c'est le verrouillage du coffre qui arrête la fermeture, aucun
   avis : elle s'installera de même.
 - Arrêt de Windows : à l'arrêt, au redémarrage ou à la déconnexion, kyfRev enregistre d'abord ce qui s'écrit, trois
-  secondes au plus. Si tout est enregistré, Windows continue.
-- Arrêt de Windows, texte non enregistré : kyfRev retient Windows. Son écran dit « Un texte n'est pas enregistré. », sans
+  secondes au plus. Si tout est enregistré, ou gardé à part, Windows continue.
+- Arrêt de Windows, texte ni enregistré ni gardé à part : kyfRev retient Windows. Son écran dit « Un texte n'est pas enregistré. », sans
   titre de fiche, et la fenêtre de kyfRev revient avec le message habituel, même cachée dans la barre d'état.
 - Si le texte s'enregistre entre-temps, kyfRev se ferme ; de même avec « Fermer sans enregistrer ». Le bouton de retour
   le garde ouvert, et il ne retient plus Windows.
@@ -68,9 +107,13 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   confirme. Votre coffre n'est pas touché.
 - Si un fichier ne s'efface pas, la fenêtre reste ouverte, le nomme et dit pourquoi ; « Réessayer » recommence. Ce qui
   reste est encore signalé au lancement suivant.
-- kyfRev ne retire que le dossier qu'il a noté, à l'endroit exact où la conversion l'a créé, et n'efface jamais rien
-  au-dehors, même à travers un lien. Un dossier qui a changé depuis n'est jamais vidé : une pastille le dit, et c'est à
-  vous de le retirer. Un dossier ouvert comme coffre dans kyfRev n'est pas vidé non plus.
+- kyfRev ne retire que le dossier qu'il a noté, à l'endroit exact où la conversion l'a créé, et n'efface rien
+  au-dehors : un lien posé dedans, ou à la place d'un de ses dossiers pendant le retrait, est retiré comme lien, sans
+  toucher à ce vers quoi il mène. Un dossier qui a changé depuis, sur un lien par exemple, n'est jamais vidé : une
+  pastille le dit, et c'est à vous de le retirer. Un dossier ouvert comme coffre dans kyfRev n'est pas vidé non plus.
+- Un autre dossier renommé comme lui n'est ni signalé ni effacé : kyfRev reconnaît le sien à l'identifiant que Windows lui
+  a donné à sa création (les clés en FAT32 ou exFAT n'en donnent pas). Au-delà de 512 dossiers les uns dans les autres,
+  « Retirer » s'arrête et nomme le premier.
 - La page de la conversion : si son dossier temporaire reste, son message ajoute « kyfRev le signalera au prochain
   lancement. ». Son texte d'aide ne dit plus de le retirer à la main.
 - kyfRev note le dossier dès sa création, parmi les réglages de cet ordinateur : jamais dans le coffre, ni dans l'export
@@ -81,6 +124,12 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 - Les conversions de l'outil `kyfrev-coffre` ne sont pas notées : un dossier qu'il laisse n'est pas signalé.
 
 ### Corrigé
+- Écrire : si l'éditeur ne répond pas quand vous demandez le Markdown, ou s'il s'arrête, un message le dit, et dit si vos
+  derniers mots peuvent manquer. Avant, rien ne s'affichait dans le premier cas, et « Rien n'est perdu » dans le second.
+- Imprimer (Ctrl+P) ne s'ouvre plus sur une version sans vos derniers mots quand l'enregistrement échoue : le message
+  au-dessus du texte dit pourquoi.
+- « Ajouter au coffre… » d'un fichier qui ne peut pas être enregistré dit pourquoi, au lieu de ne rien faire.
+- La fenêtre s'agrandit et se zoome vraiment pendant que kyfRev enregistre avant de fermer ou de changer de vue.
 - Écrire : un enregistrement qui avait échoué, parce que la synchronisation ou l'antivirus tenait la fiche, est retenté
   quand vous revenez à la lecture, imprimez ou verrouillez le coffre. Avant, « Lire » ne répondait plus et le coffre
   refusait de se verrouiller tant que vous n'aviez pas cliqué sur « Réessayer » ou retouché le texte.
@@ -137,10 +186,24 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   conversion suivante vers la même destination le nomme et demande de le retirer à la main.
 - Fermer kyfRev : pendant une conversion, la croix garde kyfRev ouvert même quand un fichier .md ouvert d'ailleurs la
   recouvre. Avant, elle ne regardait que la page affichée.
-- Une conversion refusée ou arrêtée efface son dossier temporaire sans jamais suivre un lien. Avant, si quelqu'un d'autre
-  pouvait écrire à côté de la destination et remplaçait l'un de ses dossiers par un lien au mauvais moment, le nettoyage
-  pouvait effacer des fichiers ailleurs. Si un lien a pris la place du dossier lui-même, rien n'y est effacé, et le
-  message le dit.
+- Une conversion refusée ou arrêtée efface son dossier temporaire sans suivre les liens. Avant, si quelqu'un d'autre
+  pouvait écrire à côté de la destination et y mettait un lien au mauvais moment, le nettoyage pouvait effacer des fichiers
+  ailleurs. Si un lien ou un autre dossier a pris la place du dossier temporaire, kyfRev n'y efface rien et le dit. Un
+  fichier tenu par un autre programme n'empêche plus d'effacer les autres.
+
+### Sécurité
+- Un fichier dont l'en-tête se cite lui-même fermait kyfRev d'un coup à son ouverture. La bibliothèque qui lit ces
+  en-têtes, YamlDotNet, passe en 18.1.2 ([GHSA-r5w3-c3gf-w53h](https://github.com/advisories/GHSA-r5w3-c3gf-w53h)).
+
+### Sécurité
+- Journal de diagnostic (`kyfRev.log`) : il ne nomme plus le coffre. Le chiffrement, le déchiffrement, le renouvellement
+  des clés, le verrouillage et la sauvegarde du jour y écrivaient le chemin du coffre, avec son nom : seul le dossier de
+  votre profil Windows était masqué. Une conversion y note maintenant son sens, son issue et le nombre de fichiers.
+- Journal de diagnostic : l'échec de la sauvegarde du jour, de la rotation des sauvegardes ou de la préparation de la
+  journée s'y note par sa cause, sa nature et le code de Windows. Son message, qui citait souvent un chemin, n'y est plus.
+- Journal de diagnostic : un arrêt inattendu y garde l'erreur entière, mais le nom du coffre devient `<coffre>` dans les
+  chemins qu'elle cite, avec ses voisins (« … chiffré », « … (en clair) »). Cela vaut pour le coffre ouvert, ceux ouverts
+  plus tôt et celui à rouvrir au démarrage, ainsi que pour tout dossier qui contient un dossier d'un coffre.
 
 ## [1.1.0-beta.7] - 2026-12-16
 

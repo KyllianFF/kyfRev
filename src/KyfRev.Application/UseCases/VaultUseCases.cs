@@ -1,3 +1,4 @@
+using System.Globalization;
 using KyfRev.Application.Model;
 using KyfRev.Application.Ports;
 using Microsoft.Extensions.Logging;
@@ -238,7 +239,7 @@ public sealed partial class VaultUseCases(
             {
                 if (!(remember ? keys.Remember(root, key) : keys.Forget(root)))
                 {
-                    LogKeyNotRemembered(logger, root, remember);
+                    LogKeyNotRemembered(logger, remember);
                 }
             }
             return state;
@@ -394,7 +395,7 @@ public sealed partial class VaultUseCases(
             }
             if (!locations.Remember(vault.Root))
             {
-                LogVaultNotRemembered(logger, vault.Root);
+                LogVaultNotRemembered(logger);
             }
         }
         catch
@@ -440,10 +441,10 @@ public sealed partial class VaultUseCases(
             _readOnly = false;
             host.Close();
         }
-        LogVaultLocked(logger, root);
+        LogVaultLocked(logger);
         if (!keys.StayLocked(root))
         {
-            LogLockNotKept(logger, root);
+            LogLockNotKept(logger);
         }
         return LockedState(root, null);
     }
@@ -475,7 +476,7 @@ public sealed partial class VaultUseCases(
         }
         catch (OperationException exception)
         {
-            LogDayNotPrepared(logger, exception.Message);
+            LogDayNotPrepared(logger, exception.Cause, NatureOf(exception));
         }
     }
 
@@ -490,7 +491,7 @@ public sealed partial class VaultUseCases(
         }
         catch (OperationException exception)
         {
-            LogBackupFolderUnreadable(logger, exception.Message);
+            LogBackupFolderUnreadable(logger, exception.Cause, NatureOf(exception));
             return;
         }
         if (!needed)
@@ -500,11 +501,11 @@ public sealed partial class VaultUseCases(
         try
         {
             var backup = vault.Backup(folder, present.Local);
-            LogBackupDone(logger, backup.Path);
+            LogBackupDone(logger, backup.FileCount);
         }
         catch (OperationException exception)
         {
-            LogBackupFailed(logger, exception.Message);
+            LogBackupFailed(logger, exception.Cause, NatureOf(exception));
             return;
         }
         if (!vault.Preferences.BackupRotation)
@@ -518,42 +519,52 @@ public sealed partial class VaultUseCases(
         }
         catch (OperationException exception)
         {
-            LogRotationFailed(logger, exception.Message);
+            LogRotationFailed(logger, exception.Cause, NatureOf(exception));
         }
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Journée du {Day:yyyy-MM-dd} préparée : {Reminders} rappel(s) tiré(s), déjà préparée : {Already}.")]
     private static partial void LogDayPrepared(ILogger logger, DateOnly day, int reminders, bool already);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Coffre {Root} ouvert mais pas retenu : il ne sera pas rouvert au prochain démarrage.")]
-    private static partial void LogVaultNotRemembered(ILogger logger, string root);
+    /// <summary>
+    /// Ce que le journal garde d'un refus, avec sa cause : sa nature, et l'erreur d'origine avec son code. Jamais son
+    /// message, qui cite souvent un chemin, donc le nom du coffre, ou le titre d'une fiche.
+    /// </summary>
+    internal static string NatureOf(OperationException exception) =>
+        exception.InnerException is { } origin
+            ? string.Create(CultureInfo.InvariantCulture, $"{exception.Nature}, {origin.GetType().Name} 0x{origin.HResult:X8}")
+            : exception.Nature;
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Coffre chiffré {Root} verrouillé.")]
-    private static partial void LogVaultLocked(ILogger logger, string root);
+    // Le journal ne garde ni le nom du coffre, ni un chemin, ni le message d'un refus : ce qui aide au diagnostic seulement.
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Coffre ouvert mais pas retenu : il ne sera pas rouvert au prochain démarrage.")]
+    private static partial void LogVaultNotRemembered(ILogger logger);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Coffre {Root} verrouillé, mais ce poste n'a pas pu le noter : sa clé retenue le rouvrirait au prochain démarrage.")]
-    private static partial void LogLockNotKept(ILogger logger, string root);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Coffre chiffré verrouillé.")]
+    private static partial void LogVaultLocked(ILogger logger);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Coffre chiffré {Root} ouvert, mais sa clé n'a pas pu être retenue ou oubliée sur ce poste (retenir : {Remember}).")]
-    private static partial void LogKeyNotRemembered(ILogger logger, string root, bool remember);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Coffre verrouillé, mais ce poste n'a pas pu le noter : sa clé retenue le rouvrirait au prochain démarrage.")]
+    private static partial void LogLockNotKept(ILogger logger);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Préparation de la journée impossible : {Reason}")]
-    private static partial void LogDayNotPrepared(ILogger logger, string reason);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Coffre chiffré ouvert, mais sa clé n'a pas pu être retenue ou oubliée sur ce poste (retenir : {Remember}).")]
+    private static partial void LogKeyNotRemembered(ILogger logger, bool remember);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Dossier des sauvegardes illisible : {Reason}")]
-    private static partial void LogBackupFolderUnreadable(ILogger logger, string reason);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Préparation de la journée impossible : {Cause} ({Nature}).")]
+    private static partial void LogDayNotPrepared(ILogger logger, RefusalCause cause, string nature);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Sauvegarde du jour : {Path}")]
-    private static partial void LogBackupDone(ILogger logger, string path);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Dossier des sauvegardes illisible : {Cause} ({Nature}).")]
+    private static partial void LogBackupFolderUnreadable(ILogger logger, RefusalCause cause, string nature);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Sauvegarde impossible : {Reason}")]
-    private static partial void LogBackupFailed(ILogger logger, string reason);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Sauvegarde du jour faite : {Files} fichier(s).")]
+    private static partial void LogBackupDone(ILogger logger, int files);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Sauvegarde impossible : {Cause} ({Nature}).")]
+    private static partial void LogBackupFailed(ILogger logger, RefusalCause cause, string nature);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Rotation des sauvegardes : {Count} copie(s) retirée(s).")]
     private static partial void LogRotationDone(ILogger logger, int count);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Rotation impossible : {Reason}")]
-    private static partial void LogRotationFailed(ILogger logger, string reason);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Rotation impossible : {Cause} ({Nature}).")]
+    private static partial void LogRotationFailed(ILogger logger, RefusalCause cause, string nature);
 }
 
 /// <summary>Une ouverture en cours, comptée jusqu'à sa libération.</summary>

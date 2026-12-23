@@ -600,16 +600,13 @@ public sealed partial class ConversionTests
         foreach (var cut in new[] { false, true })
         {
             var disk = new FailingDisk { FailAt = failAt, Cut = cut };
-            ConversionResult result;
-            VaultConversion.BeforeDiscarding.Value = cut ? _ => throw new IOException("Coupure simulée : rien ne s'efface.") : null;
-            try
+            var result = Hooked(_ =>
             {
-                result = convert(disk);
-            }
-            finally
-            {
-                VaultConversion.BeforeDiscarding.Value = null;
-            }
+                if (cut && disk.Failures > 0)
+                {
+                    throw new IOException("Coupure simulée : rien ne s'efface.");
+                }
+            }, () => convert(disk));
             var what = $"écriture {failAt}{(cut ? ", coupée net" : string.Empty)}";
             Assert.IsFalse(result.Succeeded, what);
             Assert.IsGreaterThan(0, disk.Failures, what);

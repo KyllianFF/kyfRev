@@ -12,13 +12,17 @@ namespace KyfRev.Presentation.Wpf.Shell;
 /// <item>Chaque vue qui écrit finit ce qu'elle a en cours (<see cref="ILeaving"/>) : la page affichée, puis celles qui gardent un
 /// brouillon hors de l'écran. Tout est enregistré : la fenêtre se ferme, sans rien montrer.</item>
 /// <item>Au bout d'une demi-seconde, la pastille « Enregistrement avant de fermer… » paraît, la saisie s'arrête
-/// (<see cref="ShellViewModel.IsClosing"/>).</item>
+/// (<see cref="ShellViewModel.IsLeaving"/>).</item>
 /// <item>Tant que tout ce qui reste est tenu par un autre programme, kyfRev réessaie, cinq secondes au plus ; toute autre cause
 /// donne le message tout de suite. Un seul essai à la fois : le message vient à cinq secondes même si l'essai dure, et nomme alors
 /// tout ce que disent les vues, celles que l'essai n'a pas encore vues comprises.</item>
 /// <item>Le message présente d'abord ce qui reste sur la page affichée, puis ce qui demande un choix, un à la fois, puis ce qui
 /// attend. Message ouvert : un essai toutes les deux secondes pour ce qui peut passer seul (fichier tenu, disque plein, coffre
 /// introuvable, coffre occupé) ; kyfRev se ferme dès que tout est enregistré. Pour le reste, il attend le choix.</item>
+/// <item>Le texte d'une fiche gardé à part dans le coffre (<see cref="Unsaved.IsKept"/>) ne demande rien : il revient au lancement
+/// suivant. kyfRev insiste encore ses cinq secondes sur une fiche tenue, puis se ferme sans message ; deux versions ne se règlent
+/// pas en attendant, il se ferme tout de suite. Le message ne nomme que le reste. Un départ, lui, demande toujours : la fiche quittée
+/// ne reviendrait pas d'elle-même.</item>
 /// <item>« Revenir » (Entrée, Échap) garde kyfRev ouvert et ramène à l'élément, même depuis une autre vue. « Fermer » laisse ce que
 /// le message nomme : une fiche modifiée ailleurs met d'abord le texte d'ici dans son historique, et si c'est impossible, kyfRev
 /// reste ouvert et le dit ; puis vient l'élément suivant. Une vue dont on a tout laissé n'est plus attendue. Le message venu à
@@ -29,11 +33,11 @@ namespace KyfRev.Presentation.Wpf.Shell;
 /// s'ouvre, sans aucun nom. Quand Windows ferme la session, c'est la même fermeture, bornée à trois secondes
 /// (<see cref="SaveBeforeSessionEnds"/>) : rien ne s'ouvre et la fenêtre ne se ferme pas d'elle-même tant que Windows attend la
 /// réponse ; retenu, le message s'ouvre ensuite (<see cref="ShowRefused"/>).
-/// Jusqu'au lot 3, rien n'est gardé à part : kyfRev reste ouvert à chaque échec, et le dit. Ni le nom ni la raison de ce qui
+/// Ce qui n'a pas pu être gardé à part garde kyfRev ouvert, et il le dit. Ni le nom ni la raison de ce qui
 /// reste ne vont au journal. Une erreur imprévue, d'une vue ou de la fermeture elle-même, va au journal (sa nature et l'endroit du
 /// code) et devient un refus sans nom : le message et « Fermer » restent toujours là.
 /// </summary>
-public sealed partial class ClosingFlow : ObservableObject
+public sealed partial class LeavingFlow : ObservableObject
 {
     /// <summary>Après ce temps d'essais, la pastille paraît et la saisie s'arrête.</summary>
     public static readonly TimeSpan PillDelay = TimeSpan.FromSeconds(0.5);
@@ -152,7 +156,7 @@ public sealed partial class ClosingFlow : ObservableObject
     /// <param name="drafts">Les vues, hors de la page affichée, qui peuvent garder un brouillon à enregistrer ; rien : aucune.</param>
     /// <param name="time">L'horloge des délais ; rien : celle du système.</param>
     /// <param name="vaultBusy">Une opération tient le coffre (<c>VaultHost.IsBusy</c>) ; rien : jamais.</param>
-    public ClosingFlow(ShellViewModel shell, Func<IEnumerable<ILeaving>>? drafts = null, TimeProvider? time = null, Func<bool>? vaultBusy = null)
+    public LeavingFlow(ShellViewModel shell, Func<IEnumerable<ILeaving>>? drafts = null, TimeProvider? time = null, Func<bool>? vaultBusy = null)
     {
         ArgumentNullException.ThrowIfNull(shell);
         _shell = shell;
@@ -178,7 +182,7 @@ public sealed partial class ClosingFlow : ObservableObject
     public bool EndedByLock { get; private set; }
 
     /// <summary>La pastille « Enregistrement avant de fermer… » : la saisie est arrêtée, et aucun message n'est ouvert.</summary>
-    public bool IsWaiting => IsBusy && _shell.IsClosing && !IsDialogOpen;
+    public bool IsWaiting => (IsBusy || _coversLock) && _shell.IsLeaving && !IsDialogOpen;
 
     /// <summary>Le message est ouvert.</summary>
     [ObservableProperty]
@@ -236,6 +240,12 @@ public sealed partial class ClosingFlow : ObservableObject
     /// </summary>
     public Func<Task<bool>?>? Locking { get; init; }
 
+    /// <summary>
+    /// L'essai d'un verrouillage resté à faire, ou annulé, s'il dure encore (<c>VaultLocking.Retry</c>) : un départ n'est pas refusé
+    /// pour lui, et son premier essai passe après ; rien : aucun.
+    /// </summary>
+    public Func<Task?>? LockRetry { get; init; }
+
     /// <summary>kyfRev reste ouvert : on est revenu. La croix cache de nouveau kyfRev dans la barre d'état, si c'est le réglage.</summary>
     public event EventHandler? Kept;
 
@@ -245,32 +255,33 @@ public sealed partial class ClosingFlow : ObservableObject
     /// <summary>
     /// La fenêtre va se fermer : chaque vue finit ce qu'elle a en cours. Vrai si tout est déjà enregistré : la fenêtre se ferme
     /// tout de suite. Faux sinon, la fermeture annulée : la suite se déroule d'elle-même, et ferme la fenêtre par
-    /// <see cref="CloseWindow"/>, ou la garde ouverte. Faux aussi, sans rien faire, pendant une fermeture déjà en cours.
+    /// <see cref="CloseWindow"/>, ou la garde ouverte. Faux aussi, sans rien faire, pendant une fermeture déjà en cours. Pendant un
+    /// départ, la fermeture prend sa place : la destination est oubliée, l'essai en cours se poursuit dans le nouveau tour, les vues
+    /// à brouillon s'y ajoutent, et les textes redeviennent ceux de la fermeture.
     /// </summary>
     public bool Request()
     {
-        if (IsBusy)
+        if (IsBusy && !IsDeparting)
         {
             return false;
+        }
+        if (IsDeparting)
+        {
+            // Le message du départ se referme : celui de la fermeture le remplacera s'il le faut. Le voile reste.
+            IsDialogOpen = false;
+            EndDeparture();
+            // La destination est oubliée : le menu revient sur la vue affichée, où « Revenir » laissera.
+            _shell.KeepSelection();
         }
         var run = ++_run;
         MayClose = false;
         IsBusy = true;
         EndedByLock = false;
         _ended = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _accepted.Clear();
-        _settingAside.Clear();
-        _told.Clear();
-        _released.Clear();
-        _visited.Clear();
-        _lockShown = false;
-        _lockWait = null;
-        AnswersWindows = false;
-        _letting = null;
-        _last = [];
-        _lastIsWhole = false;
-        _shown = null;
-        _shownGroup = [];
+        Reset();
+        // La pastille d'un verrouillage devient celle de la fermeture, qui attend sa fin.
+        _coversLock = false;
+        WaitingText = ClosingText.Waiting;
         if (Locking?.Invoke() is { IsCompleted: false } locking)
         {
             _ = GuardAsync(run, AfterLockAsync(run, locking));
@@ -327,7 +338,7 @@ public sealed partial class ClosingFlow : ObservableObject
         if (IsBusy)
         {
             _run++;
-            EndedByLock = byLock;
+            EndedByLock = byLock && !IsDeparting;
             Keep();
             _deferred.Clear();
         }
@@ -399,131 +410,13 @@ public sealed partial class ClosingFlow : ObservableObject
     public bool Defer(Action action)
     {
         ArgumentNullException.ThrowIfNull(action);
-        if (!IsBusy)
+        // Pendant un départ, il devient la destination (K1) : la dernière demande l'emporte.
+        if (!IsBusy || IsDeparting)
         {
             return false;
         }
         _deferred.Add(action);
         return true;
-    }
-
-    /// <summary>
-    /// Windows demande s'il peut fermer la session : la fermeture commence, ou continue, sans rien attendre. Vrai si rien ne reste
-    /// à enregistrer : elle est finie, la fenêtre peut se fermer. Jusqu'à la réponse (<see cref="AnswersWindows"/>), rien ne
-    /// s'ouvre et la fenêtre ne se ferme pas d'elle-même.
-    /// </summary>
-    public bool BeginSessionEnd()
-    {
-        // Rien d'asynchrone n'a encore tourné : la retenue est en place avant la moindre suite de la fermeture.
-        var nothingLeft = !IsBusy && Request();
-        AnswersWindows = true;
-        return nothingLeft;
-    }
-
-    /// <summary>
-    /// Windows ferme la session : la fermeture en cours a <see cref="SessionPatience"/> pour finir, le fil de l'interface tournant
-    /// pendant ce temps, une fiche tenue réessayée comme d'habitude ; une fermeture qui a déjà dit ce qui reste essaie une fois de
-    /// plus. Vrai si tout est enregistré, ou laissé comme on l'a choisi : la fermeture est finie, et la fenêtre peut se fermer.
-    /// Faux sinon : elle reste en cours, sans message, jusqu'à <see cref="ShowRefused"/>. L'attente s'arrête dès qu'il n'y a plus
-    /// qu'un message à montrer.
-    /// </summary>
-    public bool SaveBeforeSessionEnds()
-    {
-        if (BeginSessionEnd())
-        {
-            return true;
-        }
-        var ended = Ended;
-        if (IsBusy && !ended.IsCompleted)
-        {
-            var shown = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            _sessionShown = shown;
-            if (_shown is not null && !_answering && _lockWait is not { IsCompleted: false })
-            {
-                _ = GuardAsync(_run, TryAgainAsync(_run));
-            }
-            PumpUntil(Task.WhenAny(ended, shown.Task));
-            _sessionShown = null;
-        }
-        return !IsBusy && MayClose;
-    }
-
-    /// <summary>
-    /// Un essai de plus, pour une fermeture qui a déjà dit ce qui reste : ce qui a pu passer depuis s'enregistre, et ce qu'on a
-    /// choisi de laisser sans avoir pu le garder se garde, si c'est possible maintenant.
-    /// </summary>
-    private async Task TryAgainAsync(int run)
-    {
-        var left = await Attempt(run).ConfigureAwait(true);
-        if (run != _run)
-        {
-            return;
-        }
-        _ = Took(left);
-        await SetAsideAgainAsync(run, left).ConfigureAwait(true);
-        if (run != _run)
-        {
-            return;
-        }
-        var remaining = Remaining(left);
-        if (remaining.Count == 0)
-        {
-            Finish(closeWindow: true);
-            return;
-        }
-        Present(remaining);
-        Open();
-    }
-
-    /// <summary>
-    /// Le fil de l'interface tourne, sans rendre la main, jusqu'à ce que <paramref name="done"/> finisse, ou
-    /// <see cref="SessionPatience"/> au plus : Windows attend la réponse.
-    /// </summary>
-    private void PumpUntil(Task done)
-    {
-        var dispatcher = Dispatcher.CurrentDispatcher;
-        var frame = new DispatcherFrame();
-        void Stop() => dispatcher.BeginInvoke(DispatcherPriority.Send, () => frame.Continue = false);
-        using var limit = _time.CreateTimer(_ => Stop(), null, SessionPatience, Timeout.InfiniteTimeSpan);
-        _ = done.ContinueWith(_ => Stop(), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
-        Dispatcher.PushFrame(frame);
-    }
-
-    /// <summary>
-    /// Windows est retenu, la réponse rendue : le message s'ouvre sur ce qui reste, et ce qui peut passer seul est réessayé toutes
-    /// les deux secondes. Enregistré entre-temps, la fenêtre se ferme ; revenu entre-temps, rien ne s'ouvre.
-    /// </summary>
-    public void ShowRefused()
-    {
-        AnswersWindows = false;
-        if (!IsBusy)
-        {
-            if (MayClose)
-            {
-                CloseWindow?.Invoke();
-            }
-            return;
-        }
-        if (IsDialogOpen)
-        {
-            Summon?.Invoke();
-            return;
-        }
-        var run = _run;
-        _ = GuardAsync(run, _lockWait is { IsCompleted: false } locking ? ShowLockAsync(run, locking) : ShowAsync(run, AtDeadline()));
-    }
-
-    /// <summary>
-    /// Le tour de Windows est fini, et la session continue : la fermeture redevient celle de la croix. Une fermeture finie pour
-    /// Windows ne vaut plus : la prochaine croix redemande tout.
-    /// </summary>
-    public void SessionGoesOn()
-    {
-        AnswersWindows = false;
-        if (!IsBusy)
-        {
-            MayClose = false;
-        }
     }
 
     /// <summary>La saisie s'arrête au bout d'une demi-seconde, si la fermeture n'est pas finie.</summary>
@@ -538,9 +431,9 @@ public sealed partial class ClosingFlow : ObservableObject
 
     private void Cover()
     {
-        if (!_shell.IsClosing)
+        if (!_shell.IsLeaving)
         {
-            _shell.IsClosing = true;
+            _shell.IsLeaving = true;
             OnPropertyChanged(nameof(IsWaiting));
         }
     }
@@ -551,6 +444,7 @@ public sealed partial class ClosingFlow : ObservableObject
         // Jamais pendant la fermeture de la fenêtre elle-même : ce qui suit peut la ramener devant.
         await Task.Yield();
         var deadline = _time.GetUtcNow() + HeldPatience;
+        var hurried = _hurried;
         while (run == _run)
         {
             var left = await UntilAsync(attempt, deadline - _time.GetUtcNow()).ConfigureAwait(true);
@@ -570,7 +464,7 @@ public sealed partial class ClosingFlow : ObservableObject
                 return;
             }
             var now = _time.GetUtcNow();
-            if (now >= deadline || remaining.Any(pending => Said(pending).Cause != UnsavedCause.Held))
+            if (hurried || now >= deadline || remaining.Any(pending => Said(pending).Cause != UnsavedCause.Held))
             {
                 await ShowAsync(run, remaining).ConfigureAwait(true);
                 return;
@@ -638,7 +532,8 @@ public sealed partial class ClosingFlow : ObservableObject
         {
             if (TryRead(() => other.Unsaved, out var items))
             {
-                known.AddRange(items.Select(item => new Pending(other, item)));
+                // Rien n'a encore commencé, derrière l'essai d'un verrouillage : ces vues attendent le même coffre.
+                known.AddRange(items.Select(item => new Pending(other, busy && !current && working is null ? new Unsaved(item.Kind, item.Name, UnsavedCause.Busy) : item)));
             }
         }
         var remaining = Remaining(known);
@@ -654,9 +549,21 @@ public sealed partial class ClosingFlow : ObservableObject
         return remaining;
     }
 
+    /// <summary>
+    /// Ce qu'il faut demander, parmi ce qui reste : pas un texte gardé à part, qui revient au lancement suivant. Relu au dernier
+    /// moment : une frappe d'après l'essai n'est pas dans la copie. Ce qu'on a choisi de laisser sans avoir pu le ranger se demande
+    /// encore. Un départ demande tout, comme un relevé fait pendant que l'essai dure.
+    /// </summary>
+    private List<Pending> ToAsk(IReadOnlyList<Pending> remaining) =>
+        [.. remaining.Where(pending => IsDeparting || !_lastIsWhole || _settingAside.ContainsKey(pending) || !IsKept(pending))];
+
+    private bool IsKept(Pending pending) =>
+        TryRead(() => pending.View.Unsaved, out var items) && items.Any(item => item.IsKept && Key(new Pending(pending.View, item)) == Key(pending));
+
     /// <summary>Ouvre le message sur ce qui reste, ou le met à jour ; ce qui peut passer seul est réessayé toutes les deux secondes.</summary>
-    private async Task ShowAsync(int run, IReadOnlyList<Pending> remaining)
+    private async Task ShowAsync(int run, IReadOnlyList<Pending> left)
     {
+        var remaining = ToAsk(left);
         if (remaining.Count == 0)
         {
             Finish(closeWindow: true);
@@ -728,7 +635,8 @@ public sealed partial class ClosingFlow : ObservableObject
             && (causes.All(cause => cause is UnsavedCause.Held or UnsavedCause.Busy) || causes[0] is UnsavedCause.DiskFull or UnsavedCause.Unreachable);
         _shown = first;
         _shownGroup = groups ? remaining : [first];
-        var message = groups ? ClosingText.OfSeveral([.. remaining.Select(Said)]) : ClosingText.Of(Said(first));
+        var departure = IsDeparting ? new Departure(_destination) : (Departure?)null;
+        var message = groups ? ClosingText.OfSeveral([.. remaining.Select(Said)], departure) : ClosingText.Of(Said(first), departure);
         (DialogTitle, DialogMessage, DialogReturn, DialogClose) = (message.Title, message.Text, message.Return, message.Close);
     }
 
@@ -759,7 +667,7 @@ public sealed partial class ClosingFlow : ObservableObject
                 {
                     return;
                 }
-                var remaining = Remaining(left);
+                var remaining = ToAsk(Remaining(left));
                 if (remaining.Count == 0)
                 {
                     Finish(closeWindow: true);
@@ -800,7 +708,8 @@ public sealed partial class ClosingFlow : ObservableObject
     /// laisse seul, en gardant ce qui peut l'être. Ce qui n'a pas pu se garder une première fois, et dont le message l'a dit, se
     /// laisse sans autre essai : « Fermer » reste toujours possible. Le message venu à l'échéance ne disait que ce que l'on savait :
     /// tout laissé, un essai entier passe d'abord, avec la même patience, sans plus attendre ce qu'on a laissé ; la fenêtre ne se
-    /// ferme que s'il ne trouve plus rien.
+    /// ferme que s'il ne trouve plus rien. Une copie d'avant de ce qui attend s'écarte aussi, pour ne pas revenir ; si elle n'a pas
+    /// pu l'être, le choix vaut quand même.
     /// </summary>
     private async Task LetGoAsync(int run, Pending shown)
     {
@@ -809,8 +718,13 @@ public sealed partial class ClosingFlow : ObservableObject
         {
             if (_shownGroup.Count > 1 || Waits(Said(shown).Cause))
             {
-                foreach (var pending in _shownGroup)
+                foreach (var pending in _shownGroup.ToList())
                 {
+                    _ = await SetAsideAsync(pending).ConfigureAwait(true);
+                    if (run != _run)
+                    {
+                        return;
+                    }
                     Settle(pending, null);
                 }
             }
@@ -902,21 +816,38 @@ public sealed partial class ClosingFlow : ObservableObject
     }
 
     /// <summary>
-    /// « Revenir » : kyfRev reste ouvert, et ramène à l'élément, une fois sa page affichée. Un fichier reçu pendant l'attente
-    /// s'ouvre ensuite, si cette page n'a plus rien à enregistrer ; sinon il est oublié : l'ouvrir la ferait quitter.
+    /// « Revenir » : kyfRev reste ouvert, et ramène à l'élément, une fois sa page affichée. Sur une autre vue, y aller est un
+    /// départ de la page affichée comme un autre (L1) : ce que la fermeture avait laissé ne vaut plus, et un échec dit tout de
+    /// suite ce qui reste, sans nouvelle attente ; le clavier revient à l'élément une fois arrivé, et jamais si l'on reste. Un
+    /// fichier reçu pendant l'attente s'ouvre ensuite, si cette page n'a plus rien à enregistrer ; sinon il est oublié.
     /// </summary>
     private async Task ReturnAsync(Pending shown)
     {
-        var run = ++_run;
+        ++_run;
         Keep();
         var deferred = _deferred.ToList();
         _deferred.Clear();
         if (!ReferenceEquals(_shell.Current.Page, shown.View)
             && _shell.AllNavigation.Concat(_shell.HiddenNavigation).FirstOrDefault(entry => ReferenceEquals(entry.Page, shown.View)) is { } item)
         {
-            _shell.Navigate(item);
+            _impatient = true;
+            try
+            {
+                _shell.GoTo(item, () => _ = GuardAsync(_run, ReturnToAsync(shown, deferred)));
+            }
+            finally
+            {
+                _impatient = false;
+            }
+            return;
         }
-        // La page affichée, mise en page et chargée : le clavier peut y revenir.
+        await ReturnToAsync(shown, deferred).ConfigureAwait(true);
+    }
+
+    /// <summary>Le clavier revient à l'élément, sa page affichée, mise en page et chargée ; puis ce qui attendait qu'on revienne.</summary>
+    private async Task ReturnToAsync(Pending shown, List<Action> deferred)
+    {
+        var run = _run;
         await Dispatcher.Yield(DispatcherPriority.ContextIdle);
         if (run != _run || IsBusy)
         {
@@ -936,13 +867,21 @@ public sealed partial class ClosingFlow : ObservableObject
     private void Keep()
     {
         IsBusy = false;
-        MayClose = false;
+        // Un départ ne touche pas à ce qu'a décidé la fermeture.
+        MayClose &= IsDeparting;
         IsDialogOpen = false;
         IsPageHidden = false;
-        _shell.IsClosing = false;
+        _shell.IsLeaving = false;
         OnPropertyChanged(nameof(IsWaiting));
         _shown = null;
         _shownGroup = [];
+        if (IsDeparting)
+        {
+            // Un départ n'a jamais touché à la fermeture : on reste, la sélection du menu revient à la vue affichée.
+            EndDeparture();
+            _shell.KeepSelection();
+            return;
+        }
         AnswersWindows = false;
         Kept?.Invoke(this, EventArgs.Empty);
         Settled?.Invoke(this, EventArgs.Empty);
@@ -957,6 +896,11 @@ public sealed partial class ClosingFlow : ObservableObject
     {
         _run++;
         IsDialogOpen = false;
+        if (IsDeparting)
+        {
+            Arrive();
+            return;
+        }
         MayClose = true;
         IsBusy = false;
         OnPropertyChanged(nameof(IsWaiting));
@@ -1012,29 +956,29 @@ public sealed partial class ClosingFlow : ObservableObject
 
     /// <summary>
     /// Un essai : chaque vue finit, dans l'ordre ; l'essai en cours pour cette fermeture, s'il y en a un. Un essai lancé pour une
-    /// fermeture d'avant (on est revenu, puis on a refermé) n'est pas repris : le nouveau part après lui.
+    /// fermeture d'avant (on est revenu, puis on a refermé) n'est pas repris : le nouveau part après lui, et après celui d'un
+    /// verrouillage qui l'attend peut-être aussi.
     /// </summary>
     private Task<IReadOnlyList<Pending>> Attempt(int run)
     {
-        if (_attempt is { IsCompleted: false } running)
+        if (_attempt is { IsCompleted: false } running && _attemptRun == run)
         {
-            if (_attemptRun == run)
-            {
-                return running;
-            }
-            _attempt = AfterAsync(running, run);
+            return running;
         }
-        else
-        {
-            _attempt = AttemptAsync(run);
-        }
+        _attempt = AfterAsync(run, _attempt, LockRetry?.Invoke());
         _attemptRun = run;
         return _attempt;
     }
 
-    private async Task<IReadOnlyList<Pending>> AfterAsync(Task stale, int run)
+    private async Task<IReadOnlyList<Pending>> AfterAsync(int run, params Task?[] stale)
     {
-        await Task.WhenAny(stale).ConfigureAwait(true);
+        foreach (var task in stale)
+        {
+            if (task is { IsCompleted: false })
+            {
+                await Task.WhenAny(task).ConfigureAwait(true);
+            }
+        }
         return await AttemptAsync(run).ConfigureAwait(true);
     }
 
@@ -1134,6 +1078,11 @@ public sealed partial class ClosingFlow : ObservableObject
         {
             views.Add(page);
         }
+        if (IsDeparting && !_everything)
+        {
+            // Changer de vue n'attend que la page quittée ; changer de coffre, toutes les vues.
+            return views;
+        }
         if (TryRead(() => _drafts().ToList(), out var drafts))
         {
             views.AddRange(drafts.Where(view => !views.Any(known => ReferenceEquals(known, view))));
@@ -1183,6 +1132,7 @@ public sealed partial class ClosingFlow : ObservableObject
         SchemasPageViewModel => UnsavedKind.Schema,
         OutsideFilePageViewModel => UnsavedKind.OutsideFile,
         DefinitionsPageViewModel => UnsavedKind.Definition,
+        QuotesPageViewModel => UnsavedKind.Quote,
         _ => UnsavedKind.Sheet,
     };
 

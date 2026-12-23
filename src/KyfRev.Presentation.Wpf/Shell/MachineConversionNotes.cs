@@ -21,7 +21,7 @@ public sealed class MachineConversionNotes(MachineSettings machine, TimeProvider
     public IReadOnlyList<ConversionLeftover> Noted => machine.Current.ConversionLeftovers.Items;
 
     /// <inheritdoc/>
-    public bool Note(string folder, string destination, ConversionKind kind)
+    public bool Note(string folder, string destination, ConversionKind kind, FolderIdentity? identity = null)
     {
         if (!IsWellFormed(folder) || !IsWellFormed(destination))
         {
@@ -29,7 +29,7 @@ public sealed class MachineConversionNotes(MachineSettings machine, TimeProvider
             Report?.Invoke("pas noté, un chemin que les réglages ne savent pas écrire");
             return false;
         }
-        var leftover = new ConversionLeftover(folder, destination, kind, time.GetLocalNow());
+        var leftover = new ConversionLeftover(folder, destination, kind, time.GetLocalNow()) { Identity = identity };
         var evicted = false;
         var saved = machine.Remember(preferences =>
         {

@@ -114,6 +114,38 @@ public sealed class SheetActionsViewModelTests
         Assert.IsFalse(scene.Actions.IsActing, "une fiche partie : pas de fenêtre, et on le dit");
     }
 
+    /// <summary>
+    /// V1 : la fiche ouverte se quitte avant de partir à la corbeille, son texte enregistré. On y reste (« Revenir ») : elle ne part
+    /// pas, et rien ne le cache ; quittée, elle part.
+    /// </summary>
+    [TestMethod]
+    public async Task A_sheet_open_with_its_text_waiting_is_left_before_the_trash_or_stays()
+    {
+        using var scene = new Scene();
+        var asked = new List<string>();
+        var leaves = false;
+        scene.Actions.LeaveSheet = id =>
+        {
+            asked.Add(id);
+            return Task.FromResult(leaves);
+        };
+
+        scene.Actions.Trash(scene.Target);
+        await scene.UntilActingAsync();
+        await scene.Actions.AnswerActionCommand.ExecuteAsync(true);
+        Assert.AreEqual(scene.Target.Id, asked.Single());
+        Assert.IsTrue(scene.Exists, "on y est resté : la fiche ne part pas");
+        Assert.IsNull(scene.Actions.ActionError);
+        Assert.IsFalse(scene.Actions.IsActing);
+
+        leaves = true;
+        scene.Actions.Trash(scene.Target);
+        await scene.UntilActingAsync();
+        await scene.Actions.AnswerActionCommand.ExecuteAsync(true);
+        Assert.AreEqual(SheetActionsText.Trashed, scene.Actions.Done);
+        Assert.IsFalse(scene.Exists);
+    }
+
     [TestMethod]
     public async Task Postponing_and_turning_into_a_note_happen_at_once_and_a_refusal_is_said()
     {
@@ -245,6 +277,8 @@ public sealed class SheetActionsViewModelTests
         public SheetTarget Target { get; }
 
         public VaultSheet Sheet() => _vaults.App.Sheets.List().Value.Single(sheet => sheet.Id == Target.Id);
+
+        public bool Exists => _vaults.App.Sheets.List().Value.Any(sheet => sheet.Id == Target.Id);
 
         public Task UntilActingAsync() => UntilAsync(() => Actions.IsActing);
 

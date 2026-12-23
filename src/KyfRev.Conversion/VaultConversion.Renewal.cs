@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using KyfRev.Application.Model;
 using KyfRev.Application.Ports;
 using KyfRev.Infrastructure.Crypto;
 using KyfRev.Infrastructure.Vault.Files;
@@ -92,13 +93,14 @@ public static partial class VaultConversion
             return ConversionResult.Refused(WrongSecret);
         }
         string? temporary = null;
+        FolderIdentity? identity = null;
         ConversionMark? mark = null;
         try
         {
             using var held = HoldSource(plan.Source);
             using var source = EncryptedVault.Open(plan.Source, oldKey, DiskStorage.Instance);
             sessionEnd.ThrowIfCancellationRequested();
-            temporary = Temporary(destination, disk);
+            (temporary, identity) = Temporary(destination, disk);
             created?.Invoke(temporary);
             var expected = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
             var folders = new SortedSet<string>(StringComparer.Ordinal);
@@ -128,21 +130,21 @@ public static partial class VaultConversion
             sessionEnd.ThrowIfCancellationRequested();
             if (Reread(temporary, EncryptedVault.ReadHeader(temporary).Open(plan.Password), expected, folders, progress, sessionEnd) is { } mismatch)
             {
-                return ConversionResult.Refused(mismatch + Discard(temporary, destination, disk, mark));
+                return ConversionResult.Refused(mismatch + Discard(temporary, identity, destination, mark));
             }
             // Le dernier moment où la fin de la session arrête la conversion : le renommage, lui, n'est jamais coupé.
             sessionEnd.ThrowIfCancellationRequested();
-            mark.Remove(disk);
+            mark.Remove();
             disk.MoveDirectory(temporary, destination);
             return new ConversionResult(true, $"Coffre chiffré avec ses nouvelles clés dans « {destination} » : {expected.Count} fichiers, chacun relu et vérifié.", expected.Count, plan.RecoveryKey);
         }
         catch (OperationCanceledException) when (sessionEnd.IsCancellationRequested)
         {
-            return StoppedBySessionEnd(destination, Discard(temporary, destination, disk, mark));
+            return StoppedBySessionEnd(destination, Discard(temporary, identity, destination, mark));
         }
         catch (Exception exception) when (IsRefusal(exception))
         {
-            return ConversionResult.Refused($"Le renouvellement a échoué ({exception.Message}) : rien n'a été écrit dans « {destination} »." + Discard(temporary, destination, disk, mark));
+            return ConversionResult.Refused($"Le renouvellement a échoué ({exception.Message}) : rien n'a été écrit dans « {destination} »." + Discard(temporary, identity, destination, mark));
         }
         finally
         {

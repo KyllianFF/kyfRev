@@ -100,19 +100,61 @@ public sealed class GuidedSelectionTests
         Assert.AreEqual(GuidedSelection.Stopped, left.Result.Answer!.Choice, "Quitter la fiche termine la sélection guidée.");
     }
 
+    /// <summary>
+    /// A5 : une fiche qu'une extension fait ouvrir pendant que la page affichée ne peut pas être quittée. L'extension n'apprend
+    /// l'issue qu'une fois le départ fini : ouverte si l'on arrive, refusée si l'on revient sur la page, ou pendant une fermeture.
+    /// </summary>
+    [STATestMethod]
+    public void An_extension_learns_whether_the_sheet_really_opened()
+    {
+        using var ui = new UiThread();
+        using var scene = new Scene();
+        var shell = scene.Test.Shell;
+        var page = new ClosingFlowTests.FakeView();
+        page.Left.Add(new Unsaved(UnsavedKind.Sheet, "Routage OSPF", UnsavedCause.Refused));
+        shell.GoTo(new NavigationItem("fiche", "Fiche", string.Empty, int.MaxValue, page));
+        var flow = new LeavingFlow(shell);
+        shell.Leaving = flow;
+        var screen = new ExtensionScreen(shell, scene.Navigation);
+
+        var opening = screen.OpenSheetAsync(scene.Vault.SheetId, null, null);
+        UiThread.Until(() => flow.IsDialogOpen);
+        Assert.IsFalse(opening.IsCompleted, "pas tant que la page n'est pas quittée");
+        flow.Answer(KyfRev.DesignSystem.Controls.DialogChoice.Primary);
+        Assert.AreEqual(ReadingText.GuidedNotOpened, Opened(opening), "on est revenu sur la page");
+        Assert.AreSame(page, shell.Current.Page);
+
+        var asking = screen.AskSelectionAsync(new SelectionAsk("Quiz", "Choisissez", scene.Vault.SheetId, true));
+        UiThread.Until(() => flow.IsDialogOpen);
+        flow.Answer(KyfRev.DesignSystem.Controls.DialogChoice.Primary);
+        UiThread.Until(() => asking.IsCompleted);
+        Assert.AreEqual(ReadingText.GuidedNoSheet, asking.Result.Refusal);
+
+        page.Left.Clear();
+        Assert.IsNull(Opened(screen.OpenSheetAsync(scene.Vault.SheetId, null, null)), "rien à enregistrer : ouverte");
+        Assert.IsInstanceOfType<SheetPageViewModel>(shell.Current.Page);
+    }
+
+    /// <summary>Ce que rend l'ouverture d'une fiche, une fois finie.</summary>
+    private static string? Opened(Task<string?> opening)
+    {
+        UiThread.Until(() => opening.IsCompleted);
+        return opening.Result;
+    }
+
     [STATestMethod]
     public void A_sheet_opens_at_the_passage_an_extension_gives()
     {
         using var ui = new UiThread();
         using var scene = new Scene();
         var screen = new ExtensionScreen(scene.Test.Shell, scene.Navigation);
-        Assert.AreEqual(ReadingText.GuidedNoSheet, screen.OpenSheet(" ", null, null));
+        Assert.AreEqual(ReadingText.GuidedNoSheet, Opened(screen.OpenSheetAsync(" ", null, null)));
 
-        Assert.IsNull(screen.OpenSheet(scene.Vault.SheetId, 0, 0), "Un passage vide ouvre la fiche sans rien sélectionner.");
+        Assert.IsNull(Opened(screen.OpenSheetAsync(scene.Vault.SheetId, 0, 0)), "Un passage vide ouvre la fiche sans rien sélectionner.");
         var plain = (SheetPageViewModel)scene.Test.Shell.Current.Page;
         Assert.IsNull(plain.RangeToShow);
 
-        Assert.IsNull(screen.OpenSheet(scene.Vault.SheetId, 10, 20));
+        Assert.IsNull(Opened(screen.OpenSheetAsync(scene.Vault.SheetId, 10, 20)));
         var page = (SheetPageViewModel)scene.Test.Shell.Current.Page;
         var view = scene.SheetView();
         UiThread.Until(() => { TestShell.Flush(); return page.Reading is not null && page.RangeToShow is null; });

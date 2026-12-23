@@ -947,6 +947,21 @@ public sealed class ExtensionEngineTests
         Assert.IsTrue(Wait(scene.Engine.CommandAsync("guidee", "ouvrir-tout", new Dictionary<string, string>())).Succeeded);
         Assert.AreEqual("f_1 3 9 | f_2 - -", string.Join(" | ", screen.Opened));
 
+        // B5 : la fiche ne s'ouvre qu'une fois la page affichée quittée, et l'utilisateur lit le message du départ : l'extension
+        // l'attend sans que sa patience coure.
+        var reading = new TaskCompletionSource();
+        screen.Opening = reading.Task;
+        scene.Engine.Patience = TimeSpan.FromSeconds(2);
+        var opening = scene.Engine.CommandAsync("guidee", "ouvrir-tout", new Dictionary<string, string>());
+        UiThread.Until(() => screen.Opened.Count == 3, Long);
+        var reads = System.Diagnostics.Stopwatch.StartNew();
+        UiThread.Until(() => opening.IsCompleted || reads.Elapsed > scene.Engine.Patience * 3, Long);
+        Assert.IsFalse(opening.IsCompleted, "L'extension attend l'utilisateur au-delà de trois fois sa patience, sans être arrêtée.");
+        reading.SetResult();
+        var opened = Wait(opening);
+        Assert.IsTrue(opened.Succeeded, opened.Error);
+        scene.Engine.Patience = TimeSpan.FromSeconds(30);
+
         screen.Refusal = "aucune fiche ouverte";
         StringAssert.Contains(Wait(scene.Engine.CommandAsync("guidee", "demander", new Dictionary<string, string>())).Error, "aucune fiche ouverte", StringComparison.Ordinal);
         screen.Refusal = null;
@@ -1106,9 +1121,13 @@ public sealed class ExtensionEngineTests
                 : (new GuidedSelection(GuidedSelection.Taken, "la mitose", "f_1", "Mitose", 3, 9), null);
         }
 
-        public string? OpenSheet(string sheetId, int? passageStart, int? passageEnd)
+        /// <summary>La fiche ne s'ouvre qu'à la fin de cette tâche : l'utilisateur lit le message du départ.</summary>
+        public Task Opening { get; set; } = Task.CompletedTask;
+
+        public async Task<string?> OpenSheetAsync(string sheetId, int? passageStart, int? passageEnd)
         {
             Opened.Add($"{sheetId} {passageStart?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "-"} {passageEnd?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "-"}");
+            await Opening.ConfigureAwait(true);
             return Problem;
         }
     }

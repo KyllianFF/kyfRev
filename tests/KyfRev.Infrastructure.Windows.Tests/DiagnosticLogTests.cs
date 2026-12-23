@@ -162,9 +162,12 @@ public sealed class DiagnosticLogTests
     }
 
     [TestMethod]
-    [DataRow(@"Accès refusé à 'C:\Coffre\fiches\Histoire\L'été secret.md'.", @"Accès refusé à 'C:\Coffre\fiches/…")]
+    [DataRow(@"Accès refusé à 'C:\Coffre\fiches\Histoire\L'été secret.md'.", @"Accès refusé à 'C:\<coffre>\fiches/…")]
     [DataRow("Introuvable : citations/Une pensée.md", "Introuvable : citations/…")]
-    [DataRow(@"D:\x\.suivi\annotations\f_1.json", @"D:\x\.suivi/…")]
+    [DataRow(@"D:\x\.suivi\annotations\f_1.json", @"D:\<coffre>\.suivi/…")]
+    [DataRow(@"Introuvable : 'E:\Cours\Mon coffre\objets\01J5.kyf'", @"Introuvable : 'E:\Cours\<coffre>\objets\01J5.kyf'")]
+    [DataRow(@"E:\Mon coffre\index.kyf est tenu", @"E:\<coffre>\index.kyf est tenu")]
+    [DataRow(@"E:/Mon coffre/kyfrev-chiffre.json", @"E:/<coffre>/kyfrev-chiffre.json")]
     [DataRow("Fichier « modeles/Cours privé.md » absent", "Fichier « modeles/…")]
     [DataRow("schemas/Réseau.json\nligne suivante", "schemas/…\nligne suivante")]
     public void A_path_inside_a_vault_loses_its_names(string text, string masked)
@@ -179,6 +182,9 @@ public sealed class DiagnosticLogTests
     [DataRow("/_/src/KyfRev.Modules.Citations/OnlineQuoteSearch.cs:line 90")]
     [DataRow("mes.fiches/classeur")]
     [DataRow("deux fiches sans chemin")]
+    [DataRow(@"C:\Program Files\kyfRev\objets.dll")]
+    [DataRow(@"D:\Cours\index.kyfx")]
+    [DataRow(@"Coffre\fiches sans dossier devant")]
     public void What_is_not_a_vault_path_stays(string text)
     {
         using var folder = new Folder();
@@ -198,6 +204,47 @@ public sealed class DiagnosticLogTests
         var written = File.ReadAllText(log.LogFile, Encoding.UTF8);
         Assert.Contains("fiches/…", written);
         Assert.DoesNotContain("Titre confidentiel", written);
+    }
+
+    [TestMethod]
+    public void A_vault_once_open_is_never_named_again()
+    {
+        using var folder = new Folder();
+        using var log = new DiagnosticLog(folder.Path, @"C:\Users\Élève", new Clock(Morning));
+        var logger = log.CreateLogger("essai");
+        var open = @"C:\Users\Élève\Documents\Mon coffre\";
+        log.OpenVault = () => open;
+
+        // Un arrêt inattendu écrit l'erreur entière : le chemin qu'elle cite perd le nom du coffre.
+        var missing = new DirectoryNotFoundException(@"Impossible de trouver une partie du chemin 'C:\Users\Élève\Documents\Mon coffre'.");
+        DiagnosticLog.UnexpectedStop(logger, missing);
+        // Fermé, il reste tu : ses voisins aussi, la casse ignorée, mais pas un mot qui le prolonge.
+        open = null;
+        Write(logger, LogLevel.Warning, @"Déjà pris : D:\Ailleurs\MON COFFRE chiffré (en clair), E:\Mon coffre (2)");
+        Write(logger, LogLevel.Warning, @"Autres : D:\Mon coffret, D:\Mon coffre_ancien, Mon coffre sans chemin");
+
+        var lines = File.ReadAllLines(log.LogFile, Encoding.UTF8);
+        Assert.AreEqual(@"    System.IO.DirectoryNotFoundException: Impossible de trouver une partie du chemin '%USERPROFILE%\Documents\<coffre>'.", lines[3]);
+        Assert.EndsWith(@"Déjà pris : D:\Ailleurs\<coffre> chiffré (en clair), E:\<coffre> (2)", lines[4]);
+        Assert.EndsWith(@"Autres : D:\Mon coffret, D:\Mon coffre_ancien, Mon coffre sans chemin", lines[5]);
+    }
+
+    [TestMethod]
+    public void Every_vault_named_to_the_log_is_hidden_and_nothing_else()
+    {
+        using var folder = new Folder();
+        using var log = new DiagnosticLog(folder.Path, string.Empty, new Clock(Morning));
+
+        log.Hide(null);
+        log.Hide(" ");
+        log.Hide(@"C:\");
+        Assert.AreEqual(@"C:\Windows\Temp", log.Mask(@"C:\Windows\Temp"), "ni rien ni la racine d'un disque");
+
+        log.Hide(@"D:\Cours\Bio");
+        log.Hide(@"D:\Cours\Bio 2026");
+        log.Hide(@"E:\Autre\bio");
+        Assert.AreEqual(@"D:\Cours\<coffre> et D:\Cours\<coffre>\objets\a.kyf", log.Mask(@"D:\Cours\Bio 2026 et D:\Cours\Bio\objets\a.kyf"));
+        Assert.AreEqual(@"D:\Cours\Biologie", log.Mask(@"D:\Cours\Biologie"));
     }
 
     [TestMethod]

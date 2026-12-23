@@ -48,6 +48,7 @@ public sealed class EncryptedStorageTests
         pair.Same("une lecture d'un absent", (s, p) => s.ReadAllBytes(p("fiches/absent.md")));
         pair.Same("une lecture sans dossier", (s, p) => s.ReadAllBytes(p("absent/x.md")));
         pair.Same("une lecture d'un dossier", (s, p) => s.ReadAllBytes(p("fiches/Cours")));
+        pair.Same("ce qui peut se remplacer", (s, p) => string.Join(' ', s.IsFree(p("fiches/Cours/a.md")), s.IsFree(p("fiches/Cours")), s.IsFree(p("fiches/absent.md"))));
         pair.Same("une taille", (s, p) => s.LengthOf(p("fiches/Cours/a.md")));
         pair.Same("la taille d'un absent", (s, p) => s.LengthOf(p("fiches/absent.md")));
         pair.Same("la taille d'un dossier", (s, p) => s.LengthOf(p("fiches/Cours")));

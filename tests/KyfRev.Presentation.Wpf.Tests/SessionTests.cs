@@ -594,6 +594,7 @@ public sealed class SessionTests
         // Une page sans barre de révision : l'élément ne peut être que passé.
         var fullScreen = 0;
         var plain = new StudySessionViewModel(session, store, TimeProvider.System, (_, _) => new object(), () => { }, () => fullScreen++);
+        plain.Begin();
         plain.ToggleFullScreenCommand.Execute(null);
         Assert.AreEqual(1, fullScreen);
         plain.NextCommand.Execute(null);
@@ -694,6 +695,7 @@ public sealed class SessionTests
             (_, _) => bar,
             () => { },
             () => { });
+        session.Begin();
         test.Shell.Navigate(new NavigationItem("seance", "Séance", "", int.MaxValue, session));
         var window = new ShellWindow(test.Shell) { ShowActivated = false, Left = -10000, Top = -10000, WindowStartupLocation = WindowStartupLocation.Manual };
         window.Resources.MergedDictionaries.Add(test.Design.Dictionary);

@@ -13,6 +13,7 @@ using KyfRev.DesignSystem.Tokens;
 using KyfRev.Presentation.Wpf.Editing;
 using KyfRev.Presentation.Wpf.Pages;
 using KyfRev.Presentation.Wpf.Reading;
+using KyfRev.Presentation.Wpf.Shell;
 
 namespace KyfRev.Presentation.Wpf.Tests;
 
@@ -27,12 +28,12 @@ public sealed class WritingTests
     {
         private readonly UiThread _ui = new();
 
-        public Scene(string body = Body, double width = 1400, ThemeKind theme = ThemeKind.Light)
+        public Scene(string body = Body, double width = 1400, ThemeKind theme = ThemeKind.Light, PrintViewModel? print = null, Action? back = null)
         {
             Vault = new ReadingVault(body, passage: false);
             Test = new TestShell();
             Test.Design.Theme = theme;
-            Page = Vault.Page();
+            Page = Vault.Page(print: print, back: back);
             Page.LoadCommand.Execute(null);
             UiThread.Until(() => !Page.IsLoading);
             SheetPage = new SheetPage { DataContext = Page, Width = width, Height = 900 };
@@ -125,6 +126,218 @@ public sealed class WritingTests
         StringAssert.Contains(scene.Vault.App.Sheets.Open(other).Value.Body, "B seulement.", StringComparison.Ordinal);
         Assert.IsFalse(first.HasConflict);
         Assert.IsFalse(otherPage.Editor.HasConflict);
+    }
+
+    /// <summary>Le fichier de la fiche de la scène.</summary>
+    private static string SheetFile(Scene scene) => Path.Combine(scene.Vault.Root, "fiches", "Biologie", "Mitose.md");
+
+    /// <summary>
+    /// Une autre fiche s'ouvre dans la même vue (un lien, Ctrl+K…), en écriture, puis « Retour » ramène la première : la même
+    /// page, dont l'éditeur avait quitté le champ du code.
+    /// </summary>
+    private static void OpenAnotherThenComeBack(Scene scene)
+    {
+        var other = scene.Vault.App.Sheets.Create(string.Empty, "Méiose", null).Value;
+        var otherPage = scene.Vault.Page(sheet: other);
+        otherPage.LoadCommand.Execute(null);
+        UiThread.Until(() => !otherPage.IsLoading);
+        scene.SheetPage.DataContext = otherPage;
+        TestShell.Flush();
+        otherPage.ToggleWritingCommand.Execute(null);
+        UiThread.Until(() => otherPage.Editor is not null);
+        TestShell.Flush();
+        scene.SheetPage.DataContext = scene.Page;
+        TestShell.Flush();
+    }
+
+    /// <summary>
+    /// Revenue sur la fiche, l'écriture reprend : ce qui se tape ensuite s'enregistre, et « Enregistré » revient. L'éditeur
+    /// relâché au départ ne l'était plus jamais : en Markdown, il enregistrait sans fin le texte laissé au départ.
+    /// </summary>
+    [STATestMethod]
+    public void Writing_goes_on_after_coming_back_from_another_sheet()
+    {
+        using var scene = new Scene();
+        scene.Type("Avant. ");
+        scene.WaitSaved();
+
+        OpenAnotherThenComeBack(scene);
+        Assert.AreEqual(scene.OnDisk, ((IEditorSurface)scene.Source).Text, "le texte de la fiche revient");
+        scene.Type("Après. ");
+
+        UiThread.Until(() => scene.OnDisk.Contains("Après.", StringComparison.Ordinal), TimeSpan.FromSeconds(10));
+        scene.WaitSaved();
+        StringAssert.Contains(scene.OnDisk, "Avant. ", StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// L'enregistrement du départ avait échoué (la fiche tenue par un autre programme) : au retour, les derniers mots sont à
+    /// l'écran, et ils s'enregistrent dès que la fiche est libre. Le champ montrait le texte du disque, sans eux.
+    /// </summary>
+    [STATestMethod]
+    public void The_last_words_of_a_failed_departure_are_shown_and_saved_on_coming_back()
+    {
+        using var scene = new Scene();
+        using (new FileStream(SheetFile(scene), FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            scene.Type("Derniers mots. ");
+            UiThread.Until(() => scene.Editor.State == SaveState.Failed);
+            var other = scene.Vault.App.Sheets.Create(string.Empty, "Méiose", null).Value;
+            var otherPage = scene.Vault.Page(sheet: other);
+            otherPage.LoadCommand.Execute(null);
+            UiThread.Until(() => !otherPage.IsLoading);
+            scene.SheetPage.DataContext = otherPage;
+            TestShell.Flush();
+            var later = DateTime.UtcNow.AddMilliseconds(400);
+            UiThread.Until(() => DateTime.UtcNow > later);
+            UiThread.Until(() => scene.Editor.State == SaveState.Failed);
+            Assert.DoesNotContain("Derniers mots.", scene.OnDisk, "la fiche est tenue");
+        }
+
+        scene.SheetPage.DataContext = scene.Page;
+        TestShell.Flush();
+
+        StringAssert.Contains(((IEditorSurface)scene.Source).Text, "Derniers mots. ", StringComparison.Ordinal);
+        UiThread.Until(() => scene.OnDisk.Contains("Derniers mots.", StringComparison.Ordinal), TimeSpan.FromSeconds(10));
+        scene.WaitSaved();
+        Assert.IsFalse(scene.Editor.HasProblem);
+    }
+
+    /// <summary>
+    /// La même page revient dans une nouvelle vue (après l'onglet Schéma du ruban, ou l'éditeur d'un schéma), son
+    /// enregistrement au départ ayant échoué : les derniers mots sont à l'écran, et ils s'enregistrent. Le nouveau champ
+    /// montrait le texte du disque, sans eux.
+    /// </summary>
+    [STATestMethod]
+    public void The_last_words_of_a_failed_departure_come_back_in_a_new_view_of_the_same_page()
+    {
+        using var scene = new Scene();
+        var canvas = (Canvas)scene.Window.Content;
+        using (new FileStream(SheetFile(scene), FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            scene.Type("Derniers mots. ");
+            UiThread.Until(() => scene.Editor.State == SaveState.Failed);
+            canvas.Children.Remove(scene.SheetPage);
+            TestShell.Flush();
+            var later = DateTime.UtcNow.AddMilliseconds(400);
+            UiThread.Until(() => DateTime.UtcNow > later);
+            UiThread.Until(() => scene.Editor.State == SaveState.Failed);
+            Assert.DoesNotContain("Derniers mots.", scene.OnDisk, "la fiche est tenue");
+        }
+
+        var again = new SheetPage { DataContext = scene.Page, Width = 1400, Height = 900 };
+        canvas.Children.Add(again);
+        TestShell.Flush();
+        UiThread.Until(() => scene.Editor.Surface is not null && ReferenceEquals(scene.Editor.Surface, again.EditorView.Source));
+
+        StringAssert.Contains(((IEditorSurface)again.EditorView.Source).Text, "Derniers mots. ", StringComparison.Ordinal);
+        UiThread.Until(() => scene.OnDisk.Contains("Derniers mots.", StringComparison.Ordinal) && scene.Editor.State == SaveState.Saved, TimeSpan.FromSeconds(10));
+        Assert.IsFalse(scene.Editor.HasProblem);
+    }
+
+    /// <summary>
+    /// L'enregistrement du départ finit pendant que la fiche d'après occupe le champ du code : il se compare au texte de l'autre
+    /// fiche, et dit « Modifié ». Au « Retour », un enregistrement le règle : « Modifié » ne reste pas.
+    /// </summary>
+    [STATestMethod]
+    public void Modified_does_not_stay_after_coming_back_when_the_departure_was_saved_behind_the_next_sheet()
+    {
+        using var scene = new Scene();
+        scene.Editor.SaveDelay = TimeSpan.FromHours(1);
+        scene.Type("Vite. ");
+        var other = scene.Vault.App.Sheets.Create(string.Empty, "Méiose", null).Value;
+        var otherPage = scene.Vault.Page(sheet: other);
+        otherPage.LoadCommand.Execute(null);
+        UiThread.Until(() => !otherPage.IsLoading);
+        otherPage.ToggleWritingCommand.Execute(null);
+        UiThread.Until(() => otherPage.Editor is not null);
+        scene.SheetPage.DataContext = otherPage;
+        TestShell.Flush();
+        UiThread.Until(() => scene.OnDisk.Contains("Vite.", StringComparison.Ordinal) && scene.Editor.State != SaveState.Saving);
+        Assert.AreEqual(SaveState.Modified, scene.Editor.State, "comparé au texte de l'autre fiche");
+
+        scene.Editor.SaveDelay = TimeSpan.FromMilliseconds(10);
+        scene.SheetPage.DataContext = scene.Page;
+        TestShell.Flush();
+
+        UiThread.Until(() => scene.Editor.State == SaveState.Saved, TimeSpan.FromSeconds(5));
+        Assert.AreEqual(scene.OnDisk, ((IEditorSurface)scene.Source).Text);
+    }
+
+    /// <summary>
+    /// Critère 17, de bout en bout par « Imprimer » (Ctrl+P) : un texte tapé puis repris est celui du disque, et l'aperçu s'ouvre
+    /// sur « Enregistré », sans rien réécrire ; de même après un échec, réglé en reprenant le texte, la fiche toujours tenue : le
+    /// bandeau de l'échec s'en va avec lui.
+    /// </summary>
+    [STATestMethod]
+    public void Printing_a_text_typed_then_taken_back_says_saved_even_after_a_failure()
+    {
+        using var scene = new Scene(print: new PrintViewModel());
+        var print = scene.Page.Print!;
+        var document = scene.Source.Document;
+        scene.Editor.SaveDelay = TimeSpan.FromHours(1);
+
+        document.Insert(0, "Ajout. ");
+        document.Remove(0, "Ajout. ".Length);
+        Assert.AreEqual(SaveState.Modified, scene.Editor.State);
+        scene.Page.RequestPrintCommand.Execute(null);
+        UiThread.Until(() => print.IsOpen);
+        Assert.AreEqual(SaveState.Saved, scene.Editor.State, "« Enregistré »");
+        Assert.IsFalse(scene.Editor.HasChanged, "rien n'a été réécrit");
+        print.Close();
+
+        using (new FileStream(SheetFile(scene), FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            document.Insert(0, "Ajout. ");
+            var saving = scene.Editor.SaveAsync();
+            UiThread.Until(() => saving.IsCompleted);
+            Assert.AreEqual(SaveState.Failed, scene.Editor.State);
+            Assert.IsTrue(scene.Editor.HasProblem);
+
+            document.Remove(0, "Ajout. ".Length);
+            scene.Page.RequestPrintCommand.Execute(null);
+            UiThread.Until(() => print.IsOpen);
+        }
+
+        Assert.AreEqual(SaveState.Saved, scene.Editor.State, "« Enregistré »");
+        Assert.IsFalse(scene.Editor.HasProblem, "le bandeau de l'échec s'en va");
+        Assert.AreEqual(Body, scene.OnDisk);
+    }
+
+    /// <summary>
+    /// Critère 48 (Q2) : pendant un échec, Ctrl+P n'ouvre pas l'impression, et le bandeau dit pourquoi, même refermé juste avant ; la
+    /// fiche libérée, l'aperçu s'ouvre avec les derniers mots.
+    /// </summary>
+    [STATestMethod]
+    public void Printing_during_a_failure_does_not_open_and_the_banner_says_why()
+    {
+        using var scene = new Scene(print: new PrintViewModel());
+        var print = scene.Page.Print!;
+        scene.Editor.SaveDelay = TimeSpan.FromHours(1);
+        scene.Source.Document.Insert(0, "Derniers mots. ");
+
+        using (new FileStream(SheetFile(scene), FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            var printing = scene.Page.RequestPrintCommand.ExecuteAsync(null);
+            UiThread.Until(() => printing.IsCompleted);
+            Assert.IsFalse(print.IsOpen);
+            Assert.AreEqual(SaveState.Failed, scene.Editor.State);
+            var why = scene.Editor.Problem;
+            Assert.IsNotNull(why);
+            TestShell.Flush();
+            Assert.IsTrue(scene.SheetPage.WritingProblem.IsVisible);
+
+            scene.Editor.DismissProblemCommand.Execute(null);
+            printing = scene.Page.RequestPrintCommand.ExecuteAsync(null);
+            UiThread.Until(() => printing.IsCompleted);
+            Assert.IsFalse(print.IsOpen);
+            Assert.AreEqual(why, scene.Editor.Problem, "refermé, il revient");
+        }
+
+        scene.Page.RequestPrintCommand.Execute(null);
+        UiThread.Until(() => print.IsOpen);
+        StringAssert.Contains(scene.OnDisk, "Derniers mots.", StringComparison.Ordinal);
+        Assert.IsFalse(scene.Editor.HasProblem);
     }
 
     /// <summary>
@@ -270,9 +483,12 @@ public sealed class WritingTests
         var title = scene.Vault.App.Sheets.Open(scene.Vault.SheetId).Value.Title;
         var versions = scene.Vault.App.Editing.Versions(scene.Vault.SheetId).Value.Count;
 
+        // Une longue pause le temps de regarder l'état : à dix millisecondes, l'enregistrement pouvait passer avant.
+        scene.Editor.SaveDelay = TimeSpan.FromHours(1);
         scene.Select(Body.Length, 0);
         scene.Type("Une suite.");
         Assert.AreNotEqual(SaveState.Saved, scene.Editor.State);
+        scene.Editor.SaveDelay = TimeSpan.FromMilliseconds(10);
         scene.WaitSaved();
         scene.Type(" Encore.");
         scene.WaitSaved();
@@ -370,15 +586,32 @@ public sealed class WritingTests
     [STATestMethod]
     public void Back_saves_first_then_leaves()
     {
-        using var scene = new Scene();
+        Action? back = null;
+        using var scene = new Scene(back: () => back!());
+        var (shell, from) = Shown(scene, out back);
         scene.Editor.SaveDelay = TimeSpan.FromHours(1);
 
         scene.Select(0, 0);
         scene.Type("A");
         scene.Page.BackCommand.Execute(null);
-        UiThread.Until(() => scene.Vault.Backs == 1);
+        UiThread.Until(() => ReferenceEquals(shell.Current, from));
 
-        Assert.AreEqual("A" + Body, scene.OnDisk);
+        Assert.AreEqual("A" + Body, scene.OnDisk, "le texte est sur le disque quand la vue d'avant paraît");
+    }
+
+    /// <summary>
+    /// La page de la scène, affichée dans une coquille qui sait quitter une page (rangée 60, lot 2) : « Retour » ramène à la vue
+    /// d'avant, après l'avoir enregistrée.
+    /// </summary>
+    private static (ShellViewModel Shell, NavigationItem From) Shown(Scene scene, out Action back)
+    {
+        var shell = scene.Test.Shell;
+        shell.ShowWorkspace();
+        var from = shell.Current;
+        shell.GoTo(new NavigationItem(CorePages.Sheet, "Fiche", string.Empty, int.MaxValue, scene.Page));
+        shell.Leaving = new LeavingFlow(shell);
+        back = () => shell.GoTo(from);
+        return (shell, from);
     }
 
     [STATestMethod]
@@ -588,7 +821,10 @@ public sealed class WritingTests
     [STATestMethod]
     public void A_change_on_disk_is_a_conflict_that_writes_nothing()
     {
-        using var scene = new Scene();
+        Action? back = null;
+        using var scene = new Scene(back: () => back!());
+        var (shell, _) = Shown(scene, out back);
+        var shown = shell.Current;
         Assert.IsTrue(scene.Vault.App.Editing.Save(scene.Vault.SheetId, "Sur le disque.", scene.Vault.App.Sheets.Open(scene.Vault.SheetId).Value.Fingerprint, 99).Succeeded);
 
         scene.Select(0, 0);
@@ -605,9 +841,16 @@ public sealed class WritingTests
         TestShell.Flush();
         UiThread.Until(() => !scene.Page.StopWritingCommand.IsRunning);
         Assert.IsTrue(scene.Page.IsWriting, "On ne quitte pas sans trancher.");
+        // « Retour » ne quitte pas sans trancher non plus : le message des deux versions s'ouvre, et la fiche reste.
         scene.Page.BackCommand.Execute(null);
-        UiThread.Until(() => !scene.Page.BackCommand.IsRunning);
-        Assert.AreEqual(0, scene.Vault.Backs);
+        var flow = shell.Leaving!;
+        UiThread.Until(() => flow.IsDialogOpen);
+        Assert.AreSame(shown, shell.Current);
+        Assert.AreEqual(ClosingText.Of(new Unsaved(UnsavedKind.Sheet, "Mitose", UnsavedCause.Conflict), new Departure(null)).Close, flow.DialogClose);
+        flow.Answer(KyfRev.DesignSystem.Controls.DialogChoice.Primary);
+        TestShell.Flush();
+        Assert.AreSame(shown, shell.Current);
+        Assert.AreEqual("Sur le disque.", scene.OnDisk);
     }
 
     [STATestMethod]
@@ -2039,8 +2282,9 @@ public sealed class WritingTests
         other.Document.Insert(0, "A");
         Assert.AreEqual(SaveState.Modified, scene.Editor.State);
 
+        // Rattaché à son premier champ, il y revient avec le texte laissé dans l'autre, non enregistré : rien ne se perd (rangée 60, 2A).
         scene.Editor.Attach(scene.Source, () => null);
-        Assert.AreEqual(Body, Written(scene));
+        Assert.AreEqual("A" + Body, Written(scene));
     }
 
     [STATestMethod]

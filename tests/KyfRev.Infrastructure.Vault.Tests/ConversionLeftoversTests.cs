@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using KyfRev.Application.Ports;
 using KyfRev.Conversion;
 using KyfRev.Infrastructure.Vault.Files;
@@ -17,9 +18,13 @@ namespace KyfRev.Infrastructure.Vault.Tests;
 /// son chemin dans le dossier, et retire le marqueur, puis le dossier, en dernier.
 /// </summary>
 [TestClass]
+[SupportedOSPlatform("windows")]
 public sealed class ConversionLeftoversTests
 {
     private const string Random = "abcdefgh.ijk";
+
+    /// <summary>Le nombre de dossiers les uns dans les autres que le retrait descend au plus.</summary>
+    private const int Deepest = 512;
 
     [TestMethod]
     public void A_folder_left_as_noted_is_to_be_signaled_with_or_without_its_mark()
@@ -186,6 +191,111 @@ public sealed class ConversionLeftoversTests
     }
 
     [TestMethod]
+    public void Another_folder_that_took_the_noted_name_is_neither_signaled_nor_erased()
+    {
+        using var place = new Place();
+        var leftover = Identified(place.Leftover("Coffre (en clair)"));
+        var moved = leftover.Folder + "-deplace";
+        Directory.Move(leftover.Folder, moved);
+        // Un dossier de la personne, renommé exactement comme le dossier noté : tout passe, sauf ce qu'il est.
+        Directory.Move(place.Victim(), leftover.Folder);
+        var before = Place.Snapshot(leftover.Folder);
+        var leftovers = new Leftovers();
+
+        Assert.AreEqual(LeftoverState.Changed, leftovers.Check(leftover), "la bande ne le propose pas");
+        Assert.IsNull(leftovers.Measure(leftover));
+        Assert.AreEqual(new LeftoverPurge(LeftoverOutcome.Changed), leftovers.Purge(leftover));
+        CollectionAssert.AreEqual(before, Place.Snapshot(leftover.Folder), "rien n'est effacé");
+
+        Directory.Move(leftover.Folder, Path.Combine(place.Root, "rendu"));
+        Directory.Move(moved, leftover.Folder);
+        Assert.AreEqual(LeftoverState.Present, leftovers.Check(leftover), "le dossier créé par la conversion, revenu sous son nom, est toujours lui");
+        Assert.AreEqual(new LeftoverPurge(LeftoverOutcome.Done), leftovers.Purge(leftover));
+        Assert.IsFalse(Path.Exists(leftover.Folder));
+    }
+
+    [TestMethod]
+    public void A_folder_swapped_for_another_right_after_its_inspection_is_never_emptied()
+    {
+        using var place = new Place();
+        var leftover = Identified(place.Leftover("Coffre (en clair)"));
+        var victim = place.Victim();
+        var swapped = false;
+        List<string> before = [];
+        // Entre la vérification et l'ouverture du handle, un vrai dossier, et non un lien, prend le nom du dossier noté.
+        var disk = new FailingDisk
+        {
+            AfterRealPath = path =>
+            {
+                if (!swapped && string.Equals(path, leftover.Folder, StringComparison.Ordinal))
+                {
+                    swapped = true;
+                    Directory.Move(leftover.Folder, leftover.Folder + "-deplace");
+                    Directory.Move(victim, leftover.Folder);
+                    before = Place.Snapshot(leftover.Folder);
+                }
+            },
+        };
+
+        var purge = new Leftovers(disk).Purge(leftover);
+
+        Assert.IsTrue(swapped);
+        Assert.AreEqual(new LeftoverPurge(LeftoverOutcome.Changed), purge);
+        CollectionAssert.AreEqual(before, Place.Snapshot(leftover.Folder), "rien n'est effacé dans le dossier qui a pris sa place");
+        Assert.IsTrue(File.Exists(Path.Combine(leftover.Folder + "-deplace", "Révolution.md")));
+    }
+
+    [TestMethod]
+    public void A_noted_identity_that_no_longer_reads_keeps_the_note_and_erases_nothing()
+    {
+        using var place = new Place();
+        var leftover = Identified(place.Leftover("Coffre (en clair)"));
+        var before = Place.Snapshot(leftover.Folder);
+        var never = new Leftovers { BeforeIdentifying = () => throw new IOException("sans code de Windows") };
+        var reads = 0;
+        var once = new Leftovers
+        {
+            BeforeIdentifying = () =>
+            {
+                if (++reads == 2)
+                {
+                    throw new UnauthorizedAccessException("refusé");
+                }
+            },
+        };
+
+        Assert.AreEqual(LeftoverState.Unreachable, never.Check(leftover), "gardé sans rien dire, pour le lancement suivant");
+        Assert.IsNull(never.Measure(leftover));
+        Assert.AreEqual(LeftoverOutcome.Refused, never.Purge(leftover).Outcome);
+        Assert.AreEqual(new LeftoverPurge(LeftoverOutcome.Refused, leftover.Name, Windows(5)), once.Purge(leftover), "lu à la vérification, plus une fois le dossier tenu");
+        Assert.AreEqual(2, reads);
+        CollectionAssert.AreEqual(before, Place.Snapshot(leftover.Folder), "rien n'est effacé");
+
+        // Sans identifiant noté, rien n'est lu : le chemin et le nom désignent seuls le dossier, comme avant.
+        Assert.AreEqual(new LeftoverPurge(LeftoverOutcome.Done), never.Purge(leftover with { Identity = null }));
+    }
+
+    [TestMethod]
+    public void A_tree_deeper_than_the_limit_is_refused_by_a_short_name_and_one_at_the_limit_is_removed()
+    {
+        using var place = new Place();
+        var reachable = place.Leftover("Coffre chiffré");
+        Directory.CreateDirectory(Path.Combine(reachable.Folder, Nested("profond", Deepest)));
+        var leftover = place.Leftover("Coffre (en clair)");
+        var deepest = Path.Combine(leftover.Folder, Nested("profond", Deepest + 1));
+        Directory.CreateDirectory(deepest);
+        File.WriteAllText(Path.Combine(deepest, "Atome.md"), "tout au fond");
+        var leftovers = new Leftovers();
+
+        Assert.AreEqual(new LeftoverPurge(LeftoverOutcome.Done), leftovers.Purge(reachable), "à la limite, tout part");
+        Assert.AreEqual(new LeftoverContents(4, 3 + 5 + 7 + 12), leftovers.Measure(leftover), "le compte, lui, descend jusqu'au fond");
+        Assert.AreEqual(new LeftoverPurge(LeftoverOutcome.Refused, "profond", Windows(206)), leftovers.Purge(leftover), "le premier dossier de la branche, jamais tout le chemin");
+        Assert.IsTrue(File.Exists(Path.Combine(deepest, "Atome.md")), "rien n'est effacé plus loin");
+        Assert.IsTrue(File.Exists(Path.Combine(leftover.Folder, VaultConversion.MarkFile)));
+        Assert.AreEqual(LeftoverState.Present, leftovers.Check(leftover), "ce qui reste sera encore signalé");
+    }
+
+    [TestMethod]
     public void A_subfolder_swapped_for_a_junction_during_the_purge_never_leads_outside()
     {
         using var place = new Place();
@@ -225,6 +335,83 @@ public sealed class ConversionLeftoversTests
         Assert.AreEqual(new LeftoverPurge(LeftoverOutcome.Refused, "fiches", Windows(145)), purge, "la jonction retirée comme lien ; le dossier déplacé reste, et son parent ne s'efface pas");
         Assert.IsFalse(Path.Exists(chemistry), "la jonction est retirée");
         Assert.IsTrue(File.Exists(Path.Combine(chemistry + "-deplace", "Atome.md")));
+    }
+
+    [TestMethod]
+    public void A_folder_whose_name_ends_with_a_dot_is_emptied_itself_never_the_junction_beside_it()
+    {
+        using var place = new Place();
+        var leftover = place.Leftover("Coffre (en clair)");
+        var notes = Path.Combine(leftover.Folder, "fiches");
+        // Un vrai dossier « d. », que seul un chemin en \\?\ sait écrire : Windows lit « …\d. » comme « …\d ».
+        var dotted = Path.Combine(notes, "d.");
+        Directory.CreateDirectory(@"\\?\" + dotted);
+        File.WriteAllText(@"\\?\" + Path.Combine(dotted, "Atome.md"), "dans le dossier resté");
+        var victim = place.Victim();
+        var before = Place.Snapshot(victim);
+        var linked = false;
+        var leftovers = new Leftovers
+        {
+            BeforeErasing = path =>
+            {
+                if (linked || !path.StartsWith(notes + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+                {
+                    return;
+                }
+                linked = true;
+                // « fiches » listé, un autre compte pose à côté de « d. » une jonction « d » vers ailleurs.
+                FileLinks.CreateDirectoryLink(Path.Combine(notes, "d"), victim);
+            },
+        };
+
+        var purge = leftovers.Purge(leftover);
+
+        Assert.IsTrue(linked);
+        CollectionAssert.AreEqual(before, Place.Snapshot(victim), "rien d'ailleurs n'est effacé : « d. » est lu et vidé lui-même");
+        Assert.IsFalse(Path.Exists(@"\\?\" + dotted), "« d. » est retiré");
+        Assert.AreEqual(new LeftoverPurge(LeftoverOutcome.Refused, "fiches", Windows(145)), purge, "la jonction, posée après la liste, reste : « fiches » ne s'efface pas");
+    }
+
+    [TestMethod]
+    public void A_folder_made_a_mount_point_in_place_once_emptied_never_leads_outside()
+    {
+        using var place = new Place();
+        var leftover = place.Leftover("Coffre (en clair)");
+        var physics = Directory.CreateDirectory(Path.Combine(leftover.Folder, "fiches", "Physique")).FullName;
+        File.WriteAllText(Path.Combine(physics, "Atome.md"), "dans le dossier resté");
+        File.WriteAllText(Path.Combine(physics, "garder.md"), "dans le dossier resté");
+        var victim = place.Victim();
+        var before = Place.Snapshot(victim);
+        var away = Directory.CreateDirectory(Path.Combine(place.Root, "sortis")).FullName;
+        var mounted = false;
+        var leftovers = new Leftovers
+        {
+            BeforeErasing = path =>
+            {
+                if (mounted || !string.Equals(path, Path.Combine(physics, "Atome.md"), StringComparison.Ordinal))
+                {
+                    return;
+                }
+                mounted = true;
+                // « Physique » listé et tenu, un autre compte en sort tout ce qu'il contient, puis en fait, sur place, un point
+                // de montage vers ailleurs : un dossier tenu sans partage de l'effacement ne se renomme pas, mais cela, si.
+                foreach (var file in Directory.GetFiles(physics))
+                {
+                    File.Move(file, Path.Combine(away, Path.GetFileName(file)));
+                }
+                FileLinks.SetMountPoint(physics, victim);
+            },
+        };
+
+        var purge = leftovers.Purge(leftover);
+
+        Assert.IsTrue(mounted);
+        CollectionAssert.AreEqual(before, Place.Snapshot(victim), "les noms listés ne s'effacent jamais à travers le point de montage");
+        Assert.AreEqual(new LeftoverPurge(LeftoverOutcome.Refused, Path.Combine("fiches", "Physique", "Atome.md"), Windows(1921)), purge, "Windows refuse d'ouvrir un nom par le handle d'un dossier devenu point de montage : le retrait s'arrête là");
+        Assert.HasCount(2, Directory.GetFiles(away));
+
+        Assert.AreEqual(new LeftoverPurge(LeftoverOutcome.Done), new Leftovers().Purge(leftover), "on recommence : le point de montage est retiré comme lien");
+        CollectionAssert.AreEqual(before, Place.Snapshot(victim), "et sa cible est intacte");
     }
 
     [TestMethod]
@@ -479,6 +666,17 @@ public sealed class ConversionLeftoversTests
 
     /// <summary>Le message de Windows pour ce code, tel que le retrait le donne.</summary>
     private static string Windows(int code) => Marshal.GetPInvokeErrorMessage(code).TrimEnd().TrimEnd('.');
+
+    /// <summary>La note, avec l'identifiant du dossier tel qu'il est maintenant, comme la conversion le lit à la création.</summary>
+    private static ConversionLeftover Identified(ConversionLeftover leftover)
+    {
+        var identity = HeldFolders.TryIdentity(leftover.Folder);
+        Assert.IsNotNull(identity, "le disque des essais donne un identifiant");
+        return leftover with { Identity = identity };
+    }
+
+    /// <summary><paramref name="depth"/> dossiers les uns dans les autres, le premier nommé <paramref name="first"/>.</summary>
+    private static string Nested(string first, int depth) => Path.Combine([first, .. Enumerable.Repeat("d", depth - 1)]);
 
     /// <summary>Un dossier jetable, à côté duquel des conversions coupées ont laissé leur dossier temporaire.</summary>
     private sealed class Place : IDisposable

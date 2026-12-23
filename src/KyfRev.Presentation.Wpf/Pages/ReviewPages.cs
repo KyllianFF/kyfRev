@@ -2163,11 +2163,14 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
     }
 
     /// <inheritdoc/>
-    /// <remarks>Le texte d'une fiche modifiée hors de kyfRev va dans son historique ; rien d'autre ne se garde d'ici.</remarks>
+    /// <remarks>
+    /// Le texte d'une fiche modifiée hors de kyfRev va dans son historique, comme celui qui était gardé à part : l'utilisateur
+    /// part sans lui, il ne doit pas revenir au lancement suivant. Rien d'autre ne se garde d'ici.
+    /// </remarks>
     public async Task<Unsaved?> LetGoAsync(Unsaved item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        if (item is not { Kind: UnsavedKind.Sheet, Cause: UnsavedCause.Conflict } || Editor is not { } editor)
+        if (item is not { Kind: UnsavedKind.Sheet, Cause: not UnsavedCause.Silent } || Editor is not { } editor)
         {
             return null;
         }
@@ -2198,7 +2201,8 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
 
     /// <summary>
     /// Imprimer la fiche (Ctrl+P) : ce qui vient d'être écrit est d'abord enregistré, puis la fiche est relue telle qu'elle
-    /// est dans le coffre, et la fenêtre s'ouvre sur sa mise en page.
+    /// est dans le coffre, et la fenêtre s'ouvre sur sa mise en page. Pas enregistré, elle ne s'ouvre pas, et le bandeau au-dessus du
+    /// texte dit pourquoi : la feuille n'aurait pas les derniers mots.
     /// </summary>
     [RelayCommand]
     private async Task RequestPrintAsync()
@@ -2207,9 +2211,10 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
         {
             return;
         }
-        if (Editor is { } editor && IsWriting)
+        if (Editor is { } editor && IsWriting && !await editor.FinishAsync().ConfigureAwait(true))
         {
-            await editor.FinishAsync().ConfigureAwait(true);
+            editor.TellWhyUnfinished();
+            return;
         }
         var reading = await Task.Run(() => _sheets.Open(SheetId) is { Succeeded: true } opened ? SheetReading.Of(opened.Value, _sheets) : null).ConfigureAwait(true);
         if (reading is null)
@@ -2271,15 +2276,12 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
         }
     }
 
-    /// <summary>Revient à la vue d'où la fiche a été ouverte ; ce qui s'écrit est d'abord enregistré.</summary>
+    /// <summary>
+    /// Revient à la vue d'où la fiche a été ouverte. Ce qui s'écrit est d'abord enregistré, par le départ de la page
+    /// (<see cref="Shell.LeavingFlow.Leave"/>), qui dit ce qui en empêche : l'attendre ici le ferait deux fois.
+    /// </summary>
     [RelayCommand]
-    private async Task BackAsync()
-    {
-        if (Editor is not { } editor || await editor.FinishAsync().ConfigureAwait(true))
-        {
-            _back();
-        }
-    }
+    private void Back() => _back();
 
     private void OpenEditor()
     {

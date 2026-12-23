@@ -67,13 +67,18 @@ public sealed partial class VaultSession
     }
 
     /// <summary>
-    /// Efface une fiche de la corbeille, le suivi d'abord : c'est lui qui la fait exister à la corbeille. Ce qui reste sur le
-    /// disque après un effacement (<see cref="LeftOnDiskException"/>) est noté dans <paramref name="left"/>, et les
+    /// Efface une fiche de la corbeille. Son texte gardé à part d'abord, avec ses copies de conflit : s'il ne s'efface pas, rien
+    /// d'autre ne l'est, la fiche reste à la corbeille, et l'effacement se redemande. Puis le suivi : c'est lui qui la fait
+    /// exister à la corbeille. Ce qui reste sur le disque après un effacement (<see cref="LeftOnDiskException"/>) est noté dans <paramref name="left"/>, et les
     /// effacements suivants ont lieu : la fiche ne reste jamais à moitié effacée, introuvable mais encore sauvegardée.
     /// </summary>
     private void EraseSheet(string id, List<string> left)
     {
         ReadTrash(id);
+        foreach (var copy in KeptCopies(id))
+        {
+            Erase(copy, left);
+        }
         Erase(VaultPath.Create($"{VaultLayout.TrashTracking}/{id}.json"), left);
         Erase(VaultPath.Create($"{VaultLayout.TrashTracking}/{id}.annotations.json"), left);
         Erase(VaultPath.Create($"{VaultLayout.SheetsTrash}/{id}"), left);

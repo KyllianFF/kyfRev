@@ -26,6 +26,9 @@ public static class ShellText
     /// <summary>L'avis d'un verrouillage empêché : ce qui s'écrit n'a pas pu être enregistré, et le coffre reste ouvert.</summary>
     public static string LockKeptOpen => Text(nameof(LockKeptOpen));
 
+    /// <summary>L'avis d'un verrouillage qui reste à faire : un texte n'est pas encore enregistré, et kyfRev réessaie.</summary>
+    public static string LockPending => Text(nameof(LockPending));
+
     /// <summary>« Définitions ».</summary>
     public static string Definitions => Text(nameof(Definitions));
 

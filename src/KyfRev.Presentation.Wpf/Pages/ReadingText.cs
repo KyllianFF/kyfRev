@@ -224,6 +224,12 @@ public static class ReadingText
     /// <summary>Une sélection guidée sans fiche ouverte.</summary>
     public const string GuidedNoSheet = "aucune fiche ouverte : ouvrez-en une, ou donnez-la avec { fiche }";
 
+    /// <summary>
+    /// Une fiche qu'une extension demande d'ouvrir ne s'est pas ouverte : le texte de la page affichée n'a pas pu être enregistré,
+    /// et l'on y est resté. Rendu à l'extension, comme ses autres refus.
+    /// </summary>
+    public const string GuidedNotOpened = "la fiche ne s'est pas ouverte : la page affichée n'a pas pu être quittée";
+
     /// <summary>Le bouton qui prend la sélection.</summary>
     public const string GuidedTake = "Prendre la sélection";
 

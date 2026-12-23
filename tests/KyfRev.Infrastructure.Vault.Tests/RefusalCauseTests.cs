@@ -48,6 +48,21 @@ public sealed class RefusalCauseTests
     }
 
     [TestMethod]
+    public void The_nature_of_a_refusal_is_its_kind_never_a_path()
+    {
+        const string backup = @"C:\Users\Quelqu'un\Mon coffre sauvegardes\coffre-2026-12-19.zip";
+        var failures = new[]
+        {
+            VaultException.Io(@"C:\Users\Quelqu'un\Mon coffre\fiches\Mitose.md", new IOException(Reason, Result(32))),
+            VaultException.InvalidBackup(backup, "trop de fichiers"),
+            VaultException.BackupInsideVault(@"C:\Users\Quelqu'un\Mon coffre\fiches"),
+        };
+
+        Assert.AreEqual("Io InvalidBackup BackupInsideVault", string.Join(' ', failures.Select(failure => failure.Nature)));
+        Assert.IsTrue(failures.All(failure => failure.Message.Contains("Mon coffre", StringComparison.Ordinal)), "le message, lui, cite le chemin");
+    }
+
+    [TestMethod]
     public void Only_a_rule_of_kyfrev_says_it_can_be_told_elsewhere()
     {
         // Le disque, un fichier illisible, un chemin : leur phrase ne se redit pas ailleurs.

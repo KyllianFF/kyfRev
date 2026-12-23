@@ -21,8 +21,27 @@ internal sealed partial class QuotesPage : UserControl
     {
         InitializeComponent();
         SizeChanged += (_, _) => Arrange();
-        Loaded += (_, _) => Arrange();
+        Loaded += (_, _) =>
+        {
+            Arrange();
+            Follow(DataContext as QuotesPageViewModel);
+        };
+        DataContextChanged += (_, _) => Follow(IsLoaded ? DataContext as QuotesPageViewModel : null);
+        Unloaded += (_, _) => Follow(null);
     }
+
+    private QuotesPageViewModel? _followed;
+
+    /// <summary>Écoute la vue-modèle tant que la vue est affichée, et pas au-delà : elle dure plus longtemps que la vue.</summary>
+    private void Follow(QuotesPageViewModel? page)
+    {
+        _followed?.InputFocusAsked -= OnInputFocusAsked;
+        _followed = page;
+        _followed?.InputFocusAsked += OnInputFocusAsked;
+    }
+
+    /// <summary>« Revenir à la citation » : le clavier va dans son texte.</summary>
+    private void OnInputFocusAsked(object? sender, EventArgs e) => TextBox.Focus();
 
     /// <inheritdoc cref="CardWidthProperty"/>
     public double CardWidth

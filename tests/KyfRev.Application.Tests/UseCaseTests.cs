@@ -51,7 +51,7 @@ public sealed class UseCaseTests
     ];
 
     [TestMethod]
-    public void Without_a_vault_every_use_case_is_refused()
+    public async Task Without_a_vault_every_use_case_is_refused()
     {
         using var test = new TestApplication(FakeTime.AtLocal(2026, 10, 1, 9, 0));
         var tried = 0;
@@ -61,6 +61,10 @@ public sealed class UseCaseTests
             foreach (var method in group.GetType().GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).Where(method => !method.IsSpecialName))
             {
                 var outcome = method.Invoke(group, [.. method.GetParameters().Select(p => Sample(p.ParameterType))])!;
+                if (outcome is Task<Outcome<Done>> promised)
+                {
+                    outcome = await promised.ConfigureAwait(false);
+                }
                 var error = (string?)outcome.GetType().GetProperty(nameof(Outcome<Done>.Error))!.GetValue(outcome);
                 Assert.IsTrue(error == VaultHost.NoVaultOpen || Checks.Contains(error), $"{group.GetType().Name}.{method.Name} : {error}");
                 tried++;
@@ -404,6 +408,7 @@ public sealed class UseCaseTests
         _ when type == typeof(VaultSecret) => VaultSecret.Password("un mot de passe d'essai"),
         _ when type == typeof(RecoveryKeyDraft) => new RecoveryKeyDraft(@"C:\Coffre", "clé", default, default),
         _ when type == typeof(VaultPreferences) => new VaultPreferences([1, 3], true, 2, 30, [2, 4], false, true, true, false, [], false),
+        _ when type == typeof(Func<bool>) => (Func<bool>)(() => true),
         _ when type == typeof(Func<VaultPreferences, VaultPreferences>) => (Func<VaultPreferences, VaultPreferences>)(preferences => preferences),
         _ when type == typeof(LexiconTarget) => new LexiconTarget(string.Empty),
         _ when type == typeof(LexiconEntry) => new LexiconEntry("f_1", "- **Terme** : Explication."),

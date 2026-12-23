@@ -50,6 +50,20 @@ public sealed class DiskStorage : VaultStorage
     public override void Replace(string path, ReadOnlySpan<byte> content) => AtomicFile.Replace(path, content);
 
     /// <inheritdoc/>
+    public override bool IsFree(string path)
+    {
+        try
+        {
+            using var alone = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <inheritdoc/>
     public override void CreateDirectory(string path) => Directory.CreateDirectory(path);
 
     /// <inheritdoc/>

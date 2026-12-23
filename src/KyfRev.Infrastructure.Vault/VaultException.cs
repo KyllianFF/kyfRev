@@ -167,6 +167,9 @@ public sealed class VaultException : OperationException
     /// <inheritdoc/>
     public override RefusalCause Cause { get; }
 
+    /// <summary>Le nom de sa nature (<see cref="Kind"/>) : « Io », « InvalidBackup »…</summary>
+    public override string Nature => Kind.ToString();
+
     /// <summary>
     /// Les natures dont la phrase est entièrement de kyfRev, et ne nomme au plus qu'une fiche par son titre. Les autres citent un
     /// chemin, ou un texte venu d'ailleurs (<see cref="RepeatsForeignText"/>).

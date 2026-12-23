@@ -36,6 +36,15 @@ public static class EditingText
     /// <summary>L'éditeur visuel n'a pas démarré.</summary>
     public const string VisualUnavailable = "Le texte mis en forme n'a pas pu s'ouvrir : la fiche s'écrit ici en Markdown. Rien n'est perdu.";
 
+    /// <summary>L'éditeur visuel, figé, n'a pas donné ses dernières frappes : on y reste.</summary>
+    public const string VisualSilent = "L'éditeur ne répond pas encore : vous restez dans le texte mis en forme, pour ne pas perdre vos derniers mots. Réessayez dans un instant.";
+
+    /// <summary>L'éditeur visuel s'est arrêté en cours de route, tout son texte reçu.</summary>
+    public const string VisualStopped = "Le texte mis en forme s'est arrêté : la fiche s'écrit ici en Markdown. Rien n'est perdu.";
+
+    /// <summary>L'éditeur visuel s'est arrêté avant d'avoir donné ses dernières frappes.</summary>
+    public const string VisualStoppedEarly = "Le texte mis en forme s'est arrêté : la fiche s'écrit ici en Markdown. Les tout derniers mots peuvent manquer : relisez la fin de ce que vous écriviez.";
+
     /// <summary>Le moteur d'affichage de Windows manque sur cet ordinateur : l'éditeur visuel ne peut pas démarrer.</summary>
     public const string VisualEngineMissing = "Le moteur d'affichage de Windows (WebView2) est introuvable sur cet ordinateur : la fiche s'écrit ici en Markdown. Rien n'est perdu.";
 
@@ -125,6 +134,14 @@ public static class EditingText
 
     /// <summary>Ce qui s'est passé, en cas de conflit.</summary>
     public const string ConflictMessage = "Cette fiche a été modifiée hors de kyfRev depuis son ouverture. Rien n'est perdu : choisissez la version à garder, l'autre va dans l'historique.";
+
+    /// <summary>« Votre texte du 17 décembre à 18 h 42 n'avait pas pu être enregistré, et la fiche a changé depuis. … ».</summary>
+    public static string KeptConflictOf(DateTimeOffset at)
+    {
+        var local = at.ToLocalTime();
+        var when = local.ToString(local.Day == 1 ? "'1er' MMMM 'à' H' h 'mm" : "d MMMM 'à' H' h 'mm", CultureInfo.GetCultureInfo("fr-FR"));
+        return $"Votre texte du {when} n'avait pas pu être enregistré, et la fiche a changé depuis. Choisissez la version à garder, l'autre va dans l'historique.";
+    }
 
     /// <summary>Garder le texte en cours d'écriture.</summary>
     public const string KeepMine = "Garder ma version";

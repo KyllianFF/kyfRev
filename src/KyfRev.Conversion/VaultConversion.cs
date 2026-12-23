@@ -1,4 +1,6 @@
+using System.Runtime.Versioning;
 using System.Security.Cryptography;
+using KyfRev.Application.Model;
 using KyfRev.Application.Ports;
 using KyfRev.Infrastructure.Crypto;
 using KyfRev.Infrastructure.Vault;
@@ -35,8 +37,8 @@ public sealed record ConversionResult(bool Succeeded, string Message, int Files 
 /// n'y est écrit, pas même le verrou. La conversion s'écrit d'abord dans un dossier temporaire voisin, chaque fichier y est
 /// relu et comparé à l'original par son SHA-256, puis le dossier prend son nom en une seule opération : une conversion coupée
 /// ne laisse jamais de coffre à moitié écrit. Toute écriture passe par un <see cref="VaultStorage"/> (le disque, ou dans les
-/// essais un disque qui échoue à chaque écriture tour à tour), sauf la pose du marqueur, créé et tenu d'un même geste, et le
-/// nettoyage du dossier temporaire d'une conversion refusée, qui tient chaque dossier par son handle pendant qu'il le vide.
+/// essais un disque qui échoue à chaque écriture tour à tour), sauf le marqueur, créé et tenu d'un même geste puis
+/// effacé par le handle qui le tient, et le nettoyage du dossier temporaire d'une conversion refusée, tout par handle.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -101,10 +103,11 @@ public static partial class VaultConversion
     private static readonly string[] Excluded = [VaultLayout.LockFile, VaultLayout.LockInfoFile];
 
     /// <summary>
-    /// Pour les essais : ce qui arrive juste avant chaque effacement du nettoyage (<see cref="Discard"/>), par son chemin
-    /// complet ; seulement pour l'essai qui le pose, les essais tournant en parallèle.
+    /// Pour les essais : ce qui arrive juste avant chaque effacement de la conversion, son marqueur retiré avant le renommage ou
+    /// un élément du nettoyage (<see cref="Discard"/>), par son chemin complet ; une erreur qu'il lève compte comme celle de
+    /// l'effacement. Seulement pour l'essai qui le pose, les essais tournant en parallèle.
     /// </summary>
-    internal static readonly AsyncLocal<Action<string>?> BeforeDiscarding = new();
+    internal static readonly AsyncLocal<Action<string>?> BeforeErasing = new();
 
     /// <summary>
     /// Prépare le chiffrement du coffre en clair <paramref name="source"/>, sans rien écrire : la clé de données est tirée au
@@ -225,13 +228,14 @@ public static partial class VaultConversion
             return ConversionResult.Refused(WrongSecret);
         }
         string? temporary = null;
+        FolderIdentity? identity = null;
         ConversionMark? mark = null;
         try
         {
             using var held = HoldSource(source);
             using var vault = EncryptedVault.Open(source, dataKey, DiskStorage.Instance);
             sessionEnd.ThrowIfCancellationRequested();
-            temporary = Temporary(destination, disk);
+            (temporary, identity) = Temporary(destination, disk);
             // Noté avant tout fichier en clair : coupée net, la conversion laisse un dossier que le lancement suivant signale.
             created?.Invoke(temporary);
             mark = ConversionMark.Take(temporary);
@@ -263,24 +267,24 @@ public static partial class VaultConversion
                 sessionEnd.ThrowIfCancellationRequested();
                 if (!CryptographicOperations.FixedTimeEquals(hash, SHA256.HashData(disk.ReadAllBytes(VaultLayout.Absolute(temporary, path)))))
                 {
-                    return ConversionResult.Refused($"« {path} » ne se relit pas à l'identique : rien n'a été écrit dans « {destination} »." + Discard(temporary, destination, disk, mark));
+                    return ConversionResult.Refused($"« {path} » ne se relit pas à l'identique : rien n'a été écrit dans « {destination} »." + Discard(temporary, identity, destination, mark));
                 }
                 verified++;
                 progress?.Report(new ConversionProgress(ConversionStep.Verifying, verified, expected.Count));
             }
             // Le dernier moment où la fin de la session arrête la conversion : le renommage, lui, n'est jamais coupé.
             sessionEnd.ThrowIfCancellationRequested();
-            mark.Remove(disk);
+            mark.Remove();
             disk.MoveDirectory(temporary, destination);
             return new ConversionResult(true, $"Coffre déchiffré dans « {destination} » : {expected.Count} fichiers, chacun relu et vérifié. Il est en clair : rangez-le à l'abri.", expected.Count);
         }
         catch (OperationCanceledException) when (sessionEnd.IsCancellationRequested)
         {
-            return StoppedBySessionEnd(destination, Discard(temporary, destination, disk, mark));
+            return StoppedBySessionEnd(destination, Discard(temporary, identity, destination, mark));
         }
         catch (Exception exception) when (IsRefusal(exception))
         {
-            return ConversionResult.Refused($"Le déchiffrement a échoué ({exception.Message}) : rien n'a été écrit dans « {destination} »." + Discard(temporary, destination, disk, mark));
+            return ConversionResult.Refused($"Le déchiffrement a échoué ({exception.Message}) : rien n'a été écrit dans « {destination} »." + Discard(temporary, identity, destination, mark));
         }
         finally
         {
@@ -393,12 +397,13 @@ public static partial class VaultConversion
     {
         var source = plan.Source;
         string? temporary = null;
+        FolderIdentity? identity = null;
         ConversionMark? mark = null;
         try
         {
             using var held = HoldSource(plan.Source);
             sessionEnd.ThrowIfCancellationRequested();
-            temporary = Temporary(destination, disk);
+            (temporary, identity) = Temporary(destination, disk);
             created?.Invoke(temporary);
             var expected = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
             var folders = new SortedSet<string>(StringComparer.Ordinal);
@@ -434,21 +439,21 @@ public static partial class VaultConversion
             // La vérification repart de l'en-tête écrit, avec le mot de passe : une erreur d'enveloppe se verrait ici.
             if (Reread(temporary, EncryptedVault.ReadHeader(temporary).Open(plan.Password), expected, folders, progress, sessionEnd) is { } mismatch)
             {
-                return ConversionResult.Refused(mismatch + Discard(temporary, destination, disk, mark));
+                return ConversionResult.Refused(mismatch + Discard(temporary, identity, destination, mark));
             }
             // Le dernier moment où la fin de la session arrête la conversion : le renommage, lui, n'est jamais coupé.
             sessionEnd.ThrowIfCancellationRequested();
-            mark.Remove(disk);
+            mark.Remove();
             disk.MoveDirectory(temporary, destination);
             return new ConversionResult(true, $"Coffre chiffré dans « {destination} » : {expected.Count} fichiers, chacun relu et vérifié. La source n'a pas changé.", expected.Count, plan.RecoveryKey);
         }
         catch (OperationCanceledException) when (sessionEnd.IsCancellationRequested)
         {
-            return StoppedBySessionEnd(destination, Discard(temporary, destination, disk, mark));
+            return StoppedBySessionEnd(destination, Discard(temporary, identity, destination, mark));
         }
         catch (Exception exception) when (IsRefusal(exception))
         {
-            return ConversionResult.Refused($"Le chiffrement a échoué ({exception.Message}) : rien n'a été écrit dans « {destination} »." + Discard(temporary, destination, disk, mark));
+            return ConversionResult.Refused($"Le chiffrement a échoué ({exception.Message}) : rien n'a été écrit dans « {destination} »." + Discard(temporary, identity, destination, mark));
         }
         finally
         {
@@ -638,9 +643,10 @@ public static partial class VaultConversion
     /// <summary>
     /// Un dossier temporaire voisin de la destination : <c>.&lt;destination&gt;.conversion-&lt;nom tiré au hasard&gt;</c>. Il
     /// n'est rendu, et la conversion ne le fait sien, qu'une fois créé par elle et trouvé vide : un dossier qui portait déjà ce
-    /// nom, ou qu'un autre programme a rempli entre-temps, n'est pas le sien, et elle n'y efface jamais rien.
+    /// nom, ou qu'un autre programme a rempli entre-temps, n'est pas le sien, et elle n'y efface jamais rien. Son identifiant,
+    /// lu dès sa création, le distingue d'un autre dossier du même nom ; rien si le volume n'en donne pas (FAT32, exFAT).
     /// </summary>
-    private static string Temporary(string destination, VaultStorage disk)
+    private static (string Folder, FolderIdentity? Identity) Temporary(string destination, VaultStorage disk)
     {
         var folder = Path.Combine(Path.GetDirectoryName(destination)!, $"{TemporaryPrefix(destination)}{Path.GetRandomFileName()}");
         if (disk.Exists(folder))
@@ -648,11 +654,12 @@ public static partial class VaultConversion
             throw new IOException($"« {folder} » existe déjà : ce n'est pas le dossier temporaire de cette conversion");
         }
         disk.CreateDirectory(folder);
+        var identity = OperatingSystem.IsWindows() ? HeldFolders.TryIdentity(folder) : null;
         if (disk.Entries(folder).Count > 0)
         {
             throw new IOException($"« {folder} » n'est pas vide : ce n'est pas le dossier temporaire de cette conversion");
         }
-        return folder;
+        return (folder, identity);
     }
 
     private static string TemporaryPrefix(string destination) => $".{Path.GetFileName(destination)}.conversion-";
@@ -677,59 +684,145 @@ public static partial class VaultConversion
 
     /// <summary>
     /// Le seul point de la conversion qui efface un dossier : son propre dossier temporaire, créé par cette exécution et trouvé
-    /// vide (<see cref="Temporary"/> ne le rend qu'alors), reconnu aussi à son nom. Il le tient par son handle, sans suivre un
-    /// lien ni partager l'effacement, et vérifie par ce handle que c'est un dossier, et non un lien qui aurait pris sa place :
-    /// un lien n'est jamais vidé. Il efface alors ce qu'il contient par la descente du retrait d'un dossier resté
-    /// (<see cref="HeldErasure"/>) : chaque dossier tenu et vérifié pendant qu'on le vide, un lien retiré comme lien, jamais
-    /// suivi, même posé pendant le nettoyage. Son marqueur part en dernier : tenu, ou repris, ou reposé s'il manque, pendant
-    /// que tout le reste s'efface, il n'est relâché qu'ensuite, puis effacé ; enfin le dossier, relâché, s'efface sans
-    /// récursion. Si le marqueur ne peut être ni repris ni reposé, le dossier est vidé tout de même : il n'appartient qu'à
-    /// cette conversion. Le marqueur que la conversion tient encore, s'il y en a un, est relâché dans tous les cas. Rend de
-    /// quoi dire ce qui reste, et ce qu'il faut en faire.
+    /// vide (<see cref="Temporary"/> ne le rend qu'alors), reconnu à son nom, puis par son handle (<see cref="Emptied"/>). Le
+    /// marqueur que la conversion tient encore, s'il y en a un, est relâché dans tous les cas. Rend de quoi dire ce qui reste, et
+    /// ce qu'il faut en faire ; rien si le dossier est parti, ou si son disque ne répond plus. Un lien à sa place, même cassé,
+    /// est là : il est dit.
     /// </summary>
-    private static string Discard(string? temporary, string destination, VaultStorage disk, ConversionMark? mark = null)
+    private static string Discard(string? temporary, FolderIdentity? identity, string destination, ConversionMark? mark)
     {
-        if (temporary is null || !IsTemporaryOf(destination, temporary) || !disk.DirectoryExists(temporary))
-        {
-            mark?.Dispose();
-            return string.Empty;
-        }
-        if (!OperatingSystem.IsWindows())
-        {
-            // Chaque dossier est tenu par son handle pendant qu'on le vide, ce que seul Windows permet ici.
-            mark?.Dispose();
-            return NotRemoved(temporary, "seul Windows le retire sans suivre un lien");
-        }
-        SafeFileHandle? folder = null;
         try
         {
-            folder = HeldFolders.Open(temporary);
-            // Par le handle : un dossier, et non un lien posé à sa place, avant le marqueur ou pendant qu'il était relâché.
-            if (HeldFolders.FolderPath(folder) is not { } real)
+            if (temporary is null || !IsTemporaryOf(destination, temporary) || Presences.Of(temporary) != Presence.Here)
             {
-                return NotRemoved(temporary, "il a été remplacé par un lien, que le nettoyage ne suit pas");
+                return string.Empty;
             }
-            // Tenu, il ne se renomme plus, ni ses parents : son chemin réel mène à lui jusqu'au bout.
-            mark = mark is { IsHeld: true } ? mark : ConversionMark.TryHold(real);
-            var erasure = new HeldErasure(BeforeDiscarding.Value);
-            var contents = HeldErasure.Children(real).Where(child => !string.Equals(child.Name, MarkFile, StringComparison.OrdinalIgnoreCase));
-            var failure = erasure.EraseChildren(real, real, string.Empty, contents);
-            mark?.Dispose();
-            failure ??= erasure.Erase(Path.Combine(real, MarkFile), MarkFile, isFolder: false);
-            folder.Dispose();
-            failure ??= erasure.Erase(real, Path.GetFileName(real), isFolder: true);
-            return failure is null ? string.Empty : NotRemoved(temporary, failure.Error.Message);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            return NotRemoved(temporary, exception.Message);
+            // Chaque dossier est tenu par son handle pendant qu'on le vide, ce que seul Windows permet ici : ailleurs, rien ne
+            // s'efface, et le dossier reste, nommé.
+            return OperatingSystem.IsWindows() ? Emptied(temporary, identity, mark) : NotRemoved(temporary, "seul Windows le retire sans suivre un lien");
         }
         finally
         {
             mark?.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Vide et efface le dossier temporaire, tout par handle : il le tient sans suivre un lien ni partager l'effacement, vérifie
+    /// que c'est un dossier, et non un lien, et celui que la conversion a créé (<paramref name="identity"/>), puis efface ce qu'il
+    /// contient par la descente partagée avec le retrait d'un dossier resté (<see cref="HeldErasure"/>). Un élément qui ne s'efface
+    /// pas n'empêche pas d'effacer les autres : moins de clair reste. Le marqueur part en dernier, si tout le reste est parti :
+    /// tenu, repris, ou reposé s'il manque, il n'est relâché qu'alors ; puis le dossier. S'il ne peut être ni repris ni reposé, le
+    /// dossier est vidé tout de même : il n'appartient qu'à cette conversion.
+    /// </summary>
+    [SupportedOSPlatform("windows")]
+    private static string Emptied(string temporary, FolderIdentity? identity, ConversionMark? mark)
+    {
+        SafeFileHandle? folder = null;
+        ConversionMark? retaken = null;
+        try
+        {
+            ErasureFailure? first = null;
+            try
+            {
+                folder = HeldFolders.Open(temporary);
+            }
+            catch (IOException exception)
+            {
+                // Un autre programme le tient sans partager son effacement : ce qu'il contient, au moins, s'efface.
+                first = new ErasureFailure(string.Empty, exception);
+                folder = HeldFolders.Open(temporary, toErase: false);
+            }
+            if (Replaced(temporary, identity, folder) is { } replaced)
+            {
+                return replaced;
+            }
+            retaken = mark is { IsHeld: true } ? null : ConversionMark.TryHold(folder, temporary);
+            var erasure = new HeldErasure(BeforeErasing.Value, keepGoing: true);
+            // Un dossier au nom du marqueur n'est pas lui : il s'efface avec le reste.
+            var contents = HeldFolders.List(folder).Where(child => child.Attributes.HasFlag(FileAttributes.Directory) || !string.Equals(child.Name, MarkFile, StringComparison.OrdinalIgnoreCase));
+            var failure = erasure.EraseChildren(folder, temporary, contents) ?? first;
+            if (failure is null)
+            {
+                mark?.Dispose();
+                retaken?.Dispose();
+                failure = erasure.EraseIn(folder, MarkFile, temporary) ?? erasure.EraseHeld(folder, temporary, string.Empty);
+            }
+            if (failure is null)
+            {
+                return string.Empty;
+            }
+            // Vidé par un autre, il a pu devenir sur place un point de montage : rien n'a été effacé à travers lui.
+            return Replaced(temporary, identity, folder)
+                ?? NotRemoved(temporary, failure.Item.Length == 0 ? HeldErasure.Reason(failure.Error) : $"« {failure.Item} » : {HeldErasure.Reason(failure.Error)}");
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            retaken ??= mark is { IsHeld: true } ? null : TryMark(temporary, identity);
+            return NotRemoved(temporary, HeldErasure.Reason(exception));
+        }
+        finally
+        {
+            retaken?.Dispose();
             folder?.Dispose();
         }
     }
+
+    /// <summary>
+    /// Repose le marqueur d'un dossier temporaire qui ne s'ouvre pas pour être vidé, par un handle qui ne lit que ce qu'il est ;
+    /// rien si c'est un lien ou un autre dossier, ou s'il ne peut pas l'être.
+    /// </summary>
+    [SupportedOSPlatform("windows")]
+    private static ConversionMark? TryMark(string temporary, FolderIdentity? identity)
+    {
+        try
+        {
+            using var folder = HeldFolders.Look(temporary);
+            return Replaced(temporary, identity, folder) is null ? ConversionMark.TryHold(folder, temporary) : null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Ce qui a pris la place du dossier temporaire, lu par le handle <paramref name="folder"/>, à dire tel quel : un lien, nommé
+    /// avec ce qu'il vise s'il se lit, ou autre chose que le dossier créé par la conversion. Rien si c'est bien lui.
+    /// </summary>
+    /// <exception cref="IOException">Le handle ne se lit pas : rien n'est sûr.</exception>
+    [SupportedOSPlatform("windows")]
+    private static string? Replaced(string temporary, FolderIdentity? identity, SafeFileHandle folder)
+    {
+        if (HeldFolders.IsFolder(folder))
+        {
+            return identity is null || HeldFolders.Identity(folder) == identity ? null : NotOurs(temporary);
+        }
+        if (!File.GetAttributes(folder).HasFlag(FileAttributes.ReparsePoint))
+        {
+            return NotOurs(temporary);
+        }
+        return TargetOf(temporary) is { } target
+            ? $" Un lien vers « {target} » a pris la place du dossier temporaire « {temporary} » : rien n'a été effacé dans « {target} ». Ne retirez que le lien. Après un déchiffrement, une partie du coffre en clair a pu y être écrite."
+            : $" Un lien a pris la place du dossier temporaire « {temporary} » : rien n'a été effacé dans le dossier qu'il vise. Ne retirez que le lien. Après un déchiffrement, une partie du coffre en clair a pu être écrite dans ce dossier.";
+    }
+
+    /// <summary>Le dossier que vise le lien <paramref name="link"/>, seulement pour le nommer ; rien s'il ne se lit pas.</summary>
+    private static string? TargetOf(string link)
+    {
+        try
+        {
+            return new DirectoryInfo(link).LinkTarget;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Autre chose porte le nom du dossier temporaire : la personne ne doit pas l'effacer comme s'il était le sien.</summary>
+    private static string NotOurs(string temporary) =>
+        $" « {temporary} » n'est plus le dossier temporaire de cette conversion : rien n'y a été effacé. Vérifiez ce qu'il contient avant d'y toucher : après un déchiffrement, une partie du coffre en clair a pu y être écrite.";
 
     /// <summary>
     /// Le dossier temporaire <paramref name="temporary"/> n'a pas pu être retiré, pour la raison <paramref name="why"/> : ce
@@ -749,53 +842,71 @@ public static partial class VaultConversion
     private sealed class ConversionMark : IDisposable
     {
         private readonly string _path;
-        private readonly FileStream _stream;
+        private readonly SafeFileHandle _file;
 
-        private ConversionMark(string path, FileStream stream)
+        private ConversionMark(string path, SafeFileHandle file)
         {
             _path = path;
-            _stream = stream;
+            _file = file;
         }
 
         /// <summary>Vrai tant que le marqueur est tenu.</summary>
         public bool IsHeld { get; private set; } = true;
 
         /// <summary>Pose le marqueur dans <paramref name="folder"/> et le tient : personne d'autre ne l'ouvre.</summary>
-        public static ConversionMark Take(string folder) => Open(folder, FileMode.CreateNew);
+        public static ConversionMark Take(string folder)
+        {
+            var path = Path.Combine(folder, MarkFile);
+            return new ConversionMark(path, OperatingSystem.IsWindows()
+                ? HeldFolders.CreateNew(path)
+                : File.OpenHandle(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Delete));
+        }
 
         /// <summary>
-        /// Tient de nouveau le marqueur du dossier temporaire de cette conversion, ou le repose s'il manque ; rien s'il ne peut
-        /// être ni tenu ni reposé.
+        /// Tient de nouveau le marqueur du dossier temporaire de cette conversion, ouvert par <paramref name="folder"/>, ou le
+        /// repose s'il manque, sans suivre un lien ; rien s'il ne peut être ni tenu ni reposé.
         /// </summary>
-        public static ConversionMark? TryHold(string folder)
+        [SupportedOSPlatform("windows")]
+        public static ConversionMark? TryHold(SafeFileHandle folder, string path)
         {
             try
             {
-                return Open(folder, FileMode.OpenOrCreate);
+                return new ConversionMark(Path.Combine(path, MarkFile), HeldFolders.HoldIn(folder, MarkFile));
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            catch (IOException)
             {
                 return null;
             }
         }
 
-        /// <summary>Retire le marqueur, encore tenu, juste avant que le dossier prenne le nom de la destination.</summary>
-        public void Remove(VaultStorage disk)
+        /// <summary>
+        /// Retire le marqueur, encore tenu, juste avant que le dossier prenne le nom de la destination. Il s'efface par le handle
+        /// qui le tient depuis sa pose : ce fichier-là, jamais ce qui aurait pris son nom, et jamais un dossier. Ailleurs que sous
+        /// Windows, par son nom, sans récursion.
+        /// </summary>
+        /// <exception cref="IOException">Il ne s'efface pas, ou autre chose a pris son nom : la conversion refuse.</exception>
+        public void Remove()
         {
-            disk.Purge(_path);
+            BeforeErasing.Value?.Invoke(_path);
+            if (OperatingSystem.IsWindows())
+            {
+                HeldFolders.Erase(_file);
+            }
+            else
+            {
+                File.Delete(_path);
+            }
             Dispose();
+            if (Presences.Of(_path) == Presence.Here)
+            {
+                throw new IOException($"« {MarkFile} » a été remplacé pendant la conversion");
+            }
         }
 
         public void Dispose()
         {
             IsHeld = false;
-            _stream.Dispose();
-        }
-
-        private static ConversionMark Open(string folder, FileMode mode)
-        {
-            var path = Path.Combine(folder, MarkFile);
-            return new ConversionMark(path, new FileStream(path, mode, FileAccess.ReadWrite, FileShare.Delete));
+            _file.Dispose();
         }
     }
 

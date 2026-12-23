@@ -181,7 +181,7 @@ public sealed class ConversionLeftoverUseCasesTests
 
         public IReadOnlyList<ConversionLeftover> Noted => _noted;
 
-        public bool Note(string folder, string destination, ConversionKind kind) => throw new InvalidOperationException("la tournée ne note rien");
+        public bool Note(string folder, string destination, ConversionKind kind, FolderIdentity? identity = null) => throw new InvalidOperationException("la tournée ne note rien");
 
         public void Forget(string folder)
         {

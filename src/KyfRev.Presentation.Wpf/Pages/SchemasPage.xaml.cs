@@ -115,7 +115,7 @@ internal sealed partial class SchemasPage : UserControl
 
     private void OnShellChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(ShellViewModel.IsPaletteOpen) or nameof(ShellViewModel.IsHelpOpen) or nameof(ShellViewModel.IsClosing) or nameof(ShellViewModel.Zoom))
+        if (e.PropertyName is nameof(ShellViewModel.IsPaletteOpen) or nameof(ShellViewModel.IsHelpOpen) or nameof(ShellViewModel.IsLeaving) or nameof(ShellViewModel.Zoom))
         {
             UpdateShell();
         }
@@ -166,7 +166,7 @@ internal sealed partial class SchemasPage : UserControl
         {
             return;
         }
-        _ = island.SetCoveredAsync(_shell is { IsPaletteOpen: true } or { IsHelpOpen: true } or { IsClosing: true } || _page?.Print.IsOpen == true || _page?.Assistant?.IsConfirming == true);
+        _ = island.SetCoveredAsync(_shell is { IsPaletteOpen: true } or { IsHelpOpen: true } or { IsLeaving: true } || _page?.Print.IsOpen == true || _page?.Assistant?.IsConfirming == true);
         if (_shell is { } shell)
         {
             island.SetZoom(shell.Zoom);

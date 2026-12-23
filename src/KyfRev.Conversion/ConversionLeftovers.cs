@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using KyfRev.Application.Model;
 using KyfRev.Application.Ports;
 using KyfRev.Infrastructure.Vault;
@@ -11,23 +11,21 @@ namespace KyfRev.Conversion;
 /// Les dossiers temporaires de conversion restés, sur le disque (rangée 61) : les vérifier au lancement, les mesurer, et les
 /// retirer à la demande expresse de la personne. C'est le seul effacement d'un dossier qu'aucune conversion en cours n'a créé ;
 /// il n'a lieu que si toutes les vérifications passent, refaites au moment d'effacer : le chemin noté exact (aucun lien ne
-/// mène ailleurs), un dossier et non un lien, le nom d'un dossier temporaire de la destination notée (à côté d'elle), aucune
-/// conversion qui y travaille (son marqueur, s'il est là, n'est tenu par personne), et aucun coffre ouvert dedans.
+/// mène ailleurs), un dossier et non un lien, celui que la conversion a créé (son identifiant, s'il est noté), le nom d'un
+/// dossier temporaire de la destination notée (à côté d'elle), aucune conversion qui y travaille (son marqueur, s'il est là,
+/// n'est tenu par personne), et aucun coffre ouvert dedans.
 /// </summary>
 /// <remarks>
 /// <para>
 /// Le retrait ouvre le dossier et le tient par son handle, sans suivre un lien et sans partager l'effacement : il vérifie par
-/// ce handle que c'est un dossier, et non un lien, à l'endroit noté ; tant qu'il le tient, ni lui ni ses parents ne se
-/// renomment. Il tient ensuite le marqueur pendant tout le reste.
+/// ce handle que c'est le dossier créé par la conversion, un dossier et non un lien, à l'endroit noté ; tant qu'il le tient,
+/// ni lui ni ses parents ne se renomment. Il tient ensuite le marqueur pendant tout le reste.
 /// </para>
 /// <para>
-/// Il descend alors dossier par dossier, chacun tenu et vérifié de même pendant qu'on efface ce qu'il contient : les fichiers
-/// et les liens d'abord, chacun par un effacement qui ne suit jamais un lien (une jonction, même cassée, est retirée comme
-/// lien, jamais sa cible), puis ses dossiers, par la même descente. Chaque dossier, relâché, s'efface sans récursion : une
-/// jonction posée à sa place entre-temps n'est retirée que comme lien, et un dossier qui n'est pas vide refuse. Cette descente
-/// (<see cref="HeldErasure"/>) est aussi celle du nettoyage d'une conversion refusée ou arrêtée. Le marqueur part en dernier,
-/// puis le dossier. Le retrait s'arrête au premier élément qui ne s'efface pas, et le nomme par son chemin dans le dossier ;
-/// jamais un message d'exception, qui dirait le chemin complet en anglais.
+/// Il vide alors le dossier par la descente partagée avec le nettoyage d'une conversion refusée (<see cref="HeldErasure"/>) :
+/// tout par handle, sans jamais rebâtir un chemin ni suivre un lien. Le marqueur part en dernier, puis le dossier, par le
+/// handle qui le tient depuis sa vérification. Le retrait s'arrête au premier élément qui ne s'efface pas, et le nomme par son
+/// chemin dans le dossier ; jamais un message d'exception, qui dirait le chemin complet en anglais.
 /// </para>
 /// </remarks>
 /// <param name="disk">
@@ -37,11 +35,9 @@ namespace KyfRev.Conversion;
 public sealed class ConversionLeftovers(VaultStorage? disk = null) : IConversionLeftovers
 {
     private const int ErrorPathNotFound = 3;
-    private const int ErrorAccessDenied = 5;
     private const int ErrorSharingViolation = 32;
     private const int ErrorLockViolation = 33;
     private const int ErrorNotSupported = 50;
-    private const int ErrorIoDevice = 1117;
 
     /// <summary>Le verrou d'un coffre ouvert, par son chemin dans le dossier, tel que le retrait le nomme.</summary>
     private static readonly string OpenVaultLock = VaultLayout.LockFile.Replace('/', Path.DirectorySeparatorChar);
@@ -53,6 +49,12 @@ public sealed class ConversionLeftovers(VaultStorage? disk = null) : IConversion
     /// lève compte comme celle de l'effacement.
     /// </summary>
     internal Action<string>? BeforeErasing { get; init; }
+
+    /// <summary>
+    /// Pour les essais : ce qui arrive juste avant chaque lecture de l'identifiant du dossier noté ; une erreur qu'il lève compte
+    /// comme celle de la lecture.
+    /// </summary>
+    internal Action? BeforeIdentifying { get; init; }
 
     /// <inheritdoc/>
     public LeftoverState Check(ConversionLeftover leftover)
@@ -108,39 +110,41 @@ public sealed class ConversionLeftovers(VaultStorage? disk = null) : IConversion
         {
             LeftoverState.Gone => new LeftoverPurge(LeftoverOutcome.Gone),
             LeftoverState.Changed => new LeftoverPurge(LeftoverOutcome.Changed),
-            LeftoverState.Unreachable => new LeftoverPurge(LeftoverOutcome.Refused, leftover.Name, SystemMessage(ErrorPathNotFound)),
+            LeftoverState.Unreachable => new LeftoverPurge(LeftoverOutcome.Refused, leftover.Name, HeldErasure.SystemMessage(ErrorPathNotFound)),
+            // Chaque dossier est tenu par son handle pendant qu'on le vide, ce que seul Windows permet ici : ailleurs, rien ne s'efface.
+            _ when !OperatingSystem.IsWindows() => new LeftoverPurge(LeftoverOutcome.Refused, leftover.Name, HeldErasure.SystemMessage(ErrorNotSupported)),
             _ => Remove(leftover, cancellation),
         };
     }
 
     /// <summary>
     /// Retire le dossier, ses vérifications de chemin faites : il le tient et le vérifie par son handle, tient son marqueur,
-    /// s'assure qu'aucun coffre n'y est ouvert, puis efface ce qu'il contient, son marqueur, et lui.
+    /// s'assure qu'aucun coffre n'y est ouvert, puis efface ce qu'il contient, son marqueur, et lui, tout par ce handle.
     /// </summary>
+    [SupportedOSPlatform("windows")]
     private LeftoverPurge Remove(ConversionLeftover leftover, CancellationToken cancellation)
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            // Chaque dossier est tenu par son handle pendant qu'on le vide, ce que seul Windows permet ici : ailleurs, rien ne s'efface.
-            return new LeftoverPurge(LeftoverOutcome.Refused, leftover.Name, SystemMessage(ErrorNotSupported));
-        }
         SafeFileHandle? folder = null;
         FileStream? mark = null;
         try
         {
-            string real;
-            List<FileSystemInfo> children;
+            List<HeldFolders.HeldEntry> children;
             try
             {
                 folder = HeldFolders.Open(leftover.Folder);
+                // D'abord que c'est bien le dossier créé par la conversion : un autre a pu prendre son nom depuis la vérification.
+                // Tenu, il ne peut plus être remplacé.
+                if (!IsTheOneCreated(leftover, folder))
+                {
+                    return new LeftoverPurge(LeftoverOutcome.Changed);
+                }
                 // Par le handle : un dossier et non un lien, au chemin noté. Un lien posé depuis la vérification, sur lui ou sur un
                 // de ses parents, mène ailleurs : rien n'est effacé.
                 if (HeldFolders.FolderPath(folder) is not { } held || !HeldFolders.Same(held, HeldFolders.Resolved(leftover.Folder)))
                 {
                     return new LeftoverPurge(LeftoverOutcome.Changed);
                 }
-                real = held;
-                children = HeldErasure.Children(leftover.Folder);
+                children = HeldFolders.List(folder);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
@@ -160,22 +164,21 @@ public sealed class ConversionLeftovers(VaultStorage? disk = null) : IConversion
                 // Quelqu'un l'a ouvert comme un coffre : rien n'est effacé tant qu'il l'est.
                 return new LeftoverPurge(LeftoverOutcome.Held, OpenVaultLock);
             }
-            var erasure = new HeldErasure(BeforeErasing, cancellation);
             var contents = children.Where(child => !string.Equals(child.Name, VaultConversion.MarkFile, StringComparison.OrdinalIgnoreCase));
-            if (erasure.EraseChildren(leftover.Folder, real, string.Empty, contents) is { } unfinished)
+            var erasure = new HeldErasure(BeforeErasing, cancellation: cancellation);
+            if (erasure.EraseChildren(folder, leftover.Folder, contents) is { } unfinished)
             {
                 return Outcome(unfinished);
             }
             // Le marqueur part en dernier, relâché juste avant : jusque-là, aucune conversion ne pouvait le reprendre.
             mark?.Dispose();
             mark = null;
-            if (erasure.Erase(MarkOf(leftover), VaultConversion.MarkFile, isFolder: false) is { } markFailure)
+            if (erasure.EraseIn(folder, VaultConversion.MarkFile, leftover.Folder) is { } markFailure)
             {
                 return Outcome(markFailure);
             }
-            folder.Dispose();
-            folder = null;
-            return erasure.Erase(leftover.Folder, leftover.Name, isFolder: true) is { } last ? Outcome(last) : new LeftoverPurge(LeftoverOutcome.Done);
+            // Le dossier enfin, par le handle qui le tient depuis sa vérification.
+            return erasure.EraseHeld(folder, leftover.Folder, leftover.Name) is { } last ? Outcome(last) : new LeftoverPurge(LeftoverOutcome.Done);
         }
         finally
         {
@@ -191,8 +194,8 @@ public sealed class ConversionLeftovers(VaultStorage? disk = null) : IConversion
     /// <summary>
     /// Les vérifications du dossier, sans son marqueur : rien si elles passent ; sinon ce qu'il est devenu. Il est parti, ou le
     /// disque ne répond pas (le dossier, ou ce qu'il est, ne se lit pas) ; ou il a changé : un autre chemin que celui noté
-    /// (écrit autrement, ou un lien sur le chemin), un lien plutôt qu'un dossier, ou un nom qui n'est pas celui d'un dossier
-    /// temporaire de la destination notée, à côté d'elle.
+    /// (écrit autrement, ou un lien sur le chemin), un lien plutôt qu'un dossier, un autre dossier que celui créé par la
+    /// conversion, ou un nom qui n'est pas celui d'un dossier temporaire de la destination notée, à côté d'elle.
     /// </summary>
     private LeftoverState? Inspect(ConversionLeftover leftover)
     {
@@ -206,7 +209,7 @@ public sealed class ConversionLeftovers(VaultStorage? disk = null) : IConversion
                 case Presence.Unreachable:
                     return LeftoverState.Unreachable;
             }
-            if (!IsPlainFolder(folder))
+            if (!IsPlainFolder(folder) || !IsTheOneCreated(leftover))
             {
                 return LeftoverState.Changed;
             }
@@ -224,6 +227,34 @@ public sealed class ConversionLeftovers(VaultStorage? disk = null) : IConversion
         {
             return LeftoverState.Unreachable;
         }
+    }
+
+    /// <summary>
+    /// Vrai si le dossier au chemin noté est celui que la conversion a créé, reconnu à son identifiant ; vrai aussi si la note
+    /// n'en a pas. Un identifiant noté qui ne se lit plus lève son erreur : rien n'est sûr, rien n'est effacé, et la note est
+    /// gardée.
+    /// </summary>
+    private bool IsTheOneCreated(ConversionLeftover leftover)
+    {
+        // Ailleurs que sous Windows, aucun identifiant ne se lit, et rien ne s'efface (Purge).
+        if (leftover.Identity is null || !OperatingSystem.IsWindows())
+        {
+            return true;
+        }
+        using var folder = HeldFolders.Look(leftover.Folder);
+        return IsTheOneCreated(leftover, folder);
+    }
+
+    /// <summary><see cref="IsTheOneCreated(ConversionLeftover)"/>, lu par le handle <paramref name="folder"/>.</summary>
+    [SupportedOSPlatform("windows")]
+    private bool IsTheOneCreated(ConversionLeftover leftover, SafeFileHandle folder)
+    {
+        if (leftover.Identity is not { } created)
+        {
+            return true;
+        }
+        BeforeIdentifying?.Invoke();
+        return HeldFolders.Identity(folder) == created;
     }
 
     /// <summary>
@@ -245,13 +276,10 @@ public sealed class ConversionLeftovers(VaultStorage? disk = null) : IConversion
     private static LeftoverPurge Failure(string item, Exception exception) =>
         IsHeld(exception)
             ? new LeftoverPurge(LeftoverOutcome.Held, item)
-            : new LeftoverPurge(LeftoverOutcome.Refused, item, SystemMessage(HeldErasure.Win32Code(exception) ?? (exception is UnauthorizedAccessException ? ErrorAccessDenied : ErrorIoDevice)));
+            : new LeftoverPurge(LeftoverOutcome.Refused, item, HeldErasure.Reason(exception));
 
     /// <summary>Un fichier ouvert par un autre programme : un partage refusé, ou une plage verrouillée.</summary>
     private static bool IsHeld(Exception exception) => HeldErasure.Win32Code(exception) is ErrorSharingViolation or ErrorLockViolation;
-
-    /// <summary>Le message de Windows pour ce code, dans sa langue, sans espace ni point final : il se met entre parenthèses.</summary>
-    private static string SystemMessage(int code) => Marshal.GetPInvokeErrorMessage(code).TrimEnd().TrimEnd('.');
 
     /// <summary>Tient le marqueur, comme la conversion le tenait : rien s'il n'est pas là.</summary>
     private static FileStream? HoldMark(string path)

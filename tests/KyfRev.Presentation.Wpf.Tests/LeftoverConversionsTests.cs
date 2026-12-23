@@ -839,11 +839,11 @@ internal sealed class LeftoverNotes(params ConversionLeftover[] noted) : IConver
     }
 
     /// <inheritdoc/>
-    public bool Note(string folder, string destination, ConversionKind kind)
+    public bool Note(string folder, string destination, ConversionKind kind, FolderIdentity? identity = null)
     {
         lock (_lock)
         {
-            _noted.Add(new ConversionLeftover(folder, destination, kind, DateTimeOffset.Now));
+            _noted.Add(new ConversionLeftover(folder, destination, kind, DateTimeOffset.Now) { Identity = identity });
             return true;
         }
     }

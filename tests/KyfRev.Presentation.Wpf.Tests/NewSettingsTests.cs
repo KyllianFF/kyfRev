@@ -68,6 +68,8 @@ public sealed class NewSettingsTests
         var (machine, navigation, shell) = vault.Navigation();
         SheetPageViewModel Opened(string id)
         {
+            // D'une autre vue, comme depuis une liste : la fiche déjà à l'écran, elle, reste comme elle est.
+            shell.GoTo(shell.Home);
             navigation.OpenSheetAsChosen(id);
             var page = (SheetPageViewModel)shell.Current.Page;
             UiThread.Until(() => !page.IsLoading && (page.Review is not null || page.Error is not null));
@@ -498,6 +500,7 @@ public sealed class NewSettingsTests
         Assert.IsNull(machine.Current.SheetPages.Of(vault.NotDue), "rien n'en reste sur le poste");
 
         // Rouverte, elle la montre ; et la lecture, qui la porte, la prend avant celle de toutes les fiches.
+        shell.GoTo(shell.Home);
         navigation.OpenSheet(vault.NotDue);
         var reopened = (SheetPageViewModel)shell.Current.Page;
         UiThread.Until(() => !reopened.IsLoading && reopened.Reading is not null);

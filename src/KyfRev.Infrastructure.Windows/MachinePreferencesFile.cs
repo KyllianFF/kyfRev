@@ -344,7 +344,8 @@ public sealed class MachinePreferencesFile : IMachinePreferencesStore
     /// <summary>
     /// Les dossiers temporaires de conversion notés (rangée 61) : écrits seulement s'il y en a, pour qu'un poste qui n'en a pas
     /// garde le même fichier qu'avant eux. L'heure de chaque note s'écrit en ISO 8601, telle quelle, avec son décalage ; le
-    /// poste qui l'a notée, par son nom, pour qu'une copie portable emportée ailleurs la laisse à ce poste.
+    /// poste qui l'a notée, par son nom, pour qu'une copie portable emportée ailleurs la laisse à ce poste. L'identifiant du
+    /// dossier s'écrit seulement s'il a pu être lu.
     /// </summary>
     private static void WriteLeftovers(Utf8JsonWriter writer, ConversionLeftovers leftovers)
     {
@@ -361,6 +362,10 @@ public sealed class MachinePreferencesFile : IMachinePreferencesStore
             writer.WriteString("sorte", Name(ConversionKinds, leftover.Kind));
             writer.WriteString("le", leftover.NotedAt.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
             writer.WriteString("poste", leftover.Machine);
+            if (leftover.Identity is { } identity)
+            {
+                writer.WriteString("identifiant", identity.ToString());
+            }
             writer.WriteEndObject();
         }
         writer.WriteEndArray();
@@ -370,7 +375,8 @@ public sealed class MachinePreferencesFile : IMachinePreferencesStore
     /// Les dossiers temporaires de conversion notés, relus entrée par entrée : une entrée incomplète, d'une sorte inconnue,
     /// d'une heure illisible ou d'un chemin qui n'est pas complet est passée, sans toucher aux autres. Ils sont rangés du plus
     /// ancien au plus récent ; un dossier déjà lu (sans tenir compte de la casse) et les plus anciens au-delà du maximum sont
-    /// passés. Une entrée sans poste, écrite avant qu'il le soit, est de ce poste.
+    /// passés. Une entrée sans poste, écrite avant qu'il le soit, est de ce poste. Une entrée sans identifiant n'en a pas ; un
+    /// identifiant mal formé, lui, fait passer l'entrée : pris pour une absence, il laisserait effacer un autre dossier.
     /// </summary>
     private static ConversionLeftovers Leftovers(JsonElement root)
     {
@@ -385,13 +391,33 @@ public sealed class MachinePreferencesFile : IMachinePreferencesStore
             var destination = Text(entry, "destination");
             if (Path.IsPathFullyQualified(folder) && Path.IsPathFullyQualified(destination)
                 && ConversionKinds.TryGetValue(Text(entry, "sorte"), out var kind)
-                && DateTimeOffset.TryParseExact(Text(entry, "le"), "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var noted))
+                && DateTimeOffset.TryParseExact(Text(entry, "le"), "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var noted)
+                && TryIdentity(entry, out var identity))
             {
-                var leftover = new ConversionLeftover(folder, destination, kind, noted);
+                var leftover = new ConversionLeftover(folder, destination, kind, noted) { Identity = identity };
                 read.Add(Text(entry, "poste") is { Length: > 0 } machine ? leftover with { Machine = machine } : leftover);
             }
         }
         return ConversionLeftovers.Of(read);
+    }
+
+    /// <summary>
+    /// L'identifiant du dossier noté dans <paramref name="entry"/>, ou rien si elle n'en a pas ; faux s'il y est, mais ne se
+    /// lit pas (un nombre, un texte vide ou d'une autre forme).
+    /// </summary>
+    private static bool TryIdentity(JsonElement entry, out FolderIdentity? identity)
+    {
+        identity = null;
+        if (!entry.TryGetProperty("identifiant", out _))
+        {
+            return true;
+        }
+        if (!FolderIdentity.TryParse(Text(entry, "identifiant"), out var read))
+        {
+            return false;
+        }
+        identity = read;
+        return true;
     }
 
     /// <summary>

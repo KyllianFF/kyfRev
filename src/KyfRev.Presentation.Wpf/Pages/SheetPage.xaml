@@ -539,7 +539,7 @@
                               IsReduced="{Binding DataContext.IsRibbonReduced, RelativeSource={RelativeSource AncestorType=UserControl}, Mode=TwoWay}" />
         <!-- Un conflit n'écrit rien tant qu'il n'est pas tranché : aucune des deux versions n'est perdue. -->
         <StackPanel x:Name="ConflictPanel" Margin="0,8,0,0" Visibility="{Binding HasConflict, Converter={StaticResource Visible}}">
-          <kyf:Notification x:Name="ConflictMessage" Severity="Warning" Message="{x:Static editing:EditingText.ConflictMessage}" IsClosable="False" Margin="0,0,0,8" />
+          <kyf:Notification x:Name="ConflictMessage" Severity="Warning" Message="{Binding ConflictMessage}" IsClosable="False" Margin="0,0,0,8" />
           <WrapPanel>
             <Button x:Name="CompareConflictButton" Content="{x:Static editing:EditingText.ConflictCompare}" Command="{Binding CompareConflictCommand}" Margin="0,0,8,0" />
             <Button x:Name="KeepMineButton" Content="{x:Static editing:EditingText.KeepMine}" Command="{Binding KeepMineCommand}" Margin="0,0,8,0" />
