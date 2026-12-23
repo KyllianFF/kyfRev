@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using KyfRev.Application.Model;
 using Microsoft.Win32.SafeHandles;
 
 namespace KyfRev.Conversion;
@@ -66,6 +67,9 @@ internal static partial class HeldFolders
 
     /// <summary>FileIdBothDirectoryRestartInfo : la liste d'un dossier, depuis le début.</summary>
     private const int DirectoryRestartInfo = 11;
+
+    /// <summary>FileIdInfo : l'identifiant de l'élément, et le numéro de série de son volume.</summary>
+    private const int IdentityInfo = 18;
 
     /// <summary>FileDispositionInfo : l'effacement à la fermeture du dernier handle.</summary>
     private const int DispositionInfo = 4;
@@ -146,7 +150,7 @@ internal static partial class HeldFolders
         {
             return true;
         }
-        if (!GetFileInformationByHandleEx(item, AttributeTagInfo, out var tag, (uint)Marshal.SizeOf<TagInfo>()))
+        if (!GetFileInformationByHandleEx(item, AttributeTagInfo, out TagInfo tag, (uint)Marshal.SizeOf<TagInfo>()))
         {
             throw LastError();
         }
@@ -159,6 +163,40 @@ internal static partial class HeldFolders
     /// </summary>
     /// <exception cref="IOException">Le handle ne se lit pas.</exception>
     public static string? FolderPath(SafeFileHandle folder) => IsFolder(folder) ? FinalPath(folder) : null;
+
+    /// <summary>
+    /// L'identifiant de l'élément tenu, que Windows garde quand on le renomme : un autre dossier du même nom n'a pas le même.
+    /// </summary>
+    /// <exception cref="IOException">Il ne se lit pas : le volume n'en donne pas (FAT32, exFAT), ou ne répond plus.</exception>
+    public static FolderIdentity Identity(SafeFileHandle item) =>
+        GetFileInformationByHandleEx(item, IdentityInfo, out IdInfo id, (uint)Marshal.SizeOf<IdInfo>())
+            ? new FolderIdentity(id.Volume, new UInt128(id.High, id.Low))
+            : throw LastError();
+
+    /// <summary>
+    /// L'identifiant du dossier <paramref name="path"/> qu'une conversion vient de créer, à noter ; rien s'il ne se lit pas : la
+    /// conversion et sa note s'en passent, et n'échouent jamais pour lui.
+    /// </summary>
+    public static FolderIdentity? TryIdentity(string path)
+    {
+        try
+        {
+            using var folder = Look(path);
+            return Identity(folder);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Ouvre le dossier <paramref name="path"/> sans suivre un lien, pour lire ce qu'il est : rien n'est tenu, et personne n'est
+    /// gêné.
+    /// </summary>
+    /// <exception cref="IOException">Le dossier ne s'ouvre pas : le code de Windows est dans l'erreur.</exception>
+    public static SafeFileHandle Look(string path) =>
+        OpenWith(Extended(Path.GetFullPath(path)), ReadAttributes, ShareAll, OpenReparsePoint);
 
     /// <summary>
     /// Ce que contient le dossier tenu, lu par son handle : le nom de chaque élément et ses attributs, sans « . » ni « .. ».
@@ -364,6 +402,15 @@ internal static partial class HeldFolders
         public uint ReparseTag;
     }
 
+    /// <summary>FILE_ID_INFO : le numéro de série du volume, puis l'identifiant de 128 bits, octets de poids faible d'abord.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private struct IdInfo
+    {
+        public ulong Volume;
+        public ulong Low;
+        public ulong High;
+    }
+
     /// <summary>BY_HANDLE_FILE_INFORMATION : ses attributs en tête, le reste n'est pas lu.</summary>
     [StructLayout(LayoutKind.Sequential, Size = 52)]
     private struct FileInformation
@@ -418,6 +465,11 @@ internal static partial class HeldFolders
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool GetFileInformationByHandleEx(SafeFileHandle handle, int infoClass, out TagInfo info, uint size);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetFileInformationByHandleEx(SafeFileHandle handle, int infoClass, out IdInfo info, uint size);
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [LibraryImport("kernel32.dll", EntryPoint = "GetFileInformationByHandleEx", SetLastError = true)]

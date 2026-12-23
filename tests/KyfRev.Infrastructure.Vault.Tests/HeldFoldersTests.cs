@@ -105,6 +105,37 @@ public sealed class HeldFoldersTests
         Assert.AreNotEqual(0, refused.HResult & 0xFFFF);
     }
 
+    [TestMethod]
+    public void An_identity_follows_its_folder_and_is_never_the_one_of_another()
+    {
+        using var place = new Folder();
+        var created = System.IO.Path.Combine(place.Path, "créé");
+        Directory.CreateDirectory(created);
+        var identity = HeldFolders.TryIdentity(created);
+        Assert.IsNotNull(identity);
+
+        Directory.Move(created, created + "-renomme");
+        Directory.CreateDirectory(created);
+
+        Assert.AreEqual(identity, HeldFolders.TryIdentity(created + "-renomme"), "renommé, c'est toujours lui");
+        Assert.AreNotEqual(identity, HeldFolders.TryIdentity(created), "un autre du même nom");
+        using var held = HeldFolders.Open(created + "-renomme");
+        Assert.AreEqual(identity.Value, HeldFolders.Identity(held), "le même par le handle qui le tient");
+        Assert.AreEqual(identity, HeldFolders.TryIdentity(created + "-renomme"), "et lu sans gêner celui qui le tient");
+    }
+
+    [TestMethod]
+    public void An_identity_that_does_not_read_is_none_for_the_note_and_an_error_for_the_removal()
+    {
+        using var place = new Folder();
+        Assert.IsNull(HeldFolders.TryIdentity(System.IO.Path.Combine(place.Path, "absent")), "la conversion s'en passe");
+
+        // Un handle qui n'est sur aucun volume, comme sur un volume qui ne donne pas d'identifiant.
+        using var nothing = System.IO.File.OpenHandle("NUL", FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        var refused = Assert.ThrowsExactly<IOException>(() => HeldFolders.Identity(nothing));
+        Assert.AreNotEqual(0, refused.HResult & 0xFFFF);
+    }
+
     /// <summary>Un effacement immédiat refusé par Windows avec <paramref name="error"/>.</summary>
     private static bool Refuse(int error)
     {

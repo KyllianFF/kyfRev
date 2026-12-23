@@ -29,6 +29,12 @@ public sealed record ConversionLeftover(string Folder, string Destination, Conve
     /// </summary>
     public string Machine { get; init; } = Environment.MachineName;
 
+    /// <summary>
+    /// L'identifiant du dossier, lu à sa création : un autre dossier qui porterait son nom n'est ni signalé, ni effacé. Rien si
+    /// le volume n'en donne pas (FAT32, exFAT), ou si la note a été écrite avant lui : le chemin et le nom le désignent seuls.
+    /// </summary>
+    public FolderIdentity? Identity { get; init; }
+
     /// <summary>Le nom du dossier, sans son chemin : ce que la bande montre.</summary>
     public string Name => Path.GetFileName(Path.TrimEndingDirectorySeparator(Folder));
 

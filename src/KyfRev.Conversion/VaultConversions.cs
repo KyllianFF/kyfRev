@@ -123,7 +123,9 @@ public sealed class VaultConversions(PasswordParameters? parameters = null, ICon
                     // Le chemin réel, liens résolus : le retrait vérifiera que le chemin noté mène toujours à ce dossier.
                     var real = DiskStorage.Instance.RealPath(created);
                     var beside = Path.Combine(Path.GetDirectoryName(real)!, Path.GetFileName(Path.GetFullPath(destination)));
-                    written = notes.Note(real, beside, kind);
+                    // Son identifiant, pour qu'un autre dossier qui prendrait ce nom ne soit jamais pris pour lui.
+                    var identity = OperatingSystem.IsWindows() ? HeldFolders.TryIdentity(real) : null;
+                    written = notes.Note(real, beside, kind, identity);
                     folder = real;
                 }
                 catch (Exception exception) when (exception is not OutOfMemoryException)

@@ -111,6 +111,9 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   au-dehors : un lien posé dedans, ou à la place d'un de ses dossiers pendant le retrait, est retiré comme lien, sans
   toucher à ce vers quoi il mène. Un dossier qui a changé depuis, sur un lien par exemple, n'est jamais vidé : une
   pastille le dit, et c'est à vous de le retirer. Un dossier ouvert comme coffre dans kyfRev n'est pas vidé non plus.
+- Un autre dossier renommé comme lui n'est ni signalé ni effacé : kyfRev reconnaît le sien à l'identifiant que Windows lui
+  a donné à sa création (les clés en FAT32 ou exFAT n'en donnent pas). Au-delà de 512 dossiers les uns dans les autres,
+  « Retirer » s'arrête et nomme le premier.
 - La page de la conversion : si son dossier temporaire reste, son message ajoute « kyfRev le signalera au prochain
   lancement. ». Son texte d'aide ne dit plus de le retirer à la main.
 - kyfRev note le dossier dès sa création, parmi les réglages de cet ordinateur : jamais dans le coffre, ni dans l'export

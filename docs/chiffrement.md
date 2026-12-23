@@ -153,8 +153,8 @@ La règle « rien ne s'efface » tient toujours : le stockage n'efface que par `
 corbeille, et pour le dossier temporaire qu'une conversion vient de créer, et son marqueur. Le coffre chiffré y retire
 l'entrée de son index, puis ses objets ; c'est le seul endroit où il efface un objet. Le dossier temporaire qu'une
 conversion coupée a laissé s'efface, lui, hors du stockage, à la demande expresse de la personne (`ConversionLeftovers`,
-rangée 61) : le chemin noté sur ce poste, un dossier et non un lien, son nom, son marqueur et l'absence de coffre ouvert
-dedans sont vérifiés au moment d'effacer ; chaque dossier est tenu par son handle, sans suivre un lien ni partager
+rangée 61) : le chemin noté sur ce poste, un dossier et non un lien, celui que la conversion a créé (son identifiant, s'il
+est noté), son nom, son marqueur et l'absence de coffre ouvert dedans sont vérifiés au moment d'effacer ; chaque dossier est tenu par son handle, sans suivre un lien ni partager
 l'effacement, et listé par ce handle ; chaque élément s'ouvre par son nom relativement à lui, sans suivre un lien, et
 s'efface par son propre handle, sans récursion. Le retrait ne suit ni un lien qui prend la place du dossier ou d'un
 sous-dossier, ni un lien dedans : un lien est retiré comme lien, jamais sa cible. Un lien sur un dossier parent, posé
@@ -445,7 +445,9 @@ en clair et le chiffrement ; la présentation n'y accède que par le port `IVaul
   la différence d'un verrouillage, aucun brouillon n'est abandonné.
 - **Le dossier d'une conversion coupée** est noté, puis signalé au lancement suivant (rangée 61). Dès qu'une conversion a
   créé son dossier temporaire et l'a trouvé vide, avant tout fichier et avant son marqueur, l'application note son chemin
-  réel (liens résolus), la destination à côté de lui, la sorte de conversion, l'heure et le nom du poste. La note va dans
+  réel (liens résolus), son identifiant (le numéro de série du volume et les 128 bits que Windows donne au dossier, lus par
+  un handle), la destination à côté de lui, la sorte de conversion, l'heure et le nom du poste. Un identifiant qui ne se lit
+  pas (FAT32, exFAT) manque à la note, sans arrêter la conversion. La note va dans
   les réglages de ce poste (`preferences.json`) : jamais dans le coffre, jamais dans l'export des réglages, et un import
   de réglages ne la remplace pas. Elle s'écrit sur le fil de la conversion, jamais par l'interface, que la fin de session
   peut faire attendre. Si elle ne s'écrit pas (le disque des réglages plein), la conversion se fait quand même, et le
@@ -465,7 +467,10 @@ en clair et le chiffrement ; la présentation n'y accède que par le port `IVaul
   1. c'est exactement le chemin noté : le chemin complet, comparé sans la casse, et aucun lien sur le chemin ne mène
      ailleurs ;
   2. c'est un dossier, pas un lien : ni jonction ni lien symbolique. Un dossier d'un service de synchronisation (un point
-     d'analyse sans cible) passe ; un point d'analyse qui ne se lit pas compte comme un lien ;
+     d'analyse sans cible) passe ; un point d'analyse qui ne se lit pas compte comme un lien. C'est aussi celui que la
+     conversion a créé : son identifiant est celui de la note, au lancement, puis de nouveau une fois le dossier tenu. Une
+     note sans identifiant s'en passe ; un identifiant noté qui ne se lit plus garde la note et n'efface rien ; un
+     identifiant mal formé dans les réglages fait ignorer la note, sans toucher au dossier ;
   3. son nom est celui d'un dossier temporaire de la destination notée, à côté d'elle ;
   4. aucune conversion n'y travaille : son marqueur, s'il est là, n'est tenu par personne ;
   5. ce n'est pas un coffre ouvert.
@@ -485,7 +490,9 @@ en clair et le chiffrement ; la présentation n'y accède que par le port `IVaul
   s'arrête au premier élément qui résiste et le nomme par son chemin dans le dossier : utilisé par un autre programme,
   ou refusé, avec le message de Windows dans sa langue, jamais celui de l'exception, qui dirait le chemin complet en
   anglais. La note est alors gardée. « Annuler » l'arrête entre deux éléments : ce qui est retiré l'est, et la note est
-  gardée. Un dossier parti entre-temps est oublié.
+  gardée. Un dossier parti entre-temps est oublié. Le retrait ne descend pas au-delà de 512 dossiers les uns dans les
+  autres, pour ne pas faire déborder la pile : il s'arrête là, dit que le nom est trop long, et nomme le premier dossier
+  de la branche, à retirer à la main.
 - **Hors du champ** : les conversions de l'outil, qui ne notent rien ; un dossier noté sur un autre poste ; et, après un
   renouvellement, « Coffre (ancien, à supprimer) » et « Coffre (nouvelles clés) », qui ne sont pas des dossiers
   temporaires : la page du renouvellement les nomme.

@@ -17,8 +17,9 @@ public interface IConversionNotes
     /// <param name="folder">Le chemin complet exact du dossier temporaire.</param>
     /// <param name="destination">La destination de la conversion, dans le même dossier parent.</param>
     /// <param name="kind">La sorte de conversion.</param>
+    /// <param name="identity">L'identifiant du dossier, lu à sa création ; rien s'il n'a pas pu l'être.</param>
     /// <returns>Vrai si la note est écrite ; faux si elle n'a pas pu l'être (la conversion se fait quand même).</returns>
-    bool Note(string folder, string destination, ConversionKind kind);
+    bool Note(string folder, string destination, ConversionKind kind, FolderIdentity? identity = null);
 
     /// <summary>Oublie le dossier <paramref name="folder"/>, sans tenir compte de la casse ; rien s'il n'est pas noté.</summary>
     void Forget(string folder);

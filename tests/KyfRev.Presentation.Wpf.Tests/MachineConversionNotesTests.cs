@@ -78,9 +78,11 @@ public sealed class MachineConversionNotesTests
         var reports = new List<string>();
         var notes = new MachineConversionNotes(machine, new FakeTime(Morning)) { Report = reports.Add };
 
-        Assert.IsTrue(notes.Note(Folder, Destination, ConversionKind.Decryption));
+        var identity = new FolderIdentity(7, 42);
 
-        CollectionAssert.AreEqual(new[] { new ConversionLeftover(Folder, Destination, ConversionKind.Decryption, Morning) }, notes.Noted.ToList());
+        Assert.IsTrue(notes.Note(Folder, Destination, ConversionKind.Decryption, identity));
+
+        CollectionAssert.AreEqual(new[] { new ConversionLeftover(Folder, Destination, ConversionKind.Decryption, Morning) { Identity = identity } }, notes.Noted.ToList());
         Assert.AreEqual(machine.Current.ConversionLeftovers, store.Stored.ConversionLeftovers, "écrit tout de suite");
 
         notes.Forget(Folder.ToUpperInvariant());

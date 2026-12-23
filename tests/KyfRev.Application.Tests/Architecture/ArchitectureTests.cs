@@ -129,8 +129,8 @@ public sealed partial class ArchitectureTests
     /// de la sauvegarde, le dossier d'une extension téléchargée du catalogue (dans le dossier des
     /// téléchargements), le dossier temporaire d'une conversion et son marqueur, le dossier temporaire
     /// qu'une conversion coupée a laissé, retiré à la demande expresse de la personne (le chemin noté,
-    /// un dossier et non un lien, son nom, son marqueur et l'absence de coffre ouvert vérifiés au moment
-    /// d'effacer ; chaque dossier tenu par son handle pendant qu'on le vide, listé par ce handle, chaque
+    /// un dossier et non un lien, celui que la conversion a créé, son nom, son marqueur et l'absence de
+    /// coffre ouvert vérifiés au moment d'effacer ; chaque dossier tenu par son handle pendant qu'on le vide, listé par ce handle, chaque
     /// élément ouvert par son nom relativement à lui, sans suivre un lien, et effacé par son propre handle,
     /// sans récursion ; la bande ne le demande qu'après la confirmation « Retirer »), l'effacement
     /// demandé depuis la corbeille, et les fichiers des mises à jour (un installateur téléchargé, son
@@ -221,6 +221,7 @@ public sealed partial class ArchitectureTests
         Assert.Contains("return Inspect(leftover) switch", purge, "un dossier resté ne s'efface que vérifié au moment d'effacer");
         Assert.Contains("folder = HeldFolders.Open(leftover.Folder)", purge, "tenu par son handle, sans suivre un lien");
         Assert.Contains("HeldFolders.FolderPath(folder) is not { } held || !HeldFolders.Same(held, HeldFolders.Resolved(leftover.Folder))", purge, "et vérifié par ce handle : un dossier, à l'endroit noté");
+        Assert.Contains("if (!IsTheOneCreated(leftover, folder))", purge, "et reconnu par ce handle : le dossier que la conversion a créé, pas un autre du même nom");
         Assert.Contains("mark = HoldMark(MarkOf(leftover))", purge, "son marqueur tenu pendant tout le reste");
         Assert.Contains("VaultConversion.IsOpenElsewhere(leftover.Folder)", purge, "aucun coffre ouvert dedans");
         Assert.Contains("children = HeldFolders.List(folder)", purge, "listé par ce handle");
@@ -228,6 +229,7 @@ public sealed partial class ArchitectureTests
         var folder = leftovers[leftovers.IndexOf("private LeftoverPurge? EraseFolder(", StringComparison.Ordinal)..leftovers.IndexOf("private LeftoverPurge? EraseIn(", StringComparison.Ordinal)];
         Assert.Contains("held = HeldFolders.OpenIn(parent, name, toList: true)", folder, "chaque dossier dedans ouvert par le handle de son parent, et tenu pendant qu'on le vide");
         Assert.Contains("if (HeldFolders.IsFolder(held))", folder, "vidé seulement si c'est un dossier, et non un lien");
+        Assert.Contains("if (depth > MaximumDepth)", folder, "et pas au-delà de la profondeur que la pile supporte");
         Assert.Contains("contents = HeldFolders.List(held)", folder, "et listé par son handle");
         var item = leftovers[leftovers.IndexOf("private LeftoverPurge? EraseIn(", StringComparison.Ordinal)..leftovers.IndexOf("private static bool IsPlainFolder(FileAttributes", StringComparison.Ordinal)];
         Assert.Contains("using var item = HeldFolders.OpenIn(parent, name, toList: false);", item, "chaque élément ouvert par le handle de son dossier, sans suivre un lien");
@@ -235,7 +237,8 @@ public sealed partial class ArchitectureTests
         var inspect = leftovers[leftovers.IndexOf("private LeftoverState? Inspect(", StringComparison.Ordinal)..leftovers.IndexOf("private static bool IsPlainFolder(string folder)", StringComparison.Ordinal)];
         Assert.Contains("_disk.RealPath(folder), folder, StringComparison.OrdinalIgnoreCase", inspect, "le chemin noté, sans lien qui mène ailleurs");
         Assert.Contains("VaultConversion.IsTemporaryOf(leftover.Destination, folder)", inspect, "le nom d'un dossier temporaire de la destination notée");
-        Assert.Contains("IsPlainFolder(folder)", inspect, "un dossier, et non un lien");
+        Assert.Contains("!IsPlainFolder(folder) || !IsTheOneCreated(leftover)", inspect, "un dossier, et non un lien, et celui que la conversion a créé");
+        Assert.Contains("HeldFolders.Identity(folder) == created", inspect, "reconnu à l'identifiant noté");
         var held = Code("KyfRev.Conversion/HeldFolders.cs");
         Assert.Contains("OpenReparsePoint | SynchronousIo", held, "un élément s'ouvre lui-même, jamais la cible d'un lien");
         Assert.Contains("RootDirectory = parent.DangerousGetHandle()", held, "relativement au handle de son dossier, jamais par un chemin rebâti");

@@ -92,6 +92,14 @@ public sealed partial class ConversionTests
         CollectionAssert.AreEqual(new[] { ConversionKind.Encryption, ConversionKind.Decryption, ConversionKind.Renewal }, notes.All.Select(leftover => leftover.Kind).ToList());
         CollectionAssert.AreEqual(new[] { place.Encrypted, place.Decrypted, renewed }, notes.All.Select(leftover => leftover.Destination).ToList(), "la destination, à côté du dossier");
         CollectionAssert.AreEqual(notes.All.Select(leftover => leftover.Folder).ToList(), notes.Forgotten, "chacun oublié, une fois parti");
+        if (OperatingSystem.IsWindows())
+        {
+            foreach (var leftover in notes.All)
+            {
+                Assert.IsNotNull(leftover.Identity, "son identifiant est lu à sa création");
+                Assert.AreEqual(leftover.Identity, HeldFolders.TryIdentity(leftover.Destination), "et c'est le sien : il le garde sous le nom de la destination");
+            }
+        }
         Assert.IsEmpty(notes.Noted);
     }
 
@@ -184,6 +192,11 @@ public sealed partial class ConversionTests
         Assert.IsTrue(File.Exists(Path.Combine(folder, VaultConversion.MarkFile)), "le dossier reste, marqué");
         Assert.IsEmpty(notes.Forgotten);
         Assert.HasCount(1, notes.Noted);
+        // La note telle que la conversion l'a prise : le dossier rempli depuis est reconnu, puis retiré.
+        var leftovers = new KyfRev.Conversion.ConversionLeftovers();
+        Assert.AreEqual(LeftoverState.Present, leftovers.Check(notes.Noted[0]));
+        Assert.AreEqual(new LeftoverPurge(LeftoverOutcome.Done), leftovers.Purge(notes.Noted[0]));
+        Assert.IsFalse(Path.Exists(folder));
     }
 
     [TestMethod]
@@ -280,13 +293,13 @@ public sealed partial class ConversionTests
 
         public IReadOnlyList<ConversionLeftover> Noted => _noted;
 
-        public bool Note(string folder, string destination, ConversionKind kind)
+        public bool Note(string folder, string destination, ConversionKind kind, FolderIdentity? identity = null)
         {
             if (Throws is { } failure)
             {
                 throw failure;
             }
-            var leftover = new ConversionLeftover(folder, destination, kind, DateTimeOffset.UnixEpoch);
+            var leftover = new ConversionLeftover(folder, destination, kind, DateTimeOffset.UnixEpoch) { Identity = identity };
             All.Add(leftover);
             _noted.Add(leftover);
             OnNote?.Invoke(folder);
@@ -307,7 +320,7 @@ public sealed partial class ConversionTests
     {
         public IReadOnlyList<ConversionLeftover> Noted => [];
 
-        public bool Note(string folder, string destination, ConversionKind kind) => throw new IOException("disque plein");
+        public bool Note(string folder, string destination, ConversionKind kind, FolderIdentity? identity = null) => throw new IOException("disque plein");
 
         public void Forget(string folder)
         {

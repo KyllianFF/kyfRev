@@ -433,6 +433,32 @@ public sealed class MachinePreferencesFileTests
     }
 
     [TestMethod]
+    public void The_identity_of_a_noted_folder_is_kept_and_an_ill_formed_one_is_never_taken_for_none()
+    {
+        using var folder = new Folder();
+        var store = new MachinePreferencesFile(folder.Path);
+        var file = Path.Combine(folder.Path, "preferences.json");
+        var without = new ConversionLeftover(@"C:\A\.x.conversion-aaaaaaaa.aaa", @"C:\A\x", ConversionKind.Encryption, DateTimeOffset.UnixEpoch);
+        var with = new ConversionLeftover(@"C:\B\.x.conversion-bbbbbbbb.bbb", @"C:\B\x", ConversionKind.Decryption, DateTimeOffset.UnixEpoch) { Identity = new FolderIdentity(0x0123456789abcdef, 0x2a) };
+        var noted = new MachinePreferences { ConversionLeftovers = ConversionLeftovers.Of([without, with]) };
+
+        Assert.IsTrue(store.Save(noted));
+
+        const string written = "\"identifiant\": \"0123456789abcdef-0000000000000000000000000000002a\"";
+        var text = File.ReadAllText(file);
+        Assert.AreEqual(noted, store.Load());
+        StringAssert.Contains(text, written, StringComparison.Ordinal);
+        Assert.HasCount(2, text.Split("\"identifiant\""), "écrit seulement s'il a été lu");
+
+        // Présent mais illisible : l'entrée est passée, et son dossier n'est donc jamais proposé ni effacé ; l'autre reste.
+        foreach (var illFormed in new[] { "\"\"", "\"0123\"", "\"0123456789abcdef-0000000000000000000000000000002g\"", "null", "42", "{}" })
+        {
+            File.WriteAllText(file, text.Replace(written, $"\"identifiant\": {illFormed}", StringComparison.Ordinal));
+            CollectionAssert.AreEqual(new[] { without }, store.Load().ConversionLeftovers.Items.ToList(), illFormed);
+        }
+    }
+
+    [TestMethod]
     public void No_more_than_a_hundred_noted_folders_are_read()
     {
         using var folder = new Folder();

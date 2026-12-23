@@ -5,8 +5,9 @@ namespace KyfRev.Application.Ports;
 /// <summary>
 /// Le disque, pour un dossier temporaire de conversion noté sur ce poste (rangée 61) : le vérifier, le mesurer, et le retirer
 /// à la demande expresse de la personne. Rien n'est effacé tant qu'une vérification échoue : le chemin noté exact, un dossier
-/// et non un lien, le nom d'un dossier temporaire de la destination notée, et aucune conversion qui y travaille. Rien ici ne
-/// passe par le fil de l'interface ; rien n'est écrit au journal, et aucun message ne nomme le chemin complet.
+/// et non un lien, celui que la conversion a créé, le nom d'un dossier temporaire de la destination notée, et aucune
+/// conversion qui y travaille. Rien ici ne passe par le fil de l'interface ; rien n'est écrit au journal, et aucun message
+/// ne nomme le chemin complet.
 /// </summary>
 public interface IConversionLeftovers
 {
@@ -41,7 +42,7 @@ public enum LeftoverState
     Unreachable,
 
     /// <summary>
-    /// Il a changé depuis la conversion (un autre chemin, un lien, un autre nom) : kyfRev n'y touche pas, et l'oublie.
+    /// Il a changé depuis la conversion (un autre chemin, un lien, un autre nom, un autre dossier du même nom) : kyfRev n'y touche pas, et l'oublie.
     /// </summary>
     Changed,
 
@@ -83,7 +84,8 @@ public enum LeftoverOutcome
 /// <param name="Outcome">L'issue.</param>
 /// <param name="Item">
 /// Pour <see cref="LeftoverOutcome.Held"/> et <see cref="LeftoverOutcome.Refused"/> : l'élément qui ne s'efface pas, par son
-/// chemin dans le dossier (le nom du dossier, s'il s'agit de lui).
+/// chemin dans le dossier (le nom du dossier, s'il s'agit de lui ; le premier dossier de la branche, si elle est trop
+/// profonde).
 /// </param>
 /// <param name="Reason">
 /// Pour <see cref="LeftoverOutcome.Refused"/> : le message de Windows, dans sa langue, sans point final, à mettre entre
