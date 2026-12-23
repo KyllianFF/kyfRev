@@ -1636,6 +1636,76 @@ public sealed partial class VisualEditorTests
         scene.Window.Close();
     }
 
+    /// <summary>Une autre fiche s'ouvre dans la même vue (un lien, Ctrl+K…), puis « Retour » ramène la première, la même page.</summary>
+    private static void LeaveForAnotherSheet(Scene scene)
+    {
+        var other = scene.Vault.App.Sheets.Create(string.Empty, "Méiose", null).Value;
+        var otherPage = scene.Vault.Page(markdown: false, sheet: other);
+        otherPage.LoadCommand.Execute(null);
+        UiThread.Until(() => !otherPage.IsLoading);
+        scene.SheetPage.DataContext = otherPage;
+        TestShell.Flush();
+    }
+
+    /// <summary>De retour sur la fiche, son texte mis en forme prêt à écrire.</summary>
+    private static void ComeBack(Scene scene)
+    {
+        scene.SheetPage.DataContext = scene.Page;
+        TestShell.Flush();
+        UiThread.Until(() => scene.Visual?.IsReady == true, TimeSpan.FromMinutes(1));
+        UiThread.Until(() => scene.Script("document.querySelector('.ProseMirror') !== null") == "true");
+    }
+
+    /// <summary>
+    /// Revenue sur la fiche, l'écriture reprend dans le texte mis en forme : ce qui se tape s'enregistre, et « Afficher le
+    /// Markdown » marche encore. L'éditeur relâché au départ ne l'était plus jamais : le bouton ne faisait plus rien.
+    /// </summary>
+    [EngineTest]
+    public void Writing_goes_on_in_the_formatted_text_after_coming_back_from_another_sheet()
+    {
+        using var scene = new Scene();
+        UiThread.Until(() => scene.Shown.Contains("Un premier paragraphe.", StringComparison.Ordinal));
+        scene.Type(" Avant.");
+        UiThread.Until(() => scene.OnDisk.Contains("Avant.", StringComparison.Ordinal) && scene.Editor.State == SaveState.Saved);
+
+        LeaveForAnotherSheet(scene);
+        ComeBack(scene);
+        UiThread.Until(() => scene.Shown.Contains("Avant.", StringComparison.Ordinal));
+        scene.Type(" Après.");
+
+        UiThread.Until(() => scene.OnDisk.Contains("Après.", StringComparison.Ordinal) && scene.Editor.State == SaveState.Saved, TimeSpan.FromSeconds(20));
+        var markdown = scene.Editor.ShowMarkdownAsync(true);
+        UiThread.Until(() => markdown.IsCompleted);
+        Assert.IsTrue(scene.Editor.IsMarkdownShown, "« Afficher le Markdown » passe au code");
+        StringAssert.Contains(((IEditorSurface)scene.SheetPage.EditorView.Source).Text, "Après.", StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// L'enregistrement du départ avait échoué, dans le texte mis en forme : au retour, les derniers mots sont à l'écran, et ils
+    /// s'enregistrent dès que la fiche est libre. Le champ montrait le texte du disque, sans eux.
+    /// </summary>
+    [EngineTest]
+    public void The_last_words_of_a_failed_departure_come_back_in_the_formatted_text()
+    {
+        using var scene = new Scene();
+        UiThread.Until(() => scene.Shown.Contains("Un premier paragraphe.", StringComparison.Ordinal));
+        using (new FileStream(Path.Combine(scene.Vault.Root, "fiches", "Biologie", "Mitose.md"), FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            scene.Type(" Derniers mots.");
+            UiThread.Until(() => scene.Editor.State == SaveState.Failed, TimeSpan.FromSeconds(20));
+            LeaveForAnotherSheet(scene);
+            Pump(TimeSpan.FromMilliseconds(400));
+            UiThread.Until(() => scene.Editor.State == SaveState.Failed);
+            Assert.DoesNotContain("Derniers mots.", scene.OnDisk, "la fiche est tenue");
+        }
+
+        ComeBack(scene);
+
+        UiThread.Until(() => scene.Shown.Contains("Derniers mots.", StringComparison.Ordinal));
+        UiThread.Until(() => scene.OnDisk.Contains("Derniers mots.", StringComparison.Ordinal) && scene.Editor.State == SaveState.Saved, TimeSpan.FromSeconds(20));
+        Assert.IsFalse(scene.Editor.HasProblem);
+    }
+
     [EngineTest]
     public void The_plan_of_the_text_follows_the_writing()
     {

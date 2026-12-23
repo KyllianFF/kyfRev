@@ -20,7 +20,7 @@ namespace KyfRev.Presentation.Wpf.Tests;
 /// </summary>
 [TestClass]
 [DoNotParallelize]
-public sealed class ClosingWindowTests
+public sealed partial class ClosingWindowTests
 {
     private const string Ospf = "Routage OSPF";
 
@@ -50,7 +50,7 @@ public sealed class ClosingWindowTests
         scene.Window.Close();
 
         Assert.IsTrue(closed, "sans pastille ni message");
-        Assert.IsFalse(scene.Shell.IsClosing);
+        Assert.IsFalse(scene.Shell.IsLeaving);
     }
 
     [STATestMethod]
@@ -476,8 +476,8 @@ public sealed class ClosingWindowTests
                 test.Appearance.ForcesHighContrast = true;
             }
             Shell = test.Shell;
-            Flow = new ClosingFlow(Shell, () => [Draft], Time);
-            Shell.Closing = Flow;
+            Flow = new LeavingFlow(Shell, () => [Draft], Time);
+            Shell.Leaving = Flow;
             Window = new ShellWindow(Shell) { ShowActivated = false, Left = -10000, Top = -10000, Width = width, Height = height, WindowStartupLocation = WindowStartupLocation.Manual };
             Window.Resources.MergedDictionaries.Add(test.Design.Dictionary);
             Window.Show();
@@ -486,7 +486,7 @@ public sealed class ClosingWindowTests
 
         public ShellViewModel Shell { get; }
 
-        public ClosingFlow Flow { get; }
+        public LeavingFlow Flow { get; }
 
         public ShellWindow Window { get; }
 

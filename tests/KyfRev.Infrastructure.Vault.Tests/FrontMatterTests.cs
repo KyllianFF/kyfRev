@@ -1,3 +1,4 @@
+using KyfRev.Infrastructure.Vault.Quotes;
 using KyfRev.Infrastructure.Vault.Sheets;
 
 namespace KyfRev.Infrastructure.Vault.Tests;
@@ -79,6 +80,25 @@ public sealed class FrontMatterTests
         var reading = FrontMatter.Read(text);
         Assert.IsFalse(reading.IsSuccess);
         Assert.IsFalse(string.IsNullOrWhiteSpace(reading.Error));
+    }
+
+    [TestMethod]
+    [DataRow("? &a [*a]\n: x")]
+    [DataRow("? &a {? *a : b}\n: x")]
+    public void A_header_that_quotes_itself_does_not_stop_the_application(string yaml)
+    {
+        // Avant YamlDotNet 18.1.2, une clé qui se contient débordait la pile : le processus s'arrêtait, sans exception à rattraper.
+        var reading = FrontMatter.Read($"---\n{yaml}\n---\nTexte");
+        Assert.IsTrue(reading.IsSuccess ? reading.Header.Id is null : reading.Error!.Length > 0);
+
+        try
+        {
+            _ = QuoteFile.Read($"---\n{yaml}\n---\nTexte", "Citations/a.md", inTrash: false);
+        }
+        catch (FormatException exception)
+        {
+            Assert.IsFalse(string.IsNullOrWhiteSpace(exception.Message), "refusée, avec sa raison");
+        }
     }
 
     [TestMethod]

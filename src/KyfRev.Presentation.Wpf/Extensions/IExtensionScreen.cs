@@ -36,9 +36,12 @@ public interface IExtensionScreen
     /// <param name="ask">La demande.</param>
     Task<(GuidedSelection? Answer, string? Refusal)> AskSelectionAsync(SelectionAsk ask);
 
-    /// <summary>Ouvre une fiche en lecture, et y sélectionne un passage s'il est donné ; rend ce qui l'en empêche.</summary>
+    /// <summary>
+    /// Ouvre une fiche en lecture, et y sélectionne un passage s'il est donné ; rend ce qui l'en empêche, une fois la fiche affichée
+    /// ou la page d'avant restée (son texte n'a pas pu être enregistré, et l'on y est revenu).
+    /// </summary>
     /// <param name="sheetId">La fiche.</param>
     /// <param name="passageStart">Le début du passage, dans le texte affiché.</param>
     /// <param name="passageEnd">Sa fin.</param>
-    string? OpenSheet(string sheetId, int? passageStart, int? passageEnd);
+    Task<string?> OpenSheetAsync(string sheetId, int? passageStart, int? passageEnd);
 }

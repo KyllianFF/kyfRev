@@ -205,6 +205,47 @@ public sealed class FormatTests
     public void Invalid_json_is_refused(string json) =>
         Assert.ThrowsExactly<VaultFormatException>(() => DrawJournalFile.Read(Encoding.UTF8.GetBytes(json)));
 
+    /// <summary>
+    /// Un nom écrit deux fois, ou la moitié d'un caractère : .NET ne le dirait qu'en lisant le champ, par une erreur que personne
+    /// n'attend, et le coffre ne s'ouvrirait plus. Ici, le fichier est illisible, comme un autre.
+    /// </summary>
+    [TestMethod]
+    [DataRow("\"plus\": 1, \"plus\": 2")]
+    [DataRow("\"plus\": { \"a\": 1, \"a\": 2 }")]
+    [DataRow("\"plus\": 1, \"pl\\u0075s\": 2")]
+    [DataRow("\"plus\": \"\\ud800\"")]
+    [DataRow("\"plus\": [\"\\udc00 suite\"]")]
+    [DataRow("\"\\ud800\": 1")]
+    public void Hostile_json_is_only_unreadable_in_every_file(string hostile)
+    {
+        var end = Encoding.UTF8.GetBytes($", {hostile} }}");
+        (string Folder, Action<byte[]> Read)[] files =
+        [
+            (".suivi/fiches", json => TrackedSheetFile.Read(json)),
+            (".suivi/annotations", json => AnnotationsFile.Read(json)),
+        ];
+        foreach (var (folder, read) in files)
+        {
+            var json = File.ReadAllBytes(ReferenceFiles(folder)[0]);
+            byte[] spoiled = [.. json[..Array.LastIndexOf(json, (byte)'}')], .. end];
+            Assert.ThrowsExactly<VaultFormatException>(() => read(spoiled), folder);
+        }
+        Assert.ThrowsExactly<VaultFormatException>(() => VaultSettingsFile.Read([.. "{ \"format\": 1"u8, .. end]));
+    }
+
+    [TestMethod]
+    public void Text_that_is_not_utf8_is_refused() =>
+        Assert.ThrowsExactly<VaultFormatException>(() => VaultSettingsFile.Read([.. "{ \"plus\": \""u8, 0xC3, .. "\" }"u8]));
+
+    /// <summary>Rien de valide n'est refusé : un caractère échappé en deux moitiés, ou le même nom dans deux objets.</summary>
+    [TestMethod]
+    public void Escaped_characters_and_names_repeated_elsewhere_are_kept()
+    {
+        const string json = "{ \"format\": 1, \"fiche\": \"f_a\", \"depart\": \"sha256:aa\", \"le\": \"2026-12-17T12:00:00Z\", \"texte\": \"\\ud83d\\ude00 \\u00e9\\n\", \"plus\": { \"a\": { \"a\": 1 }, \"A\": 2 } }";
+
+        Assert.AreEqual("\U0001F600 é\n", KeptTextFile.Read(Encoding.UTF8.GetBytes(json)).Body);
+    }
+
     [TestMethod]
     public void An_annotation_of_another_sheet_is_refused()
     {

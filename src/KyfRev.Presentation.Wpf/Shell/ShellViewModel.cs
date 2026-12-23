@@ -443,7 +443,8 @@ public sealed partial class ShellViewModel : ObservableObject, IForgetsVault, IS
         UpdateResults();
         if (left)
         {
-            Navigate(Home);
+            // Sa vue se ferme : on la quitte, même pendant une fermeture, plutôt que de rester sur une vue fermée.
+            Arrive(Home);
         }
         else
         {
@@ -479,36 +480,16 @@ public sealed partial class ShellViewModel : ObservableObject, IForgetsVault, IS
         {
             Activate(start);
         }
-        else
+        else if (!HoldsTheView)
         {
-            Navigate(start);
+            // La page d'avant (l'accueil, le déverrouillage, un fichier pris d'ailleurs par-dessus) se quitte comme toute autre.
+            Leave(() => Arrive(start), NameOf(start));
         }
     }
 
-    /// <summary>Ouvre la page d'une entrée ; rien tant que l'accueil est affiché, ni pendant que kyfRev attend pour se fermer.</summary>
+    /// <summary>Ouvre la page d'une entrée (<see cref="GoTo"/>) ; rien tant que l'accueil est affiché, ni pendant une fermeture.</summary>
     [RelayCommand]
-    public void Navigate(NavigationItem item)
-    {
-        ArgumentNullException.ThrowIfNull(item);
-        if (IsWelcome || IsClosing)
-        {
-            return;
-        }
-        if (MainNavigation.Contains(item))
-        {
-            SelectedMain = item;
-        }
-        else if (SecondaryNavigation.Contains(item))
-        {
-            SelectedSecondary = item;
-        }
-        else
-        {
-            SelectedMain = null;
-            SelectedSecondary = null;
-            Current = item;
-        }
-    }
+    public void Navigate(NavigationItem item) => GoTo(item);
 
     /// <summary>
     /// Ouvre la vue <paramref name="position"/> (1 à 9) du haut du menu ; après les vues montrées viennent les vues masquées,
@@ -517,6 +498,11 @@ public sealed partial class ShellViewModel : ObservableObject, IForgetsVault, IS
     [RelayCommand]
     public void NavigateToPosition(string position)
     {
+        // Pastille ou message du départ : le clavier ne change pas la destination ; un fichier reçu, lui, la change (K1).
+        if (IsLeaving)
+        {
+            return;
+        }
         var reachable = MainNavigation.Concat(HiddenNavigation).ToList();
         if (int.TryParse(position, NumberStyles.None, CultureInfo.InvariantCulture, out var rank) && rank >= 1 && rank <= reachable.Count)
         {
@@ -528,7 +514,7 @@ public sealed partial class ShellViewModel : ObservableObject, IForgetsVault, IS
     [RelayCommand]
     public void OpenPalette()
     {
-        if (IsClosing)
+        if (IsLeaving)
         {
             return;
         }
@@ -594,7 +580,7 @@ public sealed partial class ShellViewModel : ObservableObject, IForgetsVault, IS
     [RelayCommand]
     public void ToggleFocusMode()
     {
-        if (Layout == NavigationLayout.Tabs || IsClosing)
+        if (Layout == NavigationLayout.Tabs || IsLeaving)
         {
             return;
         }
@@ -612,7 +598,7 @@ public sealed partial class ShellViewModel : ObservableObject, IForgetsVault, IS
     [RelayCommand]
     private void ToggleTheme()
     {
-        if (!IsClosing)
+        if (!IsLeaving)
         {
             Appearance.Preference = Appearance.IsDark ? ThemePreference.Light : Appearance.ChosenDark;
         }
@@ -622,7 +608,7 @@ public sealed partial class ShellViewModel : ObservableObject, IForgetsVault, IS
     [RelayCommand]
     public void ToggleFullScreen()
     {
-        if (!IsClosing)
+        if (!IsLeaving)
         {
             IsFullScreen = !IsFullScreen;
         }
@@ -704,7 +690,7 @@ public sealed partial class ShellViewModel : ObservableObject, IForgetsVault, IS
     [RelayCommand]
     public void ShowHelp()
     {
-        if (IsClosing)
+        if (IsLeaving)
         {
             return;
         }
@@ -717,7 +703,7 @@ public sealed partial class ShellViewModel : ObservableObject, IForgetsVault, IS
     [RelayCommand]
     public void ShowGuide()
     {
-        if (IsClosing)
+        if (IsLeaving)
         {
             return;
         }
@@ -775,28 +761,8 @@ public sealed partial class ShellViewModel : ObservableObject, IForgetsVault, IS
         }
     }
 
-    partial void OnSelectedTabChanged(NavigationItem? value)
-    {
-        if (value is not null && IsClosing)
-        {
-            KeepSelection();
-        }
-        else if (value is not null)
-        {
-            Navigate(value);
-        }
-    }
-
-    /// <summary>
-    /// Pendant que kyfRev attend pour se fermer, un clic dans le menu (même montré au survol) ou dans les onglets ne change pas de
-    /// vue : la sélection revient à la vue affichée, dont le texte attend d'être enregistré.
-    /// </summary>
-    private void KeepSelection()
-    {
-        SelectedMain = MainNavigation.Contains(Current) ? Current : null;
-        SelectedSecondary = SecondaryNavigation.Contains(Current) ? Current : null;
-        SelectedTab = TabNavigation.Contains(Current) ? Current : null;
-    }
+    /// <summary>Un onglet choisi ouvre sa vue.</summary>
+    partial void OnSelectedTabChanged(NavigationItem? value) => Chosen(value);
 
     private static void Activate(NavigationItem item) => (item.Page as INavigationAware)?.OnNavigatedTo();
 
@@ -861,29 +827,21 @@ public sealed partial class ShellViewModel : ObservableObject, IForgetsVault, IS
         UpdateResults();
     }
 
-    partial void OnSelectedMainChanged(NavigationItem? value)
-    {
-        if (value is not null && IsClosing)
-        {
-            KeepSelection();
-        }
-        else if (value is not null)
-        {
-            SelectedSecondary = null;
-            Current = value;
-        }
-    }
+    /// <summary>Une entrée choisie dans le haut du menu, même montré au survol, ouvre sa vue.</summary>
+    partial void OnSelectedMainChanged(NavigationItem? value) => Chosen(value);
 
-    partial void OnSelectedSecondaryChanged(NavigationItem? value)
+    /// <summary>Une entrée choisie dans le bas du menu ouvre sa vue.</summary>
+    partial void OnSelectedSecondaryChanged(NavigationItem? value) => Chosen(value);
+
+    /// <summary>
+    /// Une entrée choisie dans le menu ou les onglets ouvre sa vue, par le même chemin que les autres sorties : pendant une fermeture,
+    /// la sélection revient à la vue affichée. Rien quand c'est l'arrivée elle-même qui la pose.
+    /// </summary>
+    private void Chosen(NavigationItem? value)
     {
-        if (value is not null && IsClosing)
+        if (value is not null && !_arriving)
         {
-            KeepSelection();
-        }
-        else if (value is not null)
-        {
-            SelectedMain = null;
-            Current = value;
+            GoTo(value);
         }
     }
 

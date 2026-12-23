@@ -86,7 +86,7 @@ public sealed class UnsavedTests
 
         public Outcome<string> AddImage(string name, ReadOnlyMemory<byte> content) => Outcome.Refused<string>("non");
 
-        public Outcome<Done> KeepAsVersion(string body) => Outcome.Done();
+        public Task<Outcome<Done>> LetGoAsync(string body, string? known, bool mustKeep) => Task.FromResult(Outcome.Done());
 
         public Outcome<SaveResult> RestoreVersion(string name, string fingerprint) => Outcome.Refused<SaveResult>("non");
 
@@ -509,6 +509,7 @@ public sealed class UnsavedTests
         // Une séance ouverte sur lui : ce qu'il garde est ce qu'elle garde.
         var session = new StudySession(vaults.Planned, new DateOnly(2026, 12, 17), [new SessionItem(ItemKind.Sheet, "a", "a")], 0, 0, 0, 0, TimeSpan.Zero, true);
         var study = new StudySessionViewModel(session, new MemorySessions(), TimeProvider.System, (_, _) => page, () => { }, () => { });
+        study.Begin();
         using (Hold(path))
         {
             Assert.IsFalse(Wait(study.LeaveAsync()));
@@ -522,6 +523,7 @@ public sealed class UnsavedTests
         Assert.AreEqual("Ajout. # Cours OSPF\n", File.ReadAllText(path));
 
         var other = new StudySessionViewModel(session, new MemorySessions(), TimeProvider.System, (_, _) => new object(), () => { }, () => { });
+        other.Begin();
         Assert.IsEmpty(other.Unsaved);
         other.ReturnTo(new Unsaved(UnsavedKind.Sheet, "a", UnsavedCause.Held));
     }

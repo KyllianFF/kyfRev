@@ -255,4 +255,7 @@
   <data name="LockKeptOpen" xml:space="preserve">
     <value>Le coffre chiffré n'a pas été verrouillé : ce qui s'écrit n'a pas pu être enregistré, et il reste ouvert. Réglez ce que dit la page, puis verrouillez-le (Ctrl+Maj+L) ; de lui-même, il réessaie.</value>
   </data>
+  <data name="LockPending" xml:space="preserve">
+    <value>Le coffre n'est pas encore verrouillé : un texte n'est pas enregistré. kyfRev réessaie, et le verrouillera dès que ce sera fait.</value>
+  </data>
 </root>

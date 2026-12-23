@@ -150,6 +150,33 @@ public interface ISheetEditor
     /// <summary>Range un texte dans les versions de la fiche, sans toucher au fichier.</summary>
     void KeepAsVersion(string id, string body, Moment now);
 
+    /// <summary>
+    /// Garde à part, dans le coffre, un texte qui n'a pas pu être enregistré dans sa fiche, avec l'empreinte dont il est parti.
+    /// La fiche n'est pas touchée ; un texte déjà gardé pour elle est remplacé, et va d'abord dans ses versions si ce n'est ni celui
+    /// que cette session a gardé, ni <paramref name="known"/>, que l'écriture connaît.
+    /// </summary>
+    void KeepApart(string id, string body, string fingerprint, Moment now, string? known = null);
+
+    /// <summary>Vrai si ce texte est bien gardé à part, relu sur le disque, et que la prochaine ouverture saura le rendre à sa fiche.</summary>
+    bool HoldsKept(string id, string body, string fingerprint);
+
+    /// <summary>Efface le texte gardé à part de la fiche : il est enregistré, ou il n'y a plus rien à en garder.</summary>
+    void ForgetKept(string id, string? known = null);
+
+    /// <summary>
+    /// Écarte un texte de la fiche : il va dans ses versions, et ce qui en était gardé à part est effacé, pour ne pas revenir.
+    /// </summary>
+    void SetKeptAside(string id, string body, Moment now, string? known = null);
+
+    /// <summary>
+    /// À l'ouverture : chaque texte gardé à part dont la fiche n'a pas changé est enregistré (l'ancien va dans les versions) ;
+    /// les autres restent gardés, et sont rendus.
+    /// </summary>
+    KeptReturn ReturnKept(Moment now);
+
+    /// <summary>Les textes gardés à part qui attendent encore, du plus récent au plus ancien.</summary>
+    IReadOnlyList<KeptText> KeptToChoose();
+
     /// <summary>Versions gardées, de la plus récente à la plus ancienne.</summary>
     IReadOnlyList<SheetVersion> Versions(string id);
 

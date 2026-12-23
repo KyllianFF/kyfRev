@@ -11,6 +11,11 @@
     <ProjectReference Include="..\..\src\KyfRev.Presentation.Wpf\KyfRev.Presentation.Wpf.csproj" />
   </ItemGroup>
 
+  <!-- Un disque plein, ou un dossier qui refuse, à la demande. -->
+  <ItemGroup>
+    <Compile Include="..\Support\FailingDisk.cs" Link="Support\FailingDisk.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="Axe.Windows" />
   </ItemGroup>

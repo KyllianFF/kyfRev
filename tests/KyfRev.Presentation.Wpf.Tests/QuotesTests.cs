@@ -23,7 +23,7 @@ namespace KyfRev.Presentation.Wpf.Tests;
 
 /// <summary>Le module Citations dans l'application : sa vue, son activation, son onglet, et ce qu'il apporte ailleurs.</summary>
 [TestClass]
-public sealed class QuotesTests
+public sealed partial class QuotesTests
 {
     private static readonly string[] CoreMenu = ["Aujourd'hui", "Carnet", "Définitions", "Archives", "Statistiques"];
 
@@ -107,6 +107,37 @@ public sealed class QuotesTests
         Assert.AreSame(page, shell.Current.Page);
         Assert.IsTrue(page.HasTarget);
         Assert.AreEqual(path, page.Rows.Single().Quote.Path);
+    }
+
+    /// <summary>
+    /// Pendant une fermeture, une citation trouvée par la recherche n'ouvre pas sa vue, et ne la filtre pas en arrière-plan : le
+    /// filtre ne se pose qu'une fois arrivé (rangée 60, lot 2A).
+    /// </summary>
+    [STATestMethod]
+    public void A_quote_found_during_a_closing_neither_opens_nor_filters_its_view()
+    {
+        using var ui = new UiThread();
+        using var vault = new QuotesVault();
+        var path = vault.Add("Le cœur a ses raisons.", "Pascal");
+        var test = new TestShell();
+        var page = vault.Page();
+        var shell = new ShellViewModel(
+            CorePages.All().Append(CorePages.FromModule(new NavigationEntry("citations", "Citations", 60)) with { Page = page }),
+            test.Appearance,
+            test.Gallery);
+        shell.ShowWorkspace();
+        var sheet = new ClosingFlowTests.FakeView { Hang = new TaskCompletionSource<bool>() };
+        shell.GoTo(new NavigationItem("fiche", "Fiche", Icons.Document, int.MaxValue, sheet));
+        var shown = shell.Current;
+        var flow = new LeavingFlow(shell, time: new ManualTime(ClosingFlowTests.Scene.Start));
+        shell.Leaving = flow;
+        Assert.IsFalse(flow.Request());
+
+        new SearchHitOpener(new FakeOpener(), shell).Open(new SearchHit(SearchKinds.Quote, path, "Pascal", []));
+
+        Assert.AreSame(shown, shell.Current);
+        Assert.IsFalse(page.HasTarget);
+        flow.Abandon();
     }
 
     [STATestMethod]
@@ -889,6 +920,31 @@ public sealed class QuotesTests
         public KyfRevApplication App => Vaults.App;
 
         public QuoteUseCases Quotes { get; }
+
+        /// <summary>Un gros import tient le coffre jusqu'à ce que l'on rende ce qui revient d'ici.</summary>
+        public IDisposable Hold()
+        {
+            var (started, release) = (new ManualResetEventSlim(), new ManualResetEventSlim());
+            var holding = Task.Run(() => App.Settings.Update(preferences =>
+            {
+                started.Set();
+                release.Wait(TimeSpan.FromSeconds(30));
+                return preferences;
+            }));
+            Assert.IsTrue(started.Wait(TimeSpan.FromSeconds(10)));
+            return new Holding(() =>
+            {
+                release.Set();
+                Assert.IsTrue(holding.Wait(TimeSpan.FromSeconds(10)));
+                started.Dispose();
+                release.Dispose();
+            });
+        }
+
+        private sealed class Holding(Action release) : IDisposable
+        {
+            public void Dispose() => release();
+        }
 
         public ActiveModules ActiveModules() => new(new ModuleCatalog([new CitationsModule()]), services =>
         {
