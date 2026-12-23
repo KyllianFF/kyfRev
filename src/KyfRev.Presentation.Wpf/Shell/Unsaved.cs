@@ -19,6 +19,9 @@ public enum UnsavedKind
 
     /// <summary>Le commentaire d'un passage, dans la saisie ouverte d'une fiche.</summary>
     Comment,
+
+    /// <summary>Une citation, dans le formulaire ouvert de la vue « Citations ».</summary>
+    Quote,
 }
 
 /// <summary>Pourquoi un élément n'est pas enregistré : c'est ce qui décide d'attendre, de réessayer ou de demander.</summary>
@@ -44,7 +47,7 @@ public enum UnsavedCause
     /// </summary>
     Silent,
 
-    /// <summary>La saisie n'est pas finie : il manque le terme, ou l'explication.</summary>
+    /// <summary>La saisie n'est pas finie : il manque le terme, ou l'explication ; ou le texte d'une citation.</summary>
     Incomplete,
 
     /// <summary>
@@ -58,7 +61,7 @@ public enum UnsavedCause
 /// <param name="Kind">Ce que c'est.</param>
 /// <param name="Name">
 /// Son titre, tel que l'utilisateur le connaît : celui de la fiche pour un commentaire, le terme pour une définition ; vide
-/// s'il n'en a pas encore. Jamais son texte, ni son chemin.
+/// s'il n'en a pas encore. Jamais son texte, ni son chemin ; une citation n'a pas de titre : le début de son texte en tient lieu.
 /// </param>
 /// <param name="Cause">Ce qui l'en empêche.</param>
 /// <param name="Reason">
@@ -72,6 +75,19 @@ public sealed record Unsaved(UnsavedKind Kind, string Name, UnsavedCause Cause, 
 
     /// <summary>Pour <see cref="UnsavedCause.Refused"/>, la phrase de kyfRev qui dit pourquoi, sur une ligne ; rien sinon.</summary>
     public string? Reason { get; } = Cause == UnsavedCause.Refused ? UnsavedText.Reason(Reason) : null;
+
+    /// <summary>
+    /// Son dernier texte est gardé à part dans le coffre, et reviendra au lancement suivant : kyfRev peut se fermer sans rien
+    /// demander. Le même élément, gardé ou non, reste le même : l'égalité n'en tient pas compte.
+    /// </summary>
+    public bool IsKept { get; init; }
+
+    /// <summary>La même sorte, le même nom, la même cause et la même raison.</summary>
+    public bool Equals(Unsaved? other) =>
+        other is not null && (Kind, Name, Cause, Reason) == (other.Kind, other.Name, other.Cause, other.Reason);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine(Kind, Name, Cause, Reason);
 
     /// <summary>La sorte et la cause seulement : écrit par mégarde dans le journal, il n'y mettrait pas le titre d'une fiche chiffrée.</summary>
     public override string ToString() => $"{Kind}, {Cause}";

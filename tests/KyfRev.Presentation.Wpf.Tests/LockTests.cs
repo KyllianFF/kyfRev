@@ -343,8 +343,8 @@ public sealed class LockTests
         // Une définition inachevée ne retient pas le coffre : la vue a fini, en l'abandonnant au verrouillage.
         draft.Finishes = unfinished;
         scene.Drafts.Add(draft);
-        var closing = new ClosingFlow(scene.Shell, () => scene.Drafts, new ManualTime(ClosingFlowTests.Scene.Start));
-        scene.Shell.Closing = closing;
+        var closing = new LeavingFlow(scene.Shell, () => scene.Drafts, new ManualTime(ClosingFlowTests.Scene.Start));
+        scene.Shell.Leaving = closing;
         var kept = 0;
         closing.Kept += (_, _) => kept++;
 
@@ -354,7 +354,7 @@ public sealed class LockTests
         var locking = scene.Locking.LockAsync();
         UiThread.Until(() => locking.IsCompleted);
 
-        Assert.IsFalse(closing.IsDialogOpen || closing.IsBusy || scene.Shell.IsClosing, "plus de message");
+        Assert.IsFalse(closing.IsDialogOpen || closing.IsBusy || scene.Shell.IsLeaving, "plus de message");
         Assert.AreEqual(1, kept);
         Assert.IsFalse(closing.Ended.Result, "kyfRev reste ouvert ; une mise à jour attendrait la prochaine fermeture");
         Assert.IsTrue(closing.EndedByLock, "sans qu'un texte le retienne : aucun avis de la mise à jour");
@@ -370,6 +370,50 @@ public sealed class LockTests
         }
     }
 
+    /// <summary>
+    /// Critère 38, par le vrai verrouillage : pendant les essais d'un départ comme sous son message, il l'arrête, on reste sur la
+    /// fiche, puis il se fait comme d'habitude, une fois fini l'essai déjà demandé à la fiche : jamais deux à la fois.
+    /// </summary>
+    [STATestMethod]
+    [DataRow(false, DisplayName = "pendant l'essai")]
+    [DataRow(true, DisplayName = "sous le message")]
+    public void A_lock_during_a_departure_stops_it_then_locks_as_usual(bool shown)
+    {
+        using var ui = new UiThread();
+        using var scene = new Scene();
+        scene.OpenEncrypted(remember: false);
+        var flow = new LeavingFlow(scene.Shell, () => scene.Drafts, new ManualTime(ClosingFlowTests.Scene.Start));
+        scene.Shell.Leaving = flow;
+        var page = new ClosingFlowTests.FakeView { Hang = new TaskCompletionSource<bool>() };
+        page.Left.Add(new Unsaved(UnsavedKind.Sheet, "Mitose", UnsavedCause.Refused));
+        var sheet = new NavigationItem("fiche", "Mitose", string.Empty, int.MaxValue, page);
+        scene.Shell.GoTo(sheet);
+        scene.Shell.GoTo(scene.Shell.MainNavigation[1]);
+        Assert.IsTrue(flow.IsDeparting);
+        var asked = page.Hang;
+        page.Hang = null;
+        if (shown)
+        {
+            asked.SetResult(false);
+            UiThread.Until(() => flow.IsDialogOpen);
+        }
+
+        var locking = scene.Locking.LockAsync();
+        Assert.IsFalse(flow.IsDeparting, "le départ s'arrête aussitôt");
+        if (!shown)
+        {
+            Assert.AreEqual(1, page.Leaves, "la fiche finit d'abord ce qu'on lui a déjà demandé");
+            asked.SetResult(false);
+        }
+        UiThread.Until(() => locking.IsCompleted);
+        Assert.AreEqual(2, page.Leaves, "puis le verrouillage lui demande à son tour");
+
+        Assert.IsFalse(flow.IsDeparting || flow.IsDialogOpen || scene.Shell.IsLeaving, "le départ s'arrête");
+        Assert.AreSame(sheet, scene.Shell.Current, "on reste sur la fiche");
+        Assert.IsFalse(locking.Result, "son texte refusé garde le coffre ouvert, comme d'habitude");
+        Assert.AreEqual(ShellText.LockKeptOpen, scene.Shell.Notice);
+    }
+
     [STATestMethod]
     public void While_windows_waits_for_the_answer_the_lock_waits_too_even_with_the_message_open()
     {
@@ -379,8 +423,8 @@ public sealed class LockTests
         var draft = new ClosingFlowTests.FakeView { Finishes = true };
         draft.Left.Add(new Unsaved(UnsavedKind.Definition, "Aire", UnsavedCause.Incomplete));
         scene.Drafts.Add(draft);
-        var closing = new ClosingFlow(scene.Shell, () => scene.Drafts, new ManualTime(ClosingFlowTests.Scene.Start));
-        scene.Shell.Closing = closing;
+        var closing = new LeavingFlow(scene.Shell, () => scene.Drafts, new ManualTime(ClosingFlowTests.Scene.Start));
+        scene.Shell.Leaving = closing;
         Assert.IsFalse(closing.Request());
         UiThread.Until(() => closing.IsDialogOpen);
 
@@ -408,8 +452,8 @@ public sealed class LockTests
         var draft = new ClosingFlowTests.FakeView();
         draft.Left.Add(new Unsaved(UnsavedKind.Sheet, "Mitose", UnsavedCause.Refused));
         scene.Drafts.Add(draft);
-        var closing = new ClosingFlow(scene.Shell, () => scene.Drafts, new ManualTime(ClosingFlowTests.Scene.Start));
-        scene.Shell.Closing = closing;
+        var closing = new LeavingFlow(scene.Shell, () => scene.Drafts, new ManualTime(ClosingFlowTests.Scene.Start));
+        scene.Shell.Leaving = closing;
         Assert.IsFalse(closing.Request());
         UiThread.Until(() => closing.IsDialogOpen);
 
@@ -434,13 +478,13 @@ public sealed class LockTests
         scene.Drafts.Add(draft);
         var closes = 0;
         var shown = 0;
-        var closing = new ClosingFlow(scene.Shell, () => scene.Drafts, new ManualTime(ClosingFlowTests.Scene.Start))
+        var closing = new LeavingFlow(scene.Shell, () => scene.Drafts, new ManualTime(ClosingFlowTests.Scene.Start))
         {
             Locking = () => scene.Locking.Running,
             CloseWindow = () => closes++,
         };
-        closing.PropertyChanged += (_, e) => shown += e.PropertyName == nameof(ClosingFlow.IsDialogOpen) && closing.IsDialogOpen ? 1 : 0;
-        scene.Shell.Closing = closing;
+        closing.PropertyChanged += (_, e) => shown += e.PropertyName == nameof(LeavingFlow.IsDialogOpen) && closing.IsDialogOpen ? 1 : 0;
+        scene.Shell.Leaving = closing;
 
         // Le verrouillage attend que la vue ait fini ; la croix, pendant ce temps : la fermeture attend, sans rien demander.
         var locking = scene.Locking.LockAsync();
@@ -490,12 +534,12 @@ public sealed class LockTests
         scene.Drafts.Add(draft);
         var time = new ManualTime(ClosingFlowTests.Scene.Start);
         var closes = 0;
-        var closing = new ClosingFlow(scene.Shell, () => scene.Drafts, time)
+        var closing = new LeavingFlow(scene.Shell, () => scene.Drafts, time)
         {
             Locking = () => scene.Locking.Running,
             CloseWindow = () => closes++,
         };
-        scene.Shell.Closing = closing;
+        scene.Shell.Leaving = closing;
 
         // Le verrouillage attend une longue opération sur le coffre ; la croix, pendant ce temps.
         var locking = scene.Locking.LockAsync();
@@ -570,6 +614,7 @@ public sealed class LockTests
         var saves = sessions.Saves;
         var session = new StudySession(scene.Vaults.Planned, new DateOnly(2026, 11, 7), [new SessionItem(ItemKind.Sheet, "a", "a"), new SessionItem(ItemKind.Sheet, "b", "b")], 0, 0, 0, 0, TimeSpan.Zero, true);
         var study = new StudySessionViewModel(session, sessions, TimeProvider.System, (_, _) => new HeldPage(), () => { }, () => { });
+        study.Begin();
         scene.Shell.Navigate(new NavigationItem("seance", "Séance", "", int.MaxValue, study));
 
         var locking = scene.Locking.LockAsync();
@@ -582,6 +627,7 @@ public sealed class LockTests
 
         // Ce qui s'écrit sur l'élément en cours n'a pas pu être enregistré : la séance reste ouverte, et n'est pas gardée.
         var other = new StudySessionViewModel(session, sessions, TimeProvider.System, (_, _) => new HeldPage(), () => { }, () => { });
+        other.Begin();
         var before = sessions.Saves;
         var leaving = other.LeaveAsync();
         ((HeldPage)other.Current!).Finish(false);
@@ -831,9 +877,9 @@ public sealed class LockTests
     }
 
     /// <summary>Un coffre chiffré prévu (mode portable), la coquille, et le verrouillage assemblé comme sur le poste.</summary>
-    private sealed class Scene : IDisposable
+    internal sealed class Scene : IDisposable
     {
-        public Scene()
+        public Scene(TimeProvider? time = null)
         {
             Vaults = new TestVaults(AppMode.Portable);
             Shell = new TestShell().Shell;
@@ -856,6 +902,8 @@ public sealed class LockTests
                 () => Searches)
             {
                 Report = Reported.Add,
+                Time = time ?? TimeProvider.System,
+                Idle = () => Idle,
             };
             Shell.Locking = Locking.LockAsync;
         }
@@ -865,6 +913,9 @@ public sealed class LockTests
         public ShellViewModel Shell { get; }
 
         public VaultLocking Locking { get; }
+
+        /// <summary>Le temps depuis la dernière saisie de l'utilisateur ; aucune, sauf si l'essai le dit.</summary>
+        public TimeSpan Idle { get; set; } = TimeSpan.FromHours(1);
 
         public int Forgotten { get; private set; }
 

@@ -86,15 +86,16 @@ public sealed partial class VaultUseCases
     /// <summary>
     /// Renouvelle les clés du coffre préparé, fermé : il est chiffré de nouveau dans « … (nouvelles clés) », relu et
     /// comparé, puis les dossiers s'échangent ; le rapport donne pour destination l'ancien coffre, « … (ancien, à
-    /// supprimer) ». Refusé si un coffre est encore ouvert.
+    /// supprimer) ». Refusé si un coffre est encore ouvert. La fin de la session Windows (<paramref name="sessionEnd"/>) arrête
+    /// l'écriture ; l'échange des dossiers, une fois le coffre renouvelé écrit, se fait toujours.
     /// </summary>
-    public ConversionReport Renew(EncryptionDraft draft, VaultSecret current, IProgress<ConversionProgress>? progress = null)
+    public ConversionReport Renew(EncryptionDraft draft, VaultSecret current, IProgress<ConversionProgress>? progress = null, CancellationToken sessionEnd = default)
     {
         ArgumentNullException.ThrowIfNull(draft);
         ArgumentNullException.ThrowIfNull(current);
         return Convert(draft.Source, Path.GetDirectoryName(draft.Source), RenewedSuffix, destination =>
         {
-            var renewed = _conversion.Renew(draft, current, destination, progress);
+            var renewed = _conversion.Renew(draft, current, destination, progress, sessionEnd);
             if (!renewed.Succeeded)
             {
                 return renewed;
@@ -180,10 +181,11 @@ public sealed partial class VaultUseCases
     /// </summary>
     /// <param name="draft">Le chiffrement préparé (<see cref="PrepareEncryption"/>).</param>
     /// <param name="progress">Les fichiers chiffrés, puis relus.</param>
-    public ConversionReport Encrypt(EncryptionDraft draft, IProgress<ConversionProgress>? progress = null)
+    /// <param name="sessionEnd">La fin de la session Windows : la conversion s'arrête et efface ce qu'elle a écrit.</param>
+    public ConversionReport Encrypt(EncryptionDraft draft, IProgress<ConversionProgress>? progress = null, CancellationToken sessionEnd = default)
     {
         ArgumentNullException.ThrowIfNull(draft);
-        return Convert(draft.Source, Path.GetDirectoryName(draft.Source), EncryptedSuffix, destination => _conversion.Encrypt(draft, destination, progress));
+        return Convert(draft.Source, Path.GetDirectoryName(draft.Source), EncryptedSuffix, destination => _conversion.Encrypt(draft, destination, progress, sessionEnd));
     }
 
     /// <summary>
@@ -195,12 +197,13 @@ public sealed partial class VaultUseCases
     /// <param name="parent">Le dossier qui contiendra le coffre en clair.</param>
     /// <param name="secret">Son mot de passe, ou sa clé de récupération.</param>
     /// <param name="progress">Les fichiers déchiffrés, puis relus.</param>
-    public ConversionReport Decrypt(string source, string parent, VaultSecret secret, IProgress<ConversionProgress>? progress = null)
+    /// <param name="sessionEnd">La fin de la session Windows : la conversion s'arrête et efface ce qu'elle a écrit.</param>
+    public ConversionReport Decrypt(string source, string parent, VaultSecret secret, IProgress<ConversionProgress>? progress = null, CancellationToken sessionEnd = default)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(parent);
         ArgumentNullException.ThrowIfNull(secret);
-        return Convert(source, parent, DecryptedSuffix, destination => _conversion.Decrypt(source, destination, secret, progress));
+        return Convert(source, parent, DecryptedSuffix, destination => _conversion.Decrypt(source, destination, secret, progress, sessionEnd));
     }
 
     /// <summary>La conversion de <paramref name="source"/> vers le premier dossier libre de <paramref name="parent"/>.</summary>

@@ -6,7 +6,9 @@ namespace KyfRev.Presentation.Wpf.Extensions;
 
 /// <summary>
 /// Ce que l'application montre pour les extensions : la sélection guidée, dans la fiche ouverte ou dans celle qu'elle désigne, et une
-/// fiche ouverte à un passage. Quitter la fiche termine la sélection guidée : l'extension n'attend pas indéfiniment.
+/// fiche ouverte à un passage. Quitter la fiche termine la sélection guidée : l'extension n'attend pas indéfiniment. Ouvrir une fiche
+/// quitte la page affichée comme toute autre sortie : l'extension n'apprend l'issue qu'une fois la fiche affichée, ou la page d'avant
+/// restée.
 /// </summary>
 public sealed class ExtensionScreen : IExtensionScreen
 {
@@ -31,9 +33,8 @@ public sealed class ExtensionScreen : IExtensionScreen
     {
         ArgumentNullException.ThrowIfNull(ask);
         var page = OpenedSheet(ask.SheetId);
-        if (page is null && ask.SheetId is { Length: > 0 } sheetId)
+        if (page is null && ask.SheetId is { Length: > 0 } sheetId && await ArrivesAsync(arrived => _navigation.OpenSheet(sheetId, arrived)).ConfigureAwait(true))
         {
-            _navigation.OpenSheet(sheetId);
             page = OpenedSheet(sheetId);
         }
         if (page is null)
@@ -50,14 +51,30 @@ public sealed class ExtensionScreen : IExtensionScreen
     }
 
     /// <inheritdoc/>
-    public string? OpenSheet(string sheetId, int? passageStart, int? passageEnd)
+    public async Task<string?> OpenSheetAsync(string sheetId, int? passageStart, int? passageEnd)
     {
         if (string.IsNullOrWhiteSpace(sheetId))
         {
             return ReadingText.GuidedNoSheet;
         }
-        _navigation.OpenSheetAt(sheetId, passageStart, passageEnd);
-        return null;
+        return await ArrivesAsync(arrived => _navigation.OpenSheetAt(sheetId, passageStart, passageEnd, arrived)).ConfigureAwait(true)
+            ? null
+            : ReadingText.GuidedNotOpened;
+    }
+
+    /// <summary>
+    /// Ouvre une fiche par <paramref name="open"/>, et dit si elle s'est affichée : tout de suite, ou à la fin du départ de la page
+    /// d'avant ; faux si l'on y est resté, si une autre destination l'a emporté, ou pendant une fermeture.
+    /// </summary>
+    private async Task<bool> ArrivesAsync(Action<Action> open)
+    {
+        var arrived = false;
+        open(() => arrived = true);
+        if (!arrived && _shell.Leaving is { } flow)
+        {
+            await flow.DepartedAsync().ConfigureAwait(true);
+        }
+        return arrived;
     }
 
     private SheetPageViewModel? OpenedSheet(string? sheetId) =>

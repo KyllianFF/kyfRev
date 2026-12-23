@@ -193,8 +193,14 @@ public sealed class ReviewNavigation : IReviewOpener
     /// <param name="sheetId">La fiche.</param>
     /// <param name="start">Le début du texte, dans le texte affiché.</param>
     /// <param name="finish">Sa fin.</param>
-    public void OpenSheetAt(string sheetId, int? start, int? finish) =>
-        OpenSheet(sheetId, revising: false, range: start is { } from && finish is { } to && to > from ? (from, to) : null);
+    public void OpenSheetAt(string sheetId, int? start, int? finish) => OpenSheetAt(sheetId, start, finish, arrived: null);
+
+    /// <summary>Comme <see cref="OpenSheetAt(string, int?, int?)"/>, et <paramref name="arrived"/> une fois la fiche affichée.</summary>
+    internal void OpenSheetAt(string sheetId, int? start, int? finish, Action? arrived) =>
+        OpenSheet(sheetId, revising: false, range: start is { } from && finish is { } to && to > from ? (from, to) : null, arrived: arrived);
+
+    /// <summary>Ouvre une fiche pour la relire, et <paramref name="arrived"/> une fois affichée.</summary>
+    internal void OpenSheet(string sheetId, Action? arrived) => OpenSheet(sheetId, revising: false, arrived: arrived);
 
     /// <inheritdoc/>
     public void WriteSheet(string sheetId) => OpenSheet(sheetId, revising: false, writes: true);
@@ -208,7 +214,7 @@ public sealed class ReviewNavigation : IReviewOpener
         var shell = Shell;
         if (shell.AllNavigation.FirstOrDefault(item => item.Id == CorePages.Health) is { } health)
         {
-            shell.Navigate(health);
+            shell.GoTo(health);
         }
     }
 
@@ -221,8 +227,8 @@ public sealed class ReviewNavigation : IReviewOpener
         }
         var shell = Shell;
         var from = shell.Current;
-        page.Prepare(filter, () => shell.Navigate(from), day);
-        shell.Navigate(new NavigationItem("charge", WorkloadText.Title, Icons.Chart, int.MaxValue, page));
+        // Préparée une fois affichée : son arrivée relit la vue, et ne doit pas défaire ce qu'on y a choisi.
+        shell.GoTo(new NavigationItem("charge", WorkloadText.Title, Icons.Chart, int.MaxValue, page), () => page.Prepare(filter, () => shell.GoTo(from), day));
     }
 
     /// <summary>
@@ -327,30 +333,41 @@ public sealed class ReviewNavigation : IReviewOpener
     {
         if (_shell?.AllNavigation.FirstOrDefault(item => item.Page is SettingsHubViewModel) is { } settings)
         {
-            _shell.Navigate(settings);
+            _shell.GoTo(settings);
         }
     }
 
-    private void OpenSheet(string sheetId, bool revising, string? passageId = null, bool writes = false, (int Start, int End)? range = null, bool prints = false, bool revisesIfDue = false)
+    private void OpenSheet(string sheetId, bool revising, string? passageId = null, bool writes = false, (int Start, int End)? range = null, bool prints = false, bool revisesIfDue = false, Action? arrived = null)
     {
         var shell = Shell;
         var from = shell.Current;
-        var page = SheetPage(sheetId, () => shell.Navigate(from), revising, ActiveRecall, inSession: false, passageId, range);
+        // La fiche est déjà affichée, et rien de plus n'est demandé (un passage, un texte, réviser, écrire, imprimer) : on y reste, sans
+        // page neuve ni rechargement.
+        if (from.Page is SheetPageViewModel shown && shown.SheetId == sheetId && passageId is null && range is null && !revising && !revisesIfDue && !writes && !prints)
+        {
+            shell.GoTo(from, arrived);
+            return;
+        }
+        var page = SheetPage(sheetId, () => shell.GoTo(from), revising, ActiveRecall, inSession: false, passageId, range);
         page.RevisesIfDue = revisesIfDue;
         RememberModes(page);
-        shell.Navigate(new NavigationItem(CorePages.Sheet, ReviewText.SheetPage, Icons.Document, int.MaxValue, page));
-        if (writes)
+        // Lue, écrite ou imprimée une fois affichée seulement : rien ne part si l'on reste sur la page d'avant.
+        shell.GoTo(new NavigationItem(CorePages.Sheet, ReviewText.SheetPage, Icons.Document, int.MaxValue, page), () =>
         {
-            _ = LoadThenWriteAsync(page);
-        }
-        else if (prints)
-        {
-            _ = LoadThenPrintAsync(page);
-        }
-        else
-        {
-            page.LoadCommand.Execute(null);
-        }
+            if (writes)
+            {
+                _ = LoadThenWriteAsync(page);
+            }
+            else if (prints)
+            {
+                _ = LoadThenPrintAsync(page);
+            }
+            else
+            {
+                page.LoadCommand.Execute(null);
+            }
+            arrived?.Invoke();
+        });
     }
 
     /// <summary>
@@ -395,9 +412,8 @@ public sealed class ReviewNavigation : IReviewOpener
     {
         var shell = Shell;
         var from = shell.Current;
-        var page = new PassagePageViewModel(_sheets, Bar, passageId, sheetId, activeRecall, () => shell.Navigate(from), OpenSheet);
-        shell.Navigate(new NavigationItem("passage", ReviewText.Passage, Icons.Highlighter, int.MaxValue, page));
-        page.LoadCommand.Execute(null);
+        var page = new PassagePageViewModel(_sheets, Bar, passageId, sheetId, activeRecall, () => shell.GoTo(from), OpenSheet);
+        shell.GoTo(new NavigationItem("passage", ReviewText.Passage, Icons.Highlighter, int.MaxValue, page), () => page.LoadCommand.Execute(null));
     }
 
     /// <inheritdoc/>
@@ -441,13 +457,14 @@ public sealed class ReviewNavigation : IReviewOpener
         void Leave()
         {
             study!.Interrupt();
-            shell.Navigate(from);
+            shell.GoTo(from);
         }
-        study = new StudySessionViewModel(session, _sessions, _time, (item, activeRecall) => ItemPage(item, activeRecall, Leave), () => shell.Navigate(from), shell.ToggleFullScreen)
+        study = new StudySessionViewModel(session, _sessions, _time, (item, activeRecall) => ItemPage(item, activeRecall, Leave), () => shell.GoTo(from), shell.ToggleFullScreen, arrive => shell.Depart(arrive))
         {
             Relearn = RelearnRules.Of(_machine?.Current ?? new MachinePreferences()),
         };
-        shell.Navigate(new NavigationItem("seance", SessionText.Session, Icons.Calendar, int.MaxValue, study));
+        // Commencée une fois affichée : la séance gardée d'avant ne se remplace pas pour rien.
+        shell.GoTo(new NavigationItem("seance", SessionText.Session, Icons.Calendar, int.MaxValue, study), study.Begin);
     }
 
     /// <summary>La page d'un élément de séance ; « Retour » quitte la séance, gardée pour être reprise.</summary>

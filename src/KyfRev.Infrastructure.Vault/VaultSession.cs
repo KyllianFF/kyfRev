@@ -397,6 +397,7 @@ public sealed partial class VaultSession : IDisposable
 
         _sheets = sheets;
         LoadAnnotations(report);
+        CheckKept(report);
         Health = report;
     }
 

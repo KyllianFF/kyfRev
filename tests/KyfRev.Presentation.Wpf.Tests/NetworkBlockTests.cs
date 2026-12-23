@@ -544,6 +544,34 @@ public sealed class NetworkBlockTests
         new NetworkSchemas(() => useCases, () => null).Open(SchemaId);
     }
 
+    /// <summary>
+    /// Pendant une fermeture, un schéma ouvert depuis une fiche n'ouvre pas sa vue, et ne lui demande rien : il ne s'y ouvre
+    /// qu'une fois arrivé (rangée 60, lot 2A).
+    /// </summary>
+    [STATestMethod]
+    public void A_schema_asked_during_a_closing_neither_opens_its_view_nor_prepares_it()
+    {
+        using var ui = new UiThread();
+        using var vaults = new TestVaults(AppMode.Development);
+        vaults.App.Vaults.Create(vaults.PathOf("Coffre"));
+        var useCases = new SchemaUseCases(vaults.App.Host);
+        var page = new SchemasPageViewModel(useCases, vaults.Picker, new FakeOpener(), FakeEnvironment.WebData);
+        var shell = new TestShell().Shell;
+        shell.SetModuleEntries([CorePages.FromModule(new NavigationEntry(SchemasModule.ModuleId, "Schémas réseau", 45)) with { Page = page }]);
+        var sheet = new ClosingFlowTests.FakeView { Hang = new TaskCompletionSource<bool>() };
+        shell.GoTo(new NavigationItem("fiche", "Fiche", "", int.MaxValue, sheet));
+        var shown = shell.Current;
+        var flow = new LeavingFlow(shell, time: new ManualTime(ClosingFlowTests.Scene.Start));
+        shell.Leaving = flow;
+        Assert.IsFalse(flow.Request());
+
+        new NetworkSchemas(() => useCases, () => shell).Open(SchemaId);
+
+        Assert.AreSame(shown, shell.Current);
+        Assert.IsNull(page.ToOpen);
+        flow.Abandon();
+    }
+
     [TestMethod]
     public async Task Choosing_a_new_schema_creates_it_and_opens_it()
     {

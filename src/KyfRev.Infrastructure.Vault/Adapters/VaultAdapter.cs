@@ -87,7 +87,10 @@ public sealed class VaultAdapter(VaultSession inner, IDisposable? owned = null) 
             created,
             sheet.ModifiedAt,
             ReviewState.Of(sheet.Tracking, day),
-            [.. annotations]);
+            [.. annotations])
+        {
+            Kept = inner.KeptOf(id, content),
+        };
     }
 
     /// <inheritdoc/>
@@ -148,6 +151,24 @@ public sealed class VaultAdapter(VaultSession inner, IDisposable? owned = null) 
 
     /// <inheritdoc/>
     public void KeepAsVersion(string id, string body, Moment now) => inner.KeepAsVersion(id, body, now);
+
+    /// <inheritdoc/>
+    public void KeepApart(string id, string body, string fingerprint, Moment now, string? known = null) => inner.KeepApart(id, body, fingerprint, now, known);
+
+    /// <inheritdoc/>
+    public bool HoldsKept(string id, string body, string fingerprint) => inner.HoldsKept(id, body, fingerprint);
+
+    /// <inheritdoc/>
+    public void ForgetKept(string id, string? known = null) => inner.ForgetKept(id, known);
+
+    /// <inheritdoc/>
+    public void SetKeptAside(string id, string body, Moment now, string? known = null) => inner.SetKeptAside(id, body, now, known);
+
+    /// <inheritdoc/>
+    public KeptReturn ReturnKept(Moment now) => inner.ReturnKept(now);
+
+    /// <inheritdoc/>
+    public IReadOnlyList<KeptText> KeptToChoose() => inner.KeptToChoose();
 
     /// <inheritdoc/>
     public IReadOnlyList<SheetVersion> Versions(string id) => inner.Versions(id);

@@ -106,6 +106,17 @@ public sealed partial class ShellWindow : Window
         // Le guide prend la place que la fenêtre lui laisse : ni plus large, ni plus haut qu'elle.
         Root.SizeChanged += (_, e) => (GuidePane.Width, GuidePane.Height) = GuideSize(e.NewSize);
         PreviewMouseDown += OnClickAnywhere;
+        // Un clic : l'utilisateur est là. Le clavier qui entre dans un éditeur web, dont les frappes ne passent pas par ici, se dit à part.
+        PreviewMouseDown += (_, _) => shell.Touch(byKey: false);
+        MenuPeekCard.PreviewMouseDown += (_, _) => shell.Touch(byKey: false);
+        AddHandler(GotFocusEvent, new RoutedEventHandler((_, e) =>
+        {
+            if (e.OriginalSource is HwndHost)
+            {
+                shell.EnterWeb();
+            }
+        }), handledEventsToo: true);
+        shell.WebHoldsKeyboard = () => IsActive && FocusManager.GetFocusedElement(this) is HwndHost;
         Deactivated += (_, _) => _shell.ClosePalette();
         Loaded += (_, _) => ShowIcon();
         DpiChanged += (_, _) => ShowIcon();
@@ -120,7 +131,7 @@ public sealed partial class ShellWindow : Window
         WarmUp = new Schemas.SchemaWarmUp(WarmHost, () => shell.AllNavigation
             .Select(entry => entry.Page).OfType<Pages.SchemasPageViewModel>().FirstOrDefault());
         shell.WorkspaceOpening += (_, _) => WarmUp.Schedule();
-        if (shell.Closing is { } closing)
+        if (shell.Leaving is { } closing)
         {
             Follow(closing);
         }
@@ -131,7 +142,7 @@ public sealed partial class ShellWindow : Window
     /// depuis sa propre fermeture) ; elle dit si un éditeur web se montre encore, et cache sa page s'il le faut ; revenu, la
     /// croix reprend son réglage.
     /// </summary>
-    private void Follow(ClosingFlow closing)
+    private void Follow(LeavingFlow closing)
     {
         closing.CloseWindow = () => Dispatcher.BeginInvoke(DispatcherPriority.Normal, Close);
         closing.ShowsNativeWindow = () => HostsNativeWindow(Page);
@@ -143,28 +154,28 @@ public sealed partial class ShellWindow : Window
         };
         // Réglée (enregistrée, « Revenir », « Fermer », un verrouillage), la fermeture ne retient plus Windows. Finie après un refus,
         // elle laisse Windows reprendre l'arrêt : marqué avant que la fenêtre ne se ferme, la mise à jour attendra. La session finie
-        // pour de bon, la raison reste jusqu'à la fin du rangement (EndSession).
+        // pour de bon, la raison reste jusqu'à la fin du rangement (EndSession) ; une conversion qui retient Windows garde la sienne.
         closing.Settled += (_, _) =>
         {
             if (closing.MayClose)
             {
                 Session.ClosingFinished();
             }
-            if (!Session.HasEnded)
+            if (!Session.HasEnded && _heldBy is null)
             {
                 Unblock();
             }
         };
         closing.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(ClosingFlow.IsPageHidden))
+            if (e.PropertyName == nameof(LeavingFlow.IsPageHidden))
             {
                 Page.Visibility = closing.IsPageHidden ? Visibility.Hidden : Visibility.Visible;
             }
         };
         _shell.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(ShellViewModel.IsClosing) && _shell.IsClosing)
+            if (e.PropertyName == nameof(ShellViewModel.IsLeaving) && _shell.IsLeaving)
             {
                 // Le menu montré au survol se referme : on n'y change plus de vue.
                 ClosePeek();
@@ -172,7 +183,7 @@ public sealed partial class ShellWindow : Window
                 // message déjà ouvert le garde.
                 Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
                 {
-                    if (_shell.IsClosing && !ClosingDialog.IsKeyboardFocusWithin)
+                    if (_shell.IsLeaving && !ClosingDialog.IsKeyboardFocusWithin)
                     {
                         ClosingVeil.Focus();
                     }
@@ -182,18 +193,26 @@ public sealed partial class ShellWindow : Window
     }
 
     /// <summary>La fermeture attend sans message ouvert : rien de ce qu'on tape n'arrive à la page ni aux raccourcis.</summary>
-    private bool SwallowsKeys => _shell is { IsClosing: true, Closing.IsDialogOpen: false };
+    private bool SwallowsKeys => _shell is { IsLeaving: true, Leaving.IsDialogOpen: false };
+
+    /// <summary>Agrandir, réduire ou remettre la taille de l'interface : ces raccourcis répondent même pendant une attente.</summary>
+    internal static bool IsZoomKey(Key key, ModifierKeys modifiers) =>
+        modifiers == ModifierKeys.Control && key is Key.OemPlus or Key.Add or Key.OemMinus or Key.Subtract or Key.D0 or Key.NumPad0;
 
     /// <inheritdoc/>
-    /// <remarks>Pendant l'attente de la fermeture, les touches s'arrêtent ici, Échap et Alt+F4 compris.</remarks>
+    /// <remarks>
+    /// Pendant l'attente de la fermeture, les touches s'arrêtent ici, Échap et Alt+F4 compris ; pas celles du zoom. Sinon, une
+    /// frappe dit que l'utilisateur est là : un verrouillage qui restait à faire s'annule.
+    /// </remarks>
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
         ArgumentNullException.ThrowIfNull(e);
         if (SwallowsKeys)
         {
-            e.Handled = true;
+            e.Handled = !IsZoomKey(e.Key, e.KeyboardDevice.Modifiers);
             return;
         }
+        _shell.Touch(byKey: true);
         base.OnPreviewKeyDown(e);
     }
 
@@ -260,13 +279,13 @@ public sealed partial class ShellWindow : Window
             {
                 return CloseOutcome.Closed;
             }
-            if (_shell.Closing is { IsBusy: true } closing)
+            if (_shell.Leaving is { IsBusy: true } closing)
             {
                 return await closing.Ended.ConfigureAwait(true) ? CloseOutcome.Closed
                     : closing.EndedByLock ? CloseOutcome.Locked
                     : CloseOutcome.Kept;
             }
-            return _shell.Closing?.MayClose == true ? CloseOutcome.Closed : CloseOutcome.Converting;
+            return _shell.Leaving?.MayClose == true ? CloseOutcome.Closed : CloseOutcome.Converting;
         }
         finally
         {
@@ -295,6 +314,15 @@ public sealed partial class ShellWindow : Window
     /// <summary>Un refus est en cours, ou un tour critique : la raison est posée, la fermeture attend. Un autre tour est refusé tout de suite.</summary>
     private bool _blocking;
 
+    /// <summary>La conversion du coffre qui retient Windows : sa raison est posée, et sa fin la retire ; rien sinon.</summary>
+    private ConversionPageViewModel? _heldBy;
+
+    /// <summary>
+    /// Ce que la fin de la session laisse à une conversion qui tourne pour s'arrêter et effacer son dossier temporaire (mesuré :
+    /// environ 80 ms pour 700 fichiers) ; Windows en donne 30 à une fenêtre qui a posé sa raison.
+    /// </summary>
+    internal TimeSpan ConversionPatience { get; init; } = TimeSpan.FromSeconds(10);
+
     /// <summary>
     /// La fenêtre cachée de WPF demande à son tour si la session peut se terminer (<c>Application.SessionEnding</c>), avant ou
     /// après cette fenêtre : la même décision, prise comme un tour ordinaire ; un refus ou un tour critique en cours la retiennent.
@@ -314,10 +342,11 @@ public sealed partial class ShellWindow : Window
 
     /// <summary>
     /// Windows demande si la session peut se terminer (<c>WM_QUERYENDSESSION</c>). Dans cet ordre : un refus déjà en cours refuse
-    /// tout de suite ; rien à enregistrer accepte ; un tour critique (Windows passe outre) pose la raison et répond aussitôt, le
-    /// dernier essai venant à <c>WM_ENDSESSION</c> ; sinon la raison est posée, puis un essai de trois secondes au plus. Réussi, la
-    /// raison est retirée et la session peut se terminer ; échoué, la fenêtre revient, même cachée dans la barre d'état, et le
-    /// message de la fermeture s'ouvre une fois la réponse rendue : jamais pendant qu'elle se prépare.
+    /// tout de suite ; une conversion du coffre en cours refuse, sa raison posée (<see cref="HoldFor"/>) ; rien à enregistrer
+    /// accepte ; un tour critique (Windows passe outre) pose la raison et répond aussitôt, le dernier essai venant à
+    /// <c>WM_ENDSESSION</c> ; sinon la raison est posée, puis un essai de trois secondes au plus. Réussi, la raison est retirée et
+    /// la session peut se terminer ; échoué, la fenêtre revient, même cachée dans la barre d'état, et le message de la fermeture
+    /// s'ouvre une fois la réponse rendue : jamais pendant qu'elle se prépare.
     /// </summary>
     private bool DecideSessionEnd(bool critical)
     {
@@ -325,12 +354,17 @@ public sealed partial class ShellWindow : Window
         {
             return false;
         }
-        if (_shell.Closing is not { } closing || closing.BeginSessionEnd())
+        if (_shell.Conversion is { IsConverting: true } conversion)
+        {
+            HoldFor(conversion, critical);
+            return false;
+        }
+        if (_shell.Leaving is not { } closing || closing.BeginSessionEnd())
         {
             AcceptSessionEnd();
             return true;
         }
-        Block();
+        Block(ClosingText.SessionBlocked);
         if (critical)
         {
             return false;
@@ -348,6 +382,90 @@ public sealed partial class ShellWindow : Window
             return true;
         }
         Session.Refuse();
+        Reappear();
+        Dispatcher.BeginInvoke(DispatcherPriority.Normal, closing.ShowRefused);
+        return false;
+    }
+
+    /// <summary>
+    /// Une conversion du coffre tourne : coupée, elle laisserait son dossier temporaire, en clair après un déchiffrement. Sa raison
+    /// est posée et Windows refusé ; hors d'un tour critique, la fenêtre revient, sans autre message (sa page montre la
+    /// progression, si rien ne la recouvre). Sa fin retire la raison, et kyfRev reste sur son résultat : l'arrêt est à relancer.
+    /// Windows passe outre (« … quand même ») : la fin de la session l'arrête (<see cref="StopConversion"/>).
+    /// </summary>
+    private void HoldFor(ConversionPageViewModel conversion, bool critical)
+    {
+        _heldBy = conversion;
+        conversion.PropertyChanged += OnHeldConversionChanged;
+        Block(ClosingText.SessionConverting(conversion.Direction));
+        SessionNote?.Invoke("une conversion tourne, Windows est retenu");
+        if (!critical)
+        {
+            Reappear();
+        }
+    }
+
+    /// <summary>La conversion qui retient Windows a fini, réussie ou non.</summary>
+    private void OnHeldConversionChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ConversionPageViewModel.IsConverting) && sender is ConversionPageViewModel { IsConverting: false })
+        {
+            LetGoOfConversion();
+        }
+    }
+
+    /// <summary>
+    /// La conversion qui retenait Windows est finie : sa raison est retirée, et kyfRev reste ouvert sur le résultat. La session
+    /// finie pour de bon, la raison reste jusqu'à la fin du rangement (<see cref="EndSession"/>).
+    /// </summary>
+    private void LetGoOfConversion()
+    {
+        if (_heldBy is { } held)
+        {
+            held.PropertyChanged -= OnHeldConversionChanged;
+            _heldBy = null;
+        }
+        if (!Session.HasEnded)
+        {
+            SessionNote?.Invoke("conversion finie, Windows n'est plus retenu");
+            Unblock();
+        }
+    }
+
+    /// <summary>
+    /// La session se termine pour de bon pendant une conversion : elle s'arrête entre deux fichiers et efface son dossier
+    /// temporaire, ou finit si elle en est à lui donner son nom. kyfRev l'attend au plus <see cref="ConversionPatience"/> ; au-delà,
+    /// le dossier reste, comme après une coupure de courant, et la conversion suivante vers la même destination le nommera.
+    /// </summary>
+    private void StopConversion()
+    {
+        if (_shell.Conversion is not { } conversion)
+        {
+            return;
+        }
+        if (!conversion.IsConverting)
+        {
+            // Elle se prépare peut-être (le coffre se ferme pour elle) : elle ne commencera plus.
+            conversion.StopForSessionEnd(TimeSpan.Zero);
+            return;
+        }
+        // Noté avant l'attente : si Windows termine kyfRev pendant qu'il attend, le journal le dit encore.
+        SessionNote?.Invoke("fin de la session, arrêt de la conversion demandé");
+        var note = conversion.StopForSessionEnd(ConversionPatience) switch
+        {
+            SessionEndStop.Erased => "fin de la session, conversion arrêtée, son dossier temporaire effacé",
+            SessionEndStop.LeftBehind => "fin de la session, conversion arrêtée, mais son dossier temporaire n'a pas pu être effacé",
+            SessionEndStop.Finished => "fin de la session, la conversion avait fini",
+            SessionEndStop.Broke => "fin de la session, la conversion s'est arrêtée sur une erreur imprévue : son dossier temporaire peut rester",
+            SessionEndStop.NotInTime => "fin de la session, la conversion n'a pas fini à temps : son dossier temporaire reste",
+            _ => "fin de la session, la conversion était déjà finie",
+        };
+        SessionNote?.Invoke(note);
+    }
+
+    /// <summary>La fenêtre revient, même cachée dans la barre d'état ou réduite.</summary>
+    private void Reappear()
+    {
         if (!IsVisible)
         {
             Show();
@@ -356,8 +474,6 @@ public sealed partial class ShellWindow : Window
         {
             WindowState = WindowState.Normal;
         }
-        Dispatcher.BeginInvoke(DispatcherPriority.Normal, closing.ShowRefused);
-        return false;
     }
 
     /// <summary>La réponse à <c>WM_QUERYENDSESSION</c>, critique ou non selon ses drapeaux ; notée au journal.</summary>
@@ -376,19 +492,20 @@ public sealed partial class ShellWindow : Window
     private void AcceptSessionEnd()
     {
         Session.Accept();
-        _shell.Closing?.SessionGoesOn();
+        _shell.Leaving?.SessionGoesOn();
     }
 
     /// <summary>
     /// Le tour de Windows est fini (<c>WM_ENDSESSION</c>). Faux : la session continue ; un refus en cours reste en place, et son
     /// message s'ouvre s'il ne l'est pas encore (un tour critique annulé) ; sinon la fermeture redevient celle de la croix, à moins
-    /// que celle de l'application n'ait déjà commencé. Vrai : la session se termine pour de bon, quoi qu'on ait répondu ; un
-    /// dernier essai de trois secondes au plus, puis l'application range aussitôt ce qu'elle rangerait en partant, la raison
-    /// gardée jusque-là : elle laisse à kyfRev le long délai de Windows.
+    /// que celle de l'application n'ait déjà commencé. Vrai : la session se termine pour de bon, quoi qu'on ait répondu ; une
+    /// conversion en cours s'arrête d'abord et efface son dossier temporaire (<see cref="StopConversion"/>), puis un dernier essai
+    /// de trois secondes au plus, puis l'application range aussitôt ce qu'elle rangerait en partant, la raison gardée jusque-là :
+    /// elle laisse à kyfRev le long délai de Windows.
     /// </summary>
     internal void EndSession(bool ending)
     {
-        var closing = _shell.Closing;
+        var closing = _shell.Leaving;
         if (!ending)
         {
             SessionNote?.Invoke(_blocking ? "fin du tour, le refus continue" : "fin du tour, la session continue");
@@ -405,6 +522,7 @@ public sealed partial class ShellWindow : Window
             return;
         }
         Session.End();
+        StopConversion();
         SessionNote?.Invoke("fin de la session, dernier essai");
         var saved = closing?.SaveBeforeSessionEnds() ?? true;
         SessionNote?.Invoke(saved ? "fin de la session, tout est enregistré" : "fin de la session, un texte n'a pas pu être enregistré");
@@ -412,11 +530,11 @@ public sealed partial class ShellWindow : Window
         Unblock();
     }
 
-    /// <summary>Pose la raison sur cette fenêtre, celle dont l'écran de Windows montre le titre et l'icône.</summary>
-    private void Block()
+    /// <summary>Pose la raison <paramref name="reason"/> sur cette fenêtre, celle dont l'écran de Windows montre le titre et l'icône.</summary>
+    private void Block(string reason)
     {
         _blocking = true;
-        ShutdownBlock?.Block(new WindowInteropHelper(this).Handle, ClosingText.SessionBlocked);
+        ShutdownBlock?.Block(new WindowInteropHelper(this).Handle, reason);
     }
 
     /// <summary>
@@ -439,21 +557,22 @@ public sealed partial class ShellWindow : Window
 
     /// <inheritdoc/>
     /// <remarks>
-    /// Dans cet ordre : une conversion en cours garde kyfRev ouvert ; une fermeture déjà en cours ne se redemande pas (un second
-    /// clic sur la croix ne fait rien) ; une fermeture acceptée, ou celle de l'application commencée par la fin de la session,
-    /// ferme ; la croix, réglage choisi, cache kyfRev dans la barre d'état ; sinon chaque vue finit ce qu'elle a en cours, et la
-    /// fenêtre ne se ferme tout de suite que si tout est enregistré (<see cref="ClosingFlow"/>). Un refus de Windows d'avant ne
-    /// compte plus pour cette nouvelle fermeture.
+    /// Dans cet ordre : une conversion en cours garde kyfRev ouvert, même recouverte par un fichier pris d'ailleurs (la fin de la
+    /// session, qui passerait outre, la retient avant : <see cref="HoldFor"/>) ; une fermeture déjà en cours ne se redemande pas
+    /// (un second clic sur la croix ne fait rien) ; une fermeture acceptée, ou celle de l'application commencée par la fin de la
+    /// session, ferme ; la croix, réglage choisi, cache kyfRev dans la barre d'état ; sinon chaque vue finit ce qu'elle a en
+    /// cours, et la fenêtre ne se ferme tout de suite que si tout est enregistré (<see cref="LeavingFlow"/>). Un refus de Windows
+    /// d'avant ne compte plus pour cette nouvelle fermeture.
     /// </remarks>
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
     {
         ArgumentNullException.ThrowIfNull(e);
         // Coupée, une conversion laisse un dossier temporaire, le coffre en clair s'il s'agit d'un déchiffrement : la page
         // demande de laisser kyfRev ouvert jusqu'au bout.
-        e.Cancel = e.Cancel || _shell.Current.Page is Pages.ConversionPageViewModel { IsConverting: true };
-        if (!e.Cancel && !Session.AppClosing && _shell.Closing?.MayClose != true)
+        e.Cancel = e.Cancel || _shell.Conversion is { IsConverting: true };
+        if (!e.Cancel && !Session.AppClosing && _shell.Leaving?.MayClose != true)
         {
-            if (_shell.Closing is { IsBusy: true })
+            if (_shell.Leaving is { IsBusy: true, IsDeparting: false })
             {
                 e.Cancel = true;
             }
@@ -464,7 +583,7 @@ public sealed partial class ShellWindow : Window
                 Hide();
                 HiddenToTray?.Invoke(this, EventArgs.Empty);
             }
-            else if (_shell.Closing is { } closing)
+            else if (_shell.Leaving is { } closing)
             {
                 Session.Restart();
                 e.Cancel = !closing.Request();
@@ -928,11 +1047,6 @@ public sealed partial class ShellWindow : Window
 
     private void ToggleMaximized()
     {
-        // kyfRev attend pour se fermer : seule la réduction de la fenêtre reste possible.
-        if (_shell.IsClosing)
-        {
-            return;
-        }
         if (WindowState == WindowState.Maximized)
         {
             SystemCommands.RestoreWindow(this);
@@ -972,7 +1086,7 @@ public sealed partial class ShellWindow : Window
     /// <summary>Menu masqué, survoler son bouton le montre par-dessus la page.</summary>
     private void OnMenuButtonEnter(object sender, MouseEventArgs e)
     {
-        if (_shell.IsMenuFolded && _shell.CanToggleMenu && !_shell.IsWelcome && !_shell.IsClosing)
+        if (_shell.IsMenuFolded && _shell.CanToggleMenu && !_shell.IsWelcome && !_shell.IsLeaving)
         {
             _peekTimer?.Stop();
             OpenPeek();
@@ -1029,7 +1143,7 @@ public sealed partial class ShellWindow : Window
     /// </summary>
     private void OpenPeek()
     {
-        if (_shell.IsClosing)
+        if (_shell.IsLeaving)
         {
             return;
         }
@@ -1301,7 +1415,7 @@ public sealed partial class ShellWindow : Window
     private void OnUpdateClosed(object sender, DialogClosedEventArgs e) => _ = _shell.Updates?.AnswerAsync(e.Choice == DialogChoice.Primary);
 
     /// <summary>« Revenir » (le bouton plein, Entrée, Échap) ou « Fermer » (le bouton écarté) : la fermeture en décide.</summary>
-    private void OnClosingAnswered(object sender, DialogClosedEventArgs e) => _shell.Closing?.Answer(e.Choice);
+    private void OnClosingAnswered(object sender, DialogClosedEventArgs e) => _shell.Leaving?.Answer(e.Choice);
 
     private void OnOccupiedClosed(object sender, DialogClosedEventArgs e) => _shell.Computers?.Answer(e.Choice);
 

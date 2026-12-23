@@ -4,7 +4,9 @@ namespace KyfRev.Application.Ports;
 /// La conversion d'un coffre, toujours vers un nouveau dossier : chiffrer un coffre en clair, déchiffrer un coffre
 /// chiffré. La source reste intacte, rien n'y est écrit, pas même son verrou ; elle doit être fermée. La copie s'écrit dans
 /// un dossier temporaire voisin, chaque fichier y est relu et comparé à l'original, puis le dossier prend le nom de la
-/// destination d'un seul geste : une conversion coupée ne laisse jamais de coffre à moitié écrit.
+/// destination d'un seul geste : une conversion coupée ne laisse jamais de coffre à moitié écrit. Arrêtée par la fin de la
+/// session Windows (<c>sessionEnd</c>), entre deux fichiers, elle efface son dossier temporaire et refuse ; le renommage final n'est
+/// jamais coupé.
 /// </summary>
 public interface IVaultConversion
 {
@@ -30,7 +32,8 @@ public interface IVaultConversion
     /// <param name="draft">Le chiffrement préparé (<see cref="PrepareEncryption"/>).</param>
     /// <param name="destination">Un nouveau dossier.</param>
     /// <param name="progress">Les fichiers écrits, puis relus ; rien : rien n'est dit.</param>
-    ConversionReport Encrypt(EncryptionDraft draft, string destination, IProgress<ConversionProgress>? progress = null);
+    /// <param name="sessionEnd">La fin de la session Windows : la conversion s'arrête et efface ce qu'elle a écrit.</param>
+    ConversionReport Encrypt(EncryptionDraft draft, string destination, IProgress<ConversionProgress>? progress = null, CancellationToken sessionEnd = default);
 
     /// <summary>
     /// Déchiffre le coffre <paramref name="source"/> dans le nouveau dossier <paramref name="destination"/> : un coffre en
@@ -40,7 +43,8 @@ public interface IVaultConversion
     /// <param name="destination">Un nouveau dossier.</param>
     /// <param name="secret">Son mot de passe, ou sa clé de récupération.</param>
     /// <param name="progress">Les fichiers écrits, puis relus ; rien : rien n'est dit.</param>
-    ConversionReport Decrypt(string source, string destination, VaultSecret secret, IProgress<ConversionProgress>? progress = null);
+    /// <param name="sessionEnd">La fin de la session Windows : la conversion s'arrête et efface ce qu'elle a écrit.</param>
+    ConversionReport Decrypt(string source, string destination, VaultSecret secret, IProgress<ConversionProgress>? progress = null, CancellationToken sessionEnd = default);
 
     /// <summary>
     /// Prépare le renouvellement de toutes les clés du coffre chiffré <paramref name="source"/> : son secret actuel est
@@ -49,8 +53,11 @@ public interface IVaultConversion
     /// </summary>
     EncryptionDraft PrepareRenewal(string source, VaultSecret current, string password) => throw new NotSupportedException(NoVaultConversion.Unavailable);
 
-    /// <summary>Écrit le coffre préparé avec ses nouvelles clés dans le nouveau dossier <paramref name="destination"/>.</summary>
-    ConversionReport Renew(EncryptionDraft draft, VaultSecret current, string destination, IProgress<ConversionProgress>? progress = null) =>
+    /// <summary>
+    /// Écrit le coffre préparé avec ses nouvelles clés dans le nouveau dossier <paramref name="destination"/> ; la fin de la
+    /// session Windows (<paramref name="sessionEnd"/>) l'arrête comme les autres conversions.
+    /// </summary>
+    ConversionReport Renew(EncryptionDraft draft, VaultSecret current, string destination, IProgress<ConversionProgress>? progress = null, CancellationToken sessionEnd = default) =>
         ConversionReport.Refused(NoVaultConversion.Unavailable, destination);
 
     /// <summary>
@@ -74,10 +81,10 @@ public sealed class NoVaultConversion : IVaultConversion
     public string FreeDestination(string parent, string name) => Path.Combine(parent, name);
 
     /// <summary>Refusé : la conversion n'est pas disponible.</summary>
-    public ConversionReport Encrypt(EncryptionDraft draft, string destination, IProgress<ConversionProgress>? progress = null) => ConversionReport.Refused(Unavailable, destination);
+    public ConversionReport Encrypt(EncryptionDraft draft, string destination, IProgress<ConversionProgress>? progress = null, CancellationToken sessionEnd = default) => ConversionReport.Refused(Unavailable, destination);
 
     /// <summary>Refusé : la conversion n'est pas disponible.</summary>
-    public ConversionReport Decrypt(string source, string destination, VaultSecret secret, IProgress<ConversionProgress>? progress = null) => ConversionReport.Refused(Unavailable, destination);
+    public ConversionReport Decrypt(string source, string destination, VaultSecret secret, IProgress<ConversionProgress>? progress = null, CancellationToken sessionEnd = default) => ConversionReport.Refused(Unavailable, destination);
 }
 
 /// <summary>
@@ -133,6 +140,12 @@ public readonly record struct ConversionProgress(ConversionStep Step, int Done, 
 /// <param name="Files">Le nombre de fichiers convertis et vérifiés.</param>
 public sealed record ConversionReport(bool Succeeded, string Message, string Destination, int Files = 0)
 {
+    /// <summary>
+    /// Arrêtée par la fin de la session Windows, la conversion n'a pas pu effacer son dossier temporaire : il reste, en clair
+    /// après un déchiffrement, et le message le nomme.
+    /// </summary>
+    public bool LeftBehind { get; init; }
+
     /// <summary>Un refus : rien n'a été écrit dans <paramref name="destination"/>.</summary>
     public static ConversionReport Refused(string message, string destination) => new(false, message, destination);
 }

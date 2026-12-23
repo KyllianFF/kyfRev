@@ -70,8 +70,8 @@ public sealed class ClosingLetGoTests
         var test = new TestShell();
         test.Shell.Navigate(new NavigationItem("fiche", "Mitose", KyfRev.DesignSystem.Controls.Icons.Document, int.MaxValue, view));
         var time = new ManualTime(ClosingFlowTests.Scene.Start);
-        var flow = new ClosingFlow(test.Shell, time: time);
-        test.Shell.Closing = flow;
+        var flow = new LeavingFlow(test.Shell, time: time);
+        test.Shell.Leaving = flow;
         var closes = 0;
         flow.CloseWindow = () => closes++;
         using var held = new FileStream(SheetFile(vault), FileMode.Open, FileAccess.Read, FileShare.Read);
@@ -146,23 +146,43 @@ public sealed class ClosingLetGoTests
     }
 
     [STATestMethod]
-    public void A_sheet_held_by_another_program_cannot_take_my_version_and_says_so()
+    public void A_sheet_held_by_another_program_still_takes_my_version_in_its_history()
     {
         using var ui = new UiThread();
         using var vault = new ReadingVault(Body, passage: false);
         var (page, _) = InConflict(vault);
         var item = page.Unsaved.Single();
-        var before = History(vault).Count;
+        var before = History(vault);
 
-        Unsaved? refused;
         using (new FileStream(SheetFile(vault), FileMode.Open, FileAccess.Read, FileShare.None))
         {
-            refused = Wait(page.LetGoAsync(item));
+            Assert.IsNull(Wait(page.LetGoAsync(item)), "l'historique n'a pas besoin de la fiche");
         }
 
+        StringAssert.Contains(History(vault).Except(before).Single(), "Ma suite.", StringComparison.Ordinal);
+    }
+
+    [STATestMethod]
+    public void A_history_that_cannot_take_my_version_says_so()
+    {
+        using var ui = new UiThread();
+        using var vault = new ReadingVault(Body, passage: false);
+        var (page, _) = InConflict(vault);
+        var item = page.Unsaved.Single();
+        // Un fichier a pris la place du dossier de ses versions : rien ne peut y entrer.
+        var folder = Path.Combine(vault.Root, ".suivi", "versions", vault.SheetId);
+        if (Directory.Exists(folder))
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+        Directory.CreateDirectory(Path.GetDirectoryName(folder)!);
+        File.WriteAllText(folder, string.Empty);
+
+        var refused = Wait(page.LetGoAsync(item));
+
         Assert.IsNotNull(refused);
-        Assert.AreEqual((UnsavedKind.Sheet, "Mitose", UnsavedCause.Held), (refused.Kind, refused.Name, refused.Cause));
-        Assert.HasCount(before, History(vault), "rien n'est rangé à moitié");
+        Assert.AreEqual((UnsavedKind.Sheet, "Mitose"), (refused.Kind, refused.Name));
+        Assert.IsTrue(page.Unsaved.Single().Cause == UnsavedCause.Conflict, "le choix reste à faire");
     }
 
     [STATestMethod]
@@ -230,6 +250,7 @@ public sealed class ClosingLetGoTests
         var session = new StudySession("Coffre d'essai", new DateOnly(2026, 12, 17), [new SessionItem(ItemKind.Sheet, "a", "a")], 0, 0, 0, 0, TimeSpan.Zero, true);
         var element = new ClosingFlowTests.FakeView { Refuse = item => new Unsaved(item.Kind, item.Name, UnsavedCause.Held) };
         var study = new StudySessionViewModel(session, new MemorySessions(), TimeProvider.System, (_, _) => element, () => { }, () => { });
+        study.Begin();
         var conflict = new Unsaved(UnsavedKind.Sheet, "Mitose", UnsavedCause.Conflict);
 
         var refused = Wait(study.LetGoAsync(conflict));
@@ -237,6 +258,7 @@ public sealed class ClosingLetGoTests
         CollectionAssert.AreEqual(new[] { conflict }, element.LetGo);
         Assert.AreEqual(UnsavedCause.Held, refused?.Cause);
         var empty = new StudySessionViewModel(session with { Items = [] }, new MemorySessions(), TimeProvider.System, (_, _) => element, () => { }, () => { });
+        empty.Begin();
         Assert.IsNull(Wait(empty.LetGoAsync(conflict)), "sans élément en cours, rien à garder");
     }
 

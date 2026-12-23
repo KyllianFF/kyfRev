@@ -437,6 +437,28 @@ public sealed partial class SheetEditorViewModel : ObservableObject
     /// </summary>
     private bool _mustWrite;
 
+    /// <summary>Ce que le coffre garde à part de ce texte, tel qu'au disque, et l'empreinte dont il est parti ; rien s'il n'en garde rien.</summary>
+    private (string Text, string Fingerprint)? _copy;
+
+    /// <summary>
+    /// La copie de <see cref="_copy"/> a été relue sur le disque, et le lancement suivant saura la rendre. À défaut, elle ne permet pas
+    /// de partir sans rien demander.
+    /// </summary>
+    private bool _isCopySure;
+
+    /// <summary>
+    /// L'utilisateur vient de se passer de ce texte (« Fermer », « Recharger »…) : il n'est plus gardé à part, même si la vue, en
+    /// partant, demande un dernier enregistrement, ou si une copie attendait déjà son tour derrière une longue opération du coffre.
+    /// Vaut jusqu'à la prochaine frappe, ou jusqu'à ce qu'on revienne à ce texte. Lu aussi hors du fil de l'interface.
+    /// </summary>
+    private volatile bool _dropped;
+
+    /// <summary>L'enregistrement en cours, sa copie comprise : ce qu'attend celui qui en demande un autre pendant ce temps.</summary>
+    private Task _saving = Task.CompletedTask;
+
+    /// <summary>La dernière opération sur la copie : elles passent une par une, dans l'ordre.</summary>
+    private Task _copying = Task.CompletedTask;
+
     /// <summary>Le dernier enregistrement refusé ; rien quand le texte a été enregistré depuis, ou qu'il est celui du disque.</summary>
     private Refusal? _refusal;
 
@@ -487,6 +509,33 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         FormulaTex = string.Empty;
         Proposals = [];
         IsMarkdownShown = environment.StartsInMarkdown;
+        ConflictMessage = EditingText.ConflictMessage;
+        if (sheet.Kept is { } kept)
+        {
+            TakeKept(sheet, kept);
+        }
+    }
+
+    /// <summary>
+    /// Un texte de cette fiche attendait dans le coffre : l'écriture reprend avec lui. La fiche a changé depuis : c'est le conflit
+    /// habituel, daté ; sinon il s'enregistre dès que le champ est là, comme une frappe.
+    /// </summary>
+    private void TakeKept(OpenedSheet sheet, KeptText kept)
+    {
+        _left = Normalize(kept.Body);
+        _page = SheetPageLine.Read(_left);
+        _copy = (kept.Body, kept.Fingerprint);
+        if (kept.SheetChanged)
+        {
+            _fingerprint = kept.Fingerprint;
+            _conflict = new SaveConflict(sheet.Fingerprint, sheet.Body);
+            ConflictMessage = EditingText.KeptConflictOf(kept.At);
+            State = SaveState.Conflict;
+        }
+        else
+        {
+            State = SaveState.Modified;
+        }
     }
 
     /// <summary>Ce dont l'écriture a besoin autour d'elle.</summary>
@@ -532,6 +581,10 @@ public sealed partial class SheetEditorViewModel : ObservableObject
 
     /// <summary>La fiche a changé sur le disque.</summary>
     public bool HasConflict => State == SaveState.Conflict;
+
+    /// <summary>Ce qui s'est passé, en cas de conflit : un changement d'ailleurs, ou un texte gardé qui revient.</summary>
+    [ObservableProperty]
+    public partial string ConflictMessage { get; private set; }
 
     /// <summary>L'enregistrement a échoué.</summary>
     public bool HasFailed => State == SaveState.Failed;
@@ -848,29 +901,60 @@ public sealed partial class SheetEditorViewModel : ObservableObject
     internal async Task<bool> ReplaceExcerptAsync(string excerpt, string text) =>
         _surface is { } surface && await surface.ReplaceExcerptAsync(excerpt, text).ConfigureAwait(true);
 
-    /// <summary>Les champs d'écriture : le code, et le texte mis en forme, créé à la première demande.</summary>
+    /// <summary>
+    /// Les champs d'écriture : le code, et le texte mis en forme, créé à la première demande. Revenue sur la fiche après l'avoir
+    /// quittée (« Retour », après un lien ou la recherche), l'écriture reprend : les minuteries repartent, et le champ montre le
+    /// dernier texte de la fiche, même si son enregistrement au départ a échoué ; il s'enregistre alors comme une frappe.
+    /// </summary>
     internal void Attach(IEditorSurface source, Func<IEditorSurface?> visual)
     {
+        // Le texte laissé au départ : celui du champ du code, que la fiche d'après a occupé, ou celui du champ d'avant, qui le
+        // garde (le texte mis en forme, ou le code d'une autre vue de la même fiche).
+        var left = _left ?? (_surface is { } former && !ReferenceEquals(former, source) ? Full(former.Text) : _saved);
+        _released = false;
+        _left = null;
+        _dropped = false;
         Hook(_surface, false);
         _source = source;
         _visualProvider = visual;
         _visual = null;
         var surface = IsMarkdownShown ? source : VisualOrFallback();
         IsMarkdownShown = ReferenceEquals(surface, source);
-        surface.ReplaceAll(SheetPageLine.Without(_saved));
+        if (IsVisualShown && Problem is EditingText.VisualStopped or EditingText.VisualStoppedEarly)
+        {
+            // Le texte mis en forme est rouvert : la fiche ne s'écrit plus en Markdown.
+            Problem = null;
+        }
+        surface.ReplaceAll(SheetPageLine.Without(left));
         _surface = surface;
         Hook(surface, true);
+        // Pas encore sur le disque, ou dit « Modifié » par un enregistrement fini pendant que la fiche d'après occupait le champ :
+        // un enregistrement le règle.
+        if (left != _saved || _mustWrite || State != SaveState.Saved)
+        {
+            _saveTimer.Stop();
+            _saveTimer.Start();
+        }
     }
 
     /// <summary>
-    /// Le texte mis en forme s'est arrêté : l'écriture continue en Markdown, sans rien perdre. Si le moteur WebView2 manque à
-    /// l'ordinateur, le message le dit.
+    /// Le texte mis en forme s'est arrêté, ou n'a pas pu s'ouvrir : l'écriture continue en Markdown, avec ce qu'on en a reçu. Le
+    /// message le dit : le moteur WebView2 manque à l'ordinateur, l'éditeur ne s'est jamais ouvert, ou il s'est arrêté en cours de
+    /// route, et alors si ses dernières frappes manquent peut-être. WebView2 redit toutes les quelques secondes qu'une page ne répond
+    /// pas : l'arrêt déjà dit, et le Markdown ouvert, rien de plus.
     /// </summary>
-    internal async Task VisualFailedAsync(bool missesEngine = false)
+    internal async Task VisualFailedAsync(bool missesEngine = false, bool opened = false)
     {
+        if (!IsVisualAvailable && IsMarkdownShown)
+        {
+            return;
+        }
         IsVisualAvailable = false;
         _visualProvider = null;
-        Problem = missesEngine ? EditingText.VisualEngineMissing : EditingText.VisualUnavailable;
+        Problem = missesEngine ? EditingText.VisualEngineMissing
+            : !opened ? EditingText.VisualUnavailable
+            : !IsMarkdownShown && _surface is { IsUpToDate: false } ? EditingText.VisualStoppedEarly
+            : EditingText.VisualStopped;
         if (!IsMarkdownShown)
         {
             await ShowMarkdownAsync(true).ConfigureAwait(true);
@@ -879,8 +963,8 @@ public sealed partial class SheetEditorViewModel : ObservableObject
 
     /// <summary>
     /// Passe d'une façon d'écrire à l'autre, sans rien perdre ni enregistrer. Tant que le texte mis en forme n'a pas donné ses
-    /// dernières frappes, on y reste, comme « Lire » reste dans l'écriture : le code s'ouvrirait sans elles, et les remplacerait.
-    /// Arrêté, il ne les donnera plus : l'écriture continue avec ce qu'on en a.
+    /// dernières frappes, on y reste, comme « Lire » reste dans l'écriture, et le message le dit : le code s'ouvrirait sans elles, et
+    /// les remplacerait. Arrêté, il ne les donnera plus : l'écriture continue avec ce qu'on en a.
     /// </summary>
     public async Task ShowMarkdownAsync(bool markdown)
     {
@@ -897,11 +981,37 @@ public sealed partial class SheetEditorViewModel : ObservableObject
                 _surface = to;
                 Hook(to, true);
                 IsMarkdownShown = ReferenceEquals(to, source);
+                ForgetSilence();
                 await RefreshPreviewAsync().ConfigureAwait(true);
                 to.Focus();
             }
+            else if (!synced && !_released && ReferenceEquals(_surface, from))
+            {
+                Problem = EditingText.VisualSilent;
+            }
         }
         OnPropertyChanged(nameof(IsMarkdownOn));
+    }
+
+    /// <summary>L'éditeur a répondu : son message s'en va.</summary>
+    private void ForgetSilence()
+    {
+        if (Problem == EditingText.VisualSilent)
+        {
+            Problem = null;
+        }
+    }
+
+    /// <summary>
+    /// Pourquoi <see cref="FinishAsync"/> vient de rendre faux, pour ce qui l'a demandé (« Imprimer ») : un refus ou un conflit se dit
+    /// déjà au-dessus du texte ; un éditeur qui n'a pas donné ses dernières frappes, non.
+    /// </summary>
+    internal void TellWhyUnfinished()
+    {
+        if (!HasFailed && !HasConflict)
+        {
+            Problem = EditingText.VisualSilent;
+        }
     }
 
     /// <summary>
@@ -925,23 +1035,103 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         }
     }
 
-    /// <summary>Enregistre le texte s'il a changé ; un seul enregistrement à la fois, le suivant repart du texte du moment.</summary>
+    /// <summary>
+    /// Enregistre le texte s'il a changé ; un seul enregistrement à la fois, le suivant repart du texte du moment. Ce que la fiche
+    /// n'a pas pu prendre est gardé à part aussitôt : kyfRev peut s'arrêter à tout moment.
+    /// </summary>
     public Task SaveAsync()
     {
         _saveTimer.Stop();
         if (_running is not null)
         {
             _again = true;
-            return _running;
+            return _saving;
         }
-        if (_surface is null || HasConflict)
+        if (_surface is not { } surface)
         {
             return Task.CompletedTask;
         }
+        if (HasConflict)
+        {
+            // Rien ne s'enregistre tant qu'il n'est pas tranché ; ce qui se tape entre-temps rejoint la copie.
+            return ThenSettleCopyAsync(AskTextAsync(surface));
+        }
         var loop = SaveLoopAsync();
         _running = loop.IsCompleted ? null : loop;
-        return loop;
+        return _saving = ThenSettleCopyAsync(loop);
     }
+
+    private async Task ThenSettleCopyAsync(Task before)
+    {
+        await before.ConfigureAwait(true);
+        await SettleCopyAsync().ConfigureAwait(true);
+    }
+
+    /// <summary>
+    /// Met la copie gardée dans le coffre d'accord avec le texte : gardée, ou refaite, tant que la fiche n'a pas pu le prendre ;
+    /// effacée dès qu'elle l'a, ou qu'il redevient celui du disque. Rien ne s'écrit si rien n'a changé.
+    /// </summary>
+    /// <param name="leaving">Avant de quitter : ce qui n'est pas enregistré se garde, même sans refus.</param>
+    private Task SettleCopyAsync(bool leaving = false) => _copying = SettleCopyAfterAsync(_copying, leaving);
+
+    private async Task SettleCopyAfterAsync(Task before, bool leaving)
+    {
+        await before.ConfigureAwait(ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.SuppressThrowing);
+        if (_surface is not { } surface)
+        {
+            return;
+        }
+        if (!_mustWrite && KnownText(surface) == _saved)
+        {
+            if (_copy is { } former && (await Task.Run(() => _file.ForgetKept(former.Text)).ConfigureAwait(true)).Succeeded)
+            {
+                _copy = null;
+            }
+            return;
+        }
+        // Le coffre introuvable ne peut rien garder ; et ce dont l'utilisateur s'est passé ne revient pas. Avant de quitter, une copie
+        // déjà faite est relue : un autre poste a pu poser la sienne à sa place, ou la fiche disparaître.
+        var wanted = WantedCopy(surface);
+        if (_dropped || !(HasFailed || HasConflict || leaving) || _refusal is { Cause: RefusalCause.Unreachable } || (wanted == _copy && !leaving))
+        {
+            return;
+        }
+        var known = _copy?.Text;
+        var asked = false;
+        var kept = await Task.Run(() => _file.KeepApart(wanted.Text, wanted.Fingerprint, known, () => asked = !_dropped)).ConfigureAwait(true);
+        if (_dropped)
+        {
+            return;
+        }
+        if (kept.Succeeded && asked)
+        {
+            _copy = wanted;
+        }
+        _isCopySure = kept is { Succeeded: true, Value: true };
+    }
+
+    /// <summary>
+    /// Écarte mon texte : il va dans l'historique, et le coffre n'en garde plus de copie. Promis au coffre dès l'appel, avant tout ce
+    /// qui l'attend déjà. L'issue, pour qui doit la dire.
+    /// </summary>
+    private Task<Outcome<Done>> DropAsync(IEditorSurface surface, bool mustKeep)
+    {
+        _dropped = true;
+        return _file.LetGoAsync(WantedCopy(surface).Text, _copy?.Text, mustKeep);
+    }
+
+    /// <summary>Ce que la copie doit porter : mon texte tel qu'il irait au disque, et l'empreinte dont il est parti.</summary>
+    private (string Text, string Fingerprint) WantedCopy(IEditorSurface surface) => (ToDisk(KnownText(surface)), _fingerprint);
+
+    /// <summary>Le texte de cette fiche tel que l'application le connaît : celui du champ, ou celui qu'elle y a laissé.</summary>
+    private string KnownText(IEditorSurface surface) => _left ?? Full(surface.Text);
+
+    /// <summary>
+    /// Mon dernier texte est gardé à part dans le coffre : il reviendra, et rien n'oblige à retenir la fermeture. Dans le doute (le
+    /// champ n'a pas tout dit, le coffre n'est plus là, la fiche non plus), non.
+    /// </summary>
+    private bool IsKept(IEditorSurface surface) =>
+        _isCopySure && _copy == WantedCopy(surface) && !_unanswered && surface.IsUpToDate && _refusal is not { Cause: RefusalCause.Unreachable };
 
     /// <summary>
     /// Avant de quitter l'écriture : vrai si tout est enregistré. Faux aussi si le champ n'a pas donné son dernier texte : il
@@ -983,6 +1173,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
             TellSaved();
         }
         AskAgainUnless(synced);
+        await SettleCopyAsync(leaving: true).ConfigureAwait(true);
         return synced && IsSaved(surface);
     }
 
@@ -1015,6 +1206,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         {
             Problem = null;
         }
+        ForgetSilence();
         _refusal = null;
         State = SaveState.Saved;
     }
@@ -1034,13 +1226,10 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         {
             return null;
         }
-        if (HasConflict)
-        {
-            return new Unsaved(kind, name, UnsavedCause.Conflict);
-        }
-        return !known && _refusal is { } refusal
-            ? UnsavedCauses.Because(kind, name, refusal)
+        var item = HasConflict ? new Unsaved(kind, name, UnsavedCause.Conflict)
+            : !known && _refusal is { } refusal ? UnsavedCauses.Because(kind, name, refusal)
             : new Unsaved(kind, name, _unanswered ? UnsavedCause.Silent : UnsavedCause.Refused);
+        return item with { IsKept = !known && IsKept(surface) };
     }
 
     /// <summary>Rend le clavier au texte.</summary>
@@ -1214,6 +1403,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
             return;
         }
         _page = layout;
+        _dropped = false;
         if (_surface is not null && !HasConflict)
         {
             State = SaveState.Modified;
@@ -1233,19 +1423,21 @@ public sealed partial class SheetEditorViewModel : ObservableObject
                 _again = false;
                 synced = true;
                 string current;
+                var asked = _surface!;
                 if (_left is { } left)
                 {
                     // Parti du champ partagé : le texte qu'il y avait laissé, pas celui de la fiche qui l'occupe.
                     current = left;
                 }
-                else if ((synced = await AskTextAsync(_surface!).ConfigureAwait(true)) || !_released)
+                else if ((synced = await AskTextAsync(asked).ConfigureAwait(true)) || !_released)
                 {
-                    current = Full(_surface!.Text);
+                    // Le texte du champ à qui il a été demandé : revenue entre-temps sur la fiche, elle en a un autre.
+                    current = Full(asked.Text);
                 }
                 else
                 {
                     // Le texte mis en forme s'est arrêté avant de donner sa dernière frappe : rien n'est marqué enregistré.
-                    Problem = EditingText.VisualUnavailable;
+                    Problem = EditingText.VisualStoppedEarly;
                     State = SaveState.Modified;
                     return;
                 }
@@ -1274,6 +1466,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
                 {
                     // Le disque a encore changé : « Garder ma version » n'est pas fait, et vaut jusqu'au prochain choix.
                     _conflict = conflict;
+                    ConflictMessage = EditingText.ConflictMessage;
                     State = SaveState.Conflict;
                     return;
                 }
@@ -1281,7 +1474,11 @@ public sealed partial class SheetEditorViewModel : ObservableObject
                 _saved = current;
                 _mustWrite = false;
                 HasChanged = true;
-                Problem = null;
+                // L'éditeur arrêté reste dit après l'enregistrement de ce qu'il avait rendu : il reste la fin à relire.
+                if (Problem is not (EditingText.VisualStopped or EditingText.VisualStoppedEarly))
+                {
+                    Problem = null;
+                }
             }
             while (_again);
             _unanswered = !synced;
@@ -1313,6 +1510,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         _fingerprint = conflict.DiskFingerprint;
         _conflict = null;
         _mustWrite = true;
+        _dropped = false;
         State = SaveState.Modified;
         await SaveAsync().ConfigureAwait(true);
         _surface?.Focus();
@@ -1331,10 +1529,10 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         }
         ConflictRows = null;
         await surface.SyncAsync().ConfigureAwait(true);
-        var mine = ToDisk(Full(surface.Text));
-        var kept = await Task.Run(() => _file.KeepAsVersion(mine)).ConfigureAwait(true);
+        var kept = await DropAsync(surface, mustKeep: true).ConfigureAwait(true);
         if (!kept.Succeeded)
         {
+            _dropped = false;
             Problem = kept.Error;
             return;
         }
@@ -1342,6 +1540,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         _saved = Normalize(conflict.DiskBody);
         _page = SheetPageLine.Read(_saved);
         _conflict = null;
+        _copy = null;
         TakeDisk();
         surface.ReplaceAll(SheetPageLine.Without(_saved));
         State = SaveState.Saved;
@@ -1354,18 +1553,39 @@ public sealed partial class SheetEditorViewModel : ObservableObject
     /// <summary>
     /// kyfRev se ferme sur un conflit sans qu'on ait choisi : mon texte, tel que l'application le connaît, va dans l'historique de la
     /// fiche, qui garde la version du disque. Rien ne change ici, où le conflit reste à trancher si l'on revient. Le refus du coffre
-    /// si cela n'a pas pu se faire ; rien sinon, ou s'il n'y a pas de conflit.
+    /// si cela n'a pas pu se faire ; rien sinon. Sans conflit, l'utilisateur part sans son texte : il va aussi dans l'historique, si
+    /// le coffre peut l'y mettre, et rien de ce qui en était gardé, ou allait l'être, ne revient. Personne ne l'attend : le coffre
+    /// le fait dès qu'il est libre, et aucun refus n'est rendu.
     /// </summary>
     internal async Task<Refusal?> SetMineAsideAsync()
     {
-        if (_conflict is null || _surface is not { } surface)
+        if (_surface is not { } surface)
         {
             return null;
         }
+        if (_conflict is null)
+        {
+            // Hors du coffre, il n'y a pas d'historique, et rien n'est gardé à part.
+            if (_file.Versions is not null && (_mustWrite || KnownText(surface) != _saved))
+            {
+                _ = DropAsync(surface, mustKeep: false);
+                _copy = null;
+            }
+            return null;
+        }
+        // Dès maintenant : une copie qui attendait son tour ne doit pas s'écrire pendant que le champ répond.
+        _dropped = true;
         await surface.SyncAsync().ConfigureAwait(true);
-        var mine = ToDisk(Full(surface.Text));
-        var kept = await Task.Run(() => _file.KeepAsVersion(mine)).ConfigureAwait(true);
-        return Refusal.Of(kept);
+        var refused = Refusal.Of(await DropAsync(surface, mustKeep: true).ConfigureAwait(true));
+        if (refused is null)
+        {
+            _copy = null;
+        }
+        else
+        {
+            _dropped = false;
+        }
+        return refused;
     }
 
     /// <summary>Le texte du disque prend la place du mien : plus rien de ce que j'écrivais n'attend de le remplacer.</summary>
@@ -1406,7 +1626,9 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         {
             _saveTimer.Stop();
             _conflict = new SaveConflict(fingerprint, body);
+            ConflictMessage = EditingText.ConflictMessage;
             State = SaveState.Conflict;
+            await SettleCopyAsync().ConfigureAwait(true);
             return false;
         }
         _saveTimer.Stop();
@@ -1418,6 +1640,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         State = SaveState.Saved;
         HasChanged = true;
         Problem = null;
+        await SettleCopyAsync().ConfigureAwait(true);
         await RefreshPreviewAsync().ConfigureAwait(true);
         return true;
     }
@@ -1426,6 +1649,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
     [RelayCommand]
     private async Task RetryAsync()
     {
+        _dropped = false;
         Problem = null;
         State = SaveState.Modified;
         await SaveAsync().ConfigureAwait(true);
@@ -1669,6 +1893,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         if (restored.Value is SaveConflict conflict)
         {
             _conflict = conflict;
+            ConflictMessage = EditingText.ConflictMessage;
             State = SaveState.Conflict;
             return false;
         }
@@ -1845,6 +2070,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
 
     private void OnTextEdited(object? sender, EventArgs e)
     {
+        _dropped = false;
         if (!HasConflict)
         {
             State = SaveState.Modified;

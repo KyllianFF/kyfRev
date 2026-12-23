@@ -205,9 +205,9 @@ public sealed partial class VaultConversionUseCasesTests
 
         public string FreeDestination(string parent, string name) => throw new IOException("illisible");
 
-        public ConversionReport Encrypt(EncryptionDraft draft, string destination, IProgress<ConversionProgress>? progress = null) => throw new NotSupportedException();
+        public ConversionReport Encrypt(EncryptionDraft draft, string destination, IProgress<ConversionProgress>? progress = null, CancellationToken sessionEnd = default) => throw new NotSupportedException();
 
-        public ConversionReport Decrypt(string source, string destination, VaultSecret secret, IProgress<ConversionProgress>? progress = null) => throw new NotSupportedException();
+        public ConversionReport Decrypt(string source, string destination, VaultSecret secret, IProgress<ConversionProgress>? progress = null, CancellationToken sessionEnd = default) => throw new NotSupportedException();
     }
 
     /// <summary>L'application assemblée comme sur le poste, avec la conversion (PBKDF2, pour que l'essai reste rapide).</summary>

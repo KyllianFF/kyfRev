@@ -120,7 +120,7 @@ public sealed class OutsideFileTests
         Assert.AreEqual(EditingText.NoImageOutside, outside.AddImage("a.png", Png).Error);
         Assert.AreEqual(EditingText.NoHistoryOutside, outside.RestoreVersion("v", "x").Error);
         Assert.IsEmpty(outside.Sheets().Value);
-        Assert.IsTrue(outside.KeepAsVersion("# Mien\n").Succeeded);
+        Assert.IsTrue(outside.LetGoAsync("# Mien\n", known: null, mustKeep: true).Result.Succeeded);
         Assert.AreEqual("# Mien\n", File.ReadAllText(Directory.GetFiles(Path.Combine(_root, "Poste", "ailleurs")).Single()), "le texte tapé est gardé sur ce poste");
         var opened = new OutsideFileUseCases(new OutsideFiles()).Open(path).Value;
         Assert.IsInstanceOfType<SheetSaved>(outside.Save("# Cours\n\nSuite.\n", opened.Fingerprint, 1).Value);
@@ -222,6 +222,80 @@ public sealed class OutsideFileTests
         page.CancelAddCommand.Execute(null);
         Assert.IsFalse(page.IsAdding);
         Assert.HasCount(4, calls);
+    }
+
+    /// <summary>
+    /// « Ajouter au coffre… » d'un fichier tenu par un autre programme (lot 2C) : le message s'ouvre au lieu d'un refus muet.
+    /// « Revenir » referme la fenêtre sans rien ajouter ; « Continuer sans enregistrer » ajoute le fichier du disque et ouvre la fiche,
+    /// sans redemander.
+    /// </summary>
+    [STATestMethod]
+    public void Adding_a_file_that_cannot_be_saved_says_so_instead_of_doing_nothing()
+    {
+        using var ui = new UiThread();
+        var path = WriteCourse("# Cours\n");
+        var time = new ManualTime(ClosingFlowTests.Scene.Start);
+        var shell = new TestShell().Shell;
+        var flow = new LeavingFlow(shell, time: time);
+        shell.Leaving = flow;
+        shell.ShowWorkspace();
+        var added = 0;
+        var refusal = false;
+        var sheet = new NavigationItem("fiche", "Cours", string.Empty, int.MaxValue, new object());
+        new OutsideFileOpener(shell, Services() with
+        {
+            VaultOpen = () => true,
+            Add = (_, _, _, _, _) =>
+            {
+                added++;
+                return refusal ? Outcome.Refused<OutsideFileAdded>("refusé") : Outcome.Of(new OutsideFileAdded("f_1", 0));
+            },
+            OpenSheet = _ => shell.GoTo(sheet),
+        }).Open(path);
+        var page = (OutsideFilePageViewModel)shell.Current.Page;
+        UiThread.Until(() => !page.IsLoading);
+        page.IsWriteOn = true;
+        UiThread.Until(() => page.IsWriting);
+        var source = new MarkdownEditor();
+        page.Editor!.SaveDelay = TimeSpan.FromHours(1);
+        page.Editor.Attach(source, () => null);
+        source.Document.Text = "# Cours\n\nSuite.\n";
+
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            page.RequestAddCommand.Execute(null);
+            page.ConfirmAddCommand.Execute(null);
+            time.Until(() => flow.IsDialogOpen);
+            Assert.AreEqual(("Revenir au fichier", "Continuer sans enregistrer"), (flow.DialogReturn, flow.DialogClose));
+            StringAssert.EndsWith(flow.DialogMessage, "et quittera le fichier dès que ce sera fait.", StringComparison.Ordinal);
+            flow.Answer(KyfRev.DesignSystem.Controls.DialogChoice.Primary);
+            time.Until(() => !page.ConfirmAddCommand.IsRunning);
+            Assert.IsFalse(page.IsAdding);
+            Assert.AreEqual(0, added);
+            Assert.AreSame(page, shell.Current.Page);
+
+            // Le coffre refuse l'ajout : le texte est encore là, et encore à enregistrer.
+            refusal = true;
+            page.RequestAddCommand.Execute(null);
+            page.ConfirmAddCommand.Execute(null);
+            time.Until(() => flow.IsDialogOpen);
+            flow.Answer(KyfRev.DesignSystem.Controls.DialogChoice.Secondary);
+            time.Until(() => page.Problem == "refusé");
+            Assert.IsNotEmpty(page.Unsaved);
+
+            refusal = false;
+            page.RequestAddCommand.Execute(null);
+            page.ConfirmAddCommand.Execute(null);
+            time.Until(() => flow.IsDialogOpen);
+            flow.Answer(KyfRev.DesignSystem.Controls.DialogChoice.Secondary);
+            time.Until(() => ReferenceEquals(shell.Current, sheet));
+            Assert.IsFalse(flow.IsBusy, "une seule question");
+            Assert.AreEqual(2, added);
+        }
+
+        // Un essai laissé en route finit d'écrire avant que le dossier ne s'efface.
+        var finishing = page.LeaveAsync();
+        UiThread.Until(() => finishing.IsCompleted);
     }
 
     [STATestMethod]

@@ -21,6 +21,15 @@
   <data name="SessionBlocked" xml:space="preserve">
     <value>Un texte n'est pas enregistré.</value>
   </data>
+  <data name="SessionEncrypting" xml:space="preserve">
+    <value>Le coffre est en cours de chiffrement.</value>
+  </data>
+  <data name="SessionDecrypting" xml:space="preserve">
+    <value>Le coffre est en cours de déchiffrement.</value>
+  </data>
+  <data name="SessionRenewing" xml:space="preserve">
+    <value>Les clés du coffre sont en cours de renouvellement.</value>
+  </data>
   <data name="TitleText" xml:space="preserve">
     <value>Votre texte n'est pas enregistré</value>
   </data>
@@ -230,5 +239,179 @@
   </data>
   <data name="UnreachableFileSeveralNameless" xml:space="preserve">
     <value>Le dossier de ce fichier est introuvable. S'il est sur un disque débranché, rebranchez-le : kyfRev les enregistrera, puis se fermera.</value>
+  </data>
+  <data name="HeldSheetView" xml:space="preserve">
+    <value>Un autre programme utilise la fiche « {0} », peut-être la synchronisation ou l'antivirus. kyfRev réessaie, et {1} dès que ce sera fait.</value>
+  </data>
+  <data name="HeldSchemaView" xml:space="preserve">
+    <value>Un autre programme utilise le schéma « {0} », peut-être la synchronisation ou l'antivirus. kyfRev réessaie, et {1} dès que ce sera fait.</value>
+  </data>
+  <data name="HeldFileView" xml:space="preserve">
+    <value>Un autre programme utilise le fichier « {0} », peut-être la synchronisation ou l'antivirus. kyfRev réessaie, et {1} dès que ce sera fait.</value>
+  </data>
+  <data name="HeldDefinitionView" xml:space="preserve">
+    <value>Un autre programme utilise la définition « {0} », peut-être la synchronisation ou l'antivirus. kyfRev réessaie, et {1} dès que ce sera fait.</value>
+  </data>
+  <data name="HeldSheetNamelessView" xml:space="preserve">
+    <value>Un autre programme, peut-être la synchronisation ou l'antivirus, utilise la fiche. kyfRev réessaie, et {0} dès que ce sera fait.</value>
+  </data>
+  <data name="HeldSchemaNamelessView" xml:space="preserve">
+    <value>Un autre programme, peut-être la synchronisation ou l'antivirus, utilise le schéma. kyfRev réessaie, et {0} dès que ce sera fait.</value>
+  </data>
+  <data name="HeldFileNamelessView" xml:space="preserve">
+    <value>Un autre programme, peut-être la synchronisation ou l'antivirus, utilise le fichier. kyfRev réessaie, et {0} dès que ce sera fait.</value>
+  </data>
+  <data name="HeldDefinitionNamelessView" xml:space="preserve">
+    <value>Un autre programme, peut-être la synchronisation ou l'antivirus, utilise la définition. kyfRev réessaie, et {0} dès que ce sera fait.</value>
+  </data>
+  <data name="DiskFullVaultView" xml:space="preserve">
+    <value>Il n'y a plus de place sur le disque du coffre. Libérez-en : kyfRev enregistrera « {0} », puis {1}.</value>
+  </data>
+  <data name="DiskFullFileView" xml:space="preserve">
+    <value>Il n'y a plus de place sur le disque de ce fichier. Libérez-en : kyfRev enregistrera « {0} », puis {1}.</value>
+  </data>
+  <data name="DiskFullVaultNamelessView" xml:space="preserve">
+    <value>Il n'y a plus de place sur le disque du coffre. Libérez-en : kyfRev enregistrera votre texte, puis {0}.</value>
+  </data>
+  <data name="DiskFullFileNamelessView" xml:space="preserve">
+    <value>Il n'y a plus de place sur le disque de ce fichier. Libérez-en : kyfRev enregistrera votre texte, puis {0}.</value>
+  </data>
+  <data name="UnreachableVaultView" xml:space="preserve">
+    <value>Le dossier du coffre est introuvable. S'il est sur un disque débranché, rebranchez-le : kyfRev enregistrera « {0} », puis {1}.</value>
+  </data>
+  <data name="UnreachableFileView" xml:space="preserve">
+    <value>Le dossier de ce fichier est introuvable. S'il est sur un disque débranché, rebranchez-le : kyfRev enregistrera « {0} », puis {1}.</value>
+  </data>
+  <data name="UnreachableVaultNamelessView" xml:space="preserve">
+    <value>Le dossier du coffre est introuvable. S'il est sur un disque débranché, rebranchez-le : kyfRev enregistrera votre texte, puis {0}.</value>
+  </data>
+  <data name="UnreachableFileNamelessView" xml:space="preserve">
+    <value>Le dossier de ce fichier est introuvable. S'il est sur un disque débranché, rebranchez-le : kyfRev enregistrera votre texte, puis {0}.</value>
+  </data>
+  <data name="ConflictSheetView" xml:space="preserve">
+    <value>Cette fiche a été modifiée hors de kyfRev. Choisissez la version à garder, ou continuez : la vôtre ira dans l'historique.</value>
+  </data>
+  <data name="ConflictSchemaView" xml:space="preserve">
+    <value>Ce schéma a été modifié hors de kyfRev. Choisissez la version à garder avant de continuer.</value>
+  </data>
+  <data name="ConflictFileView" xml:space="preserve">
+    <value>Ce fichier a été modifié hors de kyfRev. Choisissez la version à garder avant de continuer.</value>
+  </data>
+  <data name="ConflictDefinitionView" xml:space="preserve">
+    <value>Cette définition a été modifiée hors de kyfRev. Choisissez la version à garder avant de continuer.</value>
+  </data>
+  <data name="SilentView" xml:space="preserve">
+    <value>kyfRev a enregistré ce qu'il avait reçu de « {0} ». Les tout derniers mots peuvent manquer : revenez les noter avant de continuer.</value>
+  </data>
+  <data name="SilentSheetNamelessView" xml:space="preserve">
+    <value>kyfRev a enregistré ce qu'il avait reçu de la fiche. Les tout derniers mots peuvent manquer : revenez les noter avant de continuer.</value>
+  </data>
+  <data name="SilentSchemaNamelessView" xml:space="preserve">
+    <value>kyfRev a enregistré ce qu'il avait reçu du schéma. Les tout derniers mots peuvent manquer : revenez les noter avant de continuer.</value>
+  </data>
+  <data name="SilentFileNamelessView" xml:space="preserve">
+    <value>kyfRev a enregistré ce qu'il avait reçu du fichier. Les tout derniers mots peuvent manquer : revenez les noter avant de continuer.</value>
+  </data>
+  <data name="BusyView" xml:space="preserve">
+    <value>kyfRev termine une autre opération sur le coffre, et {0} ensuite.</value>
+  </data>
+  <data name="SeveralView" xml:space="preserve">
+    <value>« {0} » et {1} autres attendent encore. kyfRev réessaie, et {2} dès que ce sera fait.</value>
+  </data>
+  <data name="SeveralOneView" xml:space="preserve">
+    <value>« {0} » et un autre élément attendent encore. kyfRev réessaie, et {1} dès que ce sera fait.</value>
+  </data>
+  <data name="SeveralNamelessView" xml:space="preserve">
+    <value>kyfRev réessaie de les enregistrer, et {0} dès que ce sera fait.</value>
+  </data>
+  <data name="DiskFullVaultSeveralView" xml:space="preserve">
+    <value>Il n'y a plus de place sur le disque du coffre. Libérez-en : kyfRev enregistrera « {0} » et {1} autres éléments, puis {2}.</value>
+  </data>
+  <data name="DiskFullVaultSeveralOneView" xml:space="preserve">
+    <value>Il n'y a plus de place sur le disque du coffre. Libérez-en : kyfRev enregistrera « {0} » et un autre élément, puis {1}.</value>
+  </data>
+  <data name="DiskFullVaultSeveralNamelessView" xml:space="preserve">
+    <value>Il n'y a plus de place sur le disque du coffre. Libérez-en : kyfRev les enregistrera, puis {0}.</value>
+  </data>
+  <data name="UnreachableVaultSeveralView" xml:space="preserve">
+    <value>Le dossier du coffre est introuvable. S'il est sur un disque débranché, rebranchez-le : kyfRev enregistrera « {0} » et {1} autres éléments, puis {2}.</value>
+  </data>
+  <data name="UnreachableVaultSeveralOneView" xml:space="preserve">
+    <value>Le dossier du coffre est introuvable. S'il est sur un disque débranché, rebranchez-le : kyfRev enregistrera « {0} » et un autre élément, puis {1}.</value>
+  </data>
+  <data name="UnreachableVaultSeveralNamelessView" xml:space="preserve">
+    <value>Le dossier du coffre est introuvable. S'il est sur un disque débranché, rebranchez-le : kyfRev les enregistrera, puis {0}.</value>
+  </data>
+  <data name="DiskFullFileSeveralView" xml:space="preserve">
+    <value>Il n'y a plus de place sur le disque de ce fichier. Libérez-en : kyfRev enregistrera « {0} » et {1} autres éléments, puis {2}.</value>
+  </data>
+  <data name="DiskFullFileSeveralOneView" xml:space="preserve">
+    <value>Il n'y a plus de place sur le disque de ce fichier. Libérez-en : kyfRev enregistrera « {0} » et un autre élément, puis {1}.</value>
+  </data>
+  <data name="DiskFullFileSeveralNamelessView" xml:space="preserve">
+    <value>Il n'y a plus de place sur le disque de ce fichier. Libérez-en : kyfRev les enregistrera, puis {0}.</value>
+  </data>
+  <data name="UnreachableFileSeveralView" xml:space="preserve">
+    <value>Le dossier de ce fichier est introuvable. S'il est sur un disque débranché, rebranchez-le : kyfRev enregistrera « {0} » et {1} autres éléments, puis {2}.</value>
+  </data>
+  <data name="UnreachableFileSeveralOneView" xml:space="preserve">
+    <value>Le dossier de ce fichier est introuvable. S'il est sur un disque débranché, rebranchez-le : kyfRev enregistrera « {0} » et un autre élément, puis {1}.</value>
+  </data>
+  <data name="UnreachableFileSeveralNamelessView" xml:space="preserve">
+    <value>Le dossier de ce fichier est introuvable. S'il est sur un disque débranché, rebranchez-le : kyfRev les enregistrera, puis {0}.</value>
+  </data>
+  <data name="WaitingView" xml:space="preserve">
+    <value>Enregistrement avant de quitter la fiche…</value>
+  </data>
+  <data name="Opens" xml:space="preserve">
+    <value>ouvrira « {0} »</value>
+  </data>
+  <data name="LeavesSheet" xml:space="preserve">
+    <value>quittera la fiche</value>
+  </data>
+  <data name="LeavesFile" xml:space="preserve">
+    <value>quittera le fichier</value>
+  </data>
+  <data name="CloseUnsavedView" xml:space="preserve">
+    <value>Continuer sans enregistrer</value>
+  </data>
+  <data name="CloseAnywayView" xml:space="preserve">
+    <value>Continuer quand même</value>
+  </data>
+  <data name="CloseWithoutKeepingView" xml:space="preserve">
+    <value>Continuer sans la garder</value>
+  </data>
+  <data name="CloseWithoutMineView" xml:space="preserve">
+    <value>Continuer sans ma version</value>
+  </data>
+  <data name="CloseView" xml:space="preserve">
+    <value>Continuer</value>
+  </data>
+  <data name="WaitingLock" xml:space="preserve">
+    <value>Enregistrement avant de verrouiller…</value>
+  </data>
+  <data name="TitleIncompleteQuote" xml:space="preserve">
+    <value>Cette citation n'est pas finie</value>
+  </data>
+  <data name="IncompleteQuote" xml:space="preserve">
+    <value>Le texte de la citation est obligatoire.</value>
+  </data>
+  <data name="ReturnQuote" xml:space="preserve">
+    <value>Revenir à la citation</value>
+  </data>
+  <data name="HeldQuote" xml:space="preserve">
+    <value>Un autre programme utilise la citation « {0} », peut-être la synchronisation ou l'antivirus. kyfRev réessaie, et se fermera dès que ce sera fait.</value>
+  </data>
+  <data name="HeldQuoteNameless" xml:space="preserve">
+    <value>Un autre programme, peut-être la synchronisation ou l'antivirus, utilise la citation. kyfRev réessaie, et se fermera dès que ce sera fait.</value>
+  </data>
+  <data name="RefusedQuoteNameless" xml:space="preserve">
+    <value>La citation n'a pas pu être enregistrée.</value>
+  </data>
+  <data name="HeldQuoteView" xml:space="preserve">
+    <value>Un autre programme utilise la citation « {0} », peut-être la synchronisation ou l'antivirus. kyfRev réessaie, et {1} dès que ce sera fait.</value>
+  </data>
+  <data name="HeldQuoteNamelessView" xml:space="preserve">
+    <value>Un autre programme, peut-être la synchronisation ou l'antivirus, utilise la citation. kyfRev réessaie, et {0} dès que ce sera fait.</value>
   </data>
 </root>
