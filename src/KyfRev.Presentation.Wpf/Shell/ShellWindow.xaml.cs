@@ -135,6 +135,79 @@ public sealed partial class ShellWindow : Window
         {
             Follow(closing);
         }
+        if (shell.Leftovers is { } leftovers)
+        {
+            Follow(leftovers);
+        }
+    }
+
+    /// <summary>
+    /// La bande des dossiers de conversion restés (rangée 61) suit son modèle : le focus qu'elle tenait, ou que sa fenêtre allait
+    /// lui rendre, ne se perd pas ; son annonce, faite fenêtre cachée, est refaite quand la fenêtre paraît.
+    /// </summary>
+    private void Follow(LeftoverConversionsViewModel leftovers)
+    {
+        leftovers.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(LeftoverConversionsViewModel.Announcement) && leftovers.Announcement.Length > 0 && !IsVisible)
+            {
+                // Lancé dans la barre d'état : personne ne l'a entendue.
+                _announceLeftover = true;
+            }
+            else if (e.PropertyName == nameof(LeftoverConversionsViewModel.HasBanner) && !leftovers.HasBanner && HoldsLeftoverFocus())
+            {
+                // La dernière bande s'en va (retirée, « Plus tard ») : le focus qu'elle tenait, ou que sa fenêtre lui rendrait,
+                // va à la page. Une fois la fenêtre refermée et le focus rendu : avant, la fenêtre le reprendrait.
+                Dispatcher.BeginInvoke(DispatcherPriority.Input, RestoreLeftoverFocus);
+            }
+            else if (e.PropertyName == nameof(LeftoverConversionsViewModel.IsWorking) && !leftovers.IsWorking && _retireRegainsFocus)
+            {
+                // Un effacement arrêté par « Annuler » rend la main : la fenêtre, fermée, n'a pas pu rendre le focus à « Retirer… »,
+                // éteint jusque-là ; il y revient, ou va à la page si la bande s'en va.
+                _retireRegainsFocus = false;
+                Dispatcher.BeginInvoke(DispatcherPriority.Input, RestoreLeftoverFocus);
+            }
+        };
+        IsVisibleChanged += (_, _) =>
+        {
+            if (IsVisible && _announceLeftover)
+            {
+                _announceLeftover = false;
+                if (leftovers.HasBanner)
+                {
+                    leftovers.AnnounceAgain();
+                }
+            }
+        };
+    }
+
+    /// <summary>L'annonce de la bande s'est faite fenêtre cachée : elle est refaite quand la fenêtre paraît.</summary>
+    private bool _announceLeftover;
+
+    /// <summary>La fenêtre de retrait s'est fermée avec le focus pendant un effacement : « Retirer… » le reprend une fois rallumé.</summary>
+    private bool _retireRegainsFocus;
+
+    /// <summary>Le focus est dans la bande, ou dans sa fenêtre de retrait, qui le rendra à la bande en se fermant.</summary>
+    private bool HoldsLeftoverFocus() => LeftoverBanner.IsKeyboardFocusWithin || LeftoverDialog.IsKeyboardFocusWithin || _retireRegainsFocus;
+
+    /// <summary>
+    /// Le focus perdu en quittant la bande ou sa fenêtre revient à « Retirer… », quand la bande est là et le bouton allumé ; sinon,
+    /// à la page. Gardé ailleurs, il y reste.
+    /// </summary>
+    private void RestoreLeftoverFocus()
+    {
+        if (!KeyboardFocus.IsLost())
+        {
+            return;
+        }
+        if (LeftoverRetireButton is { IsVisible: true, IsEnabled: true })
+        {
+            LeftoverRetireButton.Focus();
+        }
+        else
+        {
+            Page.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+        }
     }
 
     /// <summary>
@@ -1420,6 +1493,20 @@ public sealed partial class ShellWindow : Window
     private void OnOccupiedClosed(object sender, DialogClosedEventArgs e) => _shell.Computers?.Answer(e.Choice);
 
     private void OnArrivalClosed(object sender, RoutedEventArgs e) => _shell.Computers?.CloseArrivalCommand.Execute(null);
+
+    /// <summary>
+    /// « Retirer » ou « Réessayer » efface, la fenêtre restant ouverte ; « Annuler » et Échap la ferment (rangée 61). Fermée
+    /// pendant un effacement, avec le focus : « Retirer… » est éteint jusqu'à ce que l'effacement rende la main, et le reprend alors.
+    /// </summary>
+    private void OnLeftoverClosed(object sender, DialogClosedEventArgs e)
+    {
+        _retireRegainsFocus = e.Choice != DialogChoice.Primary && _shell.Leftovers is { IsWorking: true } && LeftoverDialog.IsKeyboardFocusWithin;
+        _shell.Leftovers?.Answer(e.Choice);
+    }
+
+    private void OnLeftoverRemovedClosed(object sender, RoutedEventArgs e) => _shell.Leftovers?.CloseRemovedCommand.Execute(null);
+
+    private void OnLeftoverChangedClosed(object sender, RoutedEventArgs e) => _shell.Leftovers?.CloseChangedCommand.Execute(null);
 
     private void OnNoticeClosed(object sender, RoutedEventArgs e) => _shell.CloseNoticeCommand.Execute(null);
 

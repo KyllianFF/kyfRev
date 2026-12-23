@@ -323,6 +323,12 @@ public static class EncryptionText
     /// <summary>« Enregistrement de la nouvelle clé de récupération… » : la carte écrit l'en-tête.</summary>
     public static string SavingRecoveryKey => Text(nameof(SavingRecoveryKey));
 
+    /// <summary>
+    /// « kyfRev le signalera au prochain lancement. » : ajouté au refus d'une conversion dont le dossier temporaire est resté, et
+    /// que ce poste a noté (rangée 61).
+    /// </summary>
+    public static string SignaledAtNextLaunch => Text(nameof(SignaledAtNextLaunch));
+
     /// <summary>« 3 · Conversion » : la troisième étape du chiffrement.</summary>
     public static string StepConversion => Text(nameof(StepConversion));
 

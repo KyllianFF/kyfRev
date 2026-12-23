@@ -8,6 +8,9 @@ namespace KyfRev.Infrastructure.Windows.Tests;
 [TestClass]
 public sealed class MachinePreferencesFileTests
 {
+    /// <summary>Les dossiers notés lisibles du fichier d'essai, du plus ancien au plus récent.</summary>
+    private static readonly string[] ReadInOrder = [@"C:\A\.x.conversion-aaaaaaaa.aaa", @"C:\B\.x.conversion-bbbbbbbb.bbb"];
+
     private static readonly MachinePreferences Chosen = new()
     {
         Theme = ThemePreference.Dark,
@@ -336,6 +339,157 @@ public sealed class MachinePreferencesFileTests
         Assert.ThrowsExactly<ArgumentNullException>(() => store.Export(null!, file));
         Assert.ThrowsExactly<ArgumentException>(() => store.Export(mine, string.Empty));
         Assert.ThrowsExactly<ArgumentException>(() => store.Import(string.Empty));
+    }
+
+    [TestMethod]
+    public void The_folders_left_by_a_conversion_are_written_only_when_noted_and_read_back_in_order()
+    {
+        using var folder = new Folder();
+        var store = new MachinePreferencesFile(folder.Path);
+        var file = Path.Combine(folder.Path, "preferences.json");
+        Assert.IsTrue(store.Save(new MachinePreferences()));
+        Assert.DoesNotContain("conversionsRestees", File.ReadAllText(file), "un poste qui n'en a pas garde le même fichier");
+
+        var decrypted = new ConversionLeftover(@"C:\Coffres\.Coffre (en clair).conversion-abcdefgh.ijk", @"C:\Coffres\Coffre (en clair)", ConversionKind.Decryption, new DateTimeOffset(2026, 12, 19, 10, 42, 7, TimeSpan.FromHours(1)).AddTicks(1234567));
+        var encrypted = new ConversionLeftover(@"D:\Clé\.Coffre chiffré.conversion-01234567.89a", @"D:\Clé\Coffre chiffré", ConversionKind.Encryption, new DateTimeOffset(2026, 12, 18, 9, 0, 0, TimeSpan.Zero));
+        var renewed = new ConversionLeftover(@"C:\Coffres\.Coffre (nouvelles clés).conversion-zzzzzzzz.zzz", @"C:\Coffres\Coffre (nouvelles clés)", ConversionKind.Renewal, new DateTimeOffset(2026, 12, 19, 11, 0, 0, TimeSpan.FromHours(1)));
+        var noted = new MachinePreferences { ConversionLeftovers = ConversionLeftovers.Of([decrypted, encrypted, renewed]) };
+
+        Assert.IsTrue(store.Save(noted));
+
+        Assert.AreEqual(noted, new MachinePreferencesFile(folder.Path).Load());
+        var written = File.ReadAllText(file);
+        StringAssert.Contains(written, "\"conversionsRestees\": [", StringComparison.Ordinal);
+        StringAssert.Contains(written, "\"dossier\": \"C:\\\\Coffres\\\\.Coffre (en clair).conversion-abcdefgh.ijk\"", StringComparison.Ordinal);
+        StringAssert.Contains(written, "\"sorte\": \"dechiffrement\"", StringComparison.Ordinal);
+        StringAssert.Contains(written, "\"sorte\": \"chiffrement\"", StringComparison.Ordinal);
+        StringAssert.Contains(written, "\"sorte\": \"renouvellement\"", StringComparison.Ordinal);
+        StringAssert.Contains(written, "\"le\": \"2026-12-19T10:42:07.1234567+01:00\"", StringComparison.Ordinal);
+        StringAssert.Contains(written, $"\"poste\": \"{Environment.MachineName}\"", StringComparison.Ordinal);
+        Assert.IsLessThan(written.IndexOf("conversion-abcdefgh", StringComparison.Ordinal), written.IndexOf("conversion-01234567", StringComparison.Ordinal), "du plus ancien au plus récent");
+    }
+
+    [TestMethod]
+    public void A_noted_folder_that_does_not_read_is_passed_without_touching_the_others()
+    {
+        using var folder = new Folder();
+        File.WriteAllText(
+            Path.Combine(folder.Path, "preferences.json"),
+            """
+            {
+              "format": 1,
+              "theme": "sombre",
+              "conversionsRestees": [
+                { "dossier": "C:\\B\\.x.conversion-bbbbbbbb.bbb", "destination": "C:\\B\\x", "sorte": "chiffrement", "le": "2026-12-19T10:00:00.0000000+01:00" },
+                { "dossier": "C:\\A\\.x.conversion-aaaaaaaa.aaa", "destination": "C:\\A\\x", "sorte": "dechiffrement", "le": "2026-12-18T10:00:00.0000000+01:00" },
+                { "dossier": "c:\\a\\.X.conversion-aaaaaaaa.aaa", "destination": "C:\\A\\x", "sorte": "dechiffrement", "le": "2026-12-19T12:00:00.0000000+01:00" },
+                { "destination": "C:\\C\\x", "sorte": "chiffrement", "le": "2026-12-19T10:00:00.0000000+01:00" },
+                { "dossier": "C:\\C\\.x.conversion-cccccccc.ccc", "destination": "C:\\C\\x", "sorte": "copie", "le": "2026-12-19T10:00:00.0000000+01:00" },
+                { "dossier": "C:\\C\\.x.conversion-cccccccc.ccc", "destination": "C:\\C\\x", "sorte": "chiffrement", "le": "hier" },
+                { "dossier": ".x.conversion-cccccccc.ccc", "destination": "C:\\C\\x", "sorte": "chiffrement", "le": "2026-12-19T10:00:00.0000000+01:00" },
+                { "dossier": "C:\\C\\.x.conversion-cccccccc.ccc", "destination": "x", "sorte": "chiffrement", "le": "2026-12-19T10:00:00.0000000+01:00" },
+                { "dossier": 4, "destination": "C:\\C\\x", "sorte": "chiffrement", "le": "2026-12-19T10:00:00.0000000+01:00" },
+                "pas une entrée"
+              ]
+            }
+            """,
+            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+
+        var preferences = new MachinePreferencesFile(folder.Path).Load();
+
+        Assert.AreEqual(ThemePreference.Dark, preferences.Theme);
+        CollectionAssert.AreEqual(ReadInOrder, preferences.ConversionLeftovers.Items.Select(leftover => leftover.Folder).ToList(), "triés, le doublon et les entrées illisibles passés");
+        Assert.AreEqual(ConversionKind.Decryption, preferences.ConversionLeftovers.Items[0].Kind);
+
+        File.WriteAllText(Path.Combine(folder.Path, "preferences.json"), """{ "conversionsRestees": { "dossier": "C:\\A" } }""");
+        Assert.AreEqual(ConversionLeftovers.None, new MachinePreferencesFile(folder.Path).Load().ConversionLeftovers, "pas une liste : rien");
+    }
+
+    [TestMethod]
+    public void Each_noted_folder_keeps_the_computer_that_noted_it_and_an_older_one_belongs_to_this_one()
+    {
+        using var folder = new Folder();
+        File.WriteAllText(
+            Path.Combine(folder.Path, "preferences.json"),
+            """
+            {
+              "conversionsRestees": [
+                { "dossier": "C:\\A\\.x.conversion-aaaaaaaa.aaa", "destination": "C:\\A\\x", "sorte": "chiffrement", "le": "2026-12-18T10:00:00.0000000+01:00" },
+                { "dossier": "E:\\B\\.x.conversion-bbbbbbbb.bbb", "destination": "E:\\B\\x", "sorte": "dechiffrement", "le": "2026-12-19T10:00:00.0000000+01:00", "poste": "POSTE-DU-BUREAU" },
+                { "dossier": "E:\\C\\.x.conversion-cccccccc.ccc", "destination": "E:\\C\\x", "sorte": "dechiffrement", "le": "2026-12-19T11:00:00.0000000+01:00", "poste": "" }
+              ]
+            }
+            """,
+            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        var store = new MachinePreferencesFile(folder.Path);
+
+        var leftovers = store.Load().ConversionLeftovers.Items;
+
+        CollectionAssert.AreEqual(new[] { Environment.MachineName, "POSTE-DU-BUREAU", Environment.MachineName }, leftovers.Select(leftover => leftover.Machine).ToList(), "sans poste écrit : celui-ci");
+        Assert.IsFalse(leftovers[1].IsOnThisMachine);
+        Assert.IsTrue(store.Save(store.Load()));
+        StringAssert.Contains(File.ReadAllText(Path.Combine(folder.Path, "preferences.json")), "\"poste\": \"POSTE-DU-BUREAU\"", StringComparison.Ordinal);
+        Assert.AreEqual("POSTE-DU-BUREAU", store.Load().ConversionLeftovers.Items[1].Machine, "relu tel quel");
+    }
+
+    [TestMethod]
+    public void The_identity_of_a_noted_folder_is_kept_and_an_ill_formed_one_is_never_taken_for_none()
+    {
+        using var folder = new Folder();
+        var store = new MachinePreferencesFile(folder.Path);
+        var file = Path.Combine(folder.Path, "preferences.json");
+        var without = new ConversionLeftover(@"C:\A\.x.conversion-aaaaaaaa.aaa", @"C:\A\x", ConversionKind.Encryption, DateTimeOffset.UnixEpoch);
+        var with = new ConversionLeftover(@"C:\B\.x.conversion-bbbbbbbb.bbb", @"C:\B\x", ConversionKind.Decryption, DateTimeOffset.UnixEpoch) { Identity = new FolderIdentity(0x0123456789abcdef, 0x2a) };
+        var noted = new MachinePreferences { ConversionLeftovers = ConversionLeftovers.Of([without, with]) };
+
+        Assert.IsTrue(store.Save(noted));
+
+        const string written = "\"identifiant\": \"0123456789abcdef-0000000000000000000000000000002a\"";
+        var text = File.ReadAllText(file);
+        Assert.AreEqual(noted, store.Load());
+        StringAssert.Contains(text, written, StringComparison.Ordinal);
+        Assert.HasCount(2, text.Split("\"identifiant\""), "écrit seulement s'il a été lu");
+
+        // Présent mais illisible : l'entrée est passée, et son dossier n'est donc jamais proposé ni effacé ; l'autre reste.
+        foreach (var illFormed in new[] { "\"\"", "\"0123\"", "\"0123456789abcdef-0000000000000000000000000000002g\"", "null", "42", "{}" })
+        {
+            File.WriteAllText(file, text.Replace(written, $"\"identifiant\": {illFormed}", StringComparison.Ordinal));
+            CollectionAssert.AreEqual(new[] { without }, store.Load().ConversionLeftovers.Items.ToList(), illFormed);
+        }
+    }
+
+    [TestMethod]
+    public void No_more_than_a_hundred_noted_folders_are_read()
+    {
+        using var folder = new Folder();
+        var entries = Enumerable.Range(0, ConversionLeftovers.Maximum + 20)
+            .Select(i => $$"""{ "dossier": "C:\\D\\.x.conversion-{{i:D8}}.aaa", "destination": "C:\\D\\x", "sorte": "chiffrement", "le": "{{new DateTimeOffset(2026, 12, 19, 0, 0, 0, TimeSpan.Zero).AddMinutes(i):O}}" }""");
+        File.WriteAllText(Path.Combine(folder.Path, "preferences.json"), $$"""{ "conversionsRestees": [{{string.Join(",", entries)}}] }""");
+
+        var leftovers = new MachinePreferencesFile(folder.Path).Load().ConversionLeftovers;
+
+        Assert.HasCount(ConversionLeftovers.Maximum, leftovers.Items);
+        Assert.AreEqual(@"C:\D\.x.conversion-00000020.aaa", leftovers.Items[0].Folder, "les plus récents : les plus anciens laissent la place");
+        Assert.AreEqual(@"C:\D\.x.conversion-00000119.aaa", leftovers.Items[^1].Folder);
+    }
+
+    [TestMethod]
+    public void The_folders_left_by_a_conversion_never_leave_this_computer()
+    {
+        using var folder = new Folder();
+        var store = new MachinePreferencesFile(folder.Path);
+        var leftover = new ConversionLeftover(@"C:\Coffres\.Coffre (en clair).conversion-abcdefgh.ijk", @"C:\Coffres\Coffre (en clair)", ConversionKind.Decryption, DateTimeOffset.UnixEpoch);
+        var mine = Chosen with { ConversionLeftovers = ConversionLeftovers.None.With(leftover) };
+        var file = Path.Combine(folder.Path, "export", "reglages.json");
+
+        Assert.IsTrue(store.Export(mine, file));
+        Assert.DoesNotContain("conversionsRestees", File.ReadAllText(file));
+        Assert.DoesNotContain("conversion-abcdefgh", File.ReadAllText(file));
+
+        // Un fichier qui en contiendrait quand même ne les apporte pas sur ce poste.
+        Assert.IsTrue(store.Save(mine));
+        File.Copy(Path.Combine(folder.Path, "preferences.json"), file, overwrite: true);
+        Assert.AreEqual(ConversionLeftovers.None, store.Import(file)!.ConversionLeftovers);
     }
 
     private sealed class Folder : IDisposable

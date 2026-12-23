@@ -151,9 +151,17 @@ lecture seule s'y ouvrent sans rien savoir du chiffrement ; la racine de composi
 
 La règle « rien ne s'efface » tient toujours : le stockage n'efface que par `Purge`, à la demande expresse depuis la
 corbeille, et pour le dossier temporaire qu'une conversion vient de créer, et son marqueur. Le coffre chiffré y retire
-l'entrée de son index, puis ses objets ; c'est le seul endroit où il efface un objet. La règle des effacements tient trois
+l'entrée de son index, puis ses objets ; c'est le seul endroit où il efface un objet. Le dossier temporaire qu'une
+conversion coupée a laissé s'efface, lui, hors du stockage, à la demande expresse de la personne (`ConversionLeftovers`,
+rangée 61) : le chemin noté sur ce poste, un dossier et non un lien, celui que la conversion a créé (son identifiant, s'il
+est noté), son nom, son marqueur et l'absence de coffre ouvert dedans sont vérifiés au moment d'effacer ; chaque dossier est tenu par son handle, sans suivre un lien ni partager
+l'effacement, et listé par ce handle ; chaque élément s'ouvre par son nom relativement à lui, sans suivre un lien, et
+s'efface par son propre handle, sans récursion. Le retrait ne suit ni un lien qui prend la place du dossier ou d'un
+sous-dossier, ni un lien dedans : un lien est retiré comme lien, jamais sa cible. Un lien sur un dossier parent, posé
+avant la vérification, est refusé par celle du chemin final. La règle des effacements tient trois
 comptes exacts, fichier par fichier, sur le code seul (un commentaire, qui finit à toute fin de ligne, n'efface rien) : les
-effacements directs du disque, appelés ou passés comme délégués (`File.Delete`, `info.Delete`, `DeleteOnClose`) ; chaque
+effacements directs du disque, appelés ou passés comme délégués (`File.Delete`, `info.Delete`, `DeleteOnClose`), et
+l'effacement par handle (`SetFileInformationByHandle`) ; chaque
 purge (`.Purge`), quoi qui la reçoive (un stockage, ou l'effacement définitif d'un cas d'usage) ; et chaque `.Delete` qui
 n'efface rien, d'une liste fermée d'écritures exactes (`FileShare.Delete`, `Key.Delete`, `SheetActionsText.Delete`),
 nommé : `backupText.Delete()` ou `cacheKey.Delete()` comptent comme des effacements. Un effacement direct ne peut donc pas
@@ -235,15 +243,19 @@ kyfrev-coffre cle-de-recuperation <coffre chiffré>
   synchronisation le tient ouvert), le dossier reste, et le message le nomme et demande de le retirer à la main. Une erreur
   imprévue (ni le disque, ni les droits, ni le chiffrement, ni un chemin refusé) remonte telle quelle et laisse le dossier
   en place, marqué : la conversion suivante le nomme.
-- **Le reste d'une autre conversion n'est jamais effacé.** Une conversion coupée net (arrêt brutal, disque perdu) peut
-  laisser son dossier temporaire, et rien ne le retire ensuite. Tant qu'un dossier qui porte le nom exact d'un dossier
+- **Une conversion n'efface jamais le reste d'une autre.** Une conversion coupée net (arrêt brutal, disque perdu) peut
+  laisser son dossier temporaire ; aucune autre ne le retire. Tant qu'un dossier qui porte le nom exact d'un dossier
   temporaire de la destination est à côté d'elle, marqué ou non (une conversion coupée, même dans une fenêtre sans marqueur,
   ou une conversion en cours), la conversion vers elle refuse, sans rien écrire : le message nomme le dossier, dit ce qu'il
   est (après un déchiffrement, il contient le coffre en clair) et demande de le retirer à la main. Le nom se compare sans la
   casse, comme sous Windows. Deux conversions vers la même destination ne se gênent donc pas : la seconde refuse. Une
   conversion coupée net est rare, et retirer un dossier nommé reste simple ; aucun nettoyage n'a ainsi à deviner ce qui lui
   appartient. Un dossier dont le nom n'a que le début de celui d'un dossier temporaire n'est ni touché, ni une raison de
-  refuser. Un dossier voisin qui ne se lit pas fait refuser aussi.
+  refuser. Un dossier voisin qui ne se lit pas fait refuser aussi. L'outil s'en tient là : il ne note rien et ne retire
+  rien. L'application, elle, note chaque dossier temporaire dès sa création, le signale au lancement suivant s'il est
+  resté, et ne l'efface que sur la demande expresse de la personne, après confirmation et des vérifications refaites au
+  moment d'effacer (voir « Le dossier d'une conversion coupée », plus bas). Elle n'a rien à deviner non plus : elle ne
+  part que de la note prise par la conversion qui a créé le dossier.
 - **Une source dans un dossier temporaire** est refusée : la source, ou l'un de ses dossiers parents, porte le marqueur.
   Le disque le dit, quel que soit le chemin pris (une jonction, un nom court 8.3, un lecteur substitué sur le dossier
   temporaire), et le chemin réel, liens résolus, est remonté lui aussi. Un lecteur substitué ou un partage qui mène dans un
@@ -425,12 +437,65 @@ en clair et le chiffrement ; la présentation n'y accède que par le port `IVaul
   mais ne donnent plus la clé du coffre d'aujourd'hui : la page dit de les supprimer.
 - **Le verrou du coffre source** est tenu pendant toute la conversion, sans y rien écrire : une autre fenêtre de kyfRev le
   trouve pris, comme s'il était ouvert.
-- **Ce qui reste comme à l'outil** : un dossier temporaire laissé par une conversion coupée (l'application fermée pendant
-  la copie, par exemple) n'est jamais effacé, et une conversion vers le même nom refuse en le nommant, pour qu'on le
-  retire à la main ; le coffre de départ, lui, n'a pas changé. Le dossier temporaire porte un nom qui commence par un
-  point, à côté de la destination. La fenêtre ne se ferme pas pendant la conversion. Un coffre qui s'ouvre au même moment,
-  ou un brouillon qui ne s'enregistre pas (une définition incomplète, par exemple), garde le coffre ouvert : rien n'est
-  converti, et, à la différence d'un verrouillage, aucun brouillon n'est abandonné.
+- **Ce qui reste comme à l'outil** : une conversion n'efface jamais le dossier temporaire qu'une autre a laissé (coupée
+  par une coupure de courant ou un plantage, par exemple), et une conversion vers le même nom refuse en le nommant ; le
+  coffre de départ, lui, n'a pas changé. Le dossier temporaire porte un nom qui commence par un point, à côté de la
+  destination. La fenêtre ne se ferme pas pendant la conversion. Un coffre qui s'ouvre au même moment, ou un brouillon
+  qui ne s'enregistre pas (une définition incomplète, par exemple), garde le coffre ouvert : rien n'est converti, et, à
+  la différence d'un verrouillage, aucun brouillon n'est abandonné.
+- **Le dossier d'une conversion coupée** est noté, puis signalé au lancement suivant (rangée 61). Dès qu'une conversion a
+  créé son dossier temporaire et l'a trouvé vide, avant tout fichier et avant son marqueur, l'application note son chemin
+  réel (liens résolus), son identifiant (le numéro de série du volume et les 128 bits que Windows donne au dossier, lus par
+  un handle), la destination à côté de lui, la sorte de conversion, l'heure et le nom du poste. Un identifiant qui ne se lit
+  pas (FAT32, exFAT) manque à la note, sans arrêter la conversion. La note va dans
+  les réglages de ce poste (`preferences.json`) : jamais dans le coffre, jamais dans l'export des réglages, et un import
+  de réglages ne la remplace pas. Elle s'écrit sur le fil de la conversion, jamais par l'interface, que la fin de session
+  peut faire attendre. Si elle ne s'écrit pas (le disque des réglages plein), la conversion se fait quand même, et le
+  journal le dit, sans chemin. Quand la conversion rend la main (réussie, refusée, arrêtée par la fin de session, ou sur
+  une erreur imprévue), l'application regarde si le dossier est encore là : parti, la note est oubliée ; resté, elle est
+  gardée, et le message de la page ajoute « kyfRev le signalera au prochain lancement. », si la note est écrite ; le
+  dossier parent ne répond plus (une clé débranchée), elle est gardée sans rien dire.
+- **Au lancement**, hors du fil de l'interface, chaque dossier noté sur ce poste est vérifié, du plus ancien au plus
+  récent : parti, il est oublié ; injoignable, sa note attend, et elle est oubliée après plus de 30 jours ; tenu par une
+  conversion (son marqueur ouvert), il attend le lancement suivant, sans être signalé ; changé (voir plus bas), il est
+  oublié sans qu'on y touche ; sinon, une bande le signale au-dessus de la page, une à la fois. Une copie portable ne
+  regarde que les notes prises sur le poste où elle tourne. La liste tient 100 notes au plus : au-delà, la plus ancienne
+  part. Le journal dit ce qui arrive à chaque dossier, jamais son chemin.
+- **Le retrait**, par « Retirer… » sur la bande puis « Retirer » dans la confirmation, est la seule fois où l'application
+  efface un dossier temporaire qu'aucune conversion en cours n'a créé. Il ne se fait que si toutes ces vérifications
+  passent, refaites au moment d'effacer :
+  1. c'est exactement le chemin noté : le chemin complet, comparé sans la casse, et aucun lien sur le chemin ne mène
+     ailleurs ;
+  2. c'est un dossier, pas un lien : ni jonction ni lien symbolique. Un dossier d'un service de synchronisation (un point
+     d'analyse sans cible) passe ; un point d'analyse qui ne se lit pas compte comme un lien. C'est aussi celui que la
+     conversion a créé : son identifiant est celui de la note, au lancement, puis de nouveau une fois le dossier tenu. Une
+     note sans identifiant s'en passe ; un identifiant noté qui ne se lit plus garde la note et n'efface rien ; un
+     identifiant mal formé dans les réglages fait ignorer la note, sans toucher au dossier ;
+  3. son nom est celui d'un dossier temporaire de la destination notée, à côté d'elle ;
+  4. aucune conversion n'y travaille : son marqueur, s'il est là, n'est tenu par personne ;
+  5. ce n'est pas un coffre ouvert.
+
+  Si l'une des trois premières échoue, rien n'est effacé, la note est oubliée, et une pastille le dit : « Ce dossier a
+  changé depuis la conversion : kyfRev n'y touche pas. Retirez-le à la main si vous n'en avez plus besoin. » Un marqueur
+  tenu arrête le retrait avant tout effacement : la fenêtre dit que « .kyfrev-conversion » est utilisé par un autre
+  programme. Le retrait tient le marqueur tout du long, et tient ouverts le dossier et chacun de ses sous-dossiers
+  pendant qu'il les vide : aucun ne peut être renommé en cours de route, ni ses dossiers parents. Il ne passe jamais par
+  un chemin rebâti, que Windows pourrait lire autrement (un nom qui finit par un point le perd) : chaque dossier se liste
+  par son handle, et chaque élément s'ouvre par son nom depuis le dossier tenu, sans suivre un lien, puis s'efface par
+  son propre handle. Il ne suit donc ni un lien qui prend la place du dossier ou d'un sous-dossier, même posé sur place
+  une fois ce sous-dossier vidé, ni un lien dedans : un lien ou une jonction, même cassés, sont retirés comme liens,
+  jamais leur cible. Un lien posé avant le retrait sur un dossier parent change le chemin final du dossier : la
+  vérification 1 le refuse, et rien n'est effacé. Il vide chaque sous-dossier avant de l'effacer, jamais d'un seul
+  coup. Il relâche ensuite le marqueur, l'efface, puis efface le dossier par le handle qui le tient depuis le début. Rien ne passe par la Corbeille ; sur un disque SSD, un fichier effacé peut encore se retrouver. Le retrait
+  s'arrête au premier élément qui résiste et le nomme par son chemin dans le dossier : utilisé par un autre programme,
+  ou refusé, avec le message de Windows dans sa langue, jamais celui de l'exception, qui dirait le chemin complet en
+  anglais. La note est alors gardée. « Annuler » l'arrête entre deux éléments : ce qui est retiré l'est, et la note est
+  gardée. Un dossier parti entre-temps est oublié. Le retrait ne descend pas au-delà de 512 dossiers les uns dans les
+  autres, pour ne pas faire déborder la pile : il s'arrête là, dit que le nom est trop long, et nomme le premier dossier
+  de la branche, à retirer à la main.
+- **Hors du champ** : les conversions de l'outil, qui ne notent rien ; un dossier noté sur un autre poste ; et, après un
+  renouvellement, « Coffre (ancien, à supprimer) » et « Coffre (nouvelles clés) », qui ne sont pas des dossiers
+  temporaires : la page du renouvellement les nomme.
 - **Si le coffre ne se rouvre pas** après la conversion (un disque retiré, par exemple), l'accueil dit pourquoi et propose
   d'en ouvrir un autre.
 
@@ -468,7 +533,9 @@ noms des dossiers et des fiches.
   coffre déchiffré. Le suivi, les annotations et les citations exportés sont en clair, et l'application le dit ; un schéma
   exporté aussi, comme son plan d'adressage et son image copiée : la fenêtre d'export et les annonces le disent. « Coffre complet (.zip) » est une sauvegarde, il garde le chiffrement du coffre.
 - **Ce que le coffre en clair a laissé derrière lui.** Après « Chiffrer ce coffre… », le coffre d'origine et ses sauvegardes
-  restent en clair jusqu'à ce que l'utilisateur les retire ; sur un SSD, un fichier effacé peut encore se retrouver.
+  restent en clair jusqu'à ce que l'utilisateur les retire ; sur un SSD, un fichier effacé peut encore se retrouver. Un
+  déchiffrement coupé net laisse une partie du coffre en clair dans son dossier temporaire : l'application le signale au
+  lancement suivant, mais ne le retire que sur demande.
 - **Les anciens secrets dans les sauvegardes.** Une sauvegarde garde l'en-tête de son jour : l'ancien mot de passe et
   l'ancienne clé de récupération l'ouvrent encore. Après la fuite d'un secret, les changer ne suffit pas : il faut déchiffrer
   puis chiffrer de nouveau, ce qui tire une nouvelle clé de données. Cela ne protège que le nouveau coffre : l'ancien coffre
@@ -485,7 +552,7 @@ noms des dossiers et des fiches.
 | Le dictionnaire de Windows, `%APPDATA%\Microsoft\Spelling` | Les mots ajoutés par l'utilisateur | Sur un coffre chiffré, le menu d'un mot, dans le code Markdown, propose « Accepter jusqu'à la fermeture de kyfRev », qui n'écrit rien et vaut, dans ce code, pour tous les coffres jusqu'à ce que l'application se ferme. Le texte mis en forme, souligné par le moteur web, ne le propose pas, continue de souligner un mot ainsi accepté et n'a plus de remplacement à proposer pour lui. Ce qui a été ajouté depuis un coffre en clair y reste. |
 | `cles-retenues.json` | La clé retenue, si l'utilisateur l'a demandé | Protégée par Windows (DPAPI) : elle s'ouvre dans sa session, sur ce poste ; quiconque ouvre cette session ouvre donc le coffre. Avec Windows Hello, elle est en plus scellée par lui : il faut aussi le code PIN, le visage ou l'empreinte. |
 | `seance.json` | Le chemin du coffre et des identifiants, pendant une séance | Aucun texte de fiche. |
-| `preferences.json` | L'apparence | Aucun texte de fiche. |
+| `preferences.json` | L'apparence ; les dossiers temporaires des conversions coupées (leur chemin, celui de la destination, la sorte de conversion, l'heure, le poste) | Aucun texte de fiche. Un dossier noté est oublié une fois parti ou retiré ; ces chemins ne vont jamais dans l'export des réglages. |
 | `config-locale.json` | Le chemin du dernier coffre ouvert | Aucun texte de fiche. |
 | `annonce-vue.json` | La dernière annonce de version prise (version et jour) | Aucun texte de fiche. Une annonce signée plus ancienne est refusée. |
 | `catalogue`, dans les données locales | Les extensions téléchargées qui attendent leur installation | Aucun texte de fiche. |
@@ -593,6 +660,21 @@ d'échange reste du ressort de BitLocker.
   atteinte par son chemin, par une jonction, par un nom court ou par un lecteur substitué ; une source atteinte par un
   lecteur substitué sur un sous-dossier n'est pas touchée. La clé qui relit le coffre écrit est effacée, même quand la
   relecture échoue.
+- **Le dossier d'une conversion coupée** : dans chaque sens, la note est prise une fois, sur le dossier temporaire tout
+  juste créé et vide ; refusée avant de le créer, la conversion ne note rien. Le dossier est noté par son chemin réel, à
+  côté de la destination ; parti à la fin, il est oublié ; resté (un fichier tenu, une erreur imprévue), sa note est
+  gardée et la page ajoute sa phrase. Une note qui ne s'écrit pas n'arrête pas la conversion, et un dossier parent qui
+  ne répond plus garde la note. Sur un vrai disque, avec de vraies jonctions : un dossier noté, avec ou sans marqueur,
+  est à signaler ; un marqueur tenu le retient ; un dossier parti est oublié, un dossier injoignable gardé ; un dossier
+  qui a changé n'est jamais touché. Le compte de la confirmation n'entre pas dans une jonction. Le retrait retire les
+  liens et les jonctions, même cassés, comme liens, et leur cible reste intacte ; un dossier « d. » est vidé lui-même,
+  jamais la cible d'une jonction « d » posée à côté ; un sous-dossier vidé puis changé sur place en point de montage
+  n'est jamais traversé : le retrait s'arrête, et le retire comme lien à l'essai suivant ; le marqueur part après tout
+  le reste, le dossier en dernier. L'effacement à la fermeture, celui des volumes qui ne connaissent pas l'effacement
+  immédiat (FAT32, exFAT), est essayé sur un volume NTFS, son refus simulé. Un fichier tenu l'arrête et est nommé par son chemin dans le dossier ; un fichier en lecture
+  seule, par le message de Windows ; « Annuler » l'arrête entre deux éléments. Le journal ne contient aucun chemin. La
+  bande tient à 470 × 540, 1280 × 720 et 3440 × 1440, sur l'accueil et dans l'espace de travail, et la fenêtre de
+  retrait aux mêmes tailles, en clair, sombre, Ardoise et contraste élevé clair et sombre.
 - **L'effacement empêché** : un objet tenu par un autre programme, qu'il soit celui du suivi, des annotations ou du texte
   d'une fiche, ou celui d'une fiche d'un dossier, n'arrête pas l'effacement : tout le reste est effacé, et l'erreur nomme
   ce qui est resté.

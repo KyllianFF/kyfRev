@@ -34,7 +34,9 @@ public sealed class DialogClosedEventArgs(RoutedEvent routedEvent, object source
 /// Dialogue posé sur un voile, au-dessus de la page. Le focus y entre à l'ouverture, n'en sort pas
 /// au clavier, et revient à la fermeture à ce qui le tenait ; Échap le ferme, Entrée choisit le
 /// bouton principal. Pendant un travail lancé de là (<see cref="IsWorking"/>), le focus attend sur le
-/// bouton secondaire ; le travail fini, il revient au bouton principal. En volet (<see cref="IsSidePanel"/>), il glisse
+/// bouton secondaire ; le travail fini, il revient au bouton principal, sauf quand celui-ci ne s'annule pas
+/// (<see cref="IsDestructive"/>) : il reste alors sur le secondaire. Fermé par son bouton puis rouvert dans le même geste par
+/// qui reçoit le choix, pour suivre ce travail, il garde sa carte telle quelle. En volet (<see cref="IsSidePanel"/>), il glisse
 /// depuis le bord droit et laisse voir la page ; sous <see cref="NarrowWidth"/> de large, il vient du bas.
 /// </summary>
 [TemplatePart(Name = PrimaryButtonPart, Type = typeof(ButtonBase))]
@@ -124,7 +126,8 @@ public class Dialog : ContentControl
 
     /// <summary>
     /// Un travail lancé depuis le dialogue est en cours : ses champs sont désactivés, le focus attend donc sur le bouton
-    /// secondaire, qu'Entrée ne déclenche pas (un second appui n'y met pas fin). Il revient au bouton principal à la fin.
+    /// secondaire, qu'Entrée ne déclenche pas (un second appui n'y met pas fin). Il revient au bouton principal à la fin ; dans
+    /// un dialogue destructif (<see cref="IsDestructive"/>), il reste sur le secondaire.
     /// </summary>
     public static readonly DependencyProperty IsWorkingProperty =
         DependencyProperty.Register(nameof(IsWorking), typeof(bool), typeof(Dialog), new PropertyMetadata(false, (dialog, _) => ((Dialog)dialog).OnIsWorkingChanged()));
@@ -141,6 +144,9 @@ public class Dialog : ContentControl
 
     /// <summary>Ce qui tenait le focus à l'ouverture.</summary>
     private IInputElement? _focusBefore;
+
+    /// <summary>Le choix d'un bouton est en train d'être reçu (<see cref="Closed"/>) : rouvert maintenant, il l'est dans le même geste.</summary>
+    private bool _answering;
 
     static Dialog()
     {
@@ -275,7 +281,17 @@ public class Dialog : ContentControl
     public void Close(DialogChoice choice)
     {
         SetCurrentValue(IsOpenProperty, false);
-        RaiseEvent(new DialogClosedEventArgs(ClosedEvent, this, choice));
+        // Le temps que le choix soit reçu : rouvert là, il l'est dans le même geste.
+        var answering = _answering;
+        _answering = true;
+        try
+        {
+            RaiseEvent(new DialogClosedEventArgs(ClosedEvent, this, choice));
+        }
+        finally
+        {
+            _answering = answering;
+        }
     }
 
     /// <inheritdoc/>
@@ -310,6 +326,7 @@ public class Dialog : ContentControl
         if (isOpen)
         {
             // Rouvert pendant qu'il s'effaçait : il est là, entier.
+            var wasLeaving = IsLeaving;
             Transitions.StopExit(this);
             SetValue(IsLeavingPropertyKey, false);
             // Rouvert aussitôt après un refus, il a encore le focus : ce qu'on retient reste ce d'où l'on venait.
@@ -320,7 +337,10 @@ public class Dialog : ContentControl
             // Sa carte arrive en fondu, en montant un peu : elle s'ouvre, elle ne surgit pas.
             // À sa première ouverture, son modèle n'est pas encore en place : il l'est ici.
             ApplyTemplate();
-            if (GetTemplateChild("Card") is FrameworkElement card)
+            // Fermé par un bouton puis rouvert dans le même geste, par qui reçoit le choix (pour suivre le travail lancé), sa
+            // carte, encore à l'écran, y reste telle quelle : son arrivée n'est pas rejouée. Rouvert plus tard, même pendant
+            // qu'il s'efface, c'est une autre ouverture : sa carte arrive de nouveau.
+            if (!(wasLeaving && _answering) && GetTemplateChild("Card") is FrameworkElement card)
             {
                 // Un volet glisse depuis son bord : la droite, ou le bas quand la place est étroite.
                 if (IsSidePanel)
@@ -371,14 +391,17 @@ public class Dialog : ContentControl
         }
     }
 
-    /// <summary>Le focus reste dans le dialogue : il attend le travail sur le bouton secondaire, et sa fin sur le principal.</summary>
+    /// <summary>
+    /// Le focus reste dans le dialogue : il attend le travail sur le bouton secondaire, et sa fin sur le principal. Un principal
+    /// qui ne s'annule pas ne le reçoit pas : Entrée, sur un bouton qui a le focus, le déclencherait ; il reste sur le secondaire.
+    /// </summary>
     private void SettleFocus()
     {
         if (!IsOpen)
         {
             return;
         }
-        var button = IsWorking ? _secondaryButton : _primaryButton;
+        var button = IsWorking || IsDestructive ? _secondaryButton : _primaryButton;
         if (button is { IsEnabled: true, IsVisible: true })
         {
             button.Focus();

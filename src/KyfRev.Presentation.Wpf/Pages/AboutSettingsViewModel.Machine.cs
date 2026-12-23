@@ -59,13 +59,16 @@ public sealed partial class AboutSettingsViewModel
         CheckAtStartup = machine.Current.CheckUpdatesAtStartup;
     }
 
-    /// <summary>« Annuler » : les réglages d'avant l'import reviennent.</summary>
+    /// <summary>
+    /// « Annuler » : les réglages d'avant l'import reviennent. Les dossiers de conversion notés depuis restent notés : ils ne
+    /// sont pas des réglages, et une conversion a pu en noter un entre-temps.
+    /// </summary>
     [RelayCommand(CanExecute = nameof(CanUndoImport))]
     private void UndoImport()
     {
         if (_machine is { } machine && _beforeImport is { } before)
         {
-            machine.Update(_ => before);
+            machine.Update(current => before with { ConversionLeftovers = current.ConversionLeftovers });
             CheckAtStartup = machine.Current.CheckUpdatesAtStartup;
         }
         ForgetImport();

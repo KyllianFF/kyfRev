@@ -92,6 +92,36 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   pas est perdu.
 - Arrêt de Windows et mise à jour : une mise à jour prévue ne s'installe jamais pendant un arrêt, même si kyfRev se ferme
   après l'avoir retenu. Elle attend la prochaine fermeture.
+- Conversion coupée : une conversion du coffre coupée net (coupure de courant, plantage, arrêt de Windows au-delà des dix
+  secondes) laisse son dossier temporaire. Au lancement suivant, une bande le signale au-dessus de la page, même sur
+  l'accueil et l'écran de déverrouillage. Elle donne le nom du dossier ; son chemin complet est dans l'infobulle.
+- Après un déchiffrement, la bande dit « Un déchiffrement interrompu a laissé une partie du coffre en clair dans « … » :
+  elle se lit sans mot de passe. ». Après un chiffrement ou un renouvellement des clés, elle parle d'un coffre inachevé et
+  rappelle que le vôtre n'a pas changé.
+- Plusieurs dossiers restés passent un par un, le plus ancien d'abord. La bande ne prend pas le clavier, mais Tab y
+  arrive avant la page, et le lecteur d'écran l'annonce une fois.
+- « Afficher dans l'Explorateur » ouvre le dossier où il se trouve, le dossier resté sélectionné. La croix,
+  « Plus tard », ferme la bande pour cette fois : elle revient au lancement suivant tant que le dossier est là.
+- « Retirer… » demande confirmation, avec le nom du dossier, son chemin complet et ce qu'il contient (« 714 fichiers ·
+  180 Mo »). « Retirer » efface ses fichiers pour de bon, sans passer par la Corbeille, et « Dossier retiré. » le
+  confirme. Votre coffre n'est pas touché.
+- Si un fichier ne s'efface pas, la fenêtre reste ouverte, le nomme et dit pourquoi ; « Réessayer » recommence. Ce qui
+  reste est encore signalé au lancement suivant.
+- kyfRev ne retire que le dossier qu'il a noté, à l'endroit exact où la conversion l'a créé, et n'efface rien
+  au-dehors : un lien posé dedans, ou à la place d'un de ses dossiers pendant le retrait, est retiré comme lien, sans
+  toucher à ce vers quoi il mène. Un dossier qui a changé depuis, sur un lien par exemple, n'est jamais vidé : une
+  pastille le dit, et c'est à vous de le retirer. Un dossier ouvert comme coffre dans kyfRev n'est pas vidé non plus.
+- Un autre dossier renommé comme lui n'est ni signalé ni effacé : kyfRev reconnaît le sien à l'identifiant que Windows lui
+  a donné à sa création (les clés en FAT32 ou exFAT n'en donnent pas). Au-delà de 512 dossiers les uns dans les autres,
+  « Retirer » s'arrête et nomme le premier.
+- La page de la conversion : si son dossier temporaire reste, son message ajoute « kyfRev le signalera au prochain
+  lancement. ». Son texte d'aide ne dit plus de le retirer à la main.
+- kyfRev note le dossier dès sa création, parmi les réglages de cet ordinateur : jamais dans le coffre, ni dans l'export
+  « Réglages de cet ordinateur ». Une copie portable lancée sur un autre ordinateur ne regarde pas les dossiers notés
+  ailleurs. Si la note ne peut pas s'écrire, la conversion se fait quand même, sans la phrase du prochain lancement.
+- kyfRev retient 100 dossiers au plus : au-delà, le plus ancien est oublié. Un dossier injoignable depuis plus de
+  30 jours (sur une clé jamais rebranchée) l'est aussi.
+- Les conversions de l'outil `kyfrev-coffre` ne sont pas notées : un dossier qu'il laisse n'est pas signalé.
 
 ### Corrigé
 - Écrire : si l'éditeur ne répond pas quand vous demandez le Markdown, ou s'il s'arrête, un message le dit, et dit si vos

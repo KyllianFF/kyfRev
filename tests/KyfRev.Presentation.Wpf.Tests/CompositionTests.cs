@@ -127,6 +127,41 @@ public sealed class CompositionTests
     }
 
     [TestMethod]
+    public void The_folders_of_the_conversions_are_noted_in_the_settings_of_this_computer()
+    {
+        using var services = KyfRev.App.Composition.Build();
+
+        var notes = services.GetRequiredService<IConversionNotes>();
+        Assert.IsInstanceOfType<MachineConversionNotes>(notes, "dans les réglages de ce poste, jamais dans le coffre");
+        Assert.AreSame(services.GetRequiredService<MachineSettings>().Current.ConversionLeftovers.Items, notes.Noted);
+        Assert.IsNotNull(((MachineConversionNotes)notes).Report, "une note qui ne s'écrit pas le dit au journal");
+
+        ((MachineConversionNotes)notes).Report!("essai de la composition");
+        var log = (DiagnosticLog)services.GetRequiredService<ILoggerFactory>();
+        StringAssert.Contains(log.Tail(5), "Conversion : Dossier temporaire de conversion sur ce poste : essai de la composition.", StringComparison.Ordinal);
+    }
+
+    [TestMethod]
+    public void The_folders_left_by_a_conversion_are_checked_and_removed_on_the_disk()
+    {
+        using var services = KyfRev.App.Composition.Build();
+
+        Assert.IsInstanceOfType<KyfRev.Conversion.ConversionLeftovers>(services.GetRequiredService<IConversionLeftovers>());
+        Assert.AreSame(services.GetRequiredService<ConversionLeftoverUseCases>(), services.GetRequiredService<ConversionLeftoverUseCases>());
+    }
+
+    [STATestMethod]
+    public void The_shell_has_the_banner_of_the_folders_left_by_a_conversion_which_shows_them_in_the_explorer()
+    {
+        using var services = KyfRev.App.Composition.Build();
+
+        var leftovers = services.GetRequiredService<ShellViewModel>().Leftovers;
+        Assert.IsNotNull(leftovers, "la bande et la fenêtre de retrait, sur toutes les vues");
+        Assert.AreEqual<Action<string>?>(ShellNames.Reveal, leftovers.Reveal, "le dossier sélectionné dans l'Explorateur");
+        Assert.IsFalse(leftovers.HasBanner, "rien avant la tournée du lancement, que l'application lance");
+    }
+
+    [TestMethod]
     public void The_release_date_comes_from_the_metadata_of_the_executable()
     {
         Assert.AreEqual(new DateOnly(2026, 11, 8), KyfRev.App.Composition.ReleaseDateOf([new("Autre", "2020-01-01"), new("ReleaseDate", "2026-11-08")]));

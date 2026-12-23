@@ -5,21 +5,30 @@ using KyfRev.Presentation.Wpf.Reading;
 
 namespace KyfRev.Presentation.Wpf.Shell;
 
-/// <summary>Les préférences de ce poste : lues une fois au démarrage, écrites à chaque changement, appliquées aussitôt.</summary>
+/// <summary>
+/// Les préférences de ce poste : lues une fois au démarrage, écrites à chaque changement, appliquées aussitôt. Un changement
+/// peut venir de n'importe quel fil : la note d'une conversion du coffre s'écrit sur le sien (<see cref="Remember"/>), pendant
+/// que l'interface change un réglage, ou attend cette conversion.
+/// </summary>
 public sealed class MachineSettings
 {
     private readonly IMachinePreferencesStore _store;
+
+    /// <summary>Le calcul, l'affectation et l'écriture d'un changement : deux fils ne s'y croisent pas, aucun ne perd l'autre.</summary>
+    private readonly Lock _gate = new();
+
+    private volatile MachinePreferences _current;
 
     /// <summary>Les préférences gardées dans <paramref name="store"/>.</summary>
     public MachineSettings(IMachinePreferencesStore store)
     {
         ArgumentNullException.ThrowIfNull(store);
         _store = store;
-        Current = store.Load();
+        _current = store.Load();
     }
 
-    /// <summary>Les préférences en vigueur.</summary>
-    public MachinePreferences Current { get; private set; }
+    /// <summary>Les préférences en vigueur, lisibles depuis tout fil.</summary>
+    public MachinePreferences Current => _current;
 
     /// <summary>Une préférence vient de changer.</summary>
     public event EventHandler? Changed;
@@ -42,18 +51,42 @@ public sealed class MachineSettings
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
-    /// <summary>Change une préférence : elle s'applique même si elle n'a pas pu être retenue, ce que dit le résultat faux.</summary>
+    /// <summary>
+    /// Change une préférence : elle s'applique même si elle n'a pas pu être retenue, ce que dit le résultat faux. Les vues
+    /// l'apprennent par <see cref="Changed"/>, sur le fil de l'appel : celui de l'interface.
+    /// </summary>
     public bool Update(Func<MachinePreferences, MachinePreferences> change)
     {
-        ArgumentNullException.ThrowIfNull(change);
-        var next = change(Current);
-        if (next == Current)
+        var (changed, saved) = Change(change);
+        if (changed)
         {
-            return true;
+            // Hors du verrou : une vue qui suit le changement peut en demander un autre.
+            Changed?.Invoke(this, EventArgs.Empty);
         }
-        Current = next;
-        Changed?.Invoke(this, EventArgs.Empty);
-        return _store.Save(next);
+        return saved;
+    }
+
+    /// <summary>
+    /// Retient ce que les vues ne montrent pas (les dossiers temporaires d'une conversion du coffre), depuis n'importe quel
+    /// fil : sans <see cref="Changed"/>, rien ne passe par le fil de l'interface, qui peut attendre celui-ci. Le changement
+    /// s'applique même s'il n'a pas pu être retenu, ce que dit le résultat faux.
+    /// </summary>
+    public bool Remember(Func<MachinePreferences, MachinePreferences> change) => Change(change).Saved;
+
+    /// <summary>Calcule, applique et écrit un changement sous le verrou : s'il change quelque chose, et s'il est retenu.</summary>
+    private (bool Changed, bool Saved) Change(Func<MachinePreferences, MachinePreferences> change)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        lock (_gate)
+        {
+            var next = change(_current);
+            if (next == _current)
+            {
+                return (false, true);
+            }
+            _current = next;
+            return (true, _store.Save(next));
+        }
     }
 
     /// <summary>Écrit les réglages de ce poste dans un fichier choisi, à reprendre sur un autre ; faux si c'est impossible.</summary>

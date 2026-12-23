@@ -65,9 +65,10 @@ public static partial class VaultConversion
     /// Écrit le coffre de <paramref name="plan"/> (préparé par <see cref="PrepareRenewal"/>) avec ses nouvelles clés dans le
     /// nouveau dossier <paramref name="destination"/>, relu et comparé ; la source reste intacte. Elle est lue avec son
     /// secret actuel, <paramref name="secret"/>. La fin de la session Windows, <paramref name="sessionEnd"/>, l'arrête
-    /// (<see cref="Stopped"/>) ; l'échange qui suit (<see cref="Swap"/>) ne la regarde pas.
+    /// (<see cref="Stopped"/>) ; l'échange qui suit (<see cref="Swap"/>) ne la regarde pas. Le dossier temporaire, créé et
+    /// trouvé vide, est donné à <paramref name="created"/> avant tout fichier, pour être noté.
     /// </summary>
-    public static ConversionResult Renew(EncryptionPlan plan, string secret, bool? isRecoveryKey, string destination, IProgress<ConversionProgress>? progress = null, Action<string>? beforeVerifying = null, VaultStorage? disk = null, CancellationToken sessionEnd = default)
+    public static ConversionResult Renew(EncryptionPlan plan, string secret, bool? isRecoveryKey, string destination, IProgress<ConversionProgress>? progress = null, Action<string>? beforeVerifying = null, VaultStorage? disk = null, Action<string>? created = null, CancellationToken sessionEnd = default)
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(secret);
@@ -98,6 +99,7 @@ public static partial class VaultConversion
             using var source = EncryptedVault.Open(plan.Source, oldKey, DiskStorage.Instance);
             sessionEnd.ThrowIfCancellationRequested();
             temporary = Temporary(destination, disk);
+            created?.Invoke(temporary);
             var expected = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
             var folders = new SortedSet<string>(StringComparer.Ordinal);
             using (var renewed = EncryptedVault.Create(temporary, plan.Header, newKey, disk))

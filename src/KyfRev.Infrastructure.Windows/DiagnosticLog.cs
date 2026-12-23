@@ -256,6 +256,13 @@ public sealed partial class DiagnosticLog : ILoggerFactory
     [LoggerMessage(Level = LogLevel.Warning, Message = "Raison de l'arrêt de Windows refusée : erreur {Error}.")]
     public static partial void ShutdownBlockTrouble(ILogger logger, int error);
 
+    /// <summary>
+    /// Consigne qu'un dossier temporaire de conversion n'a pas pu être noté, ou oublié, sur ce poste (rangée 61) : l'étape,
+    /// jamais son chemin. La conversion se fait quand même.
+    /// </summary>
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Dossier temporaire de conversion sur ce poste : {Trouble}.")]
+    public static partial void ConversionNoteTrouble(ILogger logger, string trouble);
+
     /// <summary>Consigne l'erreur d'une étape du rangement en partant : laquelle, et le type de l'erreur, jamais son message.</summary>
     [LoggerMessage(Level = LogLevel.Warning, Message = "Rangement en partant, {Step} : {Type}.")]
     public static partial void TidyTrouble(ILogger logger, string step, string type);

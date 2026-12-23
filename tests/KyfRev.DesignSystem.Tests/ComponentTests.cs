@@ -298,6 +298,35 @@ public sealed class ComponentTests
     }
 
     [STATestMethod]
+    public void When_the_work_of_a_destructive_dialog_ends_the_focus_stays_on_cancel_and_enter_does_not_erase()
+    {
+        var design = new DesignResources(ThemeKind.Light, reducedMotion: false);
+        var dialog = new Dialog { Title = "Retirer ce dossier ?", Content = "Ses fichiers seront effacés pour de bon.", PrimaryButtonText = "Retirer", IsDestructive = true };
+        var host = Host.Of(design, dialog);
+        using var source = new HwndSource(new HwndSourceParameters("kyfRev essai") { Width = 480, Height = 320 }) { RootVisual = host };
+        dialog.IsOpen = true;
+        Host.Layout(host);
+        Host.Flush();
+        var secondary = Host.Part<Button>(dialog, Dialog.SecondaryButtonPart);
+        Assert.AreSame(secondary, FocusedIn(secondary), "à l'ouverture, « Annuler » : rien d'autre ne prend le focus");
+        var closed = new List<DialogChoice>();
+        dialog.Closed += (_, e) => closed.Add(e.Choice);
+
+        // Un essai qui échoue : le travail commence, puis finit, la fenêtre restant ouverte.
+        dialog.IsWorking = true;
+        dialog.IsPrimaryEnabled = false;
+        Host.Flush();
+        Assert.AreSame(secondary, FocusedIn(secondary));
+        dialog.IsWorking = false;
+        dialog.IsPrimaryEnabled = true;
+        Host.Flush();
+
+        Assert.AreSame(secondary, FocusedIn(secondary), "le travail fini, le focus reste sur « Annuler », pas sur ce qui efface");
+        Press((UIElement)FocusedIn(secondary)!, source, Key.Enter);
+        CollectionAssert.DoesNotContain(closed, DialogChoice.Primary, "Entrée ne relance pas l'effacement");
+    }
+
+    [STATestMethod]
     public void A_dialog_that_cannot_give_the_focus_to_its_button_gives_it_to_its_content()
     {
         var design = new DesignResources(ThemeKind.Light, reducedMotion: false);

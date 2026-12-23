@@ -469,8 +469,52 @@
                        VerticalAlignment="Center" Margin="0,0,8,0" />
           </DockPanel>
         </Border>
+        <!-- Le dossier temporaire d'une conversion coupée net (rangée 61), signalé au lancement au-dessus de toute page : accueil,
+             déverrouillage, espace de travail. Elle ne prend pas le focus, mais vient avant la page au clavier ; le lecteur d'écran
+             l'annonce une fois, poliment. Étroite, le texte reste au-dessus, les boutons passent dessous, à droite, entiers. -->
+        <Border x:Name="LeftoverBanner" DockPanel.Dock="Top" Margin="16,12,16,0" Padding="12,6,6,6" CornerRadius="9"
+                Background="{DynamicResource Kyf.Brush.WarningBackground}" BorderBrush="{DynamicResource Kyf.Brush.Hairline}" BorderThickness="1"
+                Visibility="{Binding Leftovers.HasBanner, Converter={StaticResource Visible}, FallbackValue=Collapsed}">
+          <DockPanel>
+            <kyf:LiveText x:Name="LeftoverAnnounce" DockPanel.Dock="Top" Text="{Binding Leftovers.Announcement, FallbackValue=''}" TextWrapping="Wrap" Height="0" ClipToBounds="True" />
+            <!-- L'icône hors de la rangée : au milieu de la bande sur une ligne, contre la première ligne du texte une fois empilée. -->
+            <Border x:Name="LeftoverGlyphHost" DockPanel.Dock="Left" Margin="0,0,10,0">
+              <Border.Style>
+                <Style TargetType="Border">
+                  <Setter Property="VerticalAlignment" Value="Center" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsStacked, ElementName=LeftoverRow}" Value="True">
+                      <Setter Property="VerticalAlignment" Value="Top" />
+                      <Setter Property="Padding" Value="0,8,0,0" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </Border.Style>
+              <kyf:Icon x:Name="LeftoverGlyph" Text="{x:Static kyf:Icons.Warning}" Foreground="{DynamicResource Kyf.Brush.Warning}" />
+            </Border>
+            <kyf:AdaptiveRow x:Name="LeftoverRow" MainMinWidth="240" Spacing="16" StackedSpacing="4">
+              <TextBlock x:Name="LeftoverBannerText" Style="{DynamicResource Kyf.Text.Body}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,6,0,6"
+                         ToolTip="{Binding Leftovers.Folder}" AutomationProperties.HelpText="{Binding Leftovers.Folder}"><Run Text="{Binding Leftovers.Before, Mode=OneWay}" /><Run
+                         Text="{Binding Leftovers.Strong, Mode=OneWay}" FontWeight="SemiBold" /><Run Text="{Binding Leftovers.After, Mode=OneWay}" /></TextBlock>
+              <StackPanel x:Name="LeftoverActions" kyf:AdaptiveRow.Part="Trailing" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <Button x:Name="LeftoverRevealButton" Style="{DynamicResource Kyf.Button.Subtle}" Content="{x:Static shell:LeftoverText.Reveal}"
+                        Command="{Binding Leftovers.ShowInExplorerCommand}" VerticalAlignment="Center" />
+                <Button x:Name="LeftoverRetireButton" Style="{DynamicResource Kyf.Button.Subtle}" Content="{x:Static shell:LeftoverText.Ask}"
+                        Command="{Binding Leftovers.RetireCommand}" VerticalAlignment="Center" Margin="4,0,0,0" />
+                <Button x:Name="LeftoverLaterButton" Style="{DynamicResource Kyf.Button.Icon}" Content="{x:Static kyf:Icons.Close}" Width="32" Height="32" FontSize="12"
+                        Command="{Binding Leftovers.LaterCommand}" VerticalAlignment="Center" Margin="4,0,0,0"
+                        ToolTip="{x:Static shell:LeftoverText.Later}" AutomationProperties.Name="{x:Static shell:LeftoverText.Later}" />
+              </StackPanel>
+            </kyf:AdaptiveRow>
+          </DockPanel>
+        </Border>
         <kyf:Notification x:Name="ArrivalMessage" DockPanel.Dock="Top" Severity="Warning" Placement="Toast" Message="{Binding Computers.Arrival}"
                           IsOpen="{Binding Computers.HasArrival, Mode=OneWay, FallbackValue=False}" Closed="OnArrivalClosed" />
+        <!-- Le dossier resté est retiré, ou il a changé depuis la conversion et kyfRev n'y touche pas (rangée 61). -->
+        <kyf:Notification x:Name="LeftoverRemovedMessage" DockPanel.Dock="Top" Severity="Success" Placement="Toast" Message="{x:Static shell:LeftoverText.Removed}"
+                          IsOpen="{Binding Leftovers.HasRemoved, Mode=OneWay, FallbackValue=False}" Closed="OnLeftoverRemovedClosed" />
+        <kyf:Notification x:Name="LeftoverChangedMessage" DockPanel.Dock="Top" Severity="Warning" Placement="Toast" Message="{x:Static shell:LeftoverText.Changed}"
+                          IsOpen="{Binding Leftovers.HasChanged, Mode=OneWay, FallbackValue=False}" Closed="OnLeftoverChangedClosed" />
         <kyf:Notification x:Name="NoticeMessage" DockPanel.Dock="Top" Severity="Info" Placement="Toast" Message="{Binding Notice}"
                           IsOpen="{Binding HasNotice, Mode=OneWay}" Closed="OnNoticeClosed" />
         <!-- kyfRev enregistre avant de se fermer, depuis plus d'une demi-seconde (rangée 60A) : l'attente finit d'elle-même, rien à fermer. -->
@@ -590,6 +634,33 @@
           </DockPanel>
         </Border>
         <TextBlock x:Name="OccupiedHelp" Text="{x:Static shell:ComputersText.OccupiedHelp}" Style="{DynamicResource Kyf.Text.Body}" TextWrapping="Wrap" Margin="0,12,0,0" />
+      </StackPanel>
+    </kyf:Dialog>
+
+    <!-- Retirer le dossier d'une conversion restée (rangée 61) : « Retirer » est rouge, Entrée ne le déclenche pas, Échap ferme. La
+         fenêtre reste ouverte pendant l'effacement (« Retrait… », le focus sur « Annuler ») ; ce qui ne s'efface pas se dit sous le
+         texte, au-dessus des boutons, et « Retirer » devient « Réessayer ». -->
+    <kyf:Dialog x:Name="LeftoverDialog" Title="{x:Static shell:LeftoverText.ConfirmTitle}" IsOpen="{Binding Leftovers.IsConfirming, Mode=OneWay, FallbackValue=False}"
+                IsDestructive="True" PrimaryButtonText="{Binding Leftovers.ConfirmLabel, FallbackValue={x:Static shell:LeftoverText.Confirm}}"
+                IsPrimaryEnabled="{Binding Leftovers.CanConfirm, FallbackValue=True}" IsWorking="{Binding Leftovers.IsWorking, FallbackValue=False}"
+                Closed="OnLeftoverClosed">
+      <StackPanel>
+        <Border x:Name="LeftoverFolder" Padding="10,8" CornerRadius="10" BorderThickness="1" BorderBrush="{DynamicResource Kyf.Brush.Divider}"
+                Background="{DynamicResource Kyf.Brush.Background}">
+          <DockPanel>
+            <kyf:Icon DockPanel.Dock="Left" Text="&#xE8B7;" VerticalAlignment="Top" Margin="0,2,10,0" />
+            <StackPanel>
+              <TextBlock x:Name="LeftoverName" Text="{Binding Leftovers.AskedName}" Style="{DynamicResource Kyf.Text.BodyStrong}" TextWrapping="Wrap" />
+              <TextBlock x:Name="LeftoverPath" Text="{Binding Leftovers.AskedFolder}" Style="{DynamicResource Kyf.Text.Caption}" FontFamily="{DynamicResource Kyf.Font.Code}"
+                         TextWrapping="Wrap" Margin="0,2,0,0" />
+              <TextBlock x:Name="LeftoverContents" Text="{Binding Leftovers.ContentsLine}" Style="{DynamicResource Kyf.Text.Caption}" TextWrapping="Wrap"
+                         Visibility="{Binding Leftovers.HasContents, Converter={StaticResource Visible}, FallbackValue=Collapsed}" />
+            </StackPanel>
+          </DockPanel>
+        </Border>
+        <TextBlock x:Name="LeftoverConfirmText" Text="{Binding Leftovers.ConfirmText}" Style="{DynamicResource Kyf.Text.Body}" TextWrapping="Wrap" Margin="0,16,0,0" />
+        <kyf:Notification x:Name="LeftoverError" Severity="Critical" Title="{x:Static shell:LeftoverText.ErrorTitle}" Message="{Binding Leftovers.Error}"
+                          IsOpen="{Binding Leftovers.HasError, Mode=OneWay, FallbackValue=False}" IsClosable="False" ScrollsIntoView="True" Margin="0,16,0,0" />
       </StackPanel>
     </kyf:Dialog>
 

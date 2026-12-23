@@ -4,6 +4,8 @@
     <TargetFramework>net10.0</TargetFramework>
     <AssemblyName>KyfRev.Conversion</AssemblyName>
     <RootNamespace>KyfRev.Conversion</RootNamespace>
+    <!-- Les appels à Windows du retrait d'un dossier resté (HeldFolders), générés par LibraryImport. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Description>La conversion d'un coffre kyfRev, toujours vers un nouveau dossier vérifié fichier par fichier : chiffrer un coffre en clair, déchiffrer un coffre chiffré. Elle seule relie le coffre en clair et le coffre chiffré.</Description>
   </PropertyGroup>
 

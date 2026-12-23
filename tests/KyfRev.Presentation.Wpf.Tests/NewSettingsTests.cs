@@ -269,9 +269,14 @@ public sealed class NewSettingsTests
         Assert.IsTrue(about.CheckAtStartup);
         Assert.AreEqual("lire", machine.Current.SheetModes.Of("f_1"), "ce qui ne vaut que pour ce poste reste");
         Assert.IsTrue(about.CanUndoImport && about.UndoImportCommand.CanExecute(null));
+        // Une conversion note son dossier temporaire entre l'import et « Annuler » (rangée 61).
+        var leftover = Path.Combine(folder.Path, ".Coffre (en clair).conversion-abcdefgh.ijk");
+        Assert.IsTrue(new MachineConversionNotes(machine, TimeProvider.System).Note(leftover, Path.Combine(folder.Path, "Coffre (en clair)"), ConversionKind.Decryption));
 
         about.UndoImportCommand.Execute(null);
         Assert.AreEqual((ThemePreference.Light, 1.25), (machine.Current.Theme, machine.Current.Zoom), "« Annuler » rend les réglages d'avant");
+        Assert.IsTrue(machine.Current.ConversionLeftovers.Contains(leftover), "mais pas la liste des dossiers notés d'avant : celui-ci reste noté");
+        Assert.IsTrue(new MachinePreferencesFile(folder.Path).Load().ConversionLeftovers.Contains(leftover), "et écrit");
         Assert.IsFalse(about.CanUndoImport || about.HasMachineNote);
 
         File.WriteAllText(exported, "{}");

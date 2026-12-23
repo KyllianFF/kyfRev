@@ -734,7 +734,8 @@ public sealed partial class ConversionPageViewModel : ObservableObject
         }
         else
         {
-            Result = report.Message;
+            // Son dossier temporaire est resté, et ce poste l'a noté : la bande le signalera au lancement suivant (rangée 61).
+            Result = report.NotedForNextLaunch ? $"{report.Message} {EncryptionText.SignaledAtNextLaunch}" : report.Message;
             Stage = ConversionStage.Failed;
         }
     }

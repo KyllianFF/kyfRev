@@ -112,6 +112,13 @@ public sealed class MachinePreferencesFile : IMachinePreferencesStore
         ["a6"] = PageFormat.A6,
     };
 
+    private static readonly Dictionary<string, ConversionKind> ConversionKinds = new(StringComparer.Ordinal)
+    {
+        ["chiffrement"] = ConversionKind.Encryption,
+        ["dechiffrement"] = ConversionKind.Decryption,
+        ["renouvellement"] = ConversionKind.Renewal,
+    };
+
     private readonly string _file;
 
     /// <summary>Les préférences gardées dans le dossier <paramref name="folder"/>.</summary>
@@ -139,7 +146,8 @@ public sealed class MachinePreferencesFile : IMachinePreferencesStore
     public bool Save(MachinePreferences preferences)
     {
         ArgumentNullException.ThrowIfNull(preferences);
-        return Write(_file, Bytes(preferences));
+        // Forcé sur le disque : la note d'une conversion du coffre (rangée 61) doit survivre à la coupure qu'elle signalera.
+        return Write(_file, Bytes(preferences), durable: true);
     }
 
     /// <inheritdoc/>
@@ -173,12 +181,12 @@ public sealed class MachinePreferencesFile : IMachinePreferencesStore
         }
     }
 
-    private static bool Write(string path, ReadOnlySpan<byte> bytes)
+    private static bool Write(string path, ReadOnlySpan<byte> bytes, bool durable = false)
     {
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-            LocalFile.Replace(path, bytes);
+            LocalFile.Replace(path, bytes, durable);
             return true;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -263,6 +271,7 @@ public sealed class MachinePreferencesFile : IMachinePreferencesStore
             }
             writer.WriteNumber("vitesse", preferences.Rate);
             WriteChoices(writer, preferences);
+            WriteLeftovers(writer, preferences.ConversionLeftovers);
             writer.WriteEndObject();
         }
         return buffer.WrittenSpan.ToArray();
@@ -328,7 +337,87 @@ public sealed class MachinePreferencesFile : IMachinePreferencesStore
             AssistantEnabled = Flag(root, "assistant", defaults.AssistantEnabled),
             AssistantVaults = Names(root, "assistantCoffres"),
             AssistantTexts = Names(root, "assistantTextes"),
+            ConversionLeftovers = Leftovers(root),
         };
+    }
+
+    /// <summary>
+    /// Les dossiers temporaires de conversion notés (rangée 61) : écrits seulement s'il y en a, pour qu'un poste qui n'en a pas
+    /// garde le même fichier qu'avant eux. L'heure de chaque note s'écrit en ISO 8601, telle quelle, avec son décalage ; le
+    /// poste qui l'a notée, par son nom, pour qu'une copie portable emportée ailleurs la laisse à ce poste. L'identifiant du
+    /// dossier s'écrit seulement s'il a pu être lu.
+    /// </summary>
+    private static void WriteLeftovers(Utf8JsonWriter writer, ConversionLeftovers leftovers)
+    {
+        if (leftovers.Items.Count == 0)
+        {
+            return;
+        }
+        writer.WriteStartArray("conversionsRestees");
+        foreach (var leftover in leftovers.Items)
+        {
+            writer.WriteStartObject();
+            writer.WriteString("dossier", leftover.Folder);
+            writer.WriteString("destination", leftover.Destination);
+            writer.WriteString("sorte", Name(ConversionKinds, leftover.Kind));
+            writer.WriteString("le", leftover.NotedAt.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+            writer.WriteString("poste", leftover.Machine);
+            if (leftover.Identity is { } identity)
+            {
+                writer.WriteString("identifiant", identity.ToString());
+            }
+            writer.WriteEndObject();
+        }
+        writer.WriteEndArray();
+    }
+
+    /// <summary>
+    /// Les dossiers temporaires de conversion notés, relus entrée par entrée : une entrée incomplète, d'une sorte inconnue,
+    /// d'une heure illisible ou d'un chemin qui n'est pas complet est passée, sans toucher aux autres. Ils sont rangés du plus
+    /// ancien au plus récent ; un dossier déjà lu (sans tenir compte de la casse) et les plus anciens au-delà du maximum sont
+    /// passés. Une entrée sans poste, écrite avant qu'il le soit, est de ce poste. Une entrée sans identifiant n'en a pas ; un
+    /// identifiant mal formé, lui, fait passer l'entrée : pris pour une absence, il laisserait effacer un autre dossier.
+    /// </summary>
+    private static ConversionLeftovers Leftovers(JsonElement root)
+    {
+        if (!root.TryGetProperty("conversionsRestees", out var entries) || entries.ValueKind != JsonValueKind.Array)
+        {
+            return ConversionLeftovers.None;
+        }
+        var read = new List<ConversionLeftover>();
+        foreach (var entry in entries.EnumerateArray().Where(entry => entry.ValueKind == JsonValueKind.Object))
+        {
+            var folder = Text(entry, "dossier");
+            var destination = Text(entry, "destination");
+            if (Path.IsPathFullyQualified(folder) && Path.IsPathFullyQualified(destination)
+                && ConversionKinds.TryGetValue(Text(entry, "sorte"), out var kind)
+                && DateTimeOffset.TryParseExact(Text(entry, "le"), "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var noted)
+                && TryIdentity(entry, out var identity))
+            {
+                var leftover = new ConversionLeftover(folder, destination, kind, noted) { Identity = identity };
+                read.Add(Text(entry, "poste") is { Length: > 0 } machine ? leftover with { Machine = machine } : leftover);
+            }
+        }
+        return ConversionLeftovers.Of(read);
+    }
+
+    /// <summary>
+    /// L'identifiant du dossier noté dans <paramref name="entry"/>, ou rien si elle n'en a pas ; faux s'il y est, mais ne se
+    /// lit pas (un nombre, un texte vide ou d'une autre forme).
+    /// </summary>
+    private static bool TryIdentity(JsonElement entry, out FolderIdentity? identity)
+    {
+        identity = null;
+        if (!entry.TryGetProperty("identifiant", out _))
+        {
+            return true;
+        }
+        if (!FolderIdentity.TryParse(Text(entry, "identifiant"), out var read))
+        {
+            return false;
+        }
+        identity = read;
+        return true;
     }
 
     /// <summary>

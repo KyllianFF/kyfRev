@@ -61,7 +61,7 @@
     <value>Continuer</value>
   </data>
   <data name="ConversionHelp" xml:space="preserve">
-    <value>La copie s'écrit dans un nouveau dossier, puis chaque fichier est relu et comparé à l'original. Laissez kyfRev ouvert jusqu'au bout : coupée, la conversion ne perd rien, mais laisse à côté de la destination un dossier temporaire dont le nom commence par un point, à retirer à la main.</value>
+    <value>La copie s'écrit dans un nouveau dossier, puis chaque fichier est relu et comparé à l'original. Laissez kyfRev ouvert jusqu'au bout : coupée, la conversion ne perd rien, mais laisse à côté de la destination un dossier temporaire dont le nom commence par un point, que kyfRev signale au lancement suivant pour le retirer.</value>
   </data>
   <data name="ConversionPage" xml:space="preserve">
     <value>Conversion du coffre</value>
@@ -323,6 +323,9 @@
   </data>
   <data name="SavingRecoveryKey" xml:space="preserve">
     <value>Enregistrement de la nouvelle clé de récupération…</value>
+  </data>
+  <data name="SignaledAtNextLaunch" xml:space="preserve">
+    <value>kyfRev le signalera au prochain lancement.</value>
   </data>
   <data name="StepConversion" xml:space="preserve">
     <value>3 · Conversion</value>

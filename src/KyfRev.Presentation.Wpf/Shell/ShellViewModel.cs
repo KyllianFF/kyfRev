@@ -321,6 +321,12 @@ public sealed partial class ShellViewModel : ObservableObject, IForgetsVault, IS
     /// <summary>Un coffre ouvert sur plusieurs postes : la question, la lecture seule, l'avis d'un autre poste.</summary>
     public ComputersViewModel? Computers { get; set; }
 
+    /// <summary>
+    /// Les dossiers de conversion restés (rangée 61), que la racine de composition donne : leur bande se pose au-dessus de toute
+    /// page, et leur fenêtre de retrait sur toutes les vues ; rien, ni l'une ni l'autre.
+    /// </summary>
+    public LeftoverConversionsViewModel? Leftovers { get; set; }
+
     /// <summary>Ce que dit le champ de recherche : « Rechercher partout », ou seulement les commandes quand aucun coffre n'est cherché.</summary>
     public string PaletteLabel => CanSearch ? ShellText.SearchPlaceholder : ShellText.SearchCommandsPlaceholder;
 

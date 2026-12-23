@@ -146,6 +146,12 @@ public sealed record ConversionReport(bool Succeeded, string Message, string Des
     /// </summary>
     public bool LeftBehind { get; init; }
 
+    /// <summary>
+    /// Le dossier temporaire de la conversion est resté à côté de la destination, et ce poste l'a noté : kyfRev le signalera
+    /// au prochain lancement (rangée 61). Faux quand rien ne reste, ou quand la note n'a pas pu être écrite.
+    /// </summary>
+    public bool NotedForNextLaunch { get; init; }
+
     /// <summary>Un refus : rien n'a été écrit dans <paramref name="destination"/>.</summary>
     public static ConversionReport Refused(string message, string destination) => new(false, message, destination);
 }
