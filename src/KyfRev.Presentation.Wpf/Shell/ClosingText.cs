@@ -44,6 +44,9 @@ public static partial class ClosingText
     /// <summary>« Enregistrement avant de quitter la fiche… » : la pastille de l'attente, pendant un départ.</summary>
     public static string WaitingView => Text(nameof(WaitingView));
 
+    /// <summary>« Enregistrement avant de verrouiller… » : la pastille de l'attente, pendant un verrouillage.</summary>
+    public static string WaitingLock => Text(nameof(WaitingLock));
+
     /// <summary>« kyfRev est resté ouvert : un texte n'est pas enregistré. La mise à jour s'installera quand vous le fermerez. ».</summary>
     public static string UpdateKept => Text(nameof(UpdateKept));
 
@@ -104,7 +107,7 @@ public static partial class ClosingText
             UnsavedCause.Conflict when item.Kind == UnsavedKind.Sheet => new(title, text, Text("ChooseVersion"), Say("Close", end)),
             UnsavedCause.Conflict when HasConflictText(item.Kind) => new(title, text, ReturnOf(item.Kind), Say("CloseWithoutMine", end)),
             UnsavedCause.Silent when HasSilentText(item.Kind) => new(title, text, ReturnOf(item.Kind), Say("CloseAnyway", end)),
-            UnsavedCause.Incomplete when item.Kind == UnsavedKind.Definition => new(title, text, ReturnOf(item.Kind), Say("CloseWithoutKeeping", end)),
+            UnsavedCause.Incomplete when HasIncompleteText(item.Kind) => new(title, text, ReturnOf(item.Kind), Say("CloseWithoutKeeping", end)),
             _ => new(title, text, ReturnOf(item.Kind), Say("CloseUnsaved", end)),
         };
     }
@@ -153,7 +156,7 @@ public static partial class ClosingText
         UnsavedCause.Conflict when HasConflictText(item.Kind) || item.Kind == UnsavedKind.Sheet =>
             item.Name.Length > 0 ? Format("TitleConflict", TitleName(item.Name)) : Text("TitleConflict" + Noun(item.Kind)),
         UnsavedCause.Silent when HasSilentText(item.Kind) => Text("TitleSilent"),
-        UnsavedCause.Incomplete when item.Kind == UnsavedKind.Definition => Text("TitleIncomplete"),
+        UnsavedCause.Incomplete when HasIncompleteText(item.Kind) => Text(item.Kind == UnsavedKind.Quote ? "TitleIncompleteQuote" : "TitleIncomplete"),
         UnsavedCause.Busy => Text("TitleBusy"),
         _ => Text(item.Kind == UnsavedKind.Comment ? "TitleComment" : "TitleText"),
     };
@@ -171,7 +174,7 @@ public static partial class ClosingText
             UnsavedCause.Busy => Say("Busy", end),
             UnsavedCause.Conflict when HasConflictText(item.Kind) || item.Kind == UnsavedKind.Sheet => Say("Conflict" + noun, end),
             UnsavedCause.Silent when HasSilentText(item.Kind) => named ? Say("Silent", end, Isolated(item.Name)) : Say("Silent" + noun + "Nameless", end),
-            UnsavedCause.Incomplete when item.Kind == UnsavedKind.Definition => Text("Incomplete"),
+            UnsavedCause.Incomplete when HasIncompleteText(item.Kind) => Text(item.Kind == UnsavedKind.Quote ? "IncompleteQuote" : "Incomplete"),
             _ => RefusedOf(item, named, noun),
         };
     }
@@ -196,6 +199,7 @@ public static partial class ClosingText
         UnsavedKind.Schema => "Schema",
         UnsavedKind.OutsideFile => "File",
         UnsavedKind.Definition => "Definition",
+        UnsavedKind.Quote => "Quote",
         _ => "Sheet",
     };
 
@@ -205,11 +209,15 @@ public static partial class ClosingText
         UnsavedKind.OutsideFile => "ReturnFile",
         UnsavedKind.Definition => "ReturnDefinition",
         UnsavedKind.Comment => "ReturnComment",
+        UnsavedKind.Quote => "ReturnQuote",
         _ => "ReturnSheet",
     });
 
     /// <summary>Un conflit se dit pour une fiche, un schéma, un fichier ou une définition ; un commentaire n'en a pas.</summary>
     private static bool HasConflictText(UnsavedKind kind) => kind is UnsavedKind.Schema or UnsavedKind.OutsideFile or UnsavedKind.Definition;
+
+    /// <summary>Une définition ou une citation peut n'être pas finie ; un commentaire vide ne se garde pas.</summary>
+    private static bool HasIncompleteText(UnsavedKind kind) => kind is UnsavedKind.Definition or UnsavedKind.Quote;
 
     /// <summary>Seul un éditeur peut se taire : celui d'une fiche, d'un fichier ou d'un schéma.</summary>
     private static bool HasSilentText(UnsavedKind kind) => kind is UnsavedKind.Sheet or UnsavedKind.OutsideFile or UnsavedKind.Schema;

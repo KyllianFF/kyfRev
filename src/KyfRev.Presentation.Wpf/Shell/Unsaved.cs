@@ -19,6 +19,9 @@ public enum UnsavedKind
 
     /// <summary>Le commentaire d'un passage, dans la saisie ouverte d'une fiche.</summary>
     Comment,
+
+    /// <summary>Une citation, dans le formulaire ouvert de la vue « Citations ».</summary>
+    Quote,
 }
 
 /// <summary>Pourquoi un élément n'est pas enregistré : c'est ce qui décide d'attendre, de réessayer ou de demander.</summary>
@@ -44,7 +47,7 @@ public enum UnsavedCause
     /// </summary>
     Silent,
 
-    /// <summary>La saisie n'est pas finie : il manque le terme, ou l'explication.</summary>
+    /// <summary>La saisie n'est pas finie : il manque le terme, ou l'explication ; ou le texte d'une citation.</summary>
     Incomplete,
 
     /// <summary>
@@ -58,7 +61,7 @@ public enum UnsavedCause
 /// <param name="Kind">Ce que c'est.</param>
 /// <param name="Name">
 /// Son titre, tel que l'utilisateur le connaît : celui de la fiche pour un commentaire, le terme pour une définition ; vide
-/// s'il n'en a pas encore. Jamais son texte, ni son chemin.
+/// s'il n'en a pas encore. Jamais son texte, ni son chemin ; une citation n'a pas de titre : le début de son texte en tient lieu.
 /// </param>
 /// <param name="Cause">Ce qui l'en empêche.</param>
 /// <param name="Reason">

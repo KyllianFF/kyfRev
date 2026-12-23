@@ -371,11 +371,13 @@ public sealed class LockTests
     }
 
     /// <summary>
-    /// Critère 38, par le vrai verrouillage : pendant l'essai d'un départ, il est refusé et le départ continue ; le message du départ
-    /// ouvert, il l'arrête, on reste sur la fiche, puis il se fait comme d'habitude.
+    /// Critère 38, par le vrai verrouillage : pendant les essais d'un départ comme sous son message, il l'arrête, on reste sur la
+    /// fiche, puis il se fait comme d'habitude, une fois fini l'essai déjà demandé à la fiche : jamais deux à la fois.
     /// </summary>
     [STATestMethod]
-    public void A_lock_during_a_departure_waits_for_the_attempt_and_stops_the_message()
+    [DataRow(false, DisplayName = "pendant l'essai")]
+    [DataRow(true, DisplayName = "sous le message")]
+    public void A_lock_during_a_departure_stops_it_then_locks_as_usual(bool shown)
     {
         using var ui = new UiThread();
         using var scene = new Scene();
@@ -388,17 +390,23 @@ public sealed class LockTests
         scene.Shell.GoTo(sheet);
         scene.Shell.GoTo(scene.Shell.MainNavigation[1]);
         Assert.IsTrue(flow.IsDeparting);
-
-        var refused = scene.Locking.LockAsync();
-        UiThread.Until(() => refused.IsCompleted);
-        Assert.IsFalse(refused.Result, "pendant l'essai, le verrouillage est refusé");
-        Assert.IsTrue(flow.IsDeparting, "et le départ continue");
-
-        page.Hang.SetResult(false);
+        var asked = page.Hang;
         page.Hang = null;
-        UiThread.Until(() => flow.IsDialogOpen);
+        if (shown)
+        {
+            asked.SetResult(false);
+            UiThread.Until(() => flow.IsDialogOpen);
+        }
+
         var locking = scene.Locking.LockAsync();
+        Assert.IsFalse(flow.IsDeparting, "le départ s'arrête aussitôt");
+        if (!shown)
+        {
+            Assert.AreEqual(1, page.Leaves, "la fiche finit d'abord ce qu'on lui a déjà demandé");
+            asked.SetResult(false);
+        }
         UiThread.Until(() => locking.IsCompleted);
+        Assert.AreEqual(2, page.Leaves, "puis le verrouillage lui demande à son tour");
 
         Assert.IsFalse(flow.IsDeparting || flow.IsDialogOpen || scene.Shell.IsLeaving, "le départ s'arrête");
         Assert.AreSame(sheet, scene.Shell.Current, "on reste sur la fiche");
@@ -869,9 +877,9 @@ public sealed class LockTests
     }
 
     /// <summary>Un coffre chiffré prévu (mode portable), la coquille, et le verrouillage assemblé comme sur le poste.</summary>
-    private sealed class Scene : IDisposable
+    internal sealed class Scene : IDisposable
     {
-        public Scene()
+        public Scene(TimeProvider? time = null)
         {
             Vaults = new TestVaults(AppMode.Portable);
             Shell = new TestShell().Shell;
@@ -894,6 +902,8 @@ public sealed class LockTests
                 () => Searches)
             {
                 Report = Reported.Add,
+                Time = time ?? TimeProvider.System,
+                Idle = () => Idle,
             };
             Shell.Locking = Locking.LockAsync;
         }
@@ -903,6 +913,9 @@ public sealed class LockTests
         public ShellViewModel Shell { get; }
 
         public VaultLocking Locking { get; }
+
+        /// <summary>Le temps depuis la dernière saisie de l'utilisateur ; aucune, sauf si l'essai le dit.</summary>
+        public TimeSpan Idle { get; set; } = TimeSpan.FromHours(1);
 
         public int Forgotten { get; private set; }
 

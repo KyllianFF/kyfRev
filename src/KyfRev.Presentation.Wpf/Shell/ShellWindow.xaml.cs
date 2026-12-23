@@ -106,6 +106,17 @@ public sealed partial class ShellWindow : Window
         // Le guide prend la place que la fenêtre lui laisse : ni plus large, ni plus haut qu'elle.
         Root.SizeChanged += (_, e) => (GuidePane.Width, GuidePane.Height) = GuideSize(e.NewSize);
         PreviewMouseDown += OnClickAnywhere;
+        // Un clic : l'utilisateur est là. Le clavier qui entre dans un éditeur web, dont les frappes ne passent pas par ici, se dit à part.
+        PreviewMouseDown += (_, _) => shell.Touch(byKey: false);
+        MenuPeekCard.PreviewMouseDown += (_, _) => shell.Touch(byKey: false);
+        AddHandler(GotFocusEvent, new RoutedEventHandler((_, e) =>
+        {
+            if (e.OriginalSource is HwndHost)
+            {
+                shell.EnterWeb();
+            }
+        }), handledEventsToo: true);
+        shell.WebHoldsKeyboard = () => IsActive && FocusManager.GetFocusedElement(this) is HwndHost;
         Deactivated += (_, _) => _shell.ClosePalette();
         Loaded += (_, _) => ShowIcon();
         DpiChanged += (_, _) => ShowIcon();
@@ -184,16 +195,24 @@ public sealed partial class ShellWindow : Window
     /// <summary>La fermeture attend sans message ouvert : rien de ce qu'on tape n'arrive à la page ni aux raccourcis.</summary>
     private bool SwallowsKeys => _shell is { IsLeaving: true, Leaving.IsDialogOpen: false };
 
+    /// <summary>Agrandir, réduire ou remettre la taille de l'interface : ces raccourcis répondent même pendant une attente.</summary>
+    internal static bool IsZoomKey(Key key, ModifierKeys modifiers) =>
+        modifiers == ModifierKeys.Control && key is Key.OemPlus or Key.Add or Key.OemMinus or Key.Subtract or Key.D0 or Key.NumPad0;
+
     /// <inheritdoc/>
-    /// <remarks>Pendant l'attente de la fermeture, les touches s'arrêtent ici, Échap et Alt+F4 compris.</remarks>
+    /// <remarks>
+    /// Pendant l'attente de la fermeture, les touches s'arrêtent ici, Échap et Alt+F4 compris ; pas celles du zoom. Sinon, une
+    /// frappe dit que l'utilisateur est là : un verrouillage qui restait à faire s'annule.
+    /// </remarks>
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
         ArgumentNullException.ThrowIfNull(e);
         if (SwallowsKeys)
         {
-            e.Handled = true;
+            e.Handled = !IsZoomKey(e.Key, e.KeyboardDevice.Modifiers);
             return;
         }
+        _shell.Touch(byKey: true);
         base.OnPreviewKeyDown(e);
     }
 
@@ -928,11 +947,6 @@ public sealed partial class ShellWindow : Window
 
     private void ToggleMaximized()
     {
-        // kyfRev attend pour se fermer : seule la réduction de la fenêtre reste possible.
-        if (_shell.IsLeaving)
-        {
-            return;
-        }
         if (WindowState == WindowState.Maximized)
         {
             SystemCommands.RestoreWindow(this);

@@ -23,7 +23,7 @@ namespace KyfRev.Presentation.Wpf.Tests;
 
 /// <summary>Le module Citations dans l'application : sa vue, son activation, son onglet, et ce qu'il apporte ailleurs.</summary>
 [TestClass]
-public sealed class QuotesTests
+public sealed partial class QuotesTests
 {
     private static readonly string[] CoreMenu = ["Aujourd'hui", "Carnet", "Définitions", "Archives", "Statistiques"];
 
@@ -920,6 +920,31 @@ public sealed class QuotesTests
         public KyfRevApplication App => Vaults.App;
 
         public QuoteUseCases Quotes { get; }
+
+        /// <summary>Un gros import tient le coffre jusqu'à ce que l'on rende ce qui revient d'ici.</summary>
+        public IDisposable Hold()
+        {
+            var (started, release) = (new ManualResetEventSlim(), new ManualResetEventSlim());
+            var holding = Task.Run(() => App.Settings.Update(preferences =>
+            {
+                started.Set();
+                release.Wait(TimeSpan.FromSeconds(30));
+                return preferences;
+            }));
+            Assert.IsTrue(started.Wait(TimeSpan.FromSeconds(10)));
+            return new Holding(() =>
+            {
+                release.Set();
+                Assert.IsTrue(holding.Wait(TimeSpan.FromSeconds(10)));
+                started.Dispose();
+                release.Dispose();
+            });
+        }
+
+        private sealed class Holding(Action release) : IDisposable
+        {
+            public void Dispose() => release();
+        }
 
         public ActiveModules ActiveModules() => new(new ModuleCatalog([new CitationsModule()]), services =>
         {

@@ -2198,7 +2198,8 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
 
     /// <summary>
     /// Imprimer la fiche (Ctrl+P) : ce qui vient d'être écrit est d'abord enregistré, puis la fiche est relue telle qu'elle
-    /// est dans le coffre, et la fenêtre s'ouvre sur sa mise en page.
+    /// est dans le coffre, et la fenêtre s'ouvre sur sa mise en page. Pas enregistré, elle ne s'ouvre pas, et le bandeau au-dessus du
+    /// texte dit pourquoi : la feuille n'aurait pas les derniers mots.
     /// </summary>
     [RelayCommand]
     private async Task RequestPrintAsync()
@@ -2207,9 +2208,10 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
         {
             return;
         }
-        if (Editor is { } editor && IsWriting)
+        if (Editor is { } editor && IsWriting && !await editor.FinishAsync().ConfigureAwait(true))
         {
-            await editor.FinishAsync().ConfigureAwait(true);
+            editor.TellWhyUnfinished();
+            return;
         }
         var reading = await Task.Run(() => _sheets.Open(SheetId) is { Succeeded: true } opened ? SheetReading.Of(opened.Value, _sheets) : null).ConfigureAwait(true);
         if (reading is null)

@@ -502,8 +502,8 @@ public sealed partial class DefinitionsPageViewModel : ObservableObject, IForget
                 await SaveUnlessChangedAsync(row).ConfigureAwait(true);
             }
         }
-        // Ce qui n'a pas pu s'enregistrer (incomplet, refusé, ou changé ailleurs depuis) est abandonné : la vue n'est
-        // peut-être pas affichée, et un brouillon que personne ne voit ne doit pas garder le coffre ouvert.
+        // Ce qui n'a pas pu s'enregistrer reste dans Unsaved, qui dit pourquoi. Au verrouillage, seul l'incomplet est abandonné ;
+        // refusé, ou changé ailleurs depuis, il garde le coffre ouvert, et l'avis le dit.
         return settled;
     }
 

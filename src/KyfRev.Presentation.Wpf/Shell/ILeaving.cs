@@ -12,13 +12,14 @@ public interface ILeaving
     /// </summary>
     Task<bool> LeaveAsync();
 
-    /// <summary>Un brouillon reste en cours, que <see cref="LeaveAsync"/> n'a pas pu enregistrer : un verrouillage l'abandonne, une conversion attend.</summary>
+    /// <summary>Un brouillon reste en cours, que <see cref="LeaveAsync"/> n'a pas pu enregistrer : un verrouillage n'abandonne qu'une saisie inachevée, une conversion attend.</summary>
     bool HasUnsavedDraft => false;
 
     /// <summary>
     /// Ce qui reste à enregistrer après <see cref="LeaveAsync"/>, et pourquoi ; vide quand tout l'est. Faux, <see cref="LeaveAsync"/>
     /// y laisse au moins un élément. Vrai, elle peut en laisser aussi : un brouillon (<see cref="HasUnsavedDraft"/>), qui ne garde
-    /// pas le coffre ouvert. La fermeture de kyfRev se fie à cette liste, qu'elle montre ; le verrouillage, à la réponse.
+    /// pas le coffre ouvert s'il est inachevé. La fermeture de kyfRev se fie à cette liste, qu'elle montre ; le verrouillage aussi, et
+    /// à la réponse.
     /// </summary>
     IReadOnlyList<Unsaved> Unsaved => [];
 

@@ -36,6 +36,15 @@ public static class EditingText
     /// <summary>L'éditeur visuel n'a pas démarré.</summary>
     public const string VisualUnavailable = "Le texte mis en forme n'a pas pu s'ouvrir : la fiche s'écrit ici en Markdown. Rien n'est perdu.";
 
+    /// <summary>L'éditeur visuel, figé, n'a pas donné ses dernières frappes : on y reste.</summary>
+    public const string VisualSilent = "L'éditeur ne répond pas encore : vous restez dans le texte mis en forme, pour ne pas perdre vos derniers mots. Réessayez dans un instant.";
+
+    /// <summary>L'éditeur visuel s'est arrêté en cours de route, tout son texte reçu.</summary>
+    public const string VisualStopped = "Le texte mis en forme s'est arrêté : la fiche s'écrit ici en Markdown. Rien n'est perdu.";
+
+    /// <summary>L'éditeur visuel s'est arrêté avant d'avoir donné ses dernières frappes.</summary>
+    public const string VisualStoppedEarly = "Le texte mis en forme s'est arrêté : la fiche s'écrit ici en Markdown. Les tout derniers mots peuvent manquer : relisez la fin de ce que vous écriviez.";
+
     /// <summary>Le moteur d'affichage de Windows manque sur cet ordinateur : l'éditeur visuel ne peut pas démarrer.</summary>
     public const string VisualEngineMissing = "Le moteur d'affichage de Windows (WebView2) est introuvable sur cet ordinateur : la fiche s'écrit ici en Markdown. Rien n'est perdu.";
 

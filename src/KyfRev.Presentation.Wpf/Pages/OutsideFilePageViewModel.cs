@@ -37,6 +37,12 @@ public sealed record OutsideFileServices(OutsideFileUseCases Files, EditorEnviro
     /// <summary>Ouvre un autre fichier d'ailleurs : un lien vers un <c>.md</c> de son dossier.</summary>
     public Action<string>? OpenOther { get; init; }
 
+    /// <summary>
+    /// Quitte la page affichée, celle du fichier, comme pour changer de vue (<see cref="LeavingFlow.DepartAsync"/>) : ce qui s'écrit
+    /// s'enregistre, ou le message le dit. Vrai si l'on continue ; rien : la page finit seule.
+    /// </summary>
+    public Func<Task<bool>>? Leave { get; init; }
+
     /// <summary>Dit ce qui vient d'être fait, au bas de la fenêtre.</summary>
     public Action<string>? Tell { get; init; }
 
@@ -62,6 +68,9 @@ public sealed partial class OutsideFilePageViewModel : ObservableObject, ILeavin
 
     private readonly OutsideFileServices _services;
     private Task? _loading;
+
+    /// <summary>La page est quittée pour l'ajout au coffre, son texte enregistré ou laissé : ouvrir la fiche ne le redemande pas.</summary>
+    private bool _left;
 
     /// <summary>Le fichier <paramref name="path"/>.</summary>
     public OutsideFilePageViewModel(string path, OutsideFileServices services)
@@ -257,10 +266,10 @@ public sealed partial class OutsideFilePageViewModel : ObservableObject, ILeavin
     private Task ToggleWritingAsync() => IsWriting ? StopWritingAsync() : StartWritingAsync();
 
     /// <inheritdoc/>
-    public async Task<bool> LeaveAsync() => Editor is not { } editor || await editor.FinishAsync().ConfigureAwait(true);
+    public async Task<bool> LeaveAsync() => _left || Editor is not { } editor || await editor.FinishAsync().ConfigureAwait(true);
 
     /// <inheritdoc/>
-    public IReadOnlyList<Unsaved> Unsaved => Editor?.Remaining(UnsavedKind.OutsideFile, Title) is { } text ? [text] : [];
+    public IReadOnlyList<Unsaved> Unsaved => !_left && Editor?.Remaining(UnsavedKind.OutsideFile, Title) is { } text ? [text] : [];
 
     /// <inheritdoc/>
     public void ReturnTo(Unsaved item) => Editor?.FocusText();
@@ -391,12 +400,20 @@ public sealed partial class OutsideFilePageViewModel : ObservableObject, ILeavin
     [RelayCommand]
     private void CancelAdd() => IsAdding = false;
 
-    /// <summary>Ajoute le fichier au coffre, puis l'ouvre comme les autres ; déplacé, c'est l'original qui y entre.</summary>
+    /// <summary>
+    /// Ajoute le fichier au coffre, puis l'ouvre comme les autres ; déplacé, c'est l'original qui y entre. Ce qui s'écrit s'enregistre
+    /// d'abord ; si c'est impossible, le message le dit, et « Revenir » referme la fenêtre sans rien ajouter.
+    /// </summary>
     [RelayCommand]
     private async Task ConfirmAddAsync()
     {
-        if (_services.Add is not { } add || !await LeaveAsync().ConfigureAwait(true))
+        if (_services.Add is not { } add)
         {
+            return;
+        }
+        if (!await (_services.Leave?.Invoke() ?? LeaveAsync()).ConfigureAwait(true))
+        {
+            IsAdding = false;
             return;
         }
         var (folder, images, note, moves) = (AddFolder?.Path, AddsImages && HasImages, !AddsAsSheet, Moves && CanMove);
@@ -408,7 +425,9 @@ public sealed partial class OutsideFilePageViewModel : ObservableObject, ILeavin
             return;
         }
         var notice = moves ? OutsideText.AddedAndMoved(Title, FolderShown) : OutsideText.Added(Title);
+        _left = true;
         _services.OpenSheet?.Invoke(added.Value.SheetId);
+        _left = false;
         _services.Tell?.Invoke(notice);
     }
 
