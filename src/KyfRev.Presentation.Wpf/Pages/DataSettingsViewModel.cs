@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using KyfRev.Application;
@@ -281,6 +282,10 @@ public sealed partial class DataSettingsViewModel : ObservableObject, INavigatio
         ConfirmMessage = string.Empty;
     }
 
+    /// <summary>Le nom d'un coffre : celui de son dossier.</summary>
+    private static string NameOf(string folder) =>
+        Path.GetFileName(Path.TrimEndingDirectorySeparator(folder)) is { Length: > 0 } name ? name : folder;
+
     /// <summary>« 2,4 Mo » pour une taille en octets.</summary>
     internal static string SizeOf(long bytes) => bytes switch
     {
@@ -461,23 +466,29 @@ public sealed partial class DataSettingsViewModel : ObservableObject, INavigatio
 
     /// <summary>« Ouvrir ce coffre » : la sauvegarde qui vient d'être restaurée.</summary>
     [RelayCommand]
-    private Task OpenRestoredVaultAsync() => RestoredVault is { } folder ? ChangeVaultAsync(() => _vaults.Open(folder)) : Task.CompletedTask;
+    private Task OpenRestoredVaultAsync() => RestoredVault is { } folder ? ChangeVaultAsync(() => _vaults.Open(folder), folder) : Task.CompletedTask;
 
     /// <summary>« Ouvrir un autre coffre… ».</summary>
     [RelayCommand]
     private Task OpenVaultAsync() =>
-        _picker.Pick(SettingsHubText.PickVault) is { } folder ? ChangeVaultAsync(() => _vaults.Open(folder)) : Task.CompletedTask;
+        _picker.Pick(SettingsHubText.PickVault) is { } folder ? ChangeVaultAsync(() => _vaults.Open(folder), folder) : Task.CompletedTask;
 
     /// <summary>« Créer un nouveau coffre… ».</summary>
     [RelayCommand]
     private Task CreateVaultAsync() =>
-        _picker.Pick(SettingsHubText.PickNewVault) is { } folder ? ChangeVaultAsync(() => _vaults.Create(folder)) : Task.CompletedTask;
+        _picker.Pick(SettingsHubText.PickNewVault) is { } folder ? ChangeVaultAsync(() => _vaults.Create(folder), folder) : Task.CompletedTask;
 
     /// <summary>
     /// Ce qui montre le déverrouillage d'un coffre chiffré choisi ici, l'actuel restant ouvert derrière ; rien : un coffre
     /// chiffré ne s'ouvre pas d'ici.
     /// </summary>
     public Action<AppState>? VaultLocked { get; init; }
+
+    /// <summary>
+    /// Fait finir toutes les vues avant de changer de coffre, dont le nom est donné : elles l'oublieraient avec leur texte. Vrai si
+    /// tout est enregistré, ou laissé comme on l'a choisi ; faux si l'on garde le coffre actuel. Rien : on change tout de suite.
+    /// </summary>
+    public Func<string, Task<bool>>? LeaveVault { get; init; }
 
     /// <summary>La question quand un autre poste a le coffre choisi ouvert ; sans elle, un tel coffre est refusé.</summary>
     public Func<AppState, Func<AppState>, Task<AppState?>>? Settle { get; init; }
@@ -486,19 +497,24 @@ public sealed partial class DataSettingsViewModel : ObservableObject, INavigatio
     /// Ouvre le coffre d'exemple, créé au besoin dans son propre dossier par <paramref name="sample"/> (jamais dans le coffre
     /// ouvert, qui reste tel quel et se rouvre par « Ouvrir un autre coffre… ») ; rend ce qui l'a empêché, ou rien.
     /// </summary>
-    public async Task<string?> OpenSampleAsync(Func<Outcome<AppState>> sample)
+    /// <param name="sample">Ce qui le crée au besoin, et l'ouvre.</param>
+    /// <param name="folder">Son dossier, qui le nomme.</param>
+    public async Task<string?> OpenSampleAsync(Func<Outcome<AppState>> sample, string folder)
     {
         ArgumentNullException.ThrowIfNull(sample);
         await ChangeVaultAsync(() =>
         {
             var created = sample();
             return created.Succeeded ? created.Value : _vaults.State() with { OpenError = created.Error ?? string.Empty };
-        }).ConfigureAwait(true);
+        }, folder).ConfigureAwait(true);
         return Error ?? Message;
     }
 
-    /// <summary>Ouvrir un coffre peut prendre du temps (la journée à préparer, sa sauvegarde) ; un refus laisse l'actuel ouvert.</summary>
-    private async Task ChangeVaultAsync(Func<AppState> opening)
+    /// <summary>
+    /// Ouvrir un coffre peut prendre du temps (la journée à préparer, sa sauvegarde) ; un refus laisse l'actuel ouvert. Un texte en
+    /// attente dans une vue s'enregistre d'abord, ou le message le dit : « Revenir » garde le coffre actuel.
+    /// </summary>
+    private async Task ChangeVaultAsync(Func<AppState> opening, string folder)
     {
         var before = _vaults.State().Vault;
         var generation = _generation;
@@ -507,6 +523,10 @@ public sealed partial class DataSettingsViewModel : ObservableObject, INavigatio
         Message = null;
         try
         {
+            if (folder != before && LeaveVault is { } leave && !await leave(NameOf(folder)).ConfigureAwait(true))
+            {
+                return;
+            }
             var opened = await Task.Run(opening).ConfigureAwait(true);
             var settled = opened.Occupied is null ? opened
                 : Settle is { } settle ? await settle(opened, opening).ConfigureAwait(true)

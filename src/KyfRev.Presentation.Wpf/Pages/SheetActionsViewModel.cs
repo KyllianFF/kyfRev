@@ -46,6 +46,12 @@ public sealed partial class SheetActionsViewModel : ObservableObject, ISheetMenu
     /// <summary>Une fiche a quitté le coffre (mise à la corbeille) : si elle est ouverte, on la quitte.</summary>
     public Action<string>? SheetGone { get; set; }
 
+    /// <summary>
+    /// Une fiche va partir à la corbeille : si elle est ouverte, on la quitte d'abord, comme par « Retour », et son texte
+    /// s'enregistre (V1). Faux si l'on y est resté (« Revenir ») : elle ne part pas. Rien : elle part tout de suite.
+    /// </summary>
+    public Func<string, Task<bool>>? LeaveSheet { get; set; }
+
     /// <summary>Partager une fiche, ou l'enregistrer comme modèle ; rien sans cas d'usage.</summary>
     public SheetSharingViewModel? Sharing { get; }
 
@@ -269,6 +275,11 @@ public sealed partial class SheetActionsViewModel : ObservableObject, ISheetMenu
             return;
         }
         var (action, destination, erases) = (_action, ActionDestination?.Value ?? string.Empty, ErasesForGood);
+        if (action == SheetAction.Trash && LeaveSheet is { } leave && !await leave(sheet.Id).ConfigureAwait(true))
+        {
+            ActionError = null;
+            return;
+        }
         var refusal = await Task.Run(() => action switch
         {
             SheetAction.Rename => _sheets.ChangeTitle(sheet.Id, input).Error,

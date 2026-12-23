@@ -248,8 +248,28 @@ main. Paramètres › Coffre et chiffrement permet d'en ouvrir ou d'en créer un
 
 Dans une fiche, « Écrire » ouvre le texte mis en forme ; le code Markdown s'affiche à côté si vous le demandez. L'enregistrement est
 automatique, et l'historique garde les versions précédentes. Quand vous fermez kyfRev, il enregistre d'abord ce que vous
-venez d'écrire ; s'il n'y arrive pas, il reste ouvert et dit pourquoi (voir « Protéger »). Le ruban insère images, tableaux, formules, dessins et schémas ;
+venez d'écrire ; s'il n'y arrive pas, il garde votre texte à part et vous le rend à la prochaine ouverture, ou reste ouvert
+et dit pourquoi (voir « Protéger »). Le ruban insère images, tableaux, formules, dessins et schémas ;
 Ctrl+Tab et Ctrl+Maj+Tab passent d'un de ses onglets à l'autre sans quitter le texte.
+- **Quitter la fiche sans rien perdre** : changer de vue (le menu, les onglets, Ctrl+1 à 9, la recherche, un lien,
+  « Retour », « Suivant » en séance) enregistre d'abord la fiche. S'il n'y a rien à enregistrer, la vue change aussitôt.
+  Si cela prend plus d'une demi-seconde, la pastille « Enregistrement avant de quitter la fiche… » paraît et la saisie
+  s'arrête ; une fiche tenue par un autre programme est réessayée cinq secondes. Ensuite, une fenêtre dit pourquoi et
+  nomme la vue qui s'ouvrira : « Revenir à la fiche » (Entrée ou Échap) vous y laisse, le texte intact ; « Continuer sans
+  enregistrer » ouvre la vue demandée : votre texte va dans l'historique de la fiche si le coffre peut l'y mettre, et la
+  fiche garde le dernier enregistrement réussi. Tant que la fenêtre est
+  ouverte, kyfRev réessaie toutes les deux secondes, et la vue s'ouvre seule dès que c'est enregistré. Une autre demande
+  pendant l'attente change la vue qui s'ouvrira. Un fichier ouvert d'ailleurs suit la même règle. Les définitions, les
+  schémas et les citations se quittent sans attendre : leur brouillon reste là au retour.
+- **Un texte resté en attente** : si kyfRev s'est fermé avant d'avoir pu enregistrer une fiche, son texte revient à
+  l'ouverture du coffre. La fiche n'a pas changé : il y est enregistré, et un avis le dit. Elle a changé depuis :
+  Aujourd'hui l'affiche, et « Ouvrir la fiche » vous mène au choix habituel, avec la date de votre texte : « Comparer »,
+  « Garder ma version » ou « Recharger la version du disque ». La version que vous ne gardez pas va dans l'historique. Tant
+  que vous n'avez pas choisi, le texte attend. Une fiche encore tenue par un autre programme, ou présente en double, reste aussi signalée dans
+  Aujourd'hui ; la passer en Écrire, une fois libre, l'enregistre.
+- **Si le texte mis en forme ne répond pas** : « Afficher le Markdown » vous laisse dans le texte mis en forme, et un
+  message le dit ; réessayez un peu après. S'il s'arrête, la fiche continue en Markdown, et le message dit si vos derniers
+  mots peuvent manquer.
 - Passer de Lire ou Réviser à Écrire, et revenir, garde l'endroit de la fiche : le paragraphe qui était en haut de l'écran
   y reste. Entre Lire et Réviser, le texte ne bouge pas, même quand la barre du texte à trous paraît au-dessus. Le passage
   se fait en fondu enchaîné ; animations réduites ou coupées (Paramètres › Apparence), il est net, au même endroit.
@@ -282,7 +302,8 @@ que la feuille tienne dans la fenêtre. Avec une feuille, l'onglet Insertion pro
 page suivante) et « Page blanche » (une page entière reste vide) ; un clic droit sur leur marque propose de la supprimer ; un tableau coupé répète son en-tête en haut de chaque
 page, et une citation coupée dit « suite ».
 
-Ctrl+P ouvre « Imprimer » : l'imprimante, le nombre de copies, les feuilles (toutes, ou certaines par leurs numéros :
+Ctrl+P enregistre la fiche, puis ouvre « Imprimer » (si l'enregistrement échoue, il ne s'ouvre pas, et le message
+au-dessus du texte dit pourquoi) : l'imprimante, le nombre de copies, les feuilles (toutes, ou certaines par leurs numéros :
 « 1-2, 4 »), le recto verso (bord long ou bord court), le format du papier (A4, A5 ou A6, par défaut celui de la fiche),
 l'orientation, les marges (par défaut celles de la fiche) et les numéros de page en bas, au format 1/4. L'aperçu montre
 chaque feuille telle qu'elle sortira, et se refait quand vous changez de papier. Une fiche restée en feuille sans fin
@@ -352,14 +373,16 @@ Ce qui sort est en clair, même depuis un coffre chiffré, sauf le coffre comple
 
 - **La corbeille** garde ce que vous supprimez. Seule une suppression définitive, confirmée, l'efface.
 - **Fermer sans rien perdre** : à la croix, avec Alt+F4 ou par « Quitter » de l'icône de la barre d'état, kyfRev enregistre
-  d'abord ce qui s'écrit (une fiche, un fichier ouvert d'ailleurs, un schéma, une définition, un commentaire). Si cela
+  d'abord ce qui s'écrit (une fiche, un fichier ouvert d'ailleurs, un schéma, une définition, une citation, un commentaire). Si cela
   prend plus d'une demi-seconde, la pastille « Enregistrement avant de fermer… » paraît et la saisie s'arrête. Une fiche
-  tenue par un autre programme, comme la synchronisation ou l'antivirus, est réessayée cinq secondes. Si le texte ne peut
-  toujours pas être enregistré, une fenêtre dit pourquoi : « Revenir » (Entrée ou Échap) garde kyfRev ouvert et vous
+  tenue par un autre programme, comme la synchronisation ou l'antivirus, est réessayée cinq secondes. Ensuite, kyfRev se
+  ferme : le texte de la fiche est gardé à part, dans le coffre (chiffré s'il l'est), et revient à la prochaine ouverture.
+  Il en va de même, sans attendre, si la fiche a été modifiée hors de kyfRev. Si le texte ne peut être ni enregistré ni
+  gardé à part (disque plein, coffre introuvable, fiche disparue), ou si ce n'est pas celui d'une fiche, une fenêtre dit pourquoi : « Revenir » (Entrée ou Échap) garde kyfRev ouvert et vous
   ramène au texte ; « Fermer sans enregistrer » laisse ce texte et passe au suivant, s'il en reste, puis ferme. Tant que la
   fenêtre est ouverte, kyfRev réessaie toutes
   les deux secondes quand la cause peut passer d'elle-même (fiche tenue, disque plein, disque du coffre débranché) et se
-  ferme dès que c'est enregistré. Si la fiche a été modifiée hors de kyfRev, « Choisir la version » vous y ramène, et
+  ferme dès que c'est enregistré. Si une fiche modifiée hors de kyfRev n'a pas pu être gardée à part, « Choisir la version » vous y ramène, et
   « Fermer » met votre version dans son historique avant de fermer. Ce que la page affichée n'a pas pu enregistrer vient
   toujours en premier, ce qui demande un choix avant ce qui attend, et « Revenir » y reste ; plusieurs textes en attente
   passent ensuite un par un. Si la fenêtre est venue au bout de cinq secondes, pendant un enregistrement qui durait encore,
@@ -373,9 +396,12 @@ Ce qui sort est en clair, même depuis un coffre chiffré, sauf le coffre comple
   pastille : verrouillé, il se ferme ; resté ouvert, la fermeture reprend. Si le verrouillage attend une longue opération sur
   le coffre, la fenêtre « Votre texte n'est pas encore enregistré » paraît au bout de cinq secondes, sans nommer aucun texte :
   « Revenir » garde kyfRev ouvert et le verrouillage continue, « Fermer sans enregistrer » ferme kyfRev.
+- **Changer de coffre sans rien perdre** : « Ouvrir un autre coffre… » et « Créer un nouveau coffre… » (Paramètres ›
+  Coffre et chiffrement) suivent la même règle, pour toutes les vues. « Revenir » garde le coffre actuel ; « Continuer sans
+  enregistrer » ouvre l'autre.
 - **Arrêter Windows sans rien perdre** : à l'arrêt, au redémarrage ou à la déconnexion, kyfRev enregistre d'abord ce qui
   s'écrit, trois secondes au plus ; une fiche tenue par un autre programme est réessayée pendant ce temps. Si tout est
-  enregistré, Windows continue. Sinon, kyfRev retient Windows : son écran liste kyfRev avec la raison « Un texte n'est pas
+  enregistré, ou gardé à part, Windows continue. Sinon, kyfRev retient Windows : son écran liste kyfRev avec la raison « Un texte n'est pas
   enregistré. », sans titre de fiche, et la fenêtre de kyfRev revient, même cachée dans la barre d'état, avec le message
   habituel. Si le texte s'enregistre pendant ce temps (fiche libérée, place retrouvée), ou si vous choisissez « Fermer sans
   enregistrer », kyfRev se ferme ; il ne relance pas un arrêt que vous avez annulé sur l'écran de Windows. « Revenir »
@@ -402,8 +428,11 @@ Ce qui sort est en clair, même depuis un coffre chiffré, sauf le coffre comple
   rien changer au fichier.
 - **Chiffrer** : Paramètres › Coffre et chiffrement › « Chiffrer ce coffre… » crée une copie chiffrée dans un nouveau dossier. **Notez la clé de
   récupération** : sans elle et sans le mot de passe, le coffre est perdu. Le coffre en clair reste en place tant que vous ne le
-  retirez pas. Ctrl+Maj+L verrouille à tout moment. Si ce que vous écrivez n'a pas pu être enregistré (un conflit, un disque
-  plein), le coffre ne se verrouille pas, même de lui-même : un avis le dit, et il se verrouille une fois le texte enregistré.
+  retirez pas. Ctrl+Maj+L verrouille à tout moment. Si une fiche est tenue par un autre programme, kyfRev
+  réessaie cinq secondes, sous la pastille « Enregistrement avant de verrouiller… ». Ensuite, un avis dit que le coffre
+  n'est pas encore verrouillé : kyfRev réessaie toutes les deux secondes et le verrouille dès que c'est enregistré, sauf si
+  vous tapez ou cliquez dans kyfRev entre-temps. Pour un conflit ou un disque plein, le coffre reste ouvert et un avis le
+  dit ; réglez-le, puis verrouillez. Une définition ou une citation inachevée est abandonnée.
   Ce que le chiffrement protège, et ce qu'il ne protège pas, est écrit dans [le modèle de menace](chiffrement.md#le-modèle-de-menace).
 - **Windows Hello** : si Windows Hello est configuré sur l'ordinateur, la case « Ouvrir avec Windows Hello sur cet
   ordinateur » de l'écran de déverrouillage retient la clé du coffre, scellée par Windows Hello. Le coffre ne s'ouvre

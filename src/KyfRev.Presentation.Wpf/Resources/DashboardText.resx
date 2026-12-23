@@ -195,6 +195,27 @@
   <data name="ForecastDayMany" xml:space="preserve">
     <value>{0} : {1} éléments</value>
   </data>
+  <data name="KeptChanged" xml:space="preserve">
+    <value>« {0} » a un texte en attente, et la fiche a changé depuis.</value>
+  </data>
+  <data name="KeptWaiting" xml:space="preserve">
+    <value>« {0} » a un texte en attente.</value>
+  </data>
+  <data name="KeptAndOne" xml:space="preserve">
+    <value>« {0} » et une autre fiche ont un texte en attente.</value>
+  </data>
+  <data name="KeptAndOthers" xml:space="preserve">
+    <value>« {0} » et {1} autres fiches ont un texte en attente.</value>
+  </data>
+  <data name="KeptSaved" xml:space="preserve">
+    <value>Le texte de « {0} », resté en attente à la fermeture, est maintenant enregistré.</value>
+  </data>
+  <data name="KeptSavedAndOne" xml:space="preserve">
+    <value>Le texte de « {0} » et d'une autre fiche, resté en attente à la fermeture, est maintenant enregistré.</value>
+  </data>
+  <data name="KeptSavedAndOthers" xml:space="preserve">
+    <value>Le texte de « {0} » et de {1} autres fiches, resté en attente à la fermeture, est maintenant enregistré.</value>
+  </data>
   <data name="Warnings" xml:space="preserve">
     <value>{0} points d'attention</value>
   </data>

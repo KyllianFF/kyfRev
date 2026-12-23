@@ -106,6 +106,17 @@ public sealed partial class ShellWindow : Window
         // Le guide prend la place que la fenêtre lui laisse : ni plus large, ni plus haut qu'elle.
         Root.SizeChanged += (_, e) => (GuidePane.Width, GuidePane.Height) = GuideSize(e.NewSize);
         PreviewMouseDown += OnClickAnywhere;
+        // Un clic : l'utilisateur est là. Le clavier qui entre dans un éditeur web, dont les frappes ne passent pas par ici, se dit à part.
+        PreviewMouseDown += (_, _) => shell.Touch(byKey: false);
+        MenuPeekCard.PreviewMouseDown += (_, _) => shell.Touch(byKey: false);
+        AddHandler(GotFocusEvent, new RoutedEventHandler((_, e) =>
+        {
+            if (e.OriginalSource is HwndHost)
+            {
+                shell.EnterWeb();
+            }
+        }), handledEventsToo: true);
+        shell.WebHoldsKeyboard = () => IsActive && FocusManager.GetFocusedElement(this) is HwndHost;
         Deactivated += (_, _) => _shell.ClosePalette();
         Loaded += (_, _) => ShowIcon();
         DpiChanged += (_, _) => ShowIcon();
@@ -120,7 +131,7 @@ public sealed partial class ShellWindow : Window
         WarmUp = new Schemas.SchemaWarmUp(WarmHost, () => shell.AllNavigation
             .Select(entry => entry.Page).OfType<Pages.SchemasPageViewModel>().FirstOrDefault());
         shell.WorkspaceOpening += (_, _) => WarmUp.Schedule();
-        if (shell.Closing is { } closing)
+        if (shell.Leaving is { } closing)
         {
             Follow(closing);
         }
@@ -204,7 +215,7 @@ public sealed partial class ShellWindow : Window
     /// depuis sa propre fermeture) ; elle dit si un éditeur web se montre encore, et cache sa page s'il le faut ; revenu, la
     /// croix reprend son réglage.
     /// </summary>
-    private void Follow(ClosingFlow closing)
+    private void Follow(LeavingFlow closing)
     {
         closing.CloseWindow = () => Dispatcher.BeginInvoke(DispatcherPriority.Normal, Close);
         closing.ShowsNativeWindow = () => HostsNativeWindow(Page);
@@ -230,14 +241,14 @@ public sealed partial class ShellWindow : Window
         };
         closing.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(ClosingFlow.IsPageHidden))
+            if (e.PropertyName == nameof(LeavingFlow.IsPageHidden))
             {
                 Page.Visibility = closing.IsPageHidden ? Visibility.Hidden : Visibility.Visible;
             }
         };
         _shell.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(ShellViewModel.IsClosing) && _shell.IsClosing)
+            if (e.PropertyName == nameof(ShellViewModel.IsLeaving) && _shell.IsLeaving)
             {
                 // Le menu montré au survol se referme : on n'y change plus de vue.
                 ClosePeek();
@@ -245,7 +256,7 @@ public sealed partial class ShellWindow : Window
                 // message déjà ouvert le garde.
                 Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
                 {
-                    if (_shell.IsClosing && !ClosingDialog.IsKeyboardFocusWithin)
+                    if (_shell.IsLeaving && !ClosingDialog.IsKeyboardFocusWithin)
                     {
                         ClosingVeil.Focus();
                     }
@@ -255,18 +266,26 @@ public sealed partial class ShellWindow : Window
     }
 
     /// <summary>La fermeture attend sans message ouvert : rien de ce qu'on tape n'arrive à la page ni aux raccourcis.</summary>
-    private bool SwallowsKeys => _shell is { IsClosing: true, Closing.IsDialogOpen: false };
+    private bool SwallowsKeys => _shell is { IsLeaving: true, Leaving.IsDialogOpen: false };
+
+    /// <summary>Agrandir, réduire ou remettre la taille de l'interface : ces raccourcis répondent même pendant une attente.</summary>
+    internal static bool IsZoomKey(Key key, ModifierKeys modifiers) =>
+        modifiers == ModifierKeys.Control && key is Key.OemPlus or Key.Add or Key.OemMinus or Key.Subtract or Key.D0 or Key.NumPad0;
 
     /// <inheritdoc/>
-    /// <remarks>Pendant l'attente de la fermeture, les touches s'arrêtent ici, Échap et Alt+F4 compris.</remarks>
+    /// <remarks>
+    /// Pendant l'attente de la fermeture, les touches s'arrêtent ici, Échap et Alt+F4 compris ; pas celles du zoom. Sinon, une
+    /// frappe dit que l'utilisateur est là : un verrouillage qui restait à faire s'annule.
+    /// </remarks>
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
         ArgumentNullException.ThrowIfNull(e);
         if (SwallowsKeys)
         {
-            e.Handled = true;
+            e.Handled = !IsZoomKey(e.Key, e.KeyboardDevice.Modifiers);
             return;
         }
+        _shell.Touch(byKey: true);
         base.OnPreviewKeyDown(e);
     }
 
@@ -333,13 +352,13 @@ public sealed partial class ShellWindow : Window
             {
                 return CloseOutcome.Closed;
             }
-            if (_shell.Closing is { IsBusy: true } closing)
+            if (_shell.Leaving is { IsBusy: true } closing)
             {
                 return await closing.Ended.ConfigureAwait(true) ? CloseOutcome.Closed
                     : closing.EndedByLock ? CloseOutcome.Locked
                     : CloseOutcome.Kept;
             }
-            return _shell.Closing?.MayClose == true ? CloseOutcome.Closed : CloseOutcome.Converting;
+            return _shell.Leaving?.MayClose == true ? CloseOutcome.Closed : CloseOutcome.Converting;
         }
         finally
         {
@@ -413,7 +432,7 @@ public sealed partial class ShellWindow : Window
             HoldFor(conversion, critical);
             return false;
         }
-        if (_shell.Closing is not { } closing || closing.BeginSessionEnd())
+        if (_shell.Leaving is not { } closing || closing.BeginSessionEnd())
         {
             AcceptSessionEnd();
             return true;
@@ -546,7 +565,7 @@ public sealed partial class ShellWindow : Window
     private void AcceptSessionEnd()
     {
         Session.Accept();
-        _shell.Closing?.SessionGoesOn();
+        _shell.Leaving?.SessionGoesOn();
     }
 
     /// <summary>
@@ -559,7 +578,7 @@ public sealed partial class ShellWindow : Window
     /// </summary>
     internal void EndSession(bool ending)
     {
-        var closing = _shell.Closing;
+        var closing = _shell.Leaving;
         if (!ending)
         {
             SessionNote?.Invoke(_blocking ? "fin du tour, le refus continue" : "fin du tour, la session continue");
@@ -615,7 +634,7 @@ public sealed partial class ShellWindow : Window
     /// session, qui passerait outre, la retient avant : <see cref="HoldFor"/>) ; une fermeture déjà en cours ne se redemande pas
     /// (un second clic sur la croix ne fait rien) ; une fermeture acceptée, ou celle de l'application commencée par la fin de la
     /// session, ferme ; la croix, réglage choisi, cache kyfRev dans la barre d'état ; sinon chaque vue finit ce qu'elle a en
-    /// cours, et la fenêtre ne se ferme tout de suite que si tout est enregistré (<see cref="ClosingFlow"/>). Un refus de Windows
+    /// cours, et la fenêtre ne se ferme tout de suite que si tout est enregistré (<see cref="LeavingFlow"/>). Un refus de Windows
     /// d'avant ne compte plus pour cette nouvelle fermeture.
     /// </remarks>
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
@@ -624,9 +643,9 @@ public sealed partial class ShellWindow : Window
         // Coupée, une conversion laisse un dossier temporaire, le coffre en clair s'il s'agit d'un déchiffrement : la page
         // demande de laisser kyfRev ouvert jusqu'au bout.
         e.Cancel = e.Cancel || _shell.Conversion is { IsConverting: true };
-        if (!e.Cancel && !Session.AppClosing && _shell.Closing?.MayClose != true)
+        if (!e.Cancel && !Session.AppClosing && _shell.Leaving?.MayClose != true)
         {
-            if (_shell.Closing is { IsBusy: true })
+            if (_shell.Leaving is { IsBusy: true, IsDeparting: false })
             {
                 e.Cancel = true;
             }
@@ -637,7 +656,7 @@ public sealed partial class ShellWindow : Window
                 Hide();
                 HiddenToTray?.Invoke(this, EventArgs.Empty);
             }
-            else if (_shell.Closing is { } closing)
+            else if (_shell.Leaving is { } closing)
             {
                 Session.Restart();
                 e.Cancel = !closing.Request();
@@ -1101,11 +1120,6 @@ public sealed partial class ShellWindow : Window
 
     private void ToggleMaximized()
     {
-        // kyfRev attend pour se fermer : seule la réduction de la fenêtre reste possible.
-        if (_shell.IsClosing)
-        {
-            return;
-        }
         if (WindowState == WindowState.Maximized)
         {
             SystemCommands.RestoreWindow(this);
@@ -1145,7 +1159,7 @@ public sealed partial class ShellWindow : Window
     /// <summary>Menu masqué, survoler son bouton le montre par-dessus la page.</summary>
     private void OnMenuButtonEnter(object sender, MouseEventArgs e)
     {
-        if (_shell.IsMenuFolded && _shell.CanToggleMenu && !_shell.IsWelcome && !_shell.IsClosing)
+        if (_shell.IsMenuFolded && _shell.CanToggleMenu && !_shell.IsWelcome && !_shell.IsLeaving)
         {
             _peekTimer?.Stop();
             OpenPeek();
@@ -1202,7 +1216,7 @@ public sealed partial class ShellWindow : Window
     /// </summary>
     private void OpenPeek()
     {
-        if (_shell.IsClosing)
+        if (_shell.IsLeaving)
         {
             return;
         }
@@ -1474,7 +1488,7 @@ public sealed partial class ShellWindow : Window
     private void OnUpdateClosed(object sender, DialogClosedEventArgs e) => _ = _shell.Updates?.AnswerAsync(e.Choice == DialogChoice.Primary);
 
     /// <summary>« Revenir » (le bouton plein, Entrée, Échap) ou « Fermer » (le bouton écarté) : la fermeture en décide.</summary>
-    private void OnClosingAnswered(object sender, DialogClosedEventArgs e) => _shell.Closing?.Answer(e.Choice);
+    private void OnClosingAnswered(object sender, DialogClosedEventArgs e) => _shell.Leaving?.Answer(e.Choice);
 
     private void OnOccupiedClosed(object sender, DialogClosedEventArgs e) => _shell.Computers?.Answer(e.Choice);
 

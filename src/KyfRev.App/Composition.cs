@@ -215,6 +215,8 @@ internal static class Composition
             {
                 // Les conflits réglés (rangée 37A) se défont depuis la corbeille.
                 Conflicts = provider.GetRequiredService<MaintenanceUseCases>(),
+                // Toutes les vues finissent d'abord : l'autre coffre ouvert, elles oublient tout de celui-ci.
+                LeaveVault = name => provider.GetRequiredService<ShellViewModel>().Leaving?.DepartAsync(name, everything: true) ?? Task.FromResult(true),
                 // Un coffre chiffré choisi d'ici attend sa clé : son écran la demande, l'actuel restant ouvert derrière.
                 Settle = (state, retry) => provider.GetRequiredService<ShellViewModel>().Computers?.SettleAsync(state, retry) ?? Task.FromResult<AppState?>(null),
                 VaultLocked = state => VaultStartup.ShowUnlock(
@@ -376,10 +378,11 @@ internal static class Composition
             // la date est simulée. Demandée pendant un verrouillage, elle attend sa fin. Son journal est pris ici : à la fin de la
             // session, les services peuvent déjà être rendus quand une erreur arrive.
             var closingLog = provider.GetRequiredService<ILoggerFactory>().CreateLogger("Fermeture");
-            shell.Closing = new ClosingFlow(shell, () => DraftViews(provider), TimeProvider.System, () => provider.GetRequiredService<KyfRevApplication>().Host.IsBusy)
+            shell.Leaving = new LeavingFlow(shell, () => DraftViews(provider), TimeProvider.System, () => provider.GetRequiredService<KyfRevApplication>().Host.IsBusy)
             {
                 Report = incident => DiagnosticLog.ClosingTrouble(closingLog, incident),
                 Locking = () => provider.GetRequiredService<VaultLocking>().Running,
+                LockRetry = () => provider.GetRequiredService<VaultLocking>().Retry,
             };
             // Un coffre ouvert sur plusieurs postes : la question avant de l'ouvrir, la lecture seule, l'avis d'un autre poste.
             var vaults = provider.GetRequiredService<VaultUseCases>();
@@ -412,6 +415,20 @@ internal static class Composition
                 {
                     opened.BackCommand.Execute(null);
                 }
+            };
+            // Avant la corbeille, la fiche ouverte se quitte comme par « Retour » : son texte s'enregistre, ou le message le dit (V1).
+            sheetActions.LeaveSheet = async id =>
+            {
+                if (shell.Current.Page is not SheetPageViewModel opened || opened.SheetId != id)
+                {
+                    return true;
+                }
+                opened.BackCommand.Execute(null);
+                if (shell.Leaving is { } leaving)
+                {
+                    await leaving.DepartedAsync().ConfigureAwait(true);
+                }
+                return !ReferenceEquals(shell.Current.Page, opened);
             };
             shell.SheetActions = sheetActions;
             // Les notions à ne pas confondre (rangée 33E) : la fenêtre qui déclare un groupe, et la séance qui les fait se suivre.
@@ -494,7 +511,20 @@ internal static class Composition
                 var machine = provider.GetRequiredService<MachineSettings>();
                 if (provider.GetRequiredService<VaultUseCases>().State().Vault is { } root)
                 {
-                    shell.Notice = VaultPageLayouts.Open(root, machine, provider.GetRequiredService<SettingsUseCases>(), provider.GetRequiredService<SheetUseCases>(), provider.GetRequiredService<EditingUseCases>(), provider.GetRequiredService<FirstUse>()) ?? shell.Notice;
+                    // Les textes gardés à part d'abord : la mise en page écrit elle aussi dans les fiches, et les ferait passer pour
+                    // changées depuis.
+                    var back = provider.GetRequiredService<EditingUseCases>().ReturnKept() is { Succeeded: true } returned ? KeptLines.NoticeOf(returned.Value) : null;
+                    var page = VaultPageLayouts.Open(root, machine, provider.GetRequiredService<SettingsUseCases>(), provider.GetRequiredService<SheetUseCases>(), provider.GetRequiredService<EditingUseCases>(), provider.GetRequiredService<FirstUse>());
+                    if (back is not null)
+                    {
+                        // La mise en page ne se dit qu'une fois par coffre et par poste : les deux dans le même avis, sinon la
+                        // seconde phrase effacerait la première.
+                        shell.TellOfVault(page is null ? back : $"{back} {page}");
+                    }
+                    else
+                    {
+                        shell.Notice = page ?? shell.Notice;
+                    }
                 }
                 else
                 {
@@ -546,6 +576,7 @@ internal static class Composition
             () => SearchingViews(provider))
         {
             Report = incident => DiagnosticLog.ViewTrouble(provider.GetRequiredService<ILoggerFactory>().CreateLogger("Verrouillage"), incident),
+            Idle = () => provider.GetRequiredService<IUserPresence>().Idle,
         });
         services.AddSingleton(provider =>
         {
@@ -596,6 +627,8 @@ internal static class Composition
                 ? count.Value
                 : null;
         dashboard.OpenResisting = () => Open(CorePages.Statistics);
+        var editing = provider.GetRequiredService<EditingUseCases>();
+        dashboard.KeptToChoose = () => editing.KeptToChoose() is { Succeeded: true } kept ? kept.Value : [];
         // La colonne de droite d'Aujourd'hui, repliée ou non (rangée 40A) : comme on l'a laissée sur ce poste.
         dashboard.IsSideFolded = machine.Current.TodaySideFolded;
         dashboard.SideFoldedChanged = folded => machine.Update(preferences => preferences with { TodaySideFolded = folded });
@@ -687,6 +720,7 @@ internal static class Composition
             view.Forget();
         }
         provider.GetRequiredService<SettingsPageViewModel>().Forget();
+        provider.GetRequiredService<ShellViewModel>().ForgetVaultNotice();
         provider.GetRequiredService<ShellViewModel>().ShowWorkspace();
     }
 
@@ -707,20 +741,21 @@ internal static class Composition
         provider.GetRequiredService<MermaidEngine>().Reset();
         provider.GetRequiredService<ActiveModules>().Load(null);
         provider.GetRequiredService<LockDelay>().Clear();
+        provider.GetRequiredService<ShellViewModel>().ForgetVaultNotice();
         provider.GetRequiredService<ShellViewModel>().Computers?.Show(provider.GetRequiredService<VaultUseCases>().State());
     }
 
     /// <summary>
     /// Les vues qui peuvent garder un brouillon à enregistrer avant le verrouillage, même quand elles ne sont pas affichées : les
-    /// définitions, et les schémas, dont l'îlot reste ouvert quand on quitte la vue.
+    /// définitions, les schémas, dont l'îlot reste ouvert quand on quitte la vue, et le formulaire des citations.
     /// </summary>
-    private static ILeaving[] DraftViews(IServiceProvider provider)
+    internal static ILeaving[] DraftViews(IServiceProvider provider)
     {
         var shell = provider.GetRequiredService<ShellViewModel>();
         return
         [
             provider.GetRequiredService<DefinitionsPageViewModel>(),
-            .. shell.AllNavigation.Select(entry => entry.Page).OfType<SchemasPageViewModel>(),
+            .. shell.AllNavigation.Select(entry => entry.Page).Where(page => page is SchemasPageViewModel or QuotesPageViewModel).Cast<ILeaving>(),
         ];
     }
 
@@ -829,7 +864,7 @@ internal static class Composition
 
     /// <summary>Le coffre d'exemple de <paramref name="offers"/>, ouvert par la section des données ; rien sans son dossier.</summary>
     internal static Func<Task<string?>>? SampleOpener(WelcomeOffers offers, Func<DataSettingsViewModel> data) =>
-        offers.SampleFolder is { } folder ? () => data().OpenSampleAsync(() => offers.CreateSample(folder)) : null;
+        offers.SampleFolder is { } folder ? () => data().OpenSampleAsync(() => offers.CreateSample(folder), folder) : null;
 
     /// <summary>Le dossier du coffre d'exemple : « ExempleCoffre », à côté du coffre prévu ; rien sans coffre prévu.</summary>
     internal static string? SampleFolderOf(string? planned) =>

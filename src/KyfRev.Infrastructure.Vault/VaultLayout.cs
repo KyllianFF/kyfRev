@@ -36,6 +36,9 @@ public static class VaultLayout
     /// <summary>Versions des fiches.</summary>
     public const string Versions = ".suivi/versions";
 
+    /// <summary>Textes de fiches gardés à part, faute d'avoir pu être enregistrés : un fichier par fiche, jusqu'à ce qu'il le soit.</summary>
+    public const string Kept = ".suivi/en-attente";
+
     /// <summary>Suivis et annotations des fiches à la corbeille.</summary>
     public const string TrashTracking = ".suivi/corbeille";
 

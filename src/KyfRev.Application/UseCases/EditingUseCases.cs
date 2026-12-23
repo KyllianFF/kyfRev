@@ -61,6 +61,74 @@ public sealed class EditingUseCases(VaultHost host, TimeProvider time)
         return host.Use(vault => vault.KeepAsVersion(id, body, now));
     }
 
+    /// <summary>
+    /// Garde à part, dans le coffre, un texte que la fiche n'a pas pu prendre : la fermeture n'a plus à le retenir, et il revient
+    /// au lancement suivant.
+    /// </summary>
+    /// <param name="id">Identifiant de la fiche.</param>
+    /// <param name="body">Le corps, tel qu'il irait dans la fiche.</param>
+    /// <param name="fingerprint">Empreinte du contenu dont il est parti.</param>
+    /// <param name="known">Le texte de la copie que l'écriture connaît déjà ; toute autre va dans les versions avant de céder la place.</param>
+    /// <param name="wanted">Redemandé une fois le coffre obtenu : faux, rien ne s'écrit, l'utilisateur s'est passé de ce texte entre-temps.</param>
+    /// <returns>Vrai si la copie est là, relue sur le disque, et que le lancement suivant saura la rendre. Déjà bonne, elle n'est pas récrite.</returns>
+    public Outcome<bool> KeepApart(string id, string body, string fingerprint, string? known = null, Func<bool>? wanted = null)
+    {
+        var now = Present.Of(time).Now;
+        return host.Use(vault =>
+        {
+            if (wanted?.Invoke() == false)
+            {
+                return false;
+            }
+            if (vault.HoldsKept(id, body, fingerprint))
+            {
+                return true;
+            }
+            vault.KeepApart(id, body, fingerprint, now, known);
+            return vault.HoldsKept(id, body, fingerprint);
+        });
+    }
+
+    /// <summary>
+    /// Efface le texte gardé à part de la fiche : elle porte maintenant ce qu'il faut. Une copie que l'on ne connaît pas, venue d'un
+    /// autre poste, reste.
+    /// </summary>
+    public Outcome<Done> ForgetKept(string id, string? known = null) => host.Use(vault => vault.ForgetKept(id, known));
+
+    /// <summary>
+    /// Écarte un texte de la fiche : il va dans ses versions, et ce qui en était gardé à part ne revient plus. Promis au coffre
+    /// (<see cref="VaultHost.UseSoonAsync"/>) : il se fait même si l'on part sans l'attendre.
+    /// </summary>
+    /// <param name="id">Identifiant de la fiche.</param>
+    /// <param name="body">Le texte dont l'utilisateur se passe.</param>
+    /// <param name="known">Le texte de la copie que l'écriture connaît.</param>
+    /// <param name="mustKeep">Faux : si les versions refusent ce texte, la copie s'efface quand même, puisqu'on part sans lui.</param>
+    public Task<Outcome<Done>> SetKeptAsideAsync(string id, string body, string? known, bool mustKeep)
+    {
+        var now = Present.Of(time).Now;
+        return host.UseSoonAsync(vault =>
+        {
+            try
+            {
+                vault.SetKeptAside(id, body, now, known);
+            }
+            catch (OperationException) when (!mustKeep)
+            {
+                vault.ForgetKept(id, known);
+            }
+        });
+    }
+
+    /// <summary>À l'ouverture du coffre : enregistre les textes gardés à part qui peuvent l'être, et rend les autres.</summary>
+    public Outcome<KeptReturn> ReturnKept()
+    {
+        var now = Present.Of(time).Now;
+        return host.Use(vault => vault.ReturnKept(now));
+    }
+
+    /// <summary>Les textes gardés à part qui attendent encore, du plus récent au plus ancien.</summary>
+    public Outcome<IReadOnlyList<KeptText>> KeptToChoose() => host.Use(vault => vault.KeptToChoose());
+
     /// <summary>Versions gardées de la fiche.</summary>
     [ZeroXCommand("versions")]
     public Outcome<IReadOnlyList<SheetVersion>> Versions(string id) => host.Use(vault => vault.Versions(id));

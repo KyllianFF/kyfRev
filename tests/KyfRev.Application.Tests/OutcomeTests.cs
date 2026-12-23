@@ -118,7 +118,7 @@ public sealed class OutcomeTests
     /// <summary>Seul : pendant que le lecteur est débranché, un autre essai prendrait sa lettre.</summary>
     [TestMethod]
     [DoNotParallelize]
-    public void A_vault_whose_disk_is_unplugged_says_so_and_takes_the_text_once_plugged_back()
+    public async Task A_vault_whose_disk_is_unplugged_says_so_and_takes_the_text_once_plugged_back()
     {
         using var folder = new TestFolder();
         Directory.CreateDirectory(folder.Root);
@@ -135,6 +135,10 @@ public sealed class OutcomeTests
             drive.Dispose();
             Assert.AreEqual(RefusalCause.Unreachable, test.App.Editing.Save(id, "Après.\n", read.Fingerprint, 1).Cause);
             Assert.AreEqual(RefusalCause.Unreachable, schemas.Save(schema.Id, schema.Text, schema.Fingerprint).Cause);
+            // Le texte gardé à part l'est dans le coffre : sans lui, rien ne se garde, et rien n'est tenu pour effacé.
+            Assert.AreEqual(RefusalCause.Unreachable, test.App.Editing.KeepApart(id, "Après.\n", read.Fingerprint).Cause);
+            Assert.AreEqual(RefusalCause.Unreachable, test.App.Editing.ForgetKept(id).Cause);
+            Assert.AreEqual(RefusalCause.Unreachable, (await test.App.Editing.SetKeptAsideAsync(id, "Après.\n", null, mustKeep: true).ConfigureAwait(false)).Cause);
 
             drive = FileLinks.Subst(folder.Root)!;
             Assert.IsInstanceOfType<SheetSaved>(test.App.Editing.Save(id, "Après.\n", read.Fingerprint, 1).Value);
@@ -272,6 +276,76 @@ public sealed class OutcomeTests
         ((WatchedVault)(object)vault).Failure = new Suspicion();
         Assert.IsFalse(host.Use<int>(opened => opened.SheetList().Count).Succeeded);
         Assert.IsFalse(host.IsBusy, "rendu aussi après un refus");
+    }
+
+    /// <summary>Écrits par mégarde dans le journal, ils n'y mettraient ni le texte ni le titre d'une fiche.</summary>
+    [TestMethod]
+    public void What_is_kept_apart_is_written_without_its_text_nor_its_title()
+    {
+        var kept = new KyfRev.Application.Model.KeptText("f_a", "Mitose", "Un secret.", "sha256:aa", DateTimeOffset.UnixEpoch, SheetChanged: true);
+
+        Assert.AreEqual("f_a", kept.ToString());
+        Assert.AreEqual("1, 1", new KyfRev.Application.Model.KeptReturn(["Mitose"], [kept]).ToString());
+    }
+
+    [TestMethod]
+    public async Task What_is_promised_to_a_busy_vault_is_done_before_what_was_already_waiting()
+    {
+        using var host = new VaultHost();
+        using var vault = System.Reflection.DispatchProxy.Create<KyfRev.Application.Ports.IVault, WatchedVault>();
+        host.Replace(vault);
+        var order = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        using var started = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var holding = Task.Run(() => host.Use(_ =>
+        {
+            started.Set();
+            release.Wait(TimeSpan.FromSeconds(10));
+            // Une opération qui en appelle une autre ne s'interrompt pas pour une promesse.
+            host.Use(_ => order.Enqueue("longue"));
+        }));
+        Assert.IsTrue(started.Wait(TimeSpan.FromSeconds(10)));
+        var waiting = Task.Run(() => host.Use(_ => order.Enqueue("attendait")));
+
+        var promised = host.UseSoonAsync(_ => order.Enqueue("promise"));
+
+        Assert.IsFalse(promised.IsCompleted, "l'appel, lui, est revenu");
+        release.Set();
+        Assert.IsTrue((await promised.ConfigureAwait(false)).Succeeded);
+        await Task.WhenAll(holding, waiting).ConfigureAwait(false);
+        Assert.AreEqual("longue, promise, attendait", string.Join(", ", order));
+    }
+
+    [TestMethod]
+    public async Task What_is_promised_to_a_vault_is_done_before_it_closes_and_refused_after()
+    {
+        using var host = new VaultHost();
+        using var vault = System.Reflection.DispatchProxy.Create<KyfRev.Application.Ports.IVault, WatchedVault>();
+        host.Replace(vault);
+        KyfRev.Application.Ports.IVault? received = null;
+        Task<Outcome<Done>> promised = null!;
+        host.Use(_ => promised = host.UseSoonAsync(opened => received = opened));
+        host.Dispose();
+        Assert.IsTrue((await promised.ConfigureAwait(false)).Succeeded);
+        Assert.AreSame(vault, received);
+
+        var late = await host.UseSoonAsync(_ => Assert.Fail("plus de coffre")).ConfigureAwait(false);
+
+        Assert.AreEqual((VaultHost.NoVaultOpen, true), (late.Error, late.IsRule));
+    }
+
+    [TestMethod]
+    public async Task A_promise_that_fails_tells_only_the_one_who_waits_for_it()
+    {
+        using var host = new VaultHost();
+        using var vault = System.Reflection.DispatchProxy.Create<KyfRev.Application.Ports.IVault, WatchedVault>();
+        host.Replace(vault);
+
+        var refused = await host.UseSoonAsync(_ => throw new Suspicion { Suspected = RefusalCause.Held }).ConfigureAwait(false);
+        Assert.AreEqual(RefusalCause.Held, refused.Cause);
+        var broken = host.UseSoonAsync(_ => throw new InvalidOperationException("inattendue"));
+        Assert.IsTrue(host.Use(_ => 1).Succeeded);
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => broken).ConfigureAwait(false);
     }
 
     [TestMethod]

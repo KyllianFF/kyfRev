@@ -102,9 +102,9 @@ public sealed class CompositionTests
         Assert.AreEqual(1, changed);
 
         // Refusé : la raison remonte, le coffre ouvert reste.
-        Assert.AreEqual("refusé", await data.OpenSampleAsync(() => KyfRev.Application.Outcome.Refused<AppState>("refusé")));
+        Assert.AreEqual("refusé", await data.OpenSampleAsync(() => KyfRev.Application.Outcome.Refused<AppState>("refusé"), "Exemple"));
         Assert.AreEqual(offers.SampleFolder, test.App.Vaults.State().Vault);
-        await Assert.ThrowsExactlyAsync<ArgumentNullException>(() => data.OpenSampleAsync(null!));
+        await Assert.ThrowsExactlyAsync<ArgumentNullException>(() => data.OpenSampleAsync(null!, "Exemple"));
     }
 
     [TestMethod]

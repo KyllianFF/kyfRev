@@ -22,18 +22,18 @@ public sealed class OutsideFileOpener
         _services = services with
         {
             OpenOther = Open,
+            Leave = shell.Leaving is null ? null : () => shell.Leaving.DepartAsync(),
             Tell = said => shell.Notice = said,
         };
     }
 
-    /// <summary>Ouvre le fichier <paramref name="path"/>, en lecture.</summary>
+    /// <summary>Ouvre le fichier <paramref name="path"/>, en lecture ; il ne se lit qu'une fois sa page affichée.</summary>
     public void Open(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         Action? back = null;
         // Sans coffre ouvert, il passe par-dessus l'accueil : la page offre d'y revenir.
         var page = new OutsideFilePageViewModel(path, _services) { Close = _shell.IsWelcome ? () => back?.Invoke() : null };
-        back = _shell.ShowOutside(new NavigationItem(CorePages.Outside, OutsideText.Page, Icons.Document, int.MaxValue, page));
-        page.LoadCommand.Execute(null);
+        back = _shell.ShowOutside(new NavigationItem(CorePages.Outside, OutsideText.Page, Icons.Document, int.MaxValue, page), () => page.LoadCommand.Execute(null));
     }
 }

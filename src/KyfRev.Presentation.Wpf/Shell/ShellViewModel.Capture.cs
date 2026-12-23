@@ -61,7 +61,7 @@ public sealed partial class ShellViewModel
     {
         // kyfRev attend pour se fermer, dès la demande (la saisie ne s'arrête qu'une demi-seconde après) : rien ne s'écrit
         // par-dessus ce qu'il essaie d'enregistrer.
-        if (Closing is { IsBusy: true } || IsClosing)
+        if (Leaving is { IsBusy: true } || IsLeaving)
         {
             return false;
         }

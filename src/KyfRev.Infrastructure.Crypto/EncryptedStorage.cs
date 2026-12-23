@@ -98,6 +98,9 @@ public sealed class EncryptedStorage : VaultStorage, IDisposable
         _vault.Save(relative, content);
     }
 
+    /// <summary>Son objet, et l'index, que toute écriture réécrit.</summary>
+    public override bool IsFree(string path) => TryInside(path) is { Length: > 0 } relative && _vault.ContainsFile(relative) && _vault.IsFree(relative);
+
     /// <inheritdoc/>
     public override void CreateDirectory(string path)
     {
