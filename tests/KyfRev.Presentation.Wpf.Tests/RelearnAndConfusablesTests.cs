@@ -183,6 +183,7 @@ public sealed class RelearnAndConfusablesTests
         // Une séance gardée sans rien à faire se termine aussitôt.
         var empty = new StudySession("C", new DateOnly(2026, 10, 3), [new SessionItem(ItemKind.Sheet, "f", "f")], 1, 1, 0, 0, TimeSpan.Zero, ActiveRecall: true);
         var done = new StudySessionViewModel(empty, vault.Sessions, vault.Time, (_, _) => new object(), () => { }, () => { });
+        done.Begin();
         Assert.IsTrue(done.IsFinished);
     }
 

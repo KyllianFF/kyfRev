@@ -848,18 +848,34 @@ public sealed partial class SheetEditorViewModel : ObservableObject
     internal async Task<bool> ReplaceExcerptAsync(string excerpt, string text) =>
         _surface is { } surface && await surface.ReplaceExcerptAsync(excerpt, text).ConfigureAwait(true);
 
-    /// <summary>Les champs d'écriture : le code, et le texte mis en forme, créé à la première demande.</summary>
+    /// <summary>
+    /// Les champs d'écriture : le code, et le texte mis en forme, créé à la première demande. Revenue sur la fiche après l'avoir
+    /// quittée (« Retour », après un lien ou la recherche), l'écriture reprend : les minuteries repartent, et le champ montre le
+    /// dernier texte de la fiche, même si son enregistrement au départ a échoué ; il s'enregistre alors comme une frappe.
+    /// </summary>
     internal void Attach(IEditorSurface source, Func<IEditorSurface?> visual)
     {
+        // Le texte laissé au départ : celui du champ du code, que la fiche d'après a occupé, ou celui du champ d'avant, qui le
+        // garde (le texte mis en forme, ou le code d'une autre vue de la même fiche).
+        var left = _left ?? (_surface is { } former && !ReferenceEquals(former, source) ? Full(former.Text) : _saved);
+        _released = false;
+        _left = null;
         Hook(_surface, false);
         _source = source;
         _visualProvider = visual;
         _visual = null;
         var surface = IsMarkdownShown ? source : VisualOrFallback();
         IsMarkdownShown = ReferenceEquals(surface, source);
-        surface.ReplaceAll(SheetPageLine.Without(_saved));
+        surface.ReplaceAll(SheetPageLine.Without(left));
         _surface = surface;
         Hook(surface, true);
+        // Pas encore sur le disque, ou dit « Modifié » par un enregistrement fini pendant que la fiche d'après occupait le champ :
+        // un enregistrement le règle.
+        if (left != _saved || _mustWrite || State != SaveState.Saved)
+        {
+            _saveTimer.Stop();
+            _saveTimer.Start();
+        }
     }
 
     /// <summary>
@@ -1233,14 +1249,16 @@ public sealed partial class SheetEditorViewModel : ObservableObject
                 _again = false;
                 synced = true;
                 string current;
+                var asked = _surface!;
                 if (_left is { } left)
                 {
                     // Parti du champ partagé : le texte qu'il y avait laissé, pas celui de la fiche qui l'occupe.
                     current = left;
                 }
-                else if ((synced = await AskTextAsync(_surface!).ConfigureAwait(true)) || !_released)
+                else if ((synced = await AskTextAsync(asked).ConfigureAwait(true)) || !_released)
                 {
-                    current = Full(_surface!.Text);
+                    // Le texte du champ à qui il a été demandé : revenue entre-temps sur la fiche, elle en a un autre.
+                    current = Full(asked.Text);
                 }
                 else
                 {

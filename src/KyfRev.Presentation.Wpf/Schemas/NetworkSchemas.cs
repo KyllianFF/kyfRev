@@ -395,8 +395,8 @@ public sealed class NetworkSchemas(Func<SchemaUseCases?> current, Func<ShellView
         if (shell() is { } view && view.AllNavigation.FirstOrDefault(item => item.Id == SchemasModule.ModuleId) is { Page: SchemasPageViewModel page } entry)
         {
             var from = view.Current;
-            page.OpenFrom(opening, () => view.Navigate(from), outcome);
-            view.Navigate(entry);
+            // Ouvert une fois la vue affichée, et jamais si l'on reste sur la page d'avant.
+            view.GoTo(entry, () => page.OpenFrom(opening, () => view.GoTo(from), outcome));
         }
     }
 }

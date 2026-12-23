@@ -29,7 +29,7 @@ public sealed class ClosingFlowTests
         Assert.IsTrue(scene.Flow.Ended.IsCompletedSuccessfully && scene.Flow.Ended.Result);
         Assert.AreEqual(0, scene.Closes, "elle se ferme d'elle-même, sans qu'on la referme");
         scene.Pass(TimeSpan.FromSeconds(1));
-        Assert.IsFalse(scene.Shell.IsClosing);
+        Assert.IsFalse(scene.Shell.IsLeaving);
         Assert.IsEmpty(scene.Seen);
     }
 
@@ -45,9 +45,9 @@ public sealed class ClosingFlowTests
         scene.Pass(TimeSpan.Zero);
 
         Assert.AreEqual(1, scene.Closes);
-        Assert.IsFalse(scene.Shell.IsClosing, "ni pastille, ni voile");
-        CollectionAssert.DoesNotContain(scene.Seen, nameof(ClosingFlow.IsWaiting));
-        CollectionAssert.DoesNotContain(scene.Seen, nameof(ClosingFlow.IsDialogOpen));
+        Assert.IsFalse(scene.Shell.IsLeaving, "ni pastille, ni voile");
+        CollectionAssert.DoesNotContain(scene.Seen, nameof(LeavingFlow.IsWaiting));
+        CollectionAssert.DoesNotContain(scene.Seen, nameof(LeavingFlow.IsDialogOpen));
     }
 
     [STATestMethod]
@@ -60,7 +60,7 @@ public sealed class ClosingFlowTests
         scene.Pass(TimeSpan.FromSeconds(0.4));
         Assert.IsFalse(scene.Flow.IsWaiting, "pas avant une demi-seconde");
         scene.Pass(TimeSpan.FromSeconds(0.1));
-        Assert.IsTrue(scene.Shell.IsClosing, "la saisie s'arrête");
+        Assert.IsTrue(scene.Shell.IsLeaving, "la saisie s'arrête");
         Assert.IsTrue(scene.Flow.IsWaiting, "la pastille paraît");
         scene.Pass(TimeSpan.FromSeconds(2.5));
         Assert.IsGreaterThanOrEqualTo(5, scene.Page.Leaves, "kyfRev réessaie, sans attendre le message");
@@ -71,7 +71,7 @@ public sealed class ClosingFlowTests
 
         Assert.AreEqual(1, scene.Closes, "libérée, la fiche s'enregistre et la fenêtre se ferme seule");
         Assert.IsTrue(scene.Flow.Ended.Result);
-        CollectionAssert.DoesNotContain(scene.Seen, nameof(ClosingFlow.IsDialogOpen), "aucun message");
+        CollectionAssert.DoesNotContain(scene.Seen, nameof(LeavingFlow.IsDialogOpen), "aucun message");
     }
 
     [STATestMethod]
@@ -119,7 +119,7 @@ public sealed class ClosingFlowTests
 
         Assert.IsTrue(scene.Flow.IsDialogOpen, "sans attente");
         Assert.AreEqual(string.Format(System.Globalization.CultureInfo.InvariantCulture, text, Named(Ospf)), scene.Flow.DialogMessage);
-        Assert.IsTrue(scene.Shell.IsClosing, "la saisie est arrêtée sous le message");
+        Assert.IsTrue(scene.Shell.IsLeaving, "la saisie est arrêtée sous le message");
         scene.Pass(TimeSpan.FromSeconds(2));
         Assert.AreEqual(2, scene.Page.Leaves, "kyfRev réessaie : la place libérée, il enregistre et se ferme");
         scene.Page.Left.Clear();
@@ -233,7 +233,7 @@ public sealed class ClosingFlowTests
         Assert.AreSame(scene.Draft, scene.Shell.Current.Page, "la vue de l'élément, même quittée");
         CollectionAssert.AreEqual(new[] { draft }, scene.Draft.ReturnedTo, "le clavier y revient");
         Assert.AreEqual(1, kept);
-        Assert.IsFalse(scene.Flow.IsBusy || scene.Shell.IsClosing || scene.Flow.IsDialogOpen);
+        Assert.IsFalse(scene.Flow.IsBusy || scene.Shell.IsLeaving || scene.Flow.IsDialogOpen);
         Assert.IsFalse(scene.Flow.Ended.Result, "kyfRev reste ouvert");
         Assert.IsFalse(scene.Flow.MayClose);
         Assert.AreEqual(0, scene.Closes);
@@ -471,7 +471,7 @@ public sealed class ClosingFlowTests
 
         scene.Flow.Request();
         scene.Pass(TimeSpan.Zero);
-        Assert.IsTrue(scene.Shell.IsClosing, "les éditeurs se recouvrent de leur image");
+        Assert.IsTrue(scene.Shell.IsLeaving, "les éditeurs se recouvrent de leur image");
         Assert.IsFalse(scene.Flow.IsDialogOpen, "le message attend qu'ils se cachent");
         scene.Pass(TimeSpan.FromSeconds(1));
         Assert.IsFalse(scene.Flow.IsDialogOpen, "le temps de leur image, une seconde");
@@ -546,7 +546,7 @@ public sealed class ClosingFlowTests
 
         scene.Flow.Request();
         Assert.IsFalse(Wait(locking.LockAsync()), "dès la demande : ce que le message nommera ne disparaît pas");
-        Assert.IsFalse(scene.Shell.IsClosing, "la saisie ne s'arrête qu'au bout d'une demi-seconde");
+        Assert.IsFalse(scene.Shell.IsLeaving, "la saisie ne s'arrête qu'au bout d'une demi-seconde");
         Assert.IsFalse(scene.Shell.OpenCapture(), "mais la capture, elle, ne s'ouvre plus dès la demande");
         scene.Pass(TimeSpan.FromSeconds(0.5));
         var shown = scene.Shell.Current;
@@ -711,10 +711,10 @@ public sealed class ClosingFlowTests
         var outside = new OutsideFilePageViewModel(vaults.PathOf("absent.md"), new OutsideFileServices(new KyfRev.Application.UseCases.OutsideFileUseCases(new KyfRev.Infrastructure.Vault.Files.OutsideFiles()), FakeEnvironment.Markdown(), new RecordingLinks(), vaults.PathOf("ailleurs")));
         var glossary = new DefinitionsPageViewModel(vaults.App.Annotations, new FakeOpener(), vaults.App.Sheets);
 
-        Assert.AreEqual(UnsavedKind.Schema, ClosingFlow.KindOf(schemas));
-        Assert.AreEqual(UnsavedKind.OutsideFile, ClosingFlow.KindOf(outside));
-        Assert.AreEqual(UnsavedKind.Definition, ClosingFlow.KindOf(glossary));
-        Assert.AreEqual(UnsavedKind.Sheet, ClosingFlow.KindOf(new FakeView()));
+        Assert.AreEqual(UnsavedKind.Schema, LeavingFlow.KindOf(schemas));
+        Assert.AreEqual(UnsavedKind.OutsideFile, LeavingFlow.KindOf(outside));
+        Assert.AreEqual(UnsavedKind.Definition, LeavingFlow.KindOf(glossary));
+        Assert.AreEqual(UnsavedKind.Sheet, LeavingFlow.KindOf(new FakeView()));
     }
 
     [STATestMethod]
@@ -898,7 +898,7 @@ public sealed class ClosingFlowTests
         var thrown = false;
         scene.Shell.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(ShellViewModel.IsClosing) && !thrown)
+            if (e.PropertyName == nameof(ShellViewModel.IsLeaving) && !thrown)
             {
                 thrown = true;
                 throw new InvalidOperationException(Ospf);
@@ -959,7 +959,7 @@ public sealed class ClosingFlowTests
         scene.Flow.Abandon();
         scene.Pass(TimeSpan.FromSeconds(10));
 
-        Assert.IsFalse(scene.Flow.IsBusy || scene.Flow.IsDialogOpen || scene.Shell.IsClosing || scene.Flow.MayClose);
+        Assert.IsFalse(scene.Flow.IsBusy || scene.Flow.IsDialogOpen || scene.Shell.IsLeaving || scene.Flow.MayClose);
         Assert.AreEqual(1, kept);
         Assert.IsFalse(scene.Flow.Ended.Result, "une mise à jour reste pour la prochaine fermeture");
         Assert.AreSame(shown, scene.Shell.Current, "rien ne change de vue");
@@ -1122,7 +1122,7 @@ public sealed class ClosingFlowTests
         Assert.HasCount(1, reported);
         StringAssert.Contains(reported[0], nameof(InvalidOperationException), StringComparison.Ordinal);
         Assert.IsFalse(reported[0].Contains(Ospf, StringComparison.Ordinal), "ni le titre, ni le message");
-        Assert.IsFalse(scene.Flow.IsBusy || scene.Flow.IsDialogOpen || scene.Shell.IsClosing, "kyfRev reste ouvert, comme après tout retour");
+        Assert.IsFalse(scene.Flow.IsBusy || scene.Flow.IsDialogOpen || scene.Shell.IsLeaving, "kyfRev reste ouvert, comme après tout retour");
         Assert.AreEqual(0, scene.Closes);
     }
 
@@ -1141,7 +1141,7 @@ public sealed class ClosingFlowTests
 
         Assert.HasCount(1, reported, "la même erreur, une fois");
         Assert.IsFalse(reported[0].Contains(Ospf, StringComparison.Ordinal));
-        Assert.IsFalse(scene.Flow.IsBusy || scene.Flow.IsDialogOpen || scene.Shell.IsClosing, "en dernier recours, kyfRev reste ouvert, la saisie rendue");
+        Assert.IsFalse(scene.Flow.IsBusy || scene.Flow.IsDialogOpen || scene.Shell.IsLeaving, "en dernier recours, kyfRev reste ouvert, la saisie rendue");
         Assert.AreEqual(1, kept);
         Assert.IsFalse(scene.Flow.Ended.Result);
         Assert.IsFalse(scene.Flow.EndedByLock, "ce n'est pas un verrouillage");
@@ -1156,8 +1156,8 @@ public sealed class ClosingFlowTests
     {
         var test = new TestShell();
         test.Shell.Navigate(new NavigationItem("fiche", Ospf, Icons.Document, int.MaxValue, page));
-        var flow = new ClosingFlow(test.Shell);
-        test.Shell.Closing = flow;
+        var flow = new LeavingFlow(test.Shell);
+        test.Shell.Leaving = flow;
         if (flow.Request())
         {
             return true;
@@ -1243,15 +1243,15 @@ public sealed class ClosingFlowTests
             }
             Shell = new ShellViewModel(CorePages.All(pages), test.Appearance, test.Gallery);
             Shell.Navigate(new NavigationItem("fiche", Ospf, Icons.Document, int.MaxValue, Page));
-            Flow = new ClosingFlow(Shell, () => DraftsFail ? throw new InvalidOperationException(Ospf) : Drafts, Time, () => VaultBusyFails ? throw new InvalidOperationException(Ospf) : VaultBusy)
+            Flow = new LeavingFlow(Shell, () => DraftsFail ? throw new InvalidOperationException(Ospf) : Drafts, Time, () => VaultBusyFails ? throw new InvalidOperationException(Ospf) : VaultBusy)
             {
                 Report = report,
                 CloseWindow = () => Closes++,
             };
-            Shell.Closing = Flow;
+            Shell.Leaving = Flow;
             Flow.PropertyChanged += (_, e) =>
             {
-                if (e.PropertyName is nameof(ClosingFlow.IsDialogOpen) && Flow.IsDialogOpen || e.PropertyName is nameof(ClosingFlow.IsWaiting) && Flow.IsWaiting)
+                if (e.PropertyName is nameof(LeavingFlow.IsDialogOpen) && Flow.IsDialogOpen || e.PropertyName is nameof(LeavingFlow.IsWaiting) && Flow.IsWaiting)
                 {
                     Seen.Add(e.PropertyName!);
                 }
@@ -1260,7 +1260,7 @@ public sealed class ClosingFlowTests
 
         public ShellViewModel Shell { get; }
 
-        public ClosingFlow Flow { get; }
+        public LeavingFlow Flow { get; }
 
         public ManualTime Time { get; } = new(Start);
 

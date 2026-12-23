@@ -152,13 +152,13 @@ internal sealed partial class App : System.Windows.Application
                     outside.Open(file);
                 }
             }
-            if (handed.Count == 0 || shell.Closing?.Defer(Open) != true)
+            if (handed.Count == 0 || shell.Leaving?.Defer(Open) != true)
             {
                 Open();
             }
         }));
         // Le message de la fermeture ramène la fenêtre, même cachée dans la barre d'état (« Quitter » depuis son icône).
-        shell.Closing?.Summon = () => Dispatcher.BeginInvoke(() => Bring(window));
+        shell.Leaving?.Summon = () => Dispatcher.BeginInvoke(() => Bring(window));
         FollowSessionStartup(machine);
         // Le coffre chiffré se verrouille de lui-même après un temps d'inactivité, ou quand Windows se verrouille.
         _services.GetRequiredService<AutoLock>().Start();
@@ -300,7 +300,7 @@ internal sealed partial class App : System.Windows.Application
     /// </summary>
     private static void Capture(Window window, ShellViewModel shell, CapturePaletteWindow palette)
     {
-        if (shell.Closing is not { IsBusy: true } && !shell.IsClosing)
+        if (shell.Leaving is not { IsBusy: true } && !shell.IsLeaving)
         {
             palette.ShowNear(window);
         }

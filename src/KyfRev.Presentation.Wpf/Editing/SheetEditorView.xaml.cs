@@ -11,7 +11,7 @@ namespace KyfRev.Presentation.Wpf.Editing;
 
 /// <summary>
 /// Le corps de l'écriture : le texte qui se modifie à sa place ou, sur demande, le code et son rendu. Quitter la
-/// vue enregistre ce qui ne l'est pas encore ; fermer la fenêtre aussi, par la fermeture de kyfRev (<see cref="ClosingFlow"/>),
+/// vue enregistre ce qui ne l'est pas encore ; fermer la fenêtre aussi, par la fermeture de kyfRev (<see cref="LeavingFlow"/>),
 /// qui le dit quand ce n'est pas possible.
 /// </summary>
 internal sealed partial class SheetEditorView : UserControl
@@ -530,7 +530,7 @@ internal sealed partial class SheetEditorView : UserControl
 
     private void OnShellChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(ShellViewModel.IsPaletteOpen) or nameof(ShellViewModel.IsHelpOpen) or nameof(ShellViewModel.IsClosing))
+        if (e.PropertyName is nameof(ShellViewModel.IsPaletteOpen) or nameof(ShellViewModel.IsHelpOpen) or nameof(ShellViewModel.IsLeaving))
         {
             UpdateCover();
         }
@@ -545,7 +545,7 @@ internal sealed partial class SheetEditorView : UserControl
     /// l'aide, et l'attente de la fermeture de kyfRev, qui arrête la saisie et montre son message.
     /// </summary>
     private void UpdateCover() =>
-        _ = Visual?.SetCoveredAsync(_pageCovered || _shell is { IsPaletteOpen: true } or { IsHelpOpen: true } or { IsClosing: true } || _page is { IsLinkOpen: true } or { IsFormulaOpen: true } or { IsGalleryOpen: true } or { IsDiagramEditorOpen: true } or { IsNetworkChoiceOpen: true } or { IsHistoryOpen: true } or { IsComparingConflict: true });
+        _ = Visual?.SetCoveredAsync(_pageCovered || _shell is { IsPaletteOpen: true } or { IsHelpOpen: true } or { IsLeaving: true } || _page is { IsLinkOpen: true } or { IsFormulaOpen: true } or { IsGalleryOpen: true } or { IsDiagramEditorOpen: true } or { IsNetworkChoiceOpen: true } or { IsHistoryOpen: true } or { IsComparingConflict: true });
 
     private void UpdateZoom()
     {

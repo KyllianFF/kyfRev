@@ -70,8 +70,8 @@ public sealed class ClosingLetGoTests
         var test = new TestShell();
         test.Shell.Navigate(new NavigationItem("fiche", "Mitose", KyfRev.DesignSystem.Controls.Icons.Document, int.MaxValue, view));
         var time = new ManualTime(ClosingFlowTests.Scene.Start);
-        var flow = new ClosingFlow(test.Shell, time: time);
-        test.Shell.Closing = flow;
+        var flow = new LeavingFlow(test.Shell, time: time);
+        test.Shell.Leaving = flow;
         var closes = 0;
         flow.CloseWindow = () => closes++;
         using var held = new FileStream(SheetFile(vault), FileMode.Open, FileAccess.Read, FileShare.Read);
@@ -230,6 +230,7 @@ public sealed class ClosingLetGoTests
         var session = new StudySession("Coffre d'essai", new DateOnly(2026, 12, 17), [new SessionItem(ItemKind.Sheet, "a", "a")], 0, 0, 0, 0, TimeSpan.Zero, true);
         var element = new ClosingFlowTests.FakeView { Refuse = item => new Unsaved(item.Kind, item.Name, UnsavedCause.Held) };
         var study = new StudySessionViewModel(session, new MemorySessions(), TimeProvider.System, (_, _) => element, () => { }, () => { });
+        study.Begin();
         var conflict = new Unsaved(UnsavedKind.Sheet, "Mitose", UnsavedCause.Conflict);
 
         var refused = Wait(study.LetGoAsync(conflict));
@@ -237,6 +238,7 @@ public sealed class ClosingLetGoTests
         CollectionAssert.AreEqual(new[] { conflict }, element.LetGo);
         Assert.AreEqual(UnsavedCause.Held, refused?.Cause);
         var empty = new StudySessionViewModel(session with { Items = [] }, new MemorySessions(), TimeProvider.System, (_, _) => element, () => { }, () => { });
+        empty.Begin();
         Assert.IsNull(Wait(empty.LetGoAsync(conflict)), "sans élément en cours, rien à garder");
     }
 

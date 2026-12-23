@@ -24,26 +24,34 @@ public sealed partial class ShellViewModel
     /// <summary>
     /// Montre un fichier pris d'ailleurs (rangée 35C) : dans l'espace de travail quand un coffre est ouvert, sinon par-dessus
     /// l'accueil ou le déverrouillage, sans menu. Rend de quoi revenir à ce qui était montré ; rien dans l'espace de travail, où
-    /// le menu y suffit.
+    /// le menu y suffit. Dans un cas comme dans l'autre, la page d'avant est quittée (<see cref="GoTo"/>, <see cref="Depart"/>),
+    /// et <paramref name="arrived"/> se fait une fois le fichier affiché : jamais pendant une fermeture, où il ne s'affiche pas.
     /// </summary>
-    public Action? ShowOutside(NavigationItem item)
+    /// <param name="item">La page du fichier.</param>
+    /// <param name="arrived">Ce qui se fait une fois le fichier affiché : son chargement.</param>
+    public Action? ShowOutside(NavigationItem item, Action? arrived = null)
     {
         ArgumentNullException.ThrowIfNull(item);
         if (!IsWelcome)
         {
-            Navigate(item);
+            GoTo(item, arrived);
             return null;
         }
-        ClosePalette();
-        IsHelpOpen = false;
-        var before = Current;
-        Current = item;
-        return () =>
+        NavigationItem? before = null;
+        Depart(() =>
         {
-            if (ReferenceEquals(Current, item))
+            ClosePalette();
+            IsHelpOpen = false;
+            before = Current;
+            Arrive(item);
+            arrived?.Invoke();
+        });
+        return () => Depart(() =>
+        {
+            if (before is not null && ReferenceEquals(Current, item))
             {
-                Current = before;
+                Arrive(before);
             }
-        };
+        });
     }
 }

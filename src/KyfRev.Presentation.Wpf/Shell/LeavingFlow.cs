@@ -12,7 +12,7 @@ namespace KyfRev.Presentation.Wpf.Shell;
 /// <item>Chaque vue qui écrit finit ce qu'elle a en cours (<see cref="ILeaving"/>) : la page affichée, puis celles qui gardent un
 /// brouillon hors de l'écran. Tout est enregistré : la fenêtre se ferme, sans rien montrer.</item>
 /// <item>Au bout d'une demi-seconde, la pastille « Enregistrement avant de fermer… » paraît, la saisie s'arrête
-/// (<see cref="ShellViewModel.IsClosing"/>).</item>
+/// (<see cref="ShellViewModel.IsLeaving"/>).</item>
 /// <item>Tant que tout ce qui reste est tenu par un autre programme, kyfRev réessaie, cinq secondes au plus ; toute autre cause
 /// donne le message tout de suite. Un seul essai à la fois : le message vient à cinq secondes même si l'essai dure, et nomme alors
 /// tout ce que disent les vues, celles que l'essai n'a pas encore vues comprises.</item>
@@ -33,7 +33,7 @@ namespace KyfRev.Presentation.Wpf.Shell;
 /// reste ne vont au journal. Une erreur imprévue, d'une vue ou de la fermeture elle-même, va au journal (sa nature et l'endroit du
 /// code) et devient un refus sans nom : le message et « Fermer » restent toujours là.
 /// </summary>
-public sealed partial class ClosingFlow : ObservableObject
+public sealed partial class LeavingFlow : ObservableObject
 {
     /// <summary>Après ce temps d'essais, la pastille paraît et la saisie s'arrête.</summary>
     public static readonly TimeSpan PillDelay = TimeSpan.FromSeconds(0.5);
@@ -152,7 +152,7 @@ public sealed partial class ClosingFlow : ObservableObject
     /// <param name="drafts">Les vues, hors de la page affichée, qui peuvent garder un brouillon à enregistrer ; rien : aucune.</param>
     /// <param name="time">L'horloge des délais ; rien : celle du système.</param>
     /// <param name="vaultBusy">Une opération tient le coffre (<c>VaultHost.IsBusy</c>) ; rien : jamais.</param>
-    public ClosingFlow(ShellViewModel shell, Func<IEnumerable<ILeaving>>? drafts = null, TimeProvider? time = null, Func<bool>? vaultBusy = null)
+    public LeavingFlow(ShellViewModel shell, Func<IEnumerable<ILeaving>>? drafts = null, TimeProvider? time = null, Func<bool>? vaultBusy = null)
     {
         ArgumentNullException.ThrowIfNull(shell);
         _shell = shell;
@@ -178,7 +178,7 @@ public sealed partial class ClosingFlow : ObservableObject
     public bool EndedByLock { get; private set; }
 
     /// <summary>La pastille « Enregistrement avant de fermer… » : la saisie est arrêtée, et aucun message n'est ouvert.</summary>
-    public bool IsWaiting => IsBusy && _shell.IsClosing && !IsDialogOpen;
+    public bool IsWaiting => IsBusy && _shell.IsLeaving && !IsDialogOpen;
 
     /// <summary>Le message est ouvert.</summary>
     [ObservableProperty]
@@ -538,9 +538,9 @@ public sealed partial class ClosingFlow : ObservableObject
 
     private void Cover()
     {
-        if (!_shell.IsClosing)
+        if (!_shell.IsLeaving)
         {
-            _shell.IsClosing = true;
+            _shell.IsLeaving = true;
             OnPropertyChanged(nameof(IsWaiting));
         }
     }
@@ -911,14 +911,17 @@ public sealed partial class ClosingFlow : ObservableObject
         Keep();
         var deferred = _deferred.ToList();
         _deferred.Clear();
+        var arrived = true;
         if (!ReferenceEquals(_shell.Current.Page, shown.View)
             && _shell.AllNavigation.Concat(_shell.HiddenNavigation).FirstOrDefault(entry => ReferenceEquals(entry.Page, shown.View)) is { } item)
         {
-            _shell.Navigate(item);
+            // Le clavier ne revient à l'élément qu'une fois sa page affichée.
+            arrived = false;
+            _shell.GoTo(item, () => arrived = true);
         }
         // La page affichée, mise en page et chargée : le clavier peut y revenir.
         await Dispatcher.Yield(DispatcherPriority.ContextIdle);
-        if (run != _run || IsBusy)
+        if (run != _run || IsBusy || !arrived)
         {
             return;
         }
@@ -939,7 +942,7 @@ public sealed partial class ClosingFlow : ObservableObject
         MayClose = false;
         IsDialogOpen = false;
         IsPageHidden = false;
-        _shell.IsClosing = false;
+        _shell.IsLeaving = false;
         OnPropertyChanged(nameof(IsWaiting));
         _shown = null;
         _shownGroup = [];
