@@ -252,6 +252,19 @@ public sealed class OutcomeTests
     }
 
     [TestMethod]
+    public void The_journal_keeps_the_nature_of_a_refusal_never_its_message()
+    {
+        const string path = @"C:\Users\Quelqu'un\Mon coffre\fiches\Mitose.md";
+        var plain = new RefusedException($"« {path} » refusé.");
+        Assert.AreEqual("RefusedException", plain.Nature, "sans précision, le nom du type");
+        Assert.AreEqual("RefusedException", VaultUseCases.NatureOf(plain));
+
+        // L'erreur d'origine se dit par son type et son code, comme Windows le pose : jamais par sa phrase.
+        var held = new RefusedException($"« {path} » tenu.", new IOException($"« {path} » est utilisé par un autre processus.", unchecked((int)0x80070020)));
+        Assert.AreEqual("RefusedException, IOException 0x80070020", VaultUseCases.NatureOf(held));
+    }
+
+    [TestMethod]
     public void The_vault_says_it_is_busy_only_while_an_operation_holds_it()
     {
         using var host = new VaultHost();

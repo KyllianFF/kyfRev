@@ -66,6 +66,8 @@ internal static class Composition
         {
             var locations = provider.GetRequiredService<VaultLocations>();
             var log = new DiagnosticLog(locations.LocalData, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), clock);
+            // Le coffre à rouvrir est tu avant même d'être ouvert : une erreur à son ouverture ne le nomme pas.
+            log.Hide(locations.VaultToOpen());
             log.Started(Version, ModeName(locations.Mode));
             return log;
         });
@@ -95,8 +97,8 @@ internal static class Composition
             DiskStorage.Instance,
             provider.GetRequiredService<WindowsHello>()));
         // Le coffre ouvert est fermé, et son verrou libéré, quand les services le sont. Ses sauvegardes vont dans le dossier
-        // choisi sur ce poste pour lui, sinon à côté de lui (rangée 36C).
-        services.AddSingleton(provider => WithBackupFolders(provider, new KyfRevApplication(
+        // choisi sur ce poste pour lui, sinon à côté de lui (rangée 36C). Le journal tait son nom.
+        services.AddSingleton(provider => WithQuietLog(provider, WithBackupFolders(provider, new KyfRevApplication(
             provider.GetRequiredService<EncryptedVaults>(),
             new BackupFiles(),
             provider.GetRequiredService<IVaultLocations>(),
@@ -105,7 +107,7 @@ internal static class Composition
             Version,
             provider.GetRequiredService<EncryptedVaults>(),
             // Chiffrer, déchiffrer : toujours vers un nouveau dossier, la source intacte.
-            new VaultConversions())));
+            new VaultConversions()))));
         services.AddSingleton(provider => provider.GetRequiredService<KyfRevApplication>().Vaults);
         services.AddSingleton(provider => provider.GetRequiredService<KyfRevApplication>().Reminders);
         services.AddSingleton(provider => provider.GetRequiredService<KyfRevApplication>().Sheets);
@@ -628,6 +630,16 @@ internal static class Composition
     {
         var machine = provider.GetRequiredService<MachineSettings>();
         application.Host.ChosenBackupFolder = root => machine.Current.BackupFolders.Of(root);
+        return application;
+    }
+
+    /// <summary>Le journal tait le nom du coffre ouvert : il le lit à chaque ligne, sans attendre.</summary>
+    private static KyfRevApplication WithQuietLog(IServiceProvider provider, KyfRevApplication application)
+    {
+        if (provider.GetRequiredService<ILoggerFactory>() is DiagnosticLog log)
+        {
+            log.OpenVault = () => application.Host.Root;
+        }
         return application;
     }
 

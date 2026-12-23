@@ -45,6 +45,10 @@ internal sealed class ListLogs : ILoggerFactory
 
     public IEnumerable<string> Warnings => Entries.Where(e => e.Level == LogLevel.Warning).Select(e => e.Message);
 
+    /// <summary>Les messages qui citent <paramref name="text"/>, la casse ignorée : un nom de coffre ou un chemin n'y a pas sa place.</summary>
+    public IEnumerable<string> Mentioning(string text) =>
+        Entries.Select(e => e.Message).Where(message => message.Contains(text, StringComparison.OrdinalIgnoreCase));
+
     public ILogger CreateLogger(string categoryName) => new Logger(this);
 
     public void AddProvider(ILoggerProvider provider)
@@ -119,6 +123,9 @@ internal sealed class TestFolder : IDisposable
     }
 
     public string Root { get; }
+
+    /// <summary>Le nom du dossier d'essai, unique : il est dans chacun de ses chemins, celui du coffre compris.</summary>
+    public string Mark => Path.GetFileName(Root);
 
     public string Vault => Path.Combine(Root, "Coffre");
 

@@ -161,6 +161,16 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 - Un fichier dont l'en-tête se cite lui-même fermait kyfRev d'un coup à son ouverture. La bibliothèque qui lit ces
   en-têtes, YamlDotNet, passe en 18.1.2 ([GHSA-r5w3-c3gf-w53h](https://github.com/advisories/GHSA-r5w3-c3gf-w53h)).
 
+### Sécurité
+- Journal de diagnostic (`kyfRev.log`) : il ne nomme plus le coffre. Le chiffrement, le déchiffrement, le renouvellement
+  des clés, le verrouillage et la sauvegarde du jour y écrivaient le chemin du coffre, avec son nom : seul le dossier de
+  votre profil Windows était masqué. Une conversion y note maintenant son sens, son issue et le nombre de fichiers.
+- Journal de diagnostic : l'échec de la sauvegarde du jour, de la rotation des sauvegardes ou de la préparation de la
+  journée s'y note par sa cause, sa nature et le code de Windows. Son message, qui citait souvent un chemin, n'y est plus.
+- Journal de diagnostic : un arrêt inattendu y garde l'erreur entière, mais le nom du coffre devient `<coffre>` dans les
+  chemins qu'elle cite, avec ses voisins (« … chiffré », « … (en clair) »). Cela vaut pour le coffre ouvert, ceux ouverts
+  plus tôt et celui à rouvrir au démarrage, ainsi que pour tout dossier qui contient un dossier d'un coffre.
+
 ## [1.1.0-beta.7] - 2026-12-16
 
 ### En bref
