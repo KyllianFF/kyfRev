@@ -5,6 +5,7 @@ using KyfRev.Application.UseCases;
 using KyfRev.DesignSystem.Controls;
 using KyfRev.Presentation.Wpf.Editing;
 using KyfRev.Presentation.Wpf.Pages;
+using KyfRev.Rendering;
 
 namespace KyfRev.Presentation.Wpf.Shell;
 
@@ -326,6 +327,7 @@ public sealed class ReviewNavigation : IReviewOpener
                 {
                     Anchors = () => page()?.Passages.Where(entry => entry.IsPassage).Select(entry => entry.Annotation.Anchor.Exact).ToList() ?? [],
                     Split = _folders is null ? null : AssistantSplitting.Target(page, _sheets, _folders),
+                    OpenAddress = address => page()?.OpenLinkCommand.Execute(new ExternalLink(address)),
                 },
                 OpenAssistantSettings);
 

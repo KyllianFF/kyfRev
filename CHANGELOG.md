@@ -132,6 +132,8 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
   version déjà installée. Un coffre rangé dans les données d'application n'y est ni repris, ni ouvert, ni créé, et aucune
   sauvegarde n'y va : Windows garderait à part ce que le paquet y écrit, puis l'effacerait avec lui. L'outil
   `kyfrev-coffre` n'est pas dans ce paquet. Les versions installée et portable ne changent pas.
+- Assistant : « Signaler », au pied de son volet, ouvre le formulaire d'anomalie dans le navigateur, sans rien y joindre.
+  En fenêtre étroite, c'est une icône en haut du volet.
 
 ### Corrigé
 - Charge à venir : les étapes projetées ne dépassent plus la veille d'un examen, comme les vraies échéances.

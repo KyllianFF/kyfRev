@@ -111,6 +111,10 @@
           <Button x:Name="StepNextButton" Content="{x:Static kyf:Icons.Next}" Style="{DynamicResource Kyf.Button.Icon}" Command="{Binding StepCommand}" CommandParameter="1"
                   ToolTip="{x:Static pages:AssistantText.Next}" AutomationProperties.Name="{x:Static pages:AssistantText.Next}" />
         </StackPanel>
+        <!-- En tiroir, « Signaler » est ici ; en dernier, il ne déplace aucun des autres boutons. -->
+        <Button x:Name="ReportIcon" DockPanel.Dock="Right" Content="{x:Static kyf:Icons.Flag}" Style="{DynamicResource Kyf.Button.Icon}" Command="{Binding ReportCommand}"
+                ToolTip="{x:Static pages:AssistantText.ReportHelp}" AutomationProperties.Name="{x:Static pages:AssistantText.ReportName}" AutomationProperties.HelpText="{x:Static pages:AssistantText.ReportHelp}"
+                Visibility="{Binding HasReportIcon, Converter={StaticResource Visible}}" />
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
           <TextBlock Text="{x:Static kyf:Icons.Assistant}" FontFamily="{DynamicResource Kyf.Font.Icons}" Foreground="{DynamicResource Kyf.Brush.Primary}" VerticalAlignment="Center" Margin="0,0,8,0" />
           <TextBlock x:Name="HeaderLine" Text="{Binding Header}" Style="{DynamicResource Kyf.Text.BodyStrong}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" AutomationProperties.HeadingLevel="Level2" />
@@ -123,10 +127,15 @@
           </ItemsPanelTemplate>
         </ItemsControl.ItemsPanel>
       </ItemsControl>
-      <!-- En tiroir, la place va à la carte : ni filtres ni pied. -->
+      <!-- En tiroir, la place va à la carte : ni filtres ni pied. « Tout refuser » n'a de sens que pour des propositions. -->
       <DockPanel x:Name="Foot" DockPanel.Dock="Bottom" Margin="4,8,0,0" Visibility="{Binding HasFoot, Converter={StaticResource Visible}}">
-        <Button x:Name="RefuseAllButton" DockPanel.Dock="Right" Content="{x:Static pages:AssistantText.RefuseAll}" Style="{DynamicResource Kyf.Button.Subtle}" Command="{Binding RefuseAllCommand}" />
-        <TextBlock Text="{x:Static pages:AssistantText.ClaudeCode}" Style="{DynamicResource Kyf.Text.Caption}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        <Button x:Name="RefuseAllButton" DockPanel.Dock="Right" Content="{x:Static pages:AssistantText.RefuseAll}" Style="{DynamicResource Kyf.Button.Subtle}" Padding="8,0" Command="{Binding RefuseAllCommand}"
+                Visibility="{Binding IsProposing, Converter={StaticResource Visible}}" />
+        <TextBlock x:Name="EngineLine" DockPanel.Dock="Left" Text="{x:Static pages:AssistantText.ClaudeCode}" Style="{DynamicResource Kyf.Text.Caption}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        <TextBlock x:Name="ReportLine" Style="{DynamicResource Kyf.Text.Caption}" VerticalAlignment="Center" Margin="12,0,0,0">
+          <Hyperlink x:Name="ReportLink" Command="{Binding ReportCommand}" ToolTip="{x:Static pages:AssistantText.ReportHelp}"
+                     AutomationProperties.Name="{x:Static pages:AssistantText.ReportName}" AutomationProperties.HelpText="{x:Static pages:AssistantText.ReportHelp}"><Run Text="{x:Static pages:AssistantText.Report}" /></Hyperlink>
+        </TextBlock>
       </DockPanel>
       <Grid>
         <!-- Ce que l'assistant peut faire de la fiche (rangée 48A) : rien ne part avant ce choix. -->
