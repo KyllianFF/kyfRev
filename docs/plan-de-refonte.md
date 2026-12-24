@@ -92,6 +92,7 @@ Un retard décale donc tout le reste du calendrier. L'écart entre deux révisio
 | **Dire « sûr » ou « hésitant » avant de voir** (rangée 32D, hors 0.x) | celles de Valider et de « J'avais oublié » | Événement `revision` avec `"confiance": "sur"` ou `"hesitant"`, seulement s'il a été dit ; sans lui, l'événement reste celui d'avant, octet pour octet. Rien ne change au calendrier. |
 | **Valider en disant « J'avais oublié »** (ajout du 10 novembre 2026, hors 0.x) | celles de Valider ; l'interface ne le propose pas en avance | Événement `revision` avec `"souvenir": "oublie"`. L'étape recule d'un cran, sans descendre sous J1 : `etape = max(etape − 1, 1)`, `echeance = v + s[etape]`. Jamais d'archivage, aucun compteur ne change. Une validation ordinaire n'écrit pas `souvenir` : son événement reste celui de la 0.x, octet pour octet. |
 | **Dérogations à l'écart exact** (ajout du 11 novembre 2026, hors 0.x) | une validation | Deux cas seulement placent l'étape suivante ailleurs qu'à `v + s[etape]`. Le lissage, si `revision.lissage` est vrai dans `coffre.json` (absent par défaut) : le jour le moins chargé à ±1 jour dès J7, ±2 dès J14, ±3 dès J30. La veille d'un examen à venir qui couvre la fiche : l'échéance n'y dépasse pas, tant que `v` la précède. |
+| **Réviser la veille d'un examen** (ajout du 24 décembre 2026, hors 0.x) | archivé `fin_de_cycle`, inclus, sans rappel en attente ; examen `E ≥ aujourd'hui` qui couvre la fiche ; dernière révision ou dernier rappel avant `E − 1` ; `v ≥ E − 1` | Dérivé de l'examen, jamais inscrit d'avance. Événement `revision` d'étape « Veille », `prevuLe = E − 1`. L'élément reste archivé, compteurs et repos inchangés. |
 | **Suspendre**, **Reprendre** (ajout du 11 novembre 2026, hors 0.x) | actif et pas suspendu ; actif et suspendu | `cycle.suspendueLe = jour`, ou la clé disparaît. Étape, échéance et historique ne changent pas : aucun événement. Suspendu, l'élément n'est ni dû ni dans la charge, et Valider comme Reporter sont refusés. |
 | **Reporter** vers `r` | actif ; `r > aujourd'hui` ; `r ≠ échéance` | `echeance = r` ; événement `report`. Ce n'est pas une révision. |
 | **Recommencer** | actif ou archivé | Si actif : `interruption` (`cyclesInterrompus + 1`) ; si archivé : `reactivation`. Puis nouveau J0 (`redemarrage`) avec la séquence **actuelle** des réglages. |
@@ -188,7 +189,7 @@ Le tirage a lieu **une fois par jour**, à la première ouverture ; il est inscr
 ### 1.5 Autres règles métier notables
 
 - **Charge à 30 jours** : les étapes projetées supposent que chaque révision sera faite le jour de son échéance (`etapes_projetees`).
-- **Examens** : un seul par dossier, enregistré dans `coffre.json`. « Resserrer » ramène les échéances avant la date d'examen au moyen d'événements `report` ordinaires.
+- **Examens** : un seul par dossier, enregistré dans `coffre.json`. « Resserrer » ramène les échéances avant la date d'examen au moyen d'événements `report` ordinaires. Une fiche terminée revient la veille (§1.2).
 - **Statistiques** : calculées à l'ouverture depuis les historiques ; les J0 ne comptent pas comme activité.
 - **Citation du jour** : celle trouvée sur Wikiquote le jour même si elle existe encore ; sinon une citation locale tirée par la même graine FNV-1a.
 - **Analyse du coffre à l'ouverture** :

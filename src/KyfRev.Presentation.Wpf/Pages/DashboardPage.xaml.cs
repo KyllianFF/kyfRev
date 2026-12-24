@@ -174,7 +174,7 @@ internal sealed partial class DashboardPage : UserControl
             // Une fiche à réviser ou un rappel : le menu d'une fiche, le même que partout (rangée 23A).
             case DueItemRow { Item.Kind: ItemKind.Sheet } sheet:
                 return SheetMenu.Items(
-                    new SheetTarget(sheet.Item.SheetId, sheet.Item.Title) { Folder = sheet.Item.Folder },
+                    sheet.TargetOn(page.Dashboard?.Day),
                     page.SheetMenuHost(read: _ => page.OpenSheetOf(sheet), revise: _ => page.OpenCommand.Execute(sheet)));
             case ReminderRow reminder:
                 return SheetMenu.Items(

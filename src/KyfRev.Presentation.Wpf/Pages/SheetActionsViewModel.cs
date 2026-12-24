@@ -84,6 +84,13 @@ public sealed partial class SheetActionsViewModel : ObservableObject, ISheetMenu
     /// <inheritdoc/>
     public bool CanShare => Sharing is not null;
 
+    /// <summary>
+    /// La fiche visée, à l'ouverture de son menu : archivée, elle est peut-être à revoir aujourd'hui, la veille d'un examen. Les
+    /// listes (Carnet, recherche, Archives) ne le savent pas ; seul l'état de cette fiche est demandé.
+    /// </summary>
+    internal SheetTarget Today(SheetTarget sheet) =>
+        Of(sheet).IsArchived ? sheet with { IsEveDue = _reviews.StateOf(ItemKind.Sheet, sheet.Id) is { Succeeded: true, Value.IsEveDue: true } } : sheet;
+
     /// <summary>La fenêtre est ouverte.</summary>
     [ObservableProperty]
     public partial bool IsActing { get; private set; }

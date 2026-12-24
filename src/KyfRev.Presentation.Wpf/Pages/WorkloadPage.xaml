@@ -114,7 +114,7 @@
           </Border>
           <Button x:Name="MoveRow" Content="{x:Static pages:WorkloadText.MoveAction}" Style="{DynamicResource Kyf.Button.Subtle}"
                   Command="{Binding DataContext.PrepareMoveCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
-                  AutomationProperties.Name="{Binding MoveName}" />
+                  Visibility="{Binding CanMove, Converter={StaticResource Visible}}" AutomationProperties.Name="{Binding MoveName}" />
         </StackPanel>
       </kyf:AdaptiveRow>
       <DataTemplate.Triggers>

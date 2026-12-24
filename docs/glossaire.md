@@ -100,6 +100,7 @@ Ce glossaire fixe la correspondance. Les **clés JSON du coffre restent celles d
 | Garder l'original | `KeepOriginal` | — | Doublon résolu : les copies reçoivent un identifiant neuf. |
 | Examen | `Exam` | `examens` | Date d'examen d'un dossier. |
 | Resserrer | `Tighten` | — | Ramener les échéances avant la date d'examen. |
+| Veille | `ExamEve` | `etape: "Veille"` | Dernière révision d'une fiche terminée, la veille d'un examen. |
 | Réglages | `VaultSettings` | `.suivi/coffre.json` | Paramètres propres au coffre. |
 | Module | `Module` | `modules` | Fonction interne activable par coffre (citations, schémas). |
 | Extension | `Extension` | `extension.json` | Code tiers isolé qui ajoute des blocs ou une vue. |

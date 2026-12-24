@@ -263,7 +263,8 @@ internal sealed partial class SheetsPage : UserControl
     }
 
     /// <summary>Le menu d'une fiche, le même que partout (rangée 23A), sur les actions du Carnet.</summary>
-    private static List<Control> SheetRowMenu(SheetsPageViewModel page, SheetRow row) => SheetMenu.Items(row.Target, new CarnetSheetMenu(page, row));
+    private static List<Control> SheetRowMenu(SheetsPageViewModel page, SheetRow row) =>
+        SheetMenu.Items(page.SheetActions?.Today(row.Target) ?? row.Target, new CarnetSheetMenu(page, row));
 
     /// <summary>Les entrées des extensions, après celles de kyfRev.</summary>
     private static void AddExtensions(List<Control> items, SheetsPageViewModel page, ExtensionMenuZone zone, IReadOnlyDictionary<string, string> context)

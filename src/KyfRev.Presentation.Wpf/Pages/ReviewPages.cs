@@ -568,7 +568,7 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
 
     /// <summary>Ce que le menu de la fiche sait d'elle ; rien tant qu'elle n'est pas lue.</summary>
     internal SheetTarget? MenuTarget => Reading is { } reading
-        ? new SheetTarget(reading.SheetId, reading.Title) { IsArchived = reading.IsArchived, IsNote = reading.IsNote, Folder = reading.Folder }
+        ? new SheetTarget(reading.SheetId, reading.Title) { IsArchived = reading.IsArchived, IsEveDue = Review?.IsEveDue == true, IsNote = reading.IsNote, Folder = reading.Folder }
         : null;
 
     /// <summary>Le mode en cours, marqué dans le menu de la fiche.</summary>
@@ -1016,14 +1016,15 @@ public sealed partial class SheetPageViewModel : ObservableObject, IReviewPage, 
 
     /// <summary>
     /// À l'ouverture, la fiche passe en révision si elle est due (« Réviser si elle est due, sinon Lire », rangée 36C) : une
-    /// fiche active, ni suspendue ni simple note, pas encore révisée aujourd'hui, dont l'échéance est arrivée.
+    /// fiche active, ni suspendue ni simple note, pas encore révisée aujourd'hui, dont l'échéance est arrivée ; ou une fiche
+    /// archivée qui revient la veille d'un examen.
     /// </summary>
     public bool RevisesIfDue { get; set; }
 
     /// <summary>La fiche attend sa révision aujourd'hui.</summary>
     internal bool IsDue(ReviewState state) =>
-        state.Status == ReviewStatus.Active && state.SuspendedOn is null && !state.IsNote && !state.ReviewedToday
-        && state.DueDate is not null && Review is { IsEarly: false };
+        state.IsEveDue || (state.Status == ReviewStatus.Active && state.SuspendedOn is null && !state.IsNote && !state.ReviewedToday
+        && state.DueDate is not null && Review is { IsEarly: false });
 
     /// <summary>Le lecteur à voix haute ; rien sans les voix de Windows.</summary>
     public ReadAloudViewModel? ReadAloud { get; init; }

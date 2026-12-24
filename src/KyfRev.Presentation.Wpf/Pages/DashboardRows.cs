@@ -198,7 +198,7 @@ public sealed class DueItemRow
             details.Add(item.Folder);
         }
         details.AddRange(item.Tags.Select(tag => $"#{tag}"));
-        details.Add(DashboardText.CycleOf(item.Cycle));
+        details.Add(item.ExamName is { } exam ? DashboardText.ExamEveOf(exam) : DashboardText.CycleOf(item.Cycle));
         details.Add(DashboardText.LastReviewOf(Dates.Short(item.LastReview)));
         Details = details.ToImmutable();
         Late = item.DaysLate > 0 ? DashboardText.DaysLateOf(item.DaysLate) : null;
@@ -226,7 +226,7 @@ public sealed class DueItemRow
     /// <summary>« · Titre de la fiche » après un terme ou un passage ; rien pour une fiche.</summary>
     public string? Source { get; }
 
-    /// <summary>Dossier, étiquettes, cycle, dernière révision (et l'indice d'un passage caché).</summary>
+    /// <summary>Dossier, étiquettes, cycle (ou veille d'examen), dernière révision (et l'indice d'un passage caché).</summary>
     public ImmutableArray<string> Details { get; }
 
     /// <summary>« Fiche · Biologie · #partiel · cycle 1 · … » : sous le titre.</summary>
@@ -234,6 +234,21 @@ public sealed class DueItemRow
 
     /// <summary>Le nom lu par le lecteur d'écran, pour un bouton.</summary>
     public string Spoken => ToString();
+
+    /// <summary>L'échéance se déplace ; la veille d'un examen, non : sa date est celle de l'examen.</summary>
+    public bool CanMove => !Item.IsExamEve;
+
+    /// <summary>
+    /// La fiche de la ligne, pour son menu : la veille d'un examen, elle est archivée, et ne se révise qu'une fois ce jour
+    /// arrivé.
+    /// </summary>
+    internal SheetTarget TargetOn(DateOnly? today) => new(Item.SheetId, Item.Title)
+    {
+        IsArchived = Item.IsExamEve,
+        IsEveDue = Item.IsExamEve && Item.DueDate <= today,
+        IsExcludedFromReminders = Item.IsExamEve ? false : null,
+        Folder = Item.Folder,
+    };
 
     /// <summary>« Déplacer J7 : Mitose », le nom du bouton qui déplace cette échéance.</summary>
     public string MoveName => WorkloadText.MoveNameOf(Step, HeadingText);

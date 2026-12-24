@@ -96,19 +96,26 @@
         </ItemsControl.ItemsPanel>
         <ItemsControl.ItemTemplate>
           <DataTemplate DataType="{x:Type pages:StepMark}">
-            <StackPanel Width="40" ToolTip="{Binding Description}" AutomationProperties.Name="{Binding Description}" Background="Transparent">
+            <!-- 40 points par étape ; plus, seulement pour un libellé plus large (« Veille », la dernière) : il reste entier sous son
+                 rond, sans déplacer ceux d'avant, et le trait s'allonge jusqu'à lui. -->
+            <StackPanel MinWidth="40" ToolTip="{Binding Description}" AutomationProperties.Name="{Binding Description}" Background="Transparent">
               <Grid Height="24">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="24" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
                 <!-- Le trait qui relie à l'étape précédente, sauf pour la première. -->
-                <Border x:Name="Link" Width="16" Height="2" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="-8,0,0,0"
+                <Border x:Name="Link" Height="2" VerticalAlignment="Center" Margin="-8,0,0,0"
                         Background="{DynamicResource Kyf.Brush.Divider}" />
-                <Border x:Name="Point" Width="24" Height="24" CornerRadius="12" HorizontalAlignment="Center" BorderThickness="2"
+                <Border x:Name="Point" Grid.Column="1" Width="24" Height="24" CornerRadius="12" BorderThickness="2"
                         BorderBrush="{DynamicResource Kyf.Brush.ControlBorder}" Background="Transparent">
                   <kyf:Icon x:Name="Check" Text="&#xE73E;" FontSize="12" Foreground="{DynamicResource Kyf.Brush.OnPrimary}" Visibility="Collapsed"
                             HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Border>
               </Grid>
               <TextBlock x:Name="Label" Text="{Binding Label}" Style="{DynamicResource Kyf.Text.Caption}" FontFamily="{DynamicResource Kyf.Font.Code}"
-                         HorizontalAlignment="Center" Margin="0,4,0,0" />
+                         TextWrapping="NoWrap" HorizontalAlignment="Center" Margin="2,4,2,0" />
             </StackPanel>
             <DataTemplate.Triggers>
               <DataTrigger Binding="{Binding RelativeSource={RelativeSource PreviousData}}" Value="{x:Null}">
@@ -200,8 +207,8 @@
                   AutomationProperties.Name="{x:Static pages:ReviewText.PutInReviewAction}" />
         </WrapPanel>
 
-        <!-- En révision : reporter, les autres actions, valider. -->
-        <StackPanel x:Name="ActiveActions" Orientation="Horizontal" Visibility="{Binding ShowsActiveActions, Converter={StaticResource Visible}}">
+        <!-- En révision : reporter, les autres actions, valider. La veille d'un examen, rien de ce qui touche au cycle. -->
+        <StackPanel x:Name="ActiveActions" Orientation="Horizontal" Visibility="{Binding ShowsActions, Converter={StaticResource Visible}}">
           <Button x:Name="PostponeButton" Content="{x:Static pages:ReviewText.Postpone}" Click="OnMenuButton" Margin="0,0,8,0"
                   AutomationProperties.Name="{x:Static pages:ReviewText.Postpone}">
             <Button.ContextMenu>
@@ -226,20 +233,21 @@
                 <MenuItem x:Name="ZoomInMore" Header="{x:Static pages:ReviewText.ZoomFlyoutInMenu}" Click="OnZoomChip" Visibility="Collapsed" />
                 <MenuItem x:Name="ValidateOnDay" Header="{x:Static pages:ReviewText.ChooseValidationDay}" Command="{Binding ChooseValidationDayCommand}"
                           Visibility="{Binding CanAntedate, Converter={StaticResource Visible}}" />
-                <MenuItem x:Name="Suspend" Header="{x:Static pages:ReviewText.SuspendAction}" Command="{Binding SuspendCommand}" ToolTip="{x:Static pages:ReviewText.SuspendHelp}" />
+                <MenuItem x:Name="Suspend" Header="{x:Static pages:ReviewText.SuspendAction}" Command="{Binding SuspendCommand}" ToolTip="{x:Static pages:ReviewText.SuspendHelp}"
+                          Visibility="{Binding ShowsCycleActions, Converter={StaticResource Visible}}" />
                 <MenuItem x:Name="MakeNote" Header="{x:Static pages:ReviewText.MakeNoteAction}" Command="{Binding MakeNoteCommand}" ToolTip="{x:Static pages:ReviewText.MakeNoteHelp}"
-                          Visibility="{Binding IsSheet, Converter={StaticResource Visible}}" />
+                          Visibility="{Binding ShowsMakeNote, Converter={StaticResource Visible}}" />
                 <MenuItem x:Name="Restart" Header="{x:Static pages:ReviewText.RestartAction}" Command="{Binding RequestRestartCommand}" />
                 <MenuItem x:Name="Archive" Header="{x:Static pages:ReviewText.ArchiveAction}" Command="{Binding RequestArchiveCommand}"
-                          Visibility="{Binding IsSheet, Converter={StaticResource Visible}}" />
+                          Visibility="{Binding ShowsArchive, Converter={StaticResource Visible}}" />
               </ContextMenu>
             </Button.ContextMenu>
           </Button>
           <!-- L'oubli se dit sans honte : un bouton ordinaire, à côté de la validation. -->
           <!-- Juste après la validation, il s'efface en gardant sa place. -->
           <Button x:Name="ForgotButton" Content="{x:Static pages:ReviewText.Forgot}" Command="{Binding ForgotCommand}" Margin="0,0,8,0"
-                  Visibility="{Binding ForgotShown, Converter={StaticResource Shown}}" ToolTip="{x:Static pages:ReviewText.ForgotHelp}"
-                  AutomationProperties.Name="{x:Static pages:ReviewText.Forgot}" AutomationProperties.HelpText="{x:Static pages:ReviewText.ForgotHelp}" />
+                  Visibility="{Binding ForgotShown, Converter={StaticResource Shown}}" ToolTip="{Binding ForgotHelp}"
+                  AutomationProperties.Name="{x:Static pages:ReviewText.Forgot}" AutomationProperties.HelpText="{Binding ForgotHelp}" />
           <!-- « Valider », puis, à la même place et à la même largeur, ce qui le remplace. -->
           <Grid x:Name="ValidateSlot">
             <Button x:Name="ValidateButton" Command="{Binding ValidateCommand}" Style="{DynamicResource Kyf.Button.Primary}"
@@ -286,8 +294,8 @@
           <Button x:Name="FinishMarking" Content="{x:Static pages:ReviewText.FinishMarking}" Command="{Binding FinishMarkingCommand}" Style="{DynamicResource Kyf.Button.Primary}" />
         </WrapPanel>
 
-        <!-- Archivé : la remise en révision. -->
-        <WrapPanel Visibility="{Binding ShowsArchivedActions, Converter={StaticResource Visible}}">
+        <!-- Archivé : la remise en révision. Le second clic d'un double-clic sur « Valider » n'y fait rien. -->
+        <WrapPanel x:Name="ArchivedActions" PreviewMouseLeftButtonDown="OnArchivedActionsMouseDown" Visibility="{Binding ShowsArchivedActions, Converter={StaticResource Visible}}">
           <Button x:Name="ToggleReminders" Content="{Binding ReminderToggleLabel}" Command="{Binding ToggleRemindersCommand}" Margin="0,0,8,0"
                   Visibility="{Binding IsSheet, Converter={StaticResource Visible}}" />
           <Button x:Name="RestartArchived" Content="{x:Static pages:ReviewText.RestartArchived}" Command="{Binding RestartArchivedCommand}"

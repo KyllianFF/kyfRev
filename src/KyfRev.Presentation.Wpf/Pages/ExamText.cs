@@ -8,6 +8,12 @@ public static class ExamText
 {
     private static readonly ResourceManager Resources = new("KyfRev.Presentation.Wpf.Resources.ExamText", typeof(ExamText).Assembly);
 
+    /// <summary>«  · {0} fiche terminée, à revoir la veille ».</summary>
+    public static string EveOneOf(object count) => Format("EveOne", count);
+
+    /// <summary>«  · {0} fiches terminées, à revoir la veille ».</summary>
+    public static string EveManyOf(object count) => Format("EveMany", count);
+
     /// <summary>«  · {0} fiche archivée ».</summary>
     public static string ArchivedOneOf(object count) => Format("ArchivedOne", count);
 
@@ -20,7 +26,7 @@ public static class ExamText
     /// <summary>« Remettre aussi en révision les {0} fiches archivées du dossier ».</summary>
     public static string IncludeArchivedManyOf(object count) => Format("IncludeArchivedMany", count);
 
-    /// <summary>« Elles repartent de J0 aujourd'hui, et leurs étapes ne dépasseront pas la veille de l'examen. ».</summary>
+    /// <summary>« Elles repartent de J0 aujourd'hui, et leurs étapes ne dépasseront pas la veille de l'examen. Sans cela, les fiches terminées reviennent une seule fois, la veille. ».</summary>
     public static string IncludeArchivedHelp => Text(nameof(IncludeArchivedHelp));
 
     /// <summary>« Aucune échéance ne tombe après la veille de « {0} » ({1}). ».</summary>
@@ -47,7 +53,7 @@ public static class ExamText
     /// <summary>« Modifier l'examen ».</summary>
     public static string EditorEdit => Text(nameof(EditorEdit));
 
-    /// <summary>« Le tableau de bord compte les jours qui restent et signale les révisions qui tomberaient après l'examen. ».</summary>
+    /// <summary>« Le tableau de bord compte les jours qui restent, signale les révisions qui tomberaient après l'examen et fait revenir les fiches terminées la veille. ».</summary>
     public static string EditorHelp => Text(nameof(EditorHelp));
 
     /// <summary>« Nom ».</summary>
@@ -151,6 +157,9 @@ public static class ExamText
 
     /// <summary>« « … » ne sera plus affiché. Les calendriers de révision ne changent pas. ».</summary>
     public static string WithdrawMessageOf(object name) => Format("WithdrawMessage", name);
+
+    /// <summary>« Ses fiches terminées ne reviendront pas la veille de cet examen. ».</summary>
+    public static string WithdrawEves => Text(nameof(WithdrawEves));
 
     /// <summary>« Retirer ».</summary>
     public static string WithdrawConfirm => Text(nameof(WithdrawConfirm));

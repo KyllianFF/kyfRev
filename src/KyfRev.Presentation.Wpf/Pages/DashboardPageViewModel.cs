@@ -1349,9 +1349,13 @@ public sealed partial class DashboardPageViewModel : ObservableObject, INavigati
     private const string TagScope = "t:";
     private bool _buildingScopes;
 
-    /// <summary>Le nombre d'une étape (« J14 » → 14), 0 sans chiffre.</summary>
+    /// <summary>Le nombre d'une étape (« J14 » → 14), 0 sans chiffre ; la veille d'un examen vient après toutes.</summary>
     internal static int StepValue(string step)
     {
+        if (step == Domain.Reviews.ExamEve.Label)
+        {
+            return int.MaxValue;
+        }
         var digits = new string([.. step.Where(char.IsAsciiDigit)]);
         return int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var value) ? value : 0;
     }
