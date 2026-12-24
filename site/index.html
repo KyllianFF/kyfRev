@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="fr" data-canal="preversion">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>kyfRev : écrire ses fiches et les revoir au bon moment</title>
+  <meta name="description" content="Application Windows gratuite et libre pour écrire ses fiches de révision et les revoir selon la méthode des J. Essayez-la dans la page, sans rien installer.">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#edefe9" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0f1115" media="(prefers-color-scheme: dark)">
+  <link rel="canonical" href="https://kyllianff.github.io/kyfRev/">
+  <link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
+  <link rel="icon" href="images/icone.svg" type="image/svg+xml" sizes="any">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="fr_FR">
+  <meta property="og:site_name" content="kyfRev">
+  <meta property="og:url" content="https://kyllianff.github.io/kyfRev/">
+  <meta property="og:title" content="Écrivez vos fiches, kyfRev vous dit quand les revoir">
+  <meta property="og:description" content="Application Windows gratuite et libre pour écrire ses fiches de révision et les revoir selon la méthode des J.">
+  <meta property="og:image" content="https://kyllianff.github.io/kyfRev/images/partage.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="kyfRev : une fiche en révision et la règle des étapes J0, J3, J7, J14 et J30">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="preload" href="polices/AtkinsonHyperlegibleNext-Regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="polices/AtkinsonHyperlegibleNext-Bold.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles/site.css">
+  <script src="scripts/theme.js"></script>
+  <script type="module" src="scripts/principal.js"></script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "kyfRev",
+    "description": "Application Windows pour écrire ses fiches de révision et les revoir au bon moment, selon la méthode des J.",
+    "applicationCategory": "EducationalApplication",
+    "operatingSystem": "Windows 11 (64 bits)",
+    "inLanguage": "fr",
+    "isAccessibleForFree": true,
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EUR" },
+    "softwareVersion": "1.1.0-beta.7",
+    "datePublished": "2026-12-16",
+    "fileSize": "61,6 Mo",
+    "downloadUrl": "https://github.com/KyllianFF/kyfRev/releases/download/v1.1.0-beta.7/kyfRev-1.1.0-beta.7-installation.exe",
+    "releaseNotes": "https://github.com/KyllianFF/kyfRev/releases/tag/v1.1.0-beta.7",
+    "license": "https://github.com/KyllianFF/kyfRev/blob/main/LICENSE",
+    "url": "https://kyllianff.github.io/kyfRev/",
+    "image": "https://kyllianff.github.io/kyfRev/images/partage.png",
+    "author": { "@type": "Person", "name": "KyllianFF", "url": "https://github.com/KyllianFF" }
+  }
+  </script>
+</head>
+<body>
+  <a class="evitement" href="#contenu">Aller au contenu</a>
+
+  <header class="entete">
+    <div class="cadre entete-rang">
+      <a class="marque" href="./" aria-label="kyfRev, accueil">
+        <img src="images/icone.svg" width="32" height="32" alt="">
+        <span aria-hidden="true">kyf<b>Rev</b></span>
+      </a>
+      <nav class="liens" aria-label="Dans la page">
+        <a href="#methode">La méthode</a>
+        <a href="#ecrire">Écrire</a>
+        <a href="#donnees">Vos données</a>
+        <a href="#questions">Questions</a>
+        <a href="https://github.com/KyllianFF/kyfRev/blob/main/docs/guide-utilisateur.md">Guide</a>
+      </nav>
+      <button class="bouton icone avec-js" type="button" data-theme-bascule aria-label="Passer au thème sombre">
+        <svg class="lune" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg>
+        <svg class="soleil" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/></svg>
+      </button>
+      <a class="bouton plein petit pour-windows" href="#telecharger">Télécharger</a>
+      <a class="bouton plein petit hors-windows" href="#reviser">Essayer</a>
+    </div>
+  </header>
+
+  <main id="contenu">
+    <section class="accueil cadre" aria-labelledby="titre">
+      <div class="promesse">
+        <h1 id="titre">Écrivez vos fiches, kyfRev vous dit quand les revoir</h1>
+        <p class="chapeau">Une application Windows pour les étudiants et ceux qui préparent un examen ou une certification. Vous écrivez votre cours une fois. Il revient le lendemain, puis de plus en plus espacé&nbsp;: 3, 7, 14 et 30&nbsp;jours après la révision d'avant. Les mots importants sont cachés, à vous de les retrouver.</p>
+        <div class="actions pour-windows">
+          <a class="bouton plein" data-telecharge data-p-href="installateur" href="https://github.com/KyllianFF/kyfRev/releases/download/v1.1.0-beta.7/kyfRev-1.1.0-beta.7-installation.exe">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg>
+            Télécharger pour Windows
+          </a>
+          <a class="bouton" data-boutique href="" hidden>Installer depuis le Microsoft Store</a>
+        </div>
+        <div class="actions hors-windows">
+          <button class="bouton plein" type="button" data-copier="https://kyllianff.github.io/kyfRev/">Copier le lien pour mon PC</button>
+          <p>kyfRev s'installe sur un PC sous Windows. Ici, vous pouvez déjà l'essayer.</p>
+        </div>
+        <p class="details">Gratuit, sans compte, pour Windows&nbsp;11.<span class="si-preversion"> Version encore à l'essai&nbsp;: elle sert déjà, il peut rester des défauts.</span></p>
+      </div>
+
+      <div class="essai" id="reviser">
+        <h2 class="invite avec-js">Essayez&nbsp;: retrouvez les mots cachés</h2>
+        <h2 class="invite sans-js">Une fiche, avec ses mots à retrouver</h2>
+        <article class="fiche" data-reviser aria-label="Fiche en révision, simulation">
+          <div class="fiche-tete avec-js">
+            <p data-compte>Texte à trous&nbsp;: 0 sur 3 affiché.</p>
+            <button class="lien" type="button" data-geste="afficher">Tout afficher</button>
+            <button class="lien" type="button" data-geste="remasquer">Remasquer</button>
+          </div>
+          <div class="page-reglee">
+            <h3>La photosynthèse</h3>
+            <p data-texte>Une plante fabrique sa matière organique grâce à l'énergie de la <strong data-trou>lumière</strong>. Elle prend de l'eau dans le sol et du <strong data-trou>dioxyde de carbone</strong> dans l'air, puis rejette du dioxygène. Tout se passe dans ses <mark data-trou>chloroplastes</mark>.</p>
+          </div>
+          <div class="avec-js">
+            <div class="bulle" data-bulle></div>
+            <ul class="verdicts" data-verdicts></ul>
+          </div>
+          <div class="barre avec-js">
+            <ol class="frise" data-frise aria-label="Étapes du cycle"></ol>
+            <p class="attendue" data-attendue></p>
+            <div class="decision" data-decision>
+              <button class="bouton" type="button" data-geste="oublie" title="La révision compte, et l'étape recule d'un cran au lieu d'avancer.">J'avais oublié</button>
+              <button class="bouton plein" type="button" data-geste="valider">Valider la révision J3</button>
+            </div>
+            <div class="suite" data-suite tabindex="-1" hidden>
+              <p data-message></p>
+              <button class="bouton plein" type="button" data-geste="avancer"></button>
+            </div>
+          </div>
+        </article>
+        <p class="mention avec-js">Simulation, avec les mots et les règles de l'application. Ce que vous tapez ne quitte pas cette page.</p>
+        <p class="cache" role="status" data-annonce></p>
+      </div>
+    </section>
+
+    <section class="regle avec-js" aria-labelledby="regle-titre">
+      <div class="cadre">
+        <h2 id="regle-titre" class="regle-titre" data-regle-titre>Une fiche, six étapes, 55&nbsp;jours</h2>
+        <div class="regle-trait" data-regle>
+          <ol data-regle-points></ol>
+        </div>
+      </div>
+    </section>
+
+    <figure class="cadre capture sans-js">
+      <img src="images/reviser-clair-1600.webp" srcset="images/reviser-clair-800.webp 800w, images/reviser-clair-1600.webp 1600w" sizes="(min-width: 80rem) 76rem, 92vw" width="1600" height="1000" loading="lazy" decoding="async" alt="Une fiche d'histoire en révision : des mots masqués, deux réponses tapées puis comparées et, en bas, « J'avais oublié » et « Valider la révision J3 »">
+      <figcaption>Une fiche en révision. Avec JavaScript, vous pourriez l'essayer ici.</figcaption>
+    </figure>
+
+    <section class="cadre partie methode" id="methode" aria-labelledby="methode-titre">
+      <div class="methode-texte">
+        <h2 id="methode-titre">La méthode des&nbsp;J, date par date</h2>
+        <p>On revoit un cours à intervalles de plus en plus longs&nbsp;: le jour même (J0), puis 1, 3, 7, 14 et 30&nbsp;jours après la révision précédente. kyfRev tient ce calendrier pour vous.</p>
+        <p>Il compte à partir du jour où vous avez vraiment révisé. Si vous manquez un jour, la suite se décale et rien ne recommence.</p>
+        <p>Si votre examen est plus loin, la fiche terminée revient une dernière fois la veille.</p>
+        <!-- À retirer quand la version publiée le fait. -->
+        <p class="bientot">La révision de la veille arrive dans la prochaine version.</p>
+        <form class="reglages avec-js" data-methode-reglages>
+          <label class="champ">Jour du cours<input type="date" name="debut" required></label>
+          <div class="champ">
+            <label class="case"><input type="checkbox" name="avec-examen"> J'ai un examen</label>
+            <input type="date" name="examen" aria-label="Date de l'examen" disabled>
+          </div>
+        </form>
+      </div>
+      <div class="planning avec-js">
+        <ol class="echeances" data-echeances aria-label="Les étapes et leurs dates"></ol>
+        <p class="planning-note" data-methode-note role="status"></p>
+        <button class="lien" type="button" data-geste="a-l-heure" hidden>Remettre toutes les révisions à l'heure</button>
+      </div>
+      <div class="calendrier avec-js" data-calendrier role="img"></div>
+      <table class="sans-js tableau">
+        <caption>Une fiche écrite un 1er mars, révisée chaque fois au jour dit</caption>
+        <tr><th scope="col">Étape</th><th scope="col">Écart</th><th scope="col">Date</th></tr>
+        <tr><td>J0</td><td>le jour même</td><td>1er mars</td></tr>
+        <tr><td>J1</td><td>1&nbsp;jour</td><td>2 mars</td></tr>
+        <tr><td>J3</td><td>3&nbsp;jours</td><td>5 mars</td></tr>
+        <tr><td>J7</td><td>7&nbsp;jours</td><td>12 mars</td></tr>
+        <tr><td>J14</td><td>14&nbsp;jours</td><td>26 mars</td></tr>
+        <tr><td>J30</td><td>30&nbsp;jours</td><td>25 avril</td></tr>
+      </table>
+    </section>
+
+    <section class="cadre partie ecrire" id="ecrire" aria-labelledby="ecrire-titre">
+      <div class="intro">
+        <h2 id="ecrire-titre">Écrivez comme dans un traitement de texte</h2>
+        <p>Un mot en gras sera caché à la révision.<span class="avec-js"> Essayez&nbsp;: écrivez, mettez en gras, puis passez en «&nbsp;Réviser&nbsp;».</span></p>
+      </div>
+      <div class="editeur avec-js" data-ecrire role="group" aria-label="Une fiche ouverte dans kyfRev, simulation"></div>
+      <figure class="capture sans-js">
+        <img src="images/ecrire-clair-1600.webp" srcset="images/ecrire-clair-800.webp 800w, images/ecrire-clair-1600.webp 1600w" sizes="(min-width: 80rem) 76rem, 92vw" width="1600" height="1000" loading="lazy" decoding="async" alt="Une fiche en écriture : le ruban au-dessus d'une page avec des titres, du gras, une liste et un tableau">
+        <figcaption>«&nbsp;Écrire&nbsp;», dans l'application.</figcaption>
+      </figure>
+      <p class="mention"><span class="avec-js">Le ruban et le clic droit sont ceux de l'application. Ce qui est grisé marche dans l'application, pas sur cette page. Ici, rien n'est enregistré&nbsp;: votre texte disparaît quand vous quittez la page. </span>Dans l'application, l'enregistrement est automatique et les versions précédentes sont gardées.</p>
+    </section>
+
+    <section class="cadre partie vues" id="application" aria-labelledby="vues-titre">
+      <h2 id="vues-titre">À quoi ressemble l'application</h2>
+      <figure class="capture grande">
+        <img class="en-clair" src="images/aujourdhui-clair-1600.webp" srcset="images/aujourdhui-clair-800.webp 800w, images/aujourdhui-clair-1600.webp 1600w" sizes="(min-width: 80rem) 76rem, 92vw" width="1600" height="1000" loading="lazy" decoding="async" alt="La vue « Aujourd'hui » : 24 éléments à réviser, dont 8 en retard, un examen dans 20 jours et, à droite, les jours à venir">
+        <img class="en-sombre" src="images/aujourdhui-sombre-1600.webp" srcset="images/aujourdhui-sombre-800.webp 800w, images/aujourdhui-sombre-1600.webp 1600w" sizes="(min-width: 80rem) 76rem, 92vw" width="1600" height="1000" loading="lazy" decoding="async" alt="La vue « Aujourd'hui » : 24 éléments à réviser, dont 8 en retard, un examen dans 20 jours et, à droite, les jours à venir">
+        <figcaption><b>Aujourd'hui</b> liste ce qui est à revoir, retards compris. «&nbsp;Commencer&nbsp;» enchaîne le tout.</figcaption>
+      </figure>
+      <figure class="capture">
+        <img class="en-clair" src="images/fiche-clair-1600.webp" srcset="images/fiche-clair-800.webp 800w, images/fiche-clair-1600.webp 1600w" sizes="(min-width: 60rem) 38rem, 92vw" width="1600" height="1000" loading="lazy" decoding="async" alt="Une fiche de biologie en lecture : un passage surligné, des mots définis, une équation, un dessin et un tableau">
+        <img class="en-sombre" src="images/fiche-sombre-1600.webp" srcset="images/fiche-sombre-800.webp 800w, images/fiche-sombre-1600.webp 1600w" sizes="(min-width: 60rem) 38rem, 92vw" width="1600" height="1000" loading="lazy" decoding="async" alt="Une fiche de biologie en lecture : un passage surligné, des mots définis, une équation, un dessin et un tableau">
+        <figcaption><b>Lire</b>&nbsp;: surlignez un passage ou définissez un mot, il se révise ensuite à part, avec son propre calendrier.</figcaption>
+      </figure>
+      <figure class="capture">
+        <img class="en-clair" src="images/carnet-clair-1600.webp" srcset="images/carnet-clair-800.webp 800w, images/carnet-clair-1600.webp 1600w" sizes="(min-width: 60rem) 38rem, 92vw" width="1600" height="1000" loading="lazy" decoding="async" alt="Le Carnet : les dossiers à gauche, les fiches au milieu avec leur étape et leur date, l'aperçu de la fiche choisie à droite">
+        <img class="en-sombre" src="images/carnet-sombre-1600.webp" srcset="images/carnet-sombre-800.webp 800w, images/carnet-sombre-1600.webp 1600w" sizes="(min-width: 60rem) 38rem, 92vw" width="1600" height="1000" loading="lazy" decoding="async" alt="Le Carnet : les dossiers à gauche, les fiches au milieu avec leur étape et leur date, l'aperçu de la fiche choisie à droite">
+        <figcaption><b>Carnet</b> range vos fiches et vos simples notes par dossier. Ctrl+K cherche dans tous vos textes.</figcaption>
+      </figure>
+    </section>
+
+    <section class="cadre partie aussi" aria-labelledby="aussi-titre">
+      <h2 id="aussi-titre">Et pour le reste de l'année</h2>
+      <dl>
+        <div><dt>Préparer un examen</dt><dd>Donnez sa date&nbsp;: les révisions du dossier sont ramenées à la veille au plus tard. Le bouton s'appelle «&nbsp;Resserrer…&nbsp;». Les fiches terminées reviennent la veille.</dd></div>
+        <div><dt>Revenir après une absence</dt><dd>Le retard se répartit sur les jours suivants, sans dépasser le nombre par jour que vous donnez. Le bouton s'appelle «&nbsp;Étaler…&nbsp;».</dd></div>
+        <div><dt>Échanger</dt><dd>Partagez une fiche en PDF, en page web ou en Markdown. Importez un dossier de notes, d'Obsidian par exemple. Exportez vers Anki ou vers un agenda.</dd></div>
+        <div><dt>Ajouter des extensions</dt><dd>Quiz, chronologie, vocabulaire et bilan de vos fiches, ou <a href="https://github.com/KyllianFF/kyfRev/blob/main/docs/extensions/guide.md">la vôtre</a>.</dd></div>
+        <div><dt>Régler l'affichage</dt><dd>Thème clair, sombre ou à contraste élevé, taille du texte, fenêtre étroite ou très large.</dd></div>
+        <div><dt>Se faire aider, si vous voulez</dt><dd>Un assistant éteint au départ propose des reformulations et des mots à masquer. Rien ne s'écrit sans votre accord.</dd></div>
+      </dl>
+    </section>
+
+    <section class="cadre partie reseau" id="reseau" aria-labelledby="reseau-titre">
+      <div class="intro">
+        <h2 id="reseau-titre">Vous étudiez les réseaux&nbsp;? Faites tomber un pare-feu</h2>
+        <p>Le module «&nbsp;Schémas réseau&nbsp;» dessine équipements, câbles, ports et VLAN, et en tire le plan d'adressage. «&nbsp;Simuler une panne&nbsp;» montre ce qui s'arrête et par où passe le relais. Le module s'active dans Paramètres › Modules et extensions.</p>
+      </div>
+      <details class="repli avec-js" data-repli>
+        <summary>Essayer la simulation d'une panne</summary>
+        <div class="panne" data-panne role="group" aria-label="Simuler une panne, simulation">
+          <div class="plan">
+            <p class="bandeau" data-resume></p>
+            <svg data-plan viewBox="0 0 440 470" role="group" aria-label="Plan du réseau"></svg>
+            <ul class="legende" aria-label="Légende">
+              <li class="l-trafic">Chemin vers l'extérieur</li>
+              <li class="l-secours">En secours, prêt</li>
+              <li class="l-coupe">Coupé</li>
+            </ul>
+          </div>
+          <div class="tiroir">
+            <h3>Simuler une panne</h3>
+            <div data-tiroir></div>
+            <p class="cache" role="status" data-panne-annonce></p>
+            <h4>Points de défaillance uniques de la page</h4>
+            <ul class="uniques" data-uniques></ul>
+            <p class="mention">Chemins déduits des câbles&nbsp;: le réseau réel peut en choisir un autre (HSRP, STP, routage).</p>
+          </div>
+        </div>
+      </details>
+      <figure class="capture sans-js">
+        <img src="images/panne-clair-1600.webp" srcset="images/panne-clair-800.webp 800w, images/panne-clair-1600.webp 1600w" sizes="(min-width: 80rem) 76rem, 92vw" width="1600" height="1000" loading="lazy" decoding="async" alt="La simulation d'une panne : le pare-feu FW-1 est barré, les chemins passent par FW-2 et le volet de droite compte les équipements relayés">
+        <figcaption>«&nbsp;Simuler une panne&nbsp;», dans l'application.</figcaption>
+      </figure>
+    </section>
+
+    <section class="partie telecharger" id="telecharger" aria-labelledby="telecharger-titre" tabindex="-1">
+      <div class="cadre">
+        <div class="telecharger-tete">
+          <h2 id="telecharger-titre">Télécharger kyfRev</h2>
+          <p><span data-p="canal">Préversion</span> <span data-p="version">1.1.0-beta.7</span> du <time data-p="date" datetime="2026-12-16">16 décembre 2026</time>, pour Windows&nbsp;11 en 64&nbsp;bits. <a data-p-href="page" href="https://github.com/KyllianFF/kyfRev/releases/tag/v1.1.0-beta.7">Ce qui change dans cette version</a></p>
+          <div class="hors-windows">
+            <p>kyfRev s'installe sur un PC sous Windows. Gardez cette page pour plus tard.</p>
+            <p class="actions"><button class="bouton plein" type="button" data-copier="https://kyllianff.github.io/kyfRev/">Copier le lien pour mon PC</button> <a href="https://github.com/KyllianFF/kyfRev/releases">Toutes les versions, sur GitHub</a></p>
+          </div>
+        </div>
+        <div class="fichiers">
+          <div class="fichier principal">
+            <h3>Installateur</h3>
+            <p>Le choix habituel. Vos fiches vont dans vos Documents.</p>
+            <a class="bouton plein pour-windows" data-telecharge data-p-href="installateur" href="https://github.com/KyllianFF/kyfRev/releases/download/v1.1.0-beta.7/kyfRev-1.1.0-beta.7-installation.exe"><span>Télécharger l'installateur, <span data-p="taille">61,6&nbsp;Mo</span></span></a>
+            <a class="bouton pour-windows" data-boutique href="" hidden>Installer depuis le Microsoft Store</a>
+          </div>
+          <div class="fichier">
+            <h3>Version portable</h3>
+            <p>Pour une clé USB, ou un PC où vous ne pouvez rien installer. Vos fiches restent à côté de l'application.</p>
+            <a class="bouton pour-windows" data-telecharge data-p-href="portable" href="https://github.com/KyllianFF/kyfRev/releases/download/v1.1.0-beta.7/kyfRev-1.1.0-beta.7-portable.zip"><span>Télécharger le .zip, <span data-p="taille-portable">80,7&nbsp;Mo</span></span></a>
+          </div>
+        </div>
+        <p class="depart" data-depart role="status" hidden>Le téléchargement commence. Pendant ce temps, voici la suite.</p>
+        <ol class="marche">
+          <li><h3>Ouvrez le fichier</h3><p>L'installateur ne demande pas de droits administrateur si vous installez kyfRev pour vous seul. La version portable se décompresse d'abord&nbsp;; ouvrez ensuite <code>MesRévisions\<wbr>Application\<wbr>kyfRev.exe</code>.</p>
+            <p>Dans les deux cas, Windows peut afficher «&nbsp;Windows a protégé votre ordinateur&nbsp;». kyfRev n'a pas encore de signature payante, celle qui dit à Windows qui a fait le programme. Si le fichier vient bien de cette page, choisissez «&nbsp;Informations complémentaires&nbsp;», puis «&nbsp;Exécuter quand même&nbsp;».</p>
+            <p>Si Windows bloque sans proposer ce choix, c'est Smart App Control&nbsp;: kyfRev ne peut pas être installé sur ce PC pour l'instant, et la version portable y est bloquée aussi.</p></li>
+          <li><h3>Regardez d'abord l'exemple</h3><p>À l'accueil, «&nbsp;Essayer avec un coffre d'exemple&nbsp;» ouvre dix fiches inventées, déjà en cours de révision, dans un dossier à part.</p></li>
+          <li><h3>Commencez le vôtre</h3><p>«&nbsp;Créer mon coffre&nbsp;» crée le dossier de vos fiches. La première que vous écrivez est à J0 aujourd'hui, et à J1 demain.</p></li>
+        </ol>
+        <details class="verifier">
+          <summary>Vérifier le fichier avant de l'ouvrir</summary>
+          <p>Son empreinte SHA-256 doit être celle-ci. Dans PowerShell, depuis le dossier du téléchargement&nbsp;:</p>
+          <pre tabindex="0"><code>Get-FileHash .\<span data-p="nom">kyfRev-1.1.0-beta.7-installation.exe</span></code></pre>
+          <dl>
+            <dt>Installateur</dt><dd><code data-p="empreinte">9fcca61e3e91a46180dee7d94725a0dd34f67565f19ae93e1d10c58d3aa7c040</code></dd>
+            <dt>Version portable</dt><dd><code data-p="empreinte-portable">f6c6bee62ae74fa6a267a5dd434a9d875e8105f61fbd6f3bea728b2812028447</code></dd>
+          </dl>
+        </details>
+      </div>
+    </section>
+
+    <section class="cadre partie donnees" id="donnees" aria-labelledby="donnees-titre">
+      <div class="intro">
+        <h2 id="donnees-titre">Vos fiches sont des fichiers, chez vous</h2>
+        <p>Il n'y a pas de compte à créer et kyfRev fonctionne hors ligne. Vos fiches sont dans un «&nbsp;coffre&nbsp;», un dossier ordinaire de votre ordinateur, lisible sans kyfRev.</p>
+      </div>
+      <ul class="gardes">
+        <li><b>Une sauvegarde par jour</b>, à l'ouverture. Elle est sur le même disque que vos fiches&nbsp;: gardez-en une copie ailleurs.</li>
+        <li><b>Une corbeille</b> pour les fiches supprimées. Seule une suppression définitive, que vous confirmez, les efface.</li>
+        <li><b>Un chiffrement facultatif</b>, par mot de passe. Sans le mot de passe ni la clé de récupération, le coffre est perdu.</li>
+        <li>Si votre dossier Documents est synchronisé, avec OneDrive par exemple, le coffre qui s'y trouve l'est aussi.</li>
+      </ul>
+      <div class="connexions">
+        <h3>Quand kyfRev se connecte</h3>
+        <table class="tableau">
+          <tr><th scope="col">Seulement si</th><th scope="col">Vers</th></tr>
+          <tr><td>vous recherchez une mise à jour (au démarrage, c'est coupé au départ)</td><td>GitHub</td></tr>
+          <tr><td>vous ouvrez le catalogue des extensions, ou en installez une</td><td>GitHub</td></tr>
+          <tr><td>vous activez le module Citations (une recherche par jour)</td><td>Wikiquote</td></tr>
+          <tr><td>vous faites une demande à l'assistant</td><td>Anthropic</td></tr>
+        </table>
+        <p>WebView2, le composant de Microsoft qui affiche l'éditeur, a aussi ses propres connexions, pour ses mises à jour par exemple.</p>
+        <p><a href="confidentialite/">La politique de confidentialité, en détail</a></p>
+      </div>
+    </section>
+
+    <section class="cadre partie questions" id="questions" aria-labelledby="questions-titre">
+      <h2 id="questions-titre">Questions fréquentes</h2>
+      <div class="reponses">
+        <details><summary>Est-ce vraiment gratuit&nbsp;?</summary><p>Oui. kyfRev est gratuit et libre, sous licence MIT&nbsp;: son code est public, et chacun peut le lire ou le modifier. Il n'y a ni compte ni abonnement.</p></details>
+        <details class="si-preversion"><summary>Que veut dire «&nbsp;préversion&nbsp;»&nbsp;?</summary><p>Qu'il n'y a pas encore de version stable. kyfRev sert déjà, mais il peut rester des défauts. Une sauvegarde se fait chaque jour&nbsp;; gardez-en tout de même une copie sur un autre disque.</p></details>
+        <details><summary>Faut-il connaître Markdown&nbsp;?</summary><p>Non. Le ruban fait la mise en forme et vous pouvez ne jamais voir ces signes. Si vous connaissez Markdown, vous pouvez l'écrire directement.</p></details>
+        <details><summary>Et sur Mac, Linux ou téléphone&nbsp;?</summary><p>kyfRev n'existe que pour Windows. Vos fiches, elles, se lisent partout&nbsp;: ce sont des fichiers texte. Si votre coffre est synchronisé, kyfRev peut aussi y écrire la liste du jour dans un fichier, à cocher depuis le téléphone (Paramètres › Révisions).</p></details>
+        <details><summary>J'ai déjà des notes. Puis-je les reprendre&nbsp;?</summary><p>Oui. Depuis Word ou Google Docs, copiez votre texte et collez-le dans une fiche&nbsp;: les titres, le gras, l'italique et les tableaux suivent. Les couleurs ne suivent pas, les images s'ajoutent à part, et les listes de Word peuvent être à refaire. kyfRev n'ouvre pas les fichiers Word.</p><p>Si vos notes sont déjà des fichiers Markdown, dans Obsidian par exemple, importez leur dossier entier. Dans l'autre sens, vos fiches s'exportent vers Anki, et vos échéances vers un agenda.</p></details>
+        <details><summary>Et si je ne révise pas pendant une semaine&nbsp;?</summary><p>Vos fiches vous attendent sous «&nbsp;En retard&nbsp;», à l'étape où elles étaient. Vous pouvez les répartir sur les jours suivants, sans dépasser le nombre par jour que vous donnez, avec «&nbsp;Étaler…&nbsp;».</p></details>
+        <details><summary>L'assistant est-il obligatoire&nbsp;?</summary><p>Non. Il est éteint au départ et s'autorise coffre par coffre. Il demande Claude Code, un programme d'Anthropic que vous installez vous-même, et une fenêtre dit ce qui part avant l'envoi, tant que vous ne lui demandez pas de se taire.</p></details>
+        <details><summary>Comment retirer kyfRev&nbsp;?</summary><p>Par Windows › Paramètres › Applications. La désinstallation ne touche ni à vos fiches ni à vos sauvegardes.</p></details>
+      </div>
+    </section>
+  </main>
+
+  <footer class="pied">
+    <div class="cadre">
+      <div class="pied-liens">
+        <nav aria-label="Aide">
+          <h2>Un défaut, une idée</h2>
+          <ul>
+            <li><a href="https://github.com/KyllianFF/kyfRev/issues/new?template=1-anomalie.yml">Signaler une anomalie</a></li>
+            <li><a href="https://github.com/KyllianFF/kyfRev/issues/new?template=2-fonctionnalite.yml">Demander une fonctionnalité</a></li>
+            <li><a href="https://github.com/KyllianFF/kyfRev/security/advisories/new">Signaler une faille, en privé</a></li>
+          </ul>
+        </nav>
+        <nav aria-label="Documentation">
+          <h2>Documentation</h2>
+          <ul>
+            <li><a href="https://github.com/KyllianFF/kyfRev/blob/main/docs/guide-utilisateur.md">Guide de l'utilisateur</a></li>
+            <li><a href="https://github.com/KyllianFF/kyfRev/blob/main/CHANGELOG.md">Journal des modifications</a></li>
+            <li><a href="https://github.com/KyllianFF/kyfRev/releases">Toutes les versions</a></li>
+          </ul>
+        </nav>
+        <nav aria-label="Projet">
+          <h2>Projet</h2>
+          <ul>
+            <li><a href="https://github.com/KyllianFF/kyfRev">Code source sur GitHub</a></li>
+            <li><a href="https://github.com/KyllianFF/kyfRev/blob/main/SECURITY.md">Politique de sécurité</a></li>
+            <li><a href="confidentialite/">Confidentialité</a></li>
+          </ul>
+        </nav>
+      </div>
+      <p class="mention">kyfRev, <a href="https://github.com/KyllianFF/kyfRev/blob/main/LICENSE">licence MIT</a>, © 2026 KyllianFF. Police Atkinson Hyperlegible, <a href="polices/OFL-AtkinsonHyperlegibleNext.txt">licence OFL</a>. Cette page n'a ni cookie ni mesure d'audience.</p>
+    </div>
+  </footer>
+</body>
+</html>

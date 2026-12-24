@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://kyllianff.github.io/kyfRev/sitemap.xml

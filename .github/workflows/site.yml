@@ -1,0 +1,86 @@
+name: Site
+
+# Le site public (site/) sur GitHub Pages : à chaque changement sur main, à chaque version publiée, ou à la demande.
+# Rien n'est construit : tools/site.ps1 copie les fichiers et y inscrit la dernière version publiée.
+# À régler une fois dans le dépôt : Settings › Pages › Source « GitHub Actions ».
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'site/**'
+      - 'tools/site.ps1'
+      - 'mise-a-jour/derniere.json'
+      - '.github/workflows/site.yml'
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  # Une version publiée lance le workflow sur son étiquette, d'où l'environnement « github-pages » refuse de publier (main
+  # seulement). On le relance donc sur main, qui lira la version toute neuve.
+  relance:
+    name: Relance sur main
+    if: github.event_name == 'release'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Lancement du workflow sur main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPOT: ${{ github.repository }}
+        run: gh workflow run site.yml --repo "$DEPOT" --ref main
+
+  preparation:
+    name: Préparation et contrôle
+    if: github.event_name != 'release' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Récupération du dépôt
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Copie du site, à jour de la dernière version publiée
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPOT: ${{ github.repository }}
+        run: ./tools/site.ps1 -Depot $env:DEPOT
+
+      # Sur la copie qui part en ligne : liens internes, ancres, images, CSP, et les règles des simulations.
+      - name: Contrôle des liens et des simulations
+        env:
+          SITE_DOSSIER: ${{ github.workspace }}/artifacts/site
+        run: node --test site/essais/*.test.mjs
+
+      - name: Envoi de la copie
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: artifacts/site
+
+  publication:
+    name: Publication
+    needs: preparation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    # Une publication à la fois ; celle qui a commencé va au bout.
+    concurrency:
+      group: site
+      cancel-in-progress: false
+    steps:
+      - name: Mise en ligne
+        id: pages
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
