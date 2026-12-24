@@ -218,6 +218,10 @@ public sealed partial class VaultUseCases
         {
             return ConversionReport.Refused(StillOpen, Path.Combine(parent, name));
         }
+        if (locations.RefusalOf(parent, DivertedFolders.Converted) is { } refusal)
+        {
+            return ConversionReport.Refused(refusal, Path.Combine(parent, name));
+        }
         string destination;
         try
         {

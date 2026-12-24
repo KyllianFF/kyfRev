@@ -107,6 +107,42 @@ public static class ReviewText
     /// <summary>« prochain rappel possible à partir du … ».</summary>
     public static string EligibleOnOf(object day) => Format("EligibleOn", day);
 
+    /// <summary>« à revoir le …, veille de l'examen » : une fiche archivée, à la place du prochain rappel.</summary>
+    public static string EveOnOf(object day) => Format("EveOn", day);
+
+    /// <summary>« Veille d'examen » : la bande, à la place de l'étape attendue.</summary>
+    public static string EveTitle => Text(nameof(EveTitle));
+
+    /// <summary>« prévue aujourd'hui · Concours blanc » : l'échéance, puis l'examen.</summary>
+    public static string EveDetailOf(object due, object exam) => Format("EveDetail", due, exam);
+
+    /// <summary>« la fiche reste archivée » : en séance, la veille faite.</summary>
+    public static string EveStaysArchived => Text(nameof(EveStaysArchived));
+
+    /// <summary>« revient le …, veille de l'examen » : en séance, la dernière étape faite.</summary>
+    public static string EveComesBackOf(object day) => Format("EveComesBack", day);
+
+    /// <summary>« cycle terminé, fiche archivée ».</summary>
+    public static string CycleEndedSheet => Text(nameof(CycleEndedSheet));
+
+    /// <summary>« cycle terminé, passage archivé ».</summary>
+    public static string CycleEndedPassage => Text(nameof(CycleEndedPassage));
+
+    /// <summary>« Valider la révision ».</summary>
+    public static string EveValidate => Text(nameof(EveValidate));
+
+    /// <summary>« Valider » : le même bouton, dans la bande étroite.</summary>
+    public static string EveValidateShort => Text(nameof(EveValidateShort));
+
+    /// <summary>« La révision compte, et l'oubli est noté. La fiche reste archivée. ».</summary>
+    public static string EveForgotHelp => Text(nameof(EveForgotHelp));
+
+    /// <summary>« Révision de la veille enregistrée. La fiche reste archivée. ».</summary>
+    public static string EveDone => Text(nameof(EveDone));
+
+    /// <summary>« Oubli noté. La fiche reste archivée ; vous pouvez la reprendre à J0. ».</summary>
+    public static string EveForgotDone => Text(nameof(EveForgotDone));
+
     /// <summary>« Exclure des rappels ».</summary>
     public static string ExcludeFromReminders => Text(nameof(ExcludeFromReminders));
 
@@ -193,6 +229,9 @@ public static class ReviewText
 
     /// <summary>« Le cycle en cours du passage sera interrompu et un nouveau cycle commencera aujourd'hui. L'historique est conservé. ».</summary>
     public static string RestartPassageMessage => Text(nameof(RestartPassageMessage));
+
+    /// <summary>« Un nouveau cycle commencera aujourd'hui pour ce passage. L'historique est conservé. » : son cycle est fini.</summary>
+    public static string RestartEndedPassageMessage => Text(nameof(RestartEndedPassageMessage));
 
     /// <summary>« Le cycle en cours de la fiche sera interrompu et un nouveau cycle commencera aujourd'hui. L'historique est conservé. ».</summary>
     public static string RestartSheetMessage => Text(nameof(RestartSheetMessage));
@@ -394,6 +433,9 @@ public static class ReviewText
 
     /// <summary>« … validée : cycle terminé. Le passage est archivé. ».</summary>
     public static string ValidatedLastPassageOf(object done) => Format("ValidatedLastPassage", done);
+
+    /// <summary>« … validée : cycle terminé. La fiche est archivée ; elle reviendra le …, veille de l'examen. ».</summary>
+    public static string ValidatedLastSheetEveOf(object done, object day) => Format("ValidatedLastSheetEve", done, day);
 
     /// <summary>« … validée : cycle terminé. La fiche est archivée ; un rappel de consolidation viendra dans deux mois. ».</summary>
     public static string ValidatedLastSheetOf(object done) => Format("ValidatedLastSheet", done);

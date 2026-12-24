@@ -122,6 +122,17 @@ public sealed class SessionStartupTests
         Assert.AreEqual(1, run!.GetValue(SessionStartup.ValueName), "kyfRev n'écrit que du texte : elle n'est pas à lui");
     }
 
+    [TestMethod]
+    public void The_task_of_the_store_is_unknown_outside_its_package_and_the_log_says_so()
+    {
+        // Les vrais appels à Windows, jusqu'à son refus : ces essais ne viennent pas d'un paquet, et rien n'y change.
+        var troubles = new List<string>();
+
+        Assert.IsFalse(new PackagedStartup { Trouble = troubles.Add }.Apply(() => true));
+
+        Assert.HasCount(1, troubles);
+    }
+
     /// <summary>Une sous-clé d'essai neuve, avec une inscription déjà là.</summary>
     private static string KeyWith(object registered)
     {

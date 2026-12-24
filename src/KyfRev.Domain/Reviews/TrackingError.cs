@@ -61,6 +61,9 @@ public enum TrackingErrorCode
 
     /// <summary>L'élément n'est pas une note.</summary>
     NotNote,
+
+    /// <summary>Validation avant la veille de l'examen, où la fiche revient.</summary>
+    BeforeExamEve,
 }
 
 /// <summary>Opération refusée, avec un message destiné à l'utilisateur.</summary>
@@ -119,6 +122,9 @@ public sealed record TrackingError(TrackingErrorCode Code, string Message)
 
     internal static TrackingError NotNote() =>
         new(TrackingErrorCode.NotNote, "Ce n'est pas une note : cet élément est déjà en révision.");
+
+    internal static TrackingError BeforeExamEve(DateOnly eve) =>
+        new(TrackingErrorCode.BeforeExamEve, $"Cette fiche revient la veille de l'examen : choisissez le {Iso(eve)} ou après.");
 
     internal static TrackingError DateOutOfRange() =>
         new(TrackingErrorCode.DateOutOfRange, "Date hors des limites du calendrier.");

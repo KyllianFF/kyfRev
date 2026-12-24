@@ -31,11 +31,35 @@ public sealed partial class VaultSession
         var items = new List<DueItem>();
         var suspended = new List<DueItem>();
         var projected = new List<(DateOnly Date, ProjectedItem Item)>();
-        void Project(DueItem item, Cycle cycle)
+        void ProjectStep(DueItem item, DateOnly date, string step) =>
+            projected.Add((date, new ProjectedItem(item.Kind, item.Id, item.SheetId, item.Title, item.Excerpt, item.Term, item.Section, step)));
+        void Project(DueItem item, Cycle cycle, SheetEntry? sheet)
         {
-            foreach (var step in cycle.ProjectedSteps(day, workloadEnd))
+            var comesBack = item.Kind == ItemKind.Sheet && item.FilePresent;
+            foreach (var step in cycle.ProjectedSteps(day, workloadEnd, sheet is null ? [] : ExamsOf(sheet), comesBack))
             {
-                projected.Add((step.Date, new ProjectedItem(item.Kind, item.Id, item.SheetId, item.Title, item.Excerpt, item.Term, item.Section, cycle.Sequence.Label(step.Step))));
+                ProjectStep(item, step.Date, cycle.LabelOf(step));
+            }
+        }
+        void AddEve(SheetEntry entry)
+        {
+            var exams = ExamsOf(entry);
+            if (EveOf(entry, day, exams) is not { } eve)
+            {
+                return;
+            }
+            var (sheet, tracking) = (entry.Sheet, entry.Sheet.Tracking);
+            var item = new DueItem(
+                ItemKind.Sheet, sheet.Id, sheet.Id, sheet.Title, null, null, [], null, DisplayFolder(sheet.Path), sheet.Tags,
+                Domain.Reviews.ExamEve.Label, eve.Day, Math.Max(CivilCalendar.DaysBetween(eve.Day, day), 0), tracking.LastSeen, tracking.Counters.Started, FilePresent: true)
+            {
+                ExamName = eve.ExamName,
+            };
+            items.Add(item);
+            // Un autre examen plus loin : elle y revient aussi, une fois celle-ci faite.
+            foreach (var later in Domain.Reviews.ExamEve.After(eve.Day > day ? eve.Day : day, exams).TakeWhile(later => later.Day <= workloadEnd))
+            {
+                ProjectStep(item, later.Day, Domain.Reviews.ExamEve.Label);
             }
         }
 
@@ -43,6 +67,7 @@ public sealed partial class VaultSession
         {
             if (entry.Sheet.Tracking.Cycle is not { } cycle)
             {
+                AddEve(entry);
                 continue;
             }
             var sheet = entry.Sheet;
@@ -61,7 +86,7 @@ public sealed partial class VaultSession
                 continue;
             }
             items.Add(item);
-            Project(item, cycle);
+            Project(item, cycle, entry);
         }
         foreach (var annotation in AllAnnotations.Where(a => a.TrashedAt is null))
         {
@@ -93,7 +118,7 @@ public sealed partial class VaultSession
                 continue;
             }
             items.Add(item);
-            Project(item, cycle);
+            Project(item, cycle, sheet);
         }
 
         var next = items.Where(item => item.DueDate > day).Select(item => (DateOnly?)item.DueDate).Min();

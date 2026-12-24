@@ -84,6 +84,13 @@ public interface IVaultLocations
     /// rouvert de lui-même au prochain démarrage.
     /// </returns>
     bool Remember(string root);
+
+    /// <summary>
+    /// Vrai si Windows détourne ce que kyfRev écrirait dans <paramref name="folder"/>, et l'efface avec lui : les données
+    /// d'application, pour kyfRev installé depuis le Microsoft Store. Aucun coffre ni aucune sauvegarde n'y a sa place.
+    /// Partout ailleurs, et par défaut : faux.
+    /// </summary>
+    bool IsDiverted(string folder) => false;
 }
 
 /// <summary>La séance d'étude en cours, gardée sur ce poste pour être reprise.</summary>

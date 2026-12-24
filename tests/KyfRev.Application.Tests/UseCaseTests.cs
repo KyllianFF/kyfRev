@@ -258,6 +258,8 @@ public sealed class UseCaseTests
 
         Assert.AreEqual("J3", app.Reviews.Validate(ItemKind.Sheet, id).Value.Step);
         Assert.AreEqual(new DateOnly(2026, 10, 12), app.Reviews.Postpone(ItemKind.Sheet, id, new DateOnly(2026, 10, 12)).Value.DueDate);
+        Assert.AreEqual((new DateOnly(2026, 10, 12), 0), (app.Reviews.StateOf(ItemKind.Sheet, id).Value.DueDate, app.Reviews.StateOf(ItemKind.Sheet, id).Value.DaysLate), "l'état d'une seule fiche, aujourd'hui");
+        Assert.IsFalse(app.Reviews.StateOf(ItemKind.Sheet, "inconnue").Succeeded);
         Assert.AreEqual(2, app.Reviews.Restart(ItemKind.Sheet, id).Value.Cycle);
 
         var passage = app.Annotations.Create(id, Passage, "Commentaire").Value;

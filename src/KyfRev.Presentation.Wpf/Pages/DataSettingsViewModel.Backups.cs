@@ -98,6 +98,11 @@ public sealed partial class DataSettingsViewModel
             Error = NewSettingsText.FolderInsideVault;
             return;
         }
+        if (_vaults.RefusalToBackUpIn(folder) is { } refusal)
+        {
+            Error = refusal;
+            return;
+        }
         var previous = BackupFolder;
         Error = null;
         machine.Update(preferences => preferences with { BackupFolders = preferences.BackupFolders.With(root, Path.GetFullPath(folder)) });

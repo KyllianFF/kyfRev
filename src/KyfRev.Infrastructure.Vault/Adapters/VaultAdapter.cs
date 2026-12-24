@@ -86,7 +86,7 @@ public sealed class VaultAdapter(VaultSession inner, IDisposable? owned = null) 
             content.Fingerprint,
             created,
             sheet.ModifiedAt,
-            ReviewState.Of(sheet.Tracking, day),
+            ReviewState.Of(sheet.Tracking, day, inner.EveOf(id, day)),
             [.. annotations])
         {
             Kept = inner.KeptOf(id, content),
@@ -252,7 +252,10 @@ public sealed class VaultAdapter(VaultSession inner, IDisposable? owned = null) 
         var eve = inner.ExamEve(kind, id, reviewDate ?? now.Day);
         var load = inner.SmoothingLoad();
         return kind == ItemKind.Sheet
-            ? inner.ApplyReview(id, tracking => tracking.ValidateReview(now, reviewDate, inner.Settings.Reminders, recall, load, eve, confidence))
+            // Le suivi vient d'être relu : si l'autre poste a déjà fait cette veille d'examen, elle n'est plus à valider.
+            ? inner.ApplyReview(id, tracking => inner.EveOf(id, now.Day) is { } back
+                ? tracking.ValidateEve(now, reviewDate, back.Day, recall, confidence)
+                : tracking.ValidateReview(now, reviewDate, inner.Settings.Reminders, recall, load, eve, confidence))
             : inner.ApplyAnnotationReview(id, tracking => tracking.ValidateReview(now, reviewDate, null, recall, load, eve, confidence));
     }
 
@@ -282,8 +285,9 @@ public sealed class VaultAdapter(VaultSession inner, IDisposable? owned = null) 
         inner.ApplyTo(ItemKind.Sheet, id, (tracking, rules) => tracking.ArchiveManually(now, rules));
 
     /// <inheritdoc/>
-    public ReviewState ReviewStateOf(ItemKind kind, string id, DateOnly day) =>
-        ReviewState.Of(kind == ItemKind.Sheet ? inner.Sheet(id).Sheet.Tracking : inner.Annotation(id).Tracking, day);
+    public ReviewState ReviewStateOf(ItemKind kind, string id, DateOnly day) => kind == ItemKind.Sheet
+        ? ReviewState.Of(inner.Sheet(id).Sheet.Tracking, day, inner.EveOf(id, day))
+        : ReviewState.Of(inner.Annotation(id).Tracking, day);
 
     /// <inheritdoc/>
     public Dashboard Dashboard(DateOnly day) => inner.Dashboard(day);

@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using KyfRev.Domain.Calendar;
 using KyfRev.Domain.Reviews;
 
 namespace KyfRev.Application.Model;
@@ -69,8 +70,20 @@ public sealed record ReviewState(
     /// </summary>
     public SureButForgotten? LastSureButForgotten { get; init; }
 
-    /// <summary>État de révision de <paramref name="tracking"/> au <paramref name="day"/> donné.</summary>
-    public static ReviewState Of(Tracking tracking, DateOnly day)
+    /// <summary>La veille d'examen où la fiche archivée revient, dès qu'elle est prévue ; rien si elle ne revient pas.</summary>
+    public ExamEve? Eve { get; init; }
+
+    /// <summary>
+    /// La veille de l'examen est arrivée : la fiche est à réviser, tout en restant archivée. <see cref="Step"/>,
+    /// <see cref="DueDate"/> et <see cref="DaysLate"/> ne la disent qu'à partir de là.
+    /// </summary>
+    public bool IsEveDue => Eve is not null && DueDate is not null;
+
+    /// <summary>
+    /// État de révision de <paramref name="tracking"/> au <paramref name="day"/> donné ; <paramref name="eve"/> est la veille
+    /// d'examen où la fiche revient, s'il y en a une.
+    /// </summary>
+    public static ReviewState Of(Tracking tracking, DateOnly day, ExamEve? eve = null)
     {
         ArgumentNullException.ThrowIfNull(tracking);
         var state = new ReviewState(
@@ -103,6 +116,18 @@ public sealed record ReviewState(
                 ReminderPending = archive.ReminderDrawnOn is not null,
                 IncludedInReminders = archive.IncludedInReminders,
                 EligibleOn = archive.EligibleOn,
+                Eve = eve,
+            };
+        }
+        if (eve is not null && eve.Day <= day)
+        {
+            state = state with
+            {
+                // Une veille déjà faite, pour un examen d'avant : la frise ne montre que celle qui reste à faire.
+                Steps = [.. state.Steps.Where(step => step.Label != ExamEve.Label), new CycleStep(ExamEve.Label, null, 0)],
+                Step = ExamEve.Label,
+                DueDate = eve.Day,
+                DaysLate = CivilCalendar.DaysBetween(eve.Day, day),
             };
         }
         return state;

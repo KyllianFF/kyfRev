@@ -73,6 +73,14 @@ public sealed class CompositionTests
         var refused = offers.CreateSample(other);
         Assert.IsTrue(refused.Succeeded && refused.Value.OpenError is not null, "ce dossier ne s'ouvre pas comme un coffre, et l'état dit pourquoi");
         Assert.HasCount(1, System.IO.Directory.GetFileSystemEntries(other));
+
+        // Un dossier que Windows détourne : rien n'y est écrit, alors que le coffre d'exemple ne passe pas par les cas d'usage.
+        var diverted = System.IO.Path.Combine(test.PathOf("AppData"), "Exemple");
+        test.Locations.Diverted = test.PathOf("AppData");
+        var lost = offers.CreateSample(diverted);
+        Assert.IsFalse(lost.Succeeded);
+        StringAssert.Contains(lost.Error, "Créez votre coffre ailleurs", StringComparison.Ordinal);
+        Assert.IsFalse(System.IO.Directory.Exists(diverted));
     }
 
     [TestMethod]
@@ -124,6 +132,31 @@ public sealed class CompositionTests
         Assert.AreEqual(KyfRev.App.Composition.Version, state.Version);
         Assert.DoesNotContain("+", state.Version);
         Assert.StartsWith("1.1.0", state.Version);
+    }
+
+    [STATestMethod]
+    public void From_the_store_nothing_updates_nor_registers_itself()
+    {
+        var folder = Directory.CreateTempSubdirectory("kyfrev-store-").FullName;
+        try
+        {
+            using var services = KyfRev.App.Composition.Build(locations: VaultLocations.From(folder, new ProfileFolders(folder, folder, folder), "Essai.kyfRev_abcdefghjkmnp"));
+
+            // Le Microsoft Store met kyfRev à jour, et l'installateur ne concerne pas ce kyfRev-là.
+            Assert.IsNull(services.GetService<UpdateFlow>());
+            Assert.IsNull(services.GetService<KyfRev.Extensions.Host.UpdateChecker>(), "rien ne peut chercher de mise à jour");
+            Assert.IsNull(services.GetService<OpenMarker>());
+            Assert.IsNull(services.GetService<IFileAssociation>(), "le manifeste du paquet déclare les fichiers .md");
+            var about = services.GetRequiredService<AboutSettingsViewModel>();
+            Assert.IsFalse(about.CanCheckUpdates || about.CanCheckAtStartup);
+            about.OnNavigatedTo();
+            Assert.AreEqual("installé depuis le Microsoft Store", about.Mode);
+            Assert.IsNull(services.GetRequiredService<ShellViewModel>().Updates);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
     }
 
     [TestMethod]

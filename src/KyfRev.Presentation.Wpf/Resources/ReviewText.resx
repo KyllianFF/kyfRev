@@ -69,6 +69,42 @@
   <data name="EligibleOn" xml:space="preserve">
     <value>prochain rappel possible à partir du {0}</value>
   </data>
+  <data name="EveOn" xml:space="preserve">
+    <value>à revoir le {0}, veille de l'examen</value>
+  </data>
+  <data name="EveTitle" xml:space="preserve">
+    <value>Veille d'examen</value>
+  </data>
+  <data name="EveDetail" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
+  <data name="EveStaysArchived" xml:space="preserve">
+    <value>la fiche reste archivée</value>
+  </data>
+  <data name="EveComesBack" xml:space="preserve">
+    <value>revient le {0}, veille de l'examen</value>
+  </data>
+  <data name="CycleEndedSheet" xml:space="preserve">
+    <value>cycle terminé, fiche archivée</value>
+  </data>
+  <data name="CycleEndedPassage" xml:space="preserve">
+    <value>cycle terminé, passage archivé</value>
+  </data>
+  <data name="EveValidate" xml:space="preserve">
+    <value>Valider la révision</value>
+  </data>
+  <data name="EveValidateShort" xml:space="preserve">
+    <value>Valider</value>
+  </data>
+  <data name="EveForgotHelp" xml:space="preserve">
+    <value>La révision compte, et l'oubli est noté. La fiche reste archivée.</value>
+  </data>
+  <data name="EveDone" xml:space="preserve">
+    <value>Révision de la veille enregistrée. La fiche reste archivée.</value>
+  </data>
+  <data name="EveForgotDone" xml:space="preserve">
+    <value>Oubli noté. La fiche reste archivée ; vous pouvez la reprendre à J0.</value>
+  </data>
   <data name="ExcludeFromReminders" xml:space="preserve">
     <value>Exclure des rappels</value>
   </data>
@@ -152,6 +188,9 @@
   </data>
   <data name="RestartConfirm" xml:space="preserve">
     <value>Recommencer</value>
+  </data>
+  <data name="RestartEndedPassageMessage" xml:space="preserve">
+    <value>Un nouveau cycle commencera aujourd'hui pour ce passage. L'historique est conservé.</value>
   </data>
   <data name="RestartPassageMessage" xml:space="preserve">
     <value>Le cycle en cours du passage sera interrompu et un nouveau cycle commencera aujourd'hui. L'historique est conservé.</value>
@@ -260,6 +299,9 @@
   </data>
   <data name="ValidatedLastPassage" xml:space="preserve">
     <value>{0} validée : cycle terminé. Le passage est archivé.</value>
+  </data>
+  <data name="ValidatedLastSheetEve" xml:space="preserve">
+    <value>{0} validée : cycle terminé. La fiche est archivée ; elle reviendra le {1}, veille de l'examen.</value>
   </data>
   <data name="ValidatedLastSheet" xml:space="preserve">
     <value>{0} validée : cycle terminé. La fiche est archivée ; un rappel de consolidation viendra dans deux mois.</value>

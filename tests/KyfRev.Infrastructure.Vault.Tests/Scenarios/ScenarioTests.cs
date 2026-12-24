@@ -11,6 +11,11 @@ namespace KyfRev.Infrastructure.Vault.Tests.Scenarios;
 /// <c>tools/reference-vectors --scenarios</c>) ; rejoué ici avec les mêmes identifiants, il doit
 /// donner les mêmes résultats et un coffre identique à l'octet près, dossiers vides compris.
 /// </summary>
+/// <remarks>
+/// Un écart voulu, repris à la main dans <c>13-tableau-de-bord/resultats.txt</c> (opération 29) : dans la charge à venir,
+/// une étape projetée ne dépasse plus la veille d'un examen, comme les vraies échéances. La 0.x mettait ce J14 au 1er
+/// octobre pour un examen du 20 septembre ; il est au 19.
+/// </remarks>
 [TestClass]
 public sealed class ScenarioTests
 {

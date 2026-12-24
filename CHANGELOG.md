@@ -8,6 +8,11 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 ## [Non publié]
 
 ### Ajouté
+- Examens : une fiche dont le cycle est terminé revient une dernière fois la veille de l'examen, à l'étape « Veille ».
+  Jusqu'à présent, rien n'était plus prévu après J30, même si l'examen tombait des mois plus tard. Cela vaut aussi pour
+  les fiches déjà archivées ; celles archivées à la main ou exclues des rappels ne reviennent pas.
+- La ligne d'un examen dit combien de fiches déjà terminées reviendront la veille. La charge à venir et l'agenda exporté
+  les comptent.
 - Le texte d'une fiche qui n'a pas pu être enregistré n'est plus perdu quand kyfRev se ferme ou s'arrête d'un coup. Il est
   gardé à part, dans le coffre (chiffré si le coffre l'est), et revient à la prochaine ouverture.
 - Fermer kyfRev sur une fiche encore tenue après cinq secondes, ou modifiée ailleurs, ne demande donc plus rien. La
@@ -122,8 +127,14 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 - kyfRev retient 100 dossiers au plus : au-delà, le plus ancien est oublié. Un dossier injoignable depuis plus de
   30 jours (sur une clé jamais rebranchée) l'est aussi.
 - Les conversions de l'outil `kyfrev-coffre` ne sont pas notées : un dossier qu'il laisse n'est pas signalé.
+- kyfRev peut être livré en paquet pour le Microsoft Store. Installé ainsi, il est mis à jour par le Store, se lance avec
+  Windows si vous le voulez, et propose d'ouvrir vos fichiers .md. Il reprend le dernier coffre et les extensions d'une
+  version déjà installée. Un coffre rangé dans les données d'application n'y est ni repris, ni ouvert, ni créé, et aucune
+  sauvegarde n'y va : Windows garderait à part ce que le paquet y écrit, puis l'effacerait avec lui. L'outil
+  `kyfrev-coffre` n'est pas dans ce paquet. Les versions installée et portable ne changent pas.
 
 ### Corrigé
+- Charge à venir : les étapes projetées ne dépassent plus la veille d'un examen, comme les vraies échéances.
 - Écrire : si l'éditeur ne répond pas quand vous demandez le Markdown, ou s'il s'arrête, un message le dit, et dit si vos
   derniers mots peuvent manquer. Avant, rien ne s'affichait dans le premier cas, et « Rien n'est perdu » dans le second.
 - Imprimer (Ctrl+P) ne s'ouvre plus sur une version sans vos derniers mots quand l'enregistrement échoue : le message

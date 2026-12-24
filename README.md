@@ -106,8 +106,9 @@ sécurité, et « Simuler une panne » montre ce qui s'arrête quand un équipem
 
 ### Et aussi
 
-- **Préparer un examen** : fixez sa date pour un dossier, et « Resserrer… » ramène les révisions à la veille au plus
-  tard. Après une absence, « Étaler… » répartit le retard sur les jours suivants.
+- **Préparer un examen** : fixez sa date pour un dossier. Les fiches terminées reviennent la veille, et « Resserrer… »
+  ramène les autres révisions à la veille au plus tard. Après une absence, « Étaler… » répartit le retard sur les jours
+  suivants.
 - **Échanger** : partagez une fiche en PDF, en page web ou en Markdown, importez un dossier de notes (Obsidian, par
   exemple), exportez vers Anki ou vers un agenda.
 - **Ajouter des extensions** : quiz, chronologie, vocabulaire et bilan de vos fiches, ou [la vôtre](docs/extensions/guide.md).

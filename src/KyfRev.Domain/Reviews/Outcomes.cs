@@ -18,6 +18,9 @@ public sealed record NextStepScheduled(string StepLabel, DateOnly DueDate) : Rev
 /// <summary>La dernière étape vient d'être validée : l'élément est archivé.</summary>
 public sealed record CycleCompleted(DateOnly ArchivedOn) : ReviewOutcome;
 
+/// <summary>La révision d'une veille d'examen vient d'être faite : la fiche reste archivée.</summary>
+public sealed record EveReviewed(DateOnly Day) : ReviewOutcome;
+
 /// <summary>Réponse de l'utilisateur à un rappel de consolidation.</summary>
 public readonly record struct ReminderAnswer
 {

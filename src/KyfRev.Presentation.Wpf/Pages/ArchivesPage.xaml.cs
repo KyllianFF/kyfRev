@@ -61,7 +61,7 @@ internal sealed partial class ArchivesPage : UserControl
         }
         // Le menu d'une fiche, le même que partout (rangée 23A) ; la remise en révision et les rappels gardent ceux de la vue.
         var target = new SheetTarget(row.Entry.Id, row.Title) { IsArchived = true, IsExcludedFromReminders = row.IsExcluded, Folder = row.Entry.Folder };
-        return SheetMenu.Items(target, new ArchiveSheetMenu(page, row));
+        return SheetMenu.Items(page.SheetActions?.Today(target) ?? target, new ArchiveSheetMenu(page, row));
     }
 
     /// <summary>La réponse à la confirmation part vers la vue.</summary>

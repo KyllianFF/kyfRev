@@ -56,12 +56,18 @@ public static class SpreadText
         ? "Rien n'est dû aujourd'hui : il n'y a rien à étaler."
         : string.Create(CultureInfo.CurrentCulture, $"Rien à étaler : ce qui est dû aujourd'hui ({kept}) tient dans ce plafond.");
 
+    /// <summary>Rien à rattraper, et des fiches à revoir pour la veille d'un examen.</summary>
+    public const string OnlyEvesLate = "Rien à étaler : les révisions de la veille d'un examen ne se déplacent pas.";
+
     /// <summary>Le plan d'un rattrapage.</summary>
     public static string CatchUpPlan(int kept, int moved, DateOnly last) =>
         string.Create(CultureInfo.CurrentCulture, $"{Reviews(kept)} aujourd'hui ; {Leave(moved)} sur les jours suivants, jusqu'au {Dates.Long(last)}.");
 
     /// <summary>Rien ne tombe pendant la pause.</summary>
     public const string NothingInPause = "Rien ne tombe pendant ces jours : il n'y a rien à déplacer.";
+
+    /// <summary>Rien à déplacer pendant la pause, et la veille d'un examen y tombe.</summary>
+    public const string OnlyEvesInPause = "Rien à déplacer : les révisions de la veille d'un examen ne bougent pas.";
 
     /// <summary>Le plan d'une pause.</summary>
     public static string PausePlan(int moved, DateOnly last) =>
@@ -305,6 +311,7 @@ public sealed partial class DashboardSpread : ObservableObject
         {
             { Succeeded: false } => outcome.Error!,
             { Value: { Moved: > 0, LastDay: { } last } plan } => request.PauseFrom is null ? SpreadText.CatchUpPlan(plan.Kept, plan.Moved, last) : SpreadText.PausePlan(plan.Moved, last),
+            { Value.OnlyEves: true } => request.PauseFrom is null ? SpreadText.OnlyEvesLate : SpreadText.OnlyEvesInPause,
             _ => request.PauseFrom is null ? SpreadText.NothingLate(outcome.Value.Kept) : SpreadText.NothingInPause,
         };
     }

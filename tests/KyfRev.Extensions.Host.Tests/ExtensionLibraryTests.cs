@@ -525,6 +525,23 @@ public sealed class ExtensionLibraryTests
     }
 
     [TestMethod]
+    public void A_permission_withdrawn_in_the_installed_version_stays_withdrawn_once_taken()
+    {
+        // kyfRev venu du Microsoft Store reprend les extensions de la version installée : son état dit aussi ce qui a été retiré.
+        using var installed = new Scene();
+        Assert.IsTrue(installed.Library.Install(Path.Combine(Fixtures, "bilan")).Succeeded);
+        var right = installed.Library.Granted("bilan")[0];
+        Assert.IsTrue(installed.Library.SetGranted("bilan", right, granted: false).Succeeded);
+        using var store = new Scene();
+
+        store.Library.Import(installed.Folder);
+
+        Assert.IsNotNull(store.Library.Active("bilan"));
+        CollectionAssert.AreEqual(new[] { right }, store.Library.Withdrawn("bilan").ToArray());
+        CollectionAssert.DoesNotContain(store.Library.Granted("bilan").ToArray(), right);
+    }
+
+    [TestMethod]
     public void Nothing_to_take_from_the_old_version_creates_nothing()
     {
         using var scene = new Scene();

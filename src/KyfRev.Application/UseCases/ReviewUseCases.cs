@@ -27,6 +27,13 @@ public sealed class ReviewUseCases(VaultHost host, TimeProvider time)
         });
     }
 
+    /// <summary>L'état de révision d'un seul élément, aujourd'hui, sans lire son texte.</summary>
+    public Outcome<ReviewState> StateOf(ItemKind kind, string id)
+    {
+        var day = Present.Of(time).Now.Day;
+        return host.Use(vault => vault.ReviewStateOf(kind, id, day));
+    }
+
     /// <summary>Reporte l'échéance au jour <paramref name="newDueDate"/>.</summary>
     [ZeroXCommand("reporter_revision")]
     public Outcome<ReviewState> Postpone(ItemKind kind, string id, DateOnly newDueDate)

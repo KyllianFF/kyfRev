@@ -17,7 +17,7 @@ namespace KyfRev.Application.Model;
 /// <param name="Step">Étape attendue (« J7 »).</param>
 /// <param name="DueDate">Échéance.</param>
 /// <param name="DaysLate">Jours de retard (0 si l'échéance n'est pas dépassée).</param>
-/// <param name="LastReview">Dernière révision validée.</param>
+/// <param name="LastReview">Dernière révision validée ; pour une veille d'examen, un rappel traité depuis compte aussi.</param>
 /// <param name="Cycle">Numéro du cycle.</param>
 /// <param name="FilePresent">Faux si le fichier de la fiche est introuvable ou en double.</param>
 public sealed record DueItem(
@@ -36,7 +36,14 @@ public sealed record DueItem(
     int DaysLate,
     DateOnly LastReview,
     int Cycle,
-    bool FilePresent);
+    bool FilePresent)
+{
+    /// <summary>L'examen dont c'est la veille, pour une fiche archivée qui y revient ; rien pour une étape du cycle.</summary>
+    public string? ExamName { get; init; }
+
+    /// <summary>La fiche est archivée, son cycle terminé : elle revient la veille d'un examen.</summary>
+    public bool IsExamEve => ExamName is not null;
+}
 
 /// <summary>Une étape qui tombera tel jour si chaque révision d'ici là est faite à son échéance.</summary>
 /// <param name="Kind">Fiche ou passage.</param>
@@ -198,4 +205,11 @@ public sealed record SpreadRequest(int PerDay, DateOnly? PauseFrom = null, DateO
 /// <param name="Kept">Échéances gardées aujourd'hui (rattrapage seulement).</param>
 /// <param name="Moved">Échéances déplacées.</param>
 /// <param name="LastDay">Le dernier jour où il en pose ; rien si rien ne bouge.</param>
-public sealed record SpreadPlan(int Kept, int Moved, DateOnly? LastDay);
+public sealed record SpreadPlan(int Kept, int Moved, DateOnly? LastDay)
+{
+    /// <summary>
+    /// Rien ne bouge, mais des fiches sont à revoir pour la veille d'un examen, dès aujourd'hui (rattrapage) ou pendant la
+    /// pause : leur jour est celui de l'examen, elles ne se déplacent pas.
+    /// </summary>
+    public bool OnlyEves { get; init; }
+}

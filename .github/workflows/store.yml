@@ -1,0 +1,77 @@
+name: Microsoft Store
+
+# Le paquet du Microsoft Store, construit et essayé à la demande, et sur une demande de fusion qui y touche. Il s'installe et se
+# lance sur la machine de GitHub, jamais sur un poste. Le paquet rendu n'est pas signé : le Store le signe, à l'envoi dans
+# l'Espace partenaires.
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'installer/store/**'
+      - 'tools/store*.ps1'
+      - 'tools/numero-store.ps1'
+      - 'tools/publier-application.ps1'
+      - 'src/KyfRev.Infrastructure.Windows/Packag*.cs'
+      - 'src/KyfRev.Infrastructure.Windows/WindowsStartupTask.cs'
+      - '.github/workflows/store.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: store-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+
+jobs:
+  paquet:
+    name: Paquet du Microsoft Store
+    runs-on: windows-2025
+    # Dont vingt au plus pour le kit de certification.
+    timeout-minutes: 45
+    steps:
+      - name: Récupération du dépôt
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: SDK .NET (global.json)
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          global-json-file: global.json
+
+      - name: Construction du paquet
+        run: |
+          $paquet = ./tools/store.ps1
+          "PAQUET=$paquet" >> $env:GITHUB_ENV
+
+      - name: Paquet, non signé
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: paquet-store
+          path: |
+            ${{ env.PAQUET }}
+            ${{ env.PAQUET }}.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+      # Une copie signée par un certificat jetable. Le bilan, contrôle par contrôle, est dans le résumé de l'exécution.
+      - name: Installation, lancement, désinstallation et certification
+        run: ./tools/store-tests.ps1 -Paquet $env:PAQUET
+
+      - name: Bilan, journal et rapport de certification
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: essais-store
+          path: |
+            artifacts/store/essais/bilan.md
+            artifacts/store/essais/kyfRev-journal.txt
+            artifacts/store/essais/appcert.xml
+          if-no-files-found: ignore
+          retention-days: 30

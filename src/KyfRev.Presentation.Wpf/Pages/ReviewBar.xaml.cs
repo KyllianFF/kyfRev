@@ -46,6 +46,7 @@ internal sealed partial class ReviewBar : UserControl
             _stepsOpen = false;
             _narrow = _narrowBand && e.NewValue is not ReviewBarViewModel { InSession: true };
             ShowNarrow();
+            ShowPostpone();
         };
         ShowNarrow();
     }
@@ -59,6 +60,10 @@ internal sealed partial class ReviewBar : UserControl
         if (e.PropertyName is nameof(ReviewBarViewModel.ShowsCycle) or nameof(ReviewBarViewModel.ShowsSteps))
         {
             ShowNarrow();
+        }
+        if (e.PropertyName == nameof(ReviewBarViewModel.ShowsCycleActions))
+        {
+            ShowPostpone();
         }
         if (e.PropertyName == nameof(ReviewBarViewModel.InSession))
         {
@@ -152,16 +157,29 @@ internal sealed partial class ReviewBar : UserControl
         }
     }
 
-    /// <summary>À l'étroit, « Reporter » quitte la bande pour le menu « ⋯ » : les boutons tiennent sur une ligne.</summary>
     private void OnContentSizeChanged(object sender, SizeChangedEventArgs e)
     {
         var narrow = e.NewSize.Width < NarrowBand;
-        PostponeButton.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
-        PostponeInMore.Visibility = narrow ? Visibility.Visible : Visibility.Collapsed;
         // Le pourcentage du zoom aussi (rangée 43C) : il n'a pas la place sur la ligne.
         ZoomChip.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
         _narrowBand = narrow;
+        ShowPostpone();
         FollowNarrow();
+    }
+
+    /// <summary>
+    /// À l'étroit, « Reporter » quitte la bande pour le menu « ⋯ » : les boutons tiennent sur une ligne. La veille d'un examen
+    /// ne se reporte pas : il n'est ni ici ni là. En séance, la dernière étape validée, il s'efface en gardant sa place : les
+    /// boutons ne remontent pas à côté du texte, et la suite reste sous le clic.
+    /// </summary>
+    private void ShowPostpone()
+    {
+        var offered = DataContext is not ReviewBarViewModel { ShowsCycleActions: false };
+        PostponeButton.Visibility = _narrowBand ? Visibility.Collapsed
+            : offered ? Visibility.Visible
+            : DataContext is ReviewBarViewModel { KeepsPostponePlace: true } ? Visibility.Hidden
+            : Visibility.Collapsed;
+        PostponeInMore.Visibility = offered && _narrowBand ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>
@@ -290,6 +308,10 @@ internal sealed partial class ReviewBar : UserControl
 
     /// <summary>En deçà de cette largeur, « Reporter » passe dans « ⋯ ».</summary>
     internal const double NarrowBand = 560;
+
+    /// <summary>« Valider » était à cette place : le second clic d'un double-clic n'y appuie sur rien.</summary>
+    private void OnArchivedActionsMouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e) =>
+        e.Handled = DataContext is ReviewBarViewModel bar && bar.IgnoresClick(e.ClickCount);
 
     /// <summary>« Reporter » et « ⋯ » ouvrent leur menu au-dessus du bouton, la barre étant en bas ; le clavier y entre.</summary>
     private void OnMenuButton(object sender, RoutedEventArgs e)

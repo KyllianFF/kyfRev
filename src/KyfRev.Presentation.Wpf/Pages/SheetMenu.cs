@@ -32,6 +32,9 @@ public sealed record SheetTarget(string Id, string Title)
     /// <summary>Elle est archivée.</summary>
     public bool IsArchived { get; init; }
 
+    /// <summary>Archivée, elle revient aujourd'hui, la veille d'un examen : « Réviser » reste possible.</summary>
+    public bool IsEveDue { get; init; }
+
     /// <summary>C'est une simple note, hors des révisions.</summary>
     public bool IsNote { get; init; }
 
@@ -109,7 +112,7 @@ public interface ISheetMenuHost
 /// <summary>
 /// Le menu d'une fiche (rangée 23A des maquettes), le même partout : Lire, Réviser, Écrire en tête, puis toujours dans cet
 /// ordre la révision, le rangement, la sortie, le passage en note, la suppression et les extensions. Une entrée sans objet
-/// est absente ; Réviser une fiche archivée est grisé.
+/// est absente ; Réviser une fiche archivée est grisé, sauf la veille d'un examen, où elle revient.
 /// </summary>
 internal static class SheetMenu
 {
@@ -121,7 +124,7 @@ internal static class SheetMenu
         List<Control> items =
         [
             ActionMenus.Quick(EditingText.Read, Icons.Read, () => host.Read(sheet), current: current == SheetMode.Read),
-            ActionMenus.Quick(ReadingText.Revise, Icons.Review, () => host.Revise(sheet), isEnabled: !sheet.IsArchived, current: current == SheetMode.Revise),
+            ActionMenus.Quick(ReadingText.Revise, Icons.Review, () => host.Revise(sheet), isEnabled: !sheet.IsArchived || sheet.IsEveDue, current: current == SheetMode.Revise),
             ActionMenus.Quick(EditingText.Write, Icons.Edit, () => host.Write(sheet), current: current == SheetMode.Write),
         ];
         if (host.CanManage)

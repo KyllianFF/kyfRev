@@ -35,6 +35,10 @@ Avec « Rechercher une mise à jour au démarrage », coupé au départ, kyfRev 
 « Mettre à jour » ou « Retarder à la prochaine ouverture » ; rien ne se télécharge sans votre accord. La version portable,
 elle, ne se met pas à jour seule : kyfRev ouvre la page de la nouvelle version.
 
+Installé depuis le Microsoft Store, kyfRev est mis à jour par le Store : cette recherche n'y paraît pas, et l'outil
+`kyfrev-coffre` n'est pas livré avec lui. kyfRev refuse alors d'ouvrir ou de créer un coffre, et de ranger des sauvegardes, dans
+les données d'application de Windows (`AppData`) : elles y seraient perdues s'il était désinstallé.
+
 kyfRev retient sur cet ordinateur la dernière annonce qu'il a prise (`annonce-vue.json`, parmi ses données). Une annonce signée
 plus ancienne, qui pourrait être une copie d'avant servie pour cacher une mise à jour, est refusée : la recherche le dit, avec
 les deux versions, et kyfRev continue comme avant. Réessayez plus tard.
@@ -52,6 +56,10 @@ retenue d'un coffre chiffré) :
 
 Seuls vos réglages sont concernés : ceux des autres personnes de l'ordinateur restent dans leur profil. Une désinstallation
 sans question (silencieuse) les conserve, sauf avec l'option `/REGLAGES=supprimer`.
+
+Installé depuis le Microsoft Store, kyfRev ne pose pas cette question : Windows efface vos réglages avec lui, et les textes
+qu'il avait mis de côté quand un fichier `.md` ouvert hors du coffre n'a pas pu être enregistré ou a changé ailleurs. Vos
+fiches et vos sauvegardes restent.
 
 Que vous gardiez ou non vos réglages, kyfRev ne se lance plus avec Windows, sauf si c'est une autre copie, portable par
 exemple, qui s'ouvrait ainsi. S'il était installé pour tous, la désinstallation ne retire ce lancement que du compte qui
@@ -187,7 +195,10 @@ main. Paramètres › Coffre et chiffrement permet d'en ouvrir ou d'en créer un
   ferme pour de bon ; « Ne plus montrer d'aide » coupe toutes les aides de la première fois.
 - **Examens** : sur Aujourd'hui, « Examen… » fixe une date pour un dossier. « Resserrer… » ramène les échéances avant la veille,
   et peut remettre en révision les fiches archivées du dossier. Tant que l'examen n'est pas passé, une révision ne place
-  jamais l'étape suivante après sa veille.
+  jamais l'étape suivante après sa veille. Une fiche terminée revient une dernière fois la veille de l'examen, à l'étape
+  « Veille », même si elle était archivée avant que vous fixiez la date. La ligne de l'examen dit combien de fiches déjà
+  terminées reviendront. Validée ou oubliée, la fiche reste archivée ; non faite, elle disparaît après l'examen. Les fiches
+  archivées à la main ou exclues des rappels ne reviennent pas.
 - **Dossier ou étiquette** : sur Aujourd'hui, la liste à côté de « Tout / Fiches / Passages » restreint ce qui est à réviser,
   et la séance avec.
 - **Suspendre** (dans « ⋯ » de la barre de révision) met une fiche ou un passage de côté sans rien perdre : il ne se présente
@@ -220,11 +231,11 @@ main. Paramètres › Coffre et chiffrement permet d'en ouvrir ou d'en créer un
   tard » repose la question à l'ouverture suivante : rien n'est compté sans votre accord, et le fichier n'est pas réécrit
   tant qu'elle attend. Si la synchronisation laisse une copie de conflit, ses cases sont lues aussi ; aucune copie n'est
   effacée. Un coffre chiffré refuse l'option : le fichier serait en clair, lisible sans votre mot de passe.
-- **Ce qui reste à chaque étape** : dans Statistiques, pour J1, J3, J7, J14, J30 et les rappels, la part validée et la part
-  « J'avais oublié », pour tout le coffre, un dossier ou une étiquette, sur 4, 12 ou 52 semaines. Une phrase dit l'étape la
-  plus fragile. Sous 20 révisions, une étape n'a pas de chiffre. En dessous, tous les dossiers d'un coup : un clic sur une
-  ligne la choisit en haut. Pour les rappels, « Fiche connue » compte comme validée, le reste comme un oubli. Tout vient de
-  l'historique : rien n'est enregistré.
+- **Ce qui reste à chaque étape** : dans Statistiques, pour J1, J3, J7, J14, J30, la Veille et les rappels, la part
+  validée et la part « J'avais oublié », pour tout le coffre, un dossier ou une étiquette, sur 4, 12 ou 52 semaines. Une
+  phrase dit l'étape la plus fragile. Sous 20 révisions, une étape n'a pas de chiffre. En dessous, tous les dossiers d'un
+  coup : un clic sur une ligne la choisit en haut. Pour les rappels, « Fiche connue » compte comme validée, le reste comme
+  un oubli. Tout vient de l'historique : rien n'est enregistré.
 - **Qui résistent** : dans Statistiques, les fiches, passages et définitions oubliés au moins 4 fois depuis leur création,
   avec ce qu'on en sait (longue, sans commentaire, oubliée le même jour qu'une autre) et des pistes : « Découper la fiche… »
   (chaque partie cochée devient une fiche du même dossier, qui garde l'étape ; une partie qui porte un passage annoté ou

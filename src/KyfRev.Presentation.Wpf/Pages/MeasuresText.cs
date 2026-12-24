@@ -90,8 +90,12 @@ public static class MeasuresText
     /// <summary>La note sous le tableau, à l'étroit : la colonne des oublis y est raccourcie.</summary>
     public static readonly string NoteShort = $"Oublis : « J'avais oublié ». Rien n'est chiffré sous {KyfRev.Application.Model.Retention.Threshold} révisions.";
 
-    /// <summary>« À J14 en Anglais : ».</summary>
-    public static string FragilePlaceOf(string step, string? place) => place is null ? $"À {step} : " : $"À {step} {place} : ";
+    /// <summary>« À J14 en Anglais : » ; à l'étape « Veille », « À la veille d'un examen en Anglais : ».</summary>
+    public static string FragilePlaceOf(string step, string? place)
+    {
+        var at = step == KyfRev.Domain.Reviews.ExamEve.Label ? "la veille d'un examen" : step;
+        return place is null ? $"À {at} : " : $"À {at} {place} : ";
+    }
 
     /// <summary>« en Anglais ».</summary>
     public static string InFolderOf(string folder) => $"en {folder}";

@@ -80,6 +80,19 @@ public sealed class SessionStartup
     }
 
     /// <summary>
+    /// Vrai si kyfRev, lancé avec ces arguments, reste dans la barre d'état. Le manifeste du paquet du Microsoft Store donne
+    /// toujours l'option, sans pouvoir suivre un réglage : pour lui, <paramref name="startInTray"/> décide.
+    /// </summary>
+    /// <param name="args">Les arguments du lancement.</param>
+    /// <param name="packaged">kyfRev vient d'un paquet.</param>
+    /// <param name="startInTray">Le réglage « Dans la barre d'état », lu seulement s'il compte.</param>
+    public static bool StaysInTray(IEnumerable<string> args, bool packaged, Func<bool> startInTray)
+    {
+        ArgumentNullException.ThrowIfNull(startInTray);
+        return args.Contains(InTrayArgument, StringComparer.Ordinal) && (!packaged || startInTray());
+    }
+
+    /// <summary>
     /// La commande lance le programme qui tourne, avec ou sans option derrière. Le guillemet fermant compte : sans lui, un
     /// chemin plus long qui commence pareil passerait pour le sien.
     /// </summary>

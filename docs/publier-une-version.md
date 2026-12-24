@@ -63,3 +63,32 @@ tort.
 3. Les captures de `docs/captures/readme`, si l'application a changé d'allure : les mêmes vues, en clair et en « Ardoise », avec
    un contenu inventé, et leurs textes alternatifs. Si elles montrent la version publiée, retirer de la note du haut la phrase
    qui dit le contraire.
+
+## 5. Microsoft Store
+
+Le paquet se construit à part, sans rien changer à l'installateur ni à la version portable. Il n'est pas signé : le Store le
+signe. Ne l'installez pas sur un poste pour l'essayer, le workflow est là pour ça.
+
+1. Une fois le nom réservé dans l'Espace partenaires, reporter dans `installer/store/identite.json` ce qu'il donne sous
+   « Identité du produit » : `nom` (`KyllianFF.kyfRev` est à confirmer), `editeur` et `nomEditeur`. Une identité qui ne
+   concorde pas est refusée à l'envoi. Si `nom` change, `PackageIdentity.PackageName` change avec lui : un essai et
+   `tools/store.ps1` refusent qu'ils diffèrent.
+2. Une fois la version dans `main`, y lancer à la main le workflow « Microsoft Store » (« Run workflow », branche `main`), et
+   vérifier que l'exécution porte sur le commit de la version. Il construit le paquet
+   (`tools/store.ps1`), puis l'installe, le lance et le retire sur la machine de GitHub (`tools/store-tests.ps1`). Son résumé
+   dit chaque contrôle « réussi », « échoué » ou « non vérifié » : ce qui n'est pas vérifié reste à regarder.
+3. Reprendre `paquet-store` de cette exécution-là, jamais d'une exécution lancée par une demande de fusion ni d'une autre
+   branche : `kyfRev-<version>-store.msix` et son empreinte. Comparer les deux avant l'envoi :
+   `(Get-FileHash <paquet>.msix -Algorithm SHA256).Hash` doit donner ce que dit le fichier `.sha256`, à la casse près.
+4. L'envoyer dans l'Espace partenaires, qui demande pourquoi le paquet veut `runFullTrust` : c'est une application de bureau.
+
+Le Store n'accepte que des numéros à quatre parties, dont la dernière est à lui, et qui augmentent toujours
+(`tools/numero-store.ps1`) :
+
+| Version | Numéro du paquet | Exemple |
+| --- | --- | --- |
+| `a.b.c-beta.n`, n de 1 à 98 | `a.b.(c × 100 + n).0` | 1.1.0-beta.7 : 1.1.7.0 |
+| `a.b.c` | `a.b.(c × 100 + 99).0` | 1.1.0 : 1.1.99.0 |
+
+Toute autre forme est refusée. Un numéro envoyé ne se reprend pas : pour corriger un paquet déjà publié, il faut une nouvelle
+version.

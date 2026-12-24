@@ -56,6 +56,15 @@ public sealed class WindowsToastsTests
     }
 
     [TestMethod]
+    public void From_the_store_the_package_stands_for_the_shortcut()
+    {
+        using var toasts = WindowsToasts.ForPackage("Essai.kyfRev_abcdefghjkmnp");
+
+        // Aucun raccourci à ce nom : seuls les réglages de Windows décident.
+        Assert.IsTrue(toasts.IsAvailable == WindowsToasts.AllowedByWindows("Essai.kyfRev_abcdefghjkmnp!kyfRev"));
+    }
+
+    [TestMethod]
     public void A_click_without_arguments_reads_as_nothing()
     {
         Assert.AreEqual(string.Empty, WindowsToasts.ArgumentsOf(0));

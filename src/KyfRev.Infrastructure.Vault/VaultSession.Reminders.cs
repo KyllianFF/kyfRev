@@ -137,6 +137,7 @@ public sealed partial class VaultSession
             upcoming.Add(new UpcomingExam(exam.Folder, exam.Name, exam.Day, daysLeft, items.Count, items.Count(item => item.Due > eve))
             {
                 Archived = ArchivedInFolder(exam.Folder).Count,
+                EveReviews = EveReviews(exam, day),
             });
         }
         return [.. upcoming.OrderBy(exam => exam.Day).ThenBy(exam => RustText.ToLowercase(exam.Name), Utf8Order.Instance)];
@@ -211,6 +212,30 @@ public sealed partial class VaultSession
             .OrderBy(candidate => candidate.Day)
             .FirstOrDefault();
         return exam?.Day.AddDays(-1);
+    }
+
+    /// <summary>
+    /// La veille d'examen où une fiche revient, son cycle terminé ; rien si elle ne revient pas. Le suivi décide
+    /// (<see cref="Tracking.EveFor"/>) ; le coffre lui donne les examens du dossier de la fiche, et aucun si son fichier manque.
+    /// </summary>
+    public Domain.Reviews.ExamEve? EveOf(string sheetId, DateOnly day) =>
+        _sheets.TryGetValue(sheetId, out var entry) ? EveOf(entry, day, ExamsOf(entry)) : null;
+
+    private static Domain.Reviews.ExamEve? EveOf(SheetEntry entry, DateOnly day, IReadOnlyList<ExamDate> exams) =>
+        entry.Presence == FilePresence.Present ? entry.Sheet.Tracking.EveFor(day, exams) : null;
+
+    /// <summary>Les examens qui couvrent une fiche : ceux de son dossier et des dossiers au-dessus.</summary>
+    private List<ExamDate> ExamsOf(SheetEntry entry)
+    {
+        var sheetFolder = DisplayFolder(entry.Sheet.Path);
+        return [.. Settings.Exams.Where(exam => Covers(exam.Folder, sheetFolder)).Select(exam => new ExamDate(exam.Name, exam.Day))];
+    }
+
+    /// <summary>Combien de fiches terminées reviennent la veille de cet examen, les autres examens mis à part.</summary>
+    private int EveReviews(ExamSetting exam, DateOnly day)
+    {
+        ExamDate[] only = [new ExamDate(exam.Name, exam.Day)];
+        return _sheets.Values.Count(entry => Covers(exam.Folder, DisplayFolder(entry.Sheet.Path)) && EveOf(entry, day, only) is not null);
     }
 
     private static bool Covers(string folder, string sheetFolder) =>
