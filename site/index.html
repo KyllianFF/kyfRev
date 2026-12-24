@@ -179,38 +179,14 @@
     <section class="cadre partie ecrire" id="ecrire" aria-labelledby="ecrire-titre">
       <div class="intro">
         <h2 id="ecrire-titre">Écrivez comme dans un traitement de texte</h2>
-        <p>Mettez en forme avec les boutons, comme d'habitude. Un mot en gras sera caché à la révision&nbsp;: ce sera à vous de le retrouver.</p>
-        <p>kyfRev enregistre la fiche dans un fichier texte ordinaire, où la mise en forme est notée par quelques signes&nbsp;: deux étoiles autour d'un mot en gras, par exemple. Cette façon d'écrire s'appelle Markdown. Vous n'avez pas besoin de la connaître.<span class="avec-js"> Changez un côté, l'autre suit.</span></p>
+        <p>Un mot en gras sera caché à la révision.<span class="avec-js"> Essayez&nbsp;: écrivez, mettez en gras, puis passez en «&nbsp;Réviser&nbsp;».</span></p>
       </div>
-      <div class="atelier avec-js" data-ecrire role="group" aria-label="Éditeur, simulation">
-        <div class="ruban" role="toolbar" aria-label="Mise en forme">
-          <button type="button" data-format="titre" aria-pressed="false" title="Titre">Titre</button>
-          <button type="button" data-format="gras" aria-pressed="false" title="Gras (Ctrl+B)"><b>Gras</b></button>
-          <button type="button" data-format="italique" aria-pressed="false" title="Italique (Ctrl+I)"><i>Italique</i></button>
-          <button type="button" data-format="liste" aria-pressed="false" title="Liste à puces">Liste à puces</button>
-        </div>
-        <div class="volets">
-          <div class="volet">
-            <h3 id="forme-titre">Mis en forme</h3>
-            <div class="feuille" data-forme contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="forme-titre" spellcheck="false"></div>
-          </div>
-          <div class="volet">
-            <h3><label for="markdown">Le texte enregistré (Markdown)</label></h3>
-            <textarea id="markdown" data-markdown spellcheck="false" autocomplete="off" autocapitalize="off" rows="12">## Les débuts de la Révolution
-
-En mai 1789, Louis XVI réunit les **états généraux** à Versailles. Les caisses du royaume sont *presque vides*.
-
-- **20 juin** : serment du Jeu de paume.
-- **14 juillet** : prise de la Bastille.</textarea>
-          </div>
-        </div>
-        <p class="compte-trous" data-trous role="status"></p>
-      </div>
+      <div class="editeur avec-js" data-ecrire role="group" aria-label="Une fiche ouverte dans kyfRev, simulation"></div>
       <figure class="capture sans-js">
         <img src="images/ecrire-clair-1600.webp" srcset="images/ecrire-clair-800.webp 800w, images/ecrire-clair-1600.webp 1600w" sizes="(min-width: 80rem) 76rem, 92vw" width="1600" height="1000" loading="lazy" decoding="async" alt="Une fiche en écriture : le ruban au-dessus d'une page avec des titres, du gras, une liste et un tableau">
         <figcaption>«&nbsp;Écrire&nbsp;», dans l'application.</figcaption>
       </figure>
-      <p class="mention">Dans l'application, le ruban insère aussi des tableaux, des images, des formules et des diagrammes, et met la fiche en pages A4 ou A5. L'enregistrement est automatique et les versions précédentes sont gardées.</p>
+      <p class="mention"><span class="avec-js">Ici, rien n'est enregistré&nbsp;: votre texte disparaît quand vous quittez la page. </span>Dans l'application, le ruban a plus de boutons&nbsp;: images, liens, formules, diagrammes, blocs de code, mise en page A4 ou A5. L'enregistrement est automatique et les versions précédentes sont gardées.</p>
     </section>
 
     <section class="cadre partie vues" id="application" aria-labelledby="vues-titre">

@@ -1,190 +1,884 @@
-// La simulation « Écrire » : une feuille mise en forme et son Markdown, chacune tenue à jour par l'autre. Le texte passe
-// toujours par des données (logique/markdown.js) : rien de ce qui est tapé ou collé n'est lu comme du HTML.
-import { ecrire, lire, trous } from "./logique/markdown.js";
+// La simulation « Écrire » : la barre de la fiche, le ruban, la feuille, le plan et les passages de kyfRev, sur une vraie
+// petite fiche. Le navigateur ne met rien en forme lui-même : chaque geste change des données (logique/mise-en-forme.js), et
+// la feuille se redessine d'après elles. Rien n'est enregistré, rien ne quitte la page.
+import { dessiner, elementDe, enElement, fondre, lireSelection, poserSelection, rectangleDe } from "./ecrire-feuille.js";
+import { icone } from "./ecrire-icones.js";
+import { barreAuClavier, menu } from "./ecrire-menus.js";
+import { CASSES } from "./logique/casse.js";
+import { FICHE, PASSAGES } from "./logique/fiche-exemple.js";
+import { creerHistorique } from "./logique/historique.js";
+import { ecrire, gras, lire, texteDe } from "./logique/markdown.js";
+import * as gestes from "./logique/mise-en-forme.js";
+import * as signes from "./logique/signes.js";
+import { versFeuille, versMarkdown } from "./logique/vues.js";
 import { el, pluriel } from "./outils.js";
 
-const TITRES = { 1: "h3", 2: "h4", 3: "h5" };
-const NIVEAUX = { H1: 1, H2: 1, H3: 1, H4: 2, H5: 3, H6: 3 };
-const BLOCS = new Set(["P", "DIV", "UL", "OL", "LI", "H1", "H2", "H3", "H4", "H5", "H6", "BLOCKQUOTE"]);
+const STYLES = ["Texte normal", "Titre 1", "Titre 2", "Titre 3", "Titre 4"];
+const COULEURS = [
+  ["Rouge", "#d0021b"],
+  ["Orange", "#b85c00"],
+  ["Or", "#8a7300"],
+  ["Vert", "#2e7d32"],
+  ["Émeraude", "#00796b"],
+  ["Cyan", "#00708c"],
+  ["Bleu", "#1565c0"],
+  ["Indigo", "#4338ca"],
+  ["Violet", "#7b1fa2"],
+  ["Rose", "#c2185b"],
+  ["Brun", "#6d4c41"],
+  ["Gris", "#616161"],
+];
+const MARQUES = { gras: "Gras (Ctrl+B)", italique: "Italique (Ctrl+I)", souligne: "Souligné (Ctrl+U)", barre: "Barré", exposant: "Exposant", indice: "Indice", code: "Code dans le texte" };
+const LISTES = { puces: "Liste à puces", numeros: "Liste numérotée", taches: "Liste de tâches", citation: "Citation" };
+const ALIGNEMENTS = { gauche: ["left", "Aligner à gauche"], centrer: ["center", "Centrer"], droite: ["right", "Aligner à droite"], justifier: ["justify", "Justifier"] };
+const TABLEAU = {
+  "ligne-avant": "Ligne au-dessus",
+  "ligne-apres": "Ligne en dessous",
+  "ligne-moins": "Retirer la ligne",
+  "colonne-avant": "Colonne à gauche",
+  "colonne-apres": "Colonne à droite",
+  "colonne-moins": "Retirer la colonne",
+  "tableau-moins": "Retirer le tableau",
+};
+const NOM_COURT = (nom) => nom.replace(/ \(.*\)$/, "");
 
-const enElements = (morceaux) =>
-  morceaux.map(({ texte, gras, italique }) => {
-    const dedans = italique ? el("em", {}, texte) : texte;
-    return gras ? el("strong", {}, dedans) : dedans;
-  });
-
-const feuilleDe = (blocs) =>
-  blocs.map((bloc) => {
-    if (bloc.genre === "titre") return el(TITRES[bloc.niveau], {}, ...enElements(bloc.morceaux));
-    if (bloc.genre === "liste") return el("ul", {}, ...bloc.points.map((point) => el("li", {}, ...enElements(point))));
-    return el("p", {}, ...enElements(bloc.morceaux));
-  });
-
-/** La feuille telle qu'elle est, en blocs : ce qu'un navigateur y met en écrivant est ramené à ce que nous connaissons. */
-function blocsDe(feuille) {
-  const blocs = [];
-  let ouvert = null;
-  const ouvrir = (bloc) => {
-    ouvert = bloc;
-    blocs.push(bloc);
-    return bloc;
-  };
-  const poser = (texte, style) => {
-    if (!ouvert) ouvrir({ genre: "texte", morceaux: [] });
-    const morceaux = ouvert.genre === "liste" ? ouvert.points.at(-1) : ouvert.morceaux;
-    morceaux.push({ texte: texte.replaceAll("\u00a0", " ").replaceAll("\n", " "), ...style });
-  };
-  const parcourir = (noeud, style) => {
-    for (const enfant of noeud.childNodes) {
-      if (enfant.nodeType === Node.TEXT_NODE) {
-        if (enfant.data) poser(enfant.data, style);
-      } else if (enfant.nodeName === "BR") {
-        if (ouvert?.genre === "texte") ouvert = null;
-      } else if (enfant.nodeType === Node.ELEMENT_NODE) {
-        const nom = enfant.nodeName;
-        if (nom === "UL" || nom === "OL") {
-          ouvert = null;
-        } else if (nom === "LI") {
-          if (blocs.at(-1)?.genre === "liste" && ouvert?.genre === "liste") ouvert.points.push([]);
-          else ouvrir({ genre: "liste", points: [[]] });
-        } else if (NIVEAUX[nom]) {
-          ouvrir({ genre: "titre", niveau: NIVEAUX[nom], morceaux: [] });
-        } else if (BLOCS.has(nom) && ouvert?.genre !== "liste") {
-          ouvert = null;
-        }
-        const poids = enfant.style?.fontWeight;
-        parcourir(enfant, {
-          gras: (style.gras || nom === "B" || nom === "STRONG" || poids === "bold" || Number(poids) >= 600) && poids !== "normal",
-          italique: style.italique || nom === "I" || nom === "EM" || enfant.style?.fontStyle === "italic",
-        });
-        if (BLOCS.has(nom) && nom !== "LI") ouvert = null;
-      }
-    }
-  };
-  parcourir(feuille, { gras: false, italique: false });
-  return blocs;
-}
+/** Les largeurs, en pixels, où l'éditeur change de forme : comme dans l'application, c'est la sienne qui compte. */
+const ETROIT = 600;
+const LARGE = 1000;
 
 export function monterEcrire(atelier) {
-  const feuille = atelier.querySelector("[data-forme]");
-  const source = atelier.querySelector("[data-markdown]");
-  const compte = atelier.querySelector("[data-trous]");
-  const boutons = [...atelier.querySelectorAll("[data-format]")];
-  let dernier = feuille;
-  let plage = null;
+  let unites = gestes.finir(lire(FICHE));
+  let sel = gestes.curseur({ u: 0, o: 0 });
+  let texte = FICHE;
+  let attente = null;
+  let vue = "feuille";
+  let mode = "ecrire";
+  let forme = "";
+  let vus = new Set();
+  const panneaux = { plan: false, passages: false };
+  const deDepart = new Set(trous().map((t) => t.texte));
+  const historique = creerHistorique(tel());
+  const suivis = [];
 
-  const compter = (blocs) => {
-    const mots = trous(blocs).length;
-    const dit = mots === 0 ? "Mettez un mot en gras : il deviendra un trou à retrouver en révision." : `${pluriel(mots, "passage")} en gras : autant de trous à retrouver en révision.`;
-    if (compte.textContent !== dit) compte.textContent = dit;
-  };
-  const deLaFeuille = () => {
-    const blocs = blocsDe(feuille);
-    source.value = ecrire(blocs);
-    compter(blocs);
-  };
-  const duMarkdown = () => {
-    const blocs = lire(source.value);
-    feuille.replaceChildren(...feuilleDe(blocs));
-    plage = null;
-    compter(blocs);
-  };
+  function tel() {
+    return { unites, sel, texte, source: null };
+  }
 
-  // Dans la feuille : les commandes du navigateur, qui gardent l'annulation (Ctrl+Z).
-  const commande = (nom, valeur) => document.execCommand(nom, false, valeur);
-  const etat = (nom) => document.queryCommandState(nom);
-  const dansUnTitre = () => {
-    const noeud = document.getSelection()?.anchorNode;
-    const element = noeud?.nodeType === Node.TEXT_NODE ? noeud.parentElement : noeud;
-    return Boolean(element && feuille.contains(element) && element.closest("h3, h4, h5"));
-  };
-  function formerFeuille(format) {
-    feuille.focus();
-    if (plage) {
-      const selection = document.getSelection();
-      selection.removeAllRanges();
-      selection.addRange(plage);
+  // --- Les gestes ------------------------------------------------------------
+
+  /** Le doc change : il se garde, se redessine, et l'enregistrement repart. */
+  function appliquer(suivant, { suite = null, garde = null } = {}) {
+    const change = suivant.unites !== unites;
+    ({ unites, sel } = suivant);
+    attente = garde;
+    if (change) {
+      texte = ecrire(unites);
+      historique.noter(tel(), { suite });
+      signalerModifie();
     }
-    if (format === "gras") commande("bold");
-    else if (format === "italique") commande("italic");
-    else if (format === "liste") commande("insertUnorderedList");
-    else commande("formatBlock", dansUnTitre() ? "p" : "h4");
-    deLaFeuille();
-    dessinerBoutons();
+    montrerFeuille();
   }
 
-  // Dans le Markdown : les signes, autour de la sélection ou en tête de ligne.
-  function remplacer(de, a, texte, debut, fin) {
-    source.focus();
-    source.setSelectionRange(de, a);
-    if (!commande("insertText", texte)) source.setRangeText(texte, de, a);
-    source.setSelectionRange(debut, fin);
+  const selectionSource = () => ({ texte: source.value, de: source.selectionStart, a: source.selectionEnd });
+  function appliquerSource(suivant, { suite = null, ecrit = false } = {}) {
+    const change = suivant.texte !== texte;
+    texte = suivant.texte;
+    if (!ecrit) source.value = texte;
+    source.setSelectionRange(suivant.de, suivant.a);
+    suivreSource();
+    if (change) {
+      historique.noter({ ...tel(), source: { de: suivant.de, a: suivant.a } }, { suite });
+      signalerModifie();
+    }
+    ajusterSource();
+    rafraichir();
   }
-  function formerSource(format) {
-    const { selectionStart: de, selectionEnd: a, value } = source;
-    if (format === "gras" || format === "italique") {
-      const signe = format === "gras" ? "**" : "*";
-      const n = signe.length;
-      const choisi = value.slice(de, a);
-      const entoure = value.slice(de - n, de) === signe && value.slice(a, a + n) === signe;
-      if (entoure) remplacer(de - n, a + n, choisi, de - n, a - n);
-      else remplacer(de, a, `${signe}${choisi}${signe}`, de + n, a + n);
+  function suivreSource() {
+    ({ unites, sel } = versFeuille(source.value, source.selectionStart, source.selectionEnd));
+  }
+
+  /** Un geste du ruban, dans la vue où l'on écrit : la feuille, ou le Markdown. */
+  function agir(dansLaFeuille, dansLeMarkdown) {
+    if (vue === "markdown") appliquerSource(dansLeMarkdown(selectionSource()));
+    else appliquer(dansLaFeuille({ unites, sel }));
+  }
+  /** Une marque sans sélection attend le prochain caractère. */
+  function marquer(cle, valeur, dansLeMarkdown) {
+    if (vue === "feuille" && gestes.estVide(sel)) {
+      const marques = attente ?? gestes.marquesIci({ unites, sel });
+      attente = gestes.basculer(marques, cle, valeur === undefined ? !marques[cle] : valeur);
+      rafraichir();
+    } else agir((doc) => gestes.marquer(doc, cle, valeur === undefined ? !gestes.etat(doc).marques[cle] : valeur), dansLeMarkdown);
+  }
+  function dimensionner(voulu) {
+    const ici = gestes.etat({ unites, sel }, attente).points;
+    const points = voulu.points ?? gestes.pasDeTaille(ici, voulu.pas);
+    const em = gestes.tailleIci({ unites, sel }, points);
+    if (vue === "feuille" && gestes.estVide(sel)) marquer("taille", em ?? null);
+    else agir((doc) => gestes.dimensionner(doc, voulu), (e) => signes.styliser(e, "font-size", em));
+  }
+  const revenir = (sens) => {
+    const avant = sens < 0 ? historique.annuler() : historique.retablir();
+    if (!avant) return;
+    ({ unites, sel, texte } = avant);
+    attente = null;
+    signalerModifie();
+    if (vue === "markdown") {
+      source.value = texte;
+      const { de, a } = avant.source ?? versMarkdown({ unites, sel }, texte);
+      source.setSelectionRange(de, a);
+      ajusterSource();
+      rafraichir();
+    } else montrerFeuille();
+    dire(sens < 0 ? "Annulé." : "Rétabli.");
+  };
+
+  const ACTIONS = {
+    annuler: () => revenir(-1),
+    retablir: () => revenir(1),
+    citation: () => agir(gestes.citer, signes.citer),
+    ligne: () => agir(gestes.insererLigne, (e) => signes.inserer(e, "---")),
+    plus: () => dimensionner({ pas: 1 }),
+    moins: () => dimensionner({ pas: -1 }),
+  };
+  for (const cle of Object.keys(MARQUES)) ACTIONS[cle] = () => marquer(cle, undefined, (e) => signes.marquer(e, cle));
+  for (const cle of ["puces", "numeros", "taches"]) ACTIONS[cle] = () => agir((doc) => gestes.lister(doc, cle), (e) => signes.lister(e, cle));
+  for (const [cle, [valeur]] of Object.entries(ALIGNEMENTS)) ACTIONS[cle] = () => agir((doc) => gestes.aligner(doc, valeur), (e) => signes.aligner(e, valeur));
+  for (const cle of Object.keys(TABLEAU)) ACTIONS[cle] = () => agir((doc) => gestes.changerTableau(doc, cle), (e) => e);
+
+  /** Après un bouton cliqué, on continue d'écrire ; choisi au clavier, le bouton garde la main. */
+  const reprendre = () => {
+    if (!sansClavier()) (vue === "markdown" ? source : feuille).focus({ preventScroll: true });
+  };
+  /** Au doigt, le volet ouvert prend la place du clavier de l'écran : la feuille le retrouve quand on la touche. */
+  const sansClavier = () => forme === "etroit" && ruban.classList.contains("ouvert") && matchMedia("(pointer: coarse)").matches;
+  function lancer(cle, auClavier, bouton) {
+    if (bouton?.getAttribute("aria-disabled") === "true") return;
+    if (!auClavier) reprendre();
+    ACTIONS[cle]();
+    if (auClavier) bouton.focus({ preventScroll: true });
+  }
+
+  // --- Les boutons du ruban --------------------------------------------------
+
+  const suivre = (bouton, regard) => {
+    suivis.push([bouton, regard]);
+    return bouton;
+  };
+  const sansTexte = (e) => e.brut;
+  const horsParagraphe = (e) => e.brut || e.tableau;
+  const boutonNu = (nom, classe, ...contenu) => el("button", { type: "button", class: classe, "aria-label": nom, title: nom }, ...contenu);
+
+  /** Un outil : une icône, un nom, et ce qui l'allume ou l'éteint. */
+  function outil(cle, { grand = false } = {}) {
+    const nom = MARQUES[cle] ?? LISTES[cle] ?? ALIGNEMENTS[cle]?.[1] ?? TABLEAU[cle] ?? { annuler: "Annuler (Ctrl+Z)", retablir: "Rétablir (Ctrl+Y)", plus: "Agrandir le texte", moins: "Réduire le texte", ligne: "Ligne" }[cle];
+    const lettres = { plus: "A+", moins: "A−" }[cle];
+    const dessin = lettres ? el("span", { "aria-hidden": "true" }, lettres) : icone(cle);
+    const bouton = boutonNu(nom, grand ? "ed-outil grand" : "ed-outil", dessin, grand ? el("span", { "aria-hidden": "true" }, nom) : null);
+    bouton.addEventListener("click", ({ detail }) => lancer(cle, detail === 0, bouton));
+    return suivre(bouton, (e) => {
+      if (cle === "annuler") return { inactif: !historique.peutAnnuler };
+      if (cle === "retablir") return { inactif: !historique.peutRetablir };
+      if (MARQUES[cle]) return { allume: Boolean(e.marques[cle]), inactif: sansTexte(e) };
+      if (LISTES[cle]) return { allume: e[cle], inactif: horsParagraphe(e) };
+      if (ALIGNEMENTS[cle]) return { allume: e.align === ALIGNEMENTS[cle][0], inactif: sansTexte(e) || (cle === "justifier" && e.tableau) };
+      if (cle === "plus" || cle === "moins") return { inactif: sansTexte(e) };
+      return {};
+    });
+  }
+
+  const apresMenu = (auClavier) => {
+    reprendre();
+    if (auClavier && vue === "feuille") poserSelection(feuille, sel);
+  };
+  function menuStyle(court = false) {
+    const nom = el("span");
+    const bouton = boutonNu("Style du paragraphe", "ed-outil ed-style", nom, icone("chevron", 16));
+    suivre(bouton, (e) => {
+      const style = STYLES[e.niveau] ?? `Titre ${e.niveau}`;
+      nom.textContent = court && e.niveau === 0 ? "Texte" : style;
+      bouton.setAttribute("aria-label", `Style du paragraphe : ${style}`);
+      return { inactif: horsParagraphe(e) };
+    });
+    return menu(bouton, {
+      nom: "Style du paragraphe",
+      classe: "ed-styles",
+      choix: () => STYLES.map((style, valeur) => ({ nom: style, valeur, coche: etat().niveau === valeur, classe: valeur ? `ed-t${valeur}` : null })),
+      auChoix: (valeur, auClavier) => {
+        apresMenu(auClavier);
+        agir((doc) => gestes.styler(doc, valeur), (e) => signes.styler(e, valeur));
+      },
+    });
+  }
+  function menuTaille() {
+    const nom = el("span");
+    const bouton = boutonNu("Taille de la police", "ed-outil ed-large", nom, icone("chevron", 16));
+    suivre(bouton, (e) => {
+      nom.textContent = String(e.points);
+      bouton.setAttribute("aria-label", `Taille de la police : ${e.points}`);
+      return { inactif: sansTexte(e) };
+    });
+    return menu(bouton, {
+      nom: "Taille de la police",
+      choix: () => gestes.TAILLES.map((points) => ({ nom: points === 12 ? "12 (normale)" : String(points), valeur: points, coche: etat().points === points })),
+      auChoix: (points, auClavier) => {
+        apresMenu(auClavier);
+        dimensionner({ points });
+      },
+    });
+  }
+  function menuCouleur() {
+    const trait = el("span", { class: "ed-trait ed-couleur", "aria-hidden": "true" });
+    const bouton = boutonNu("Couleur du texte", "ed-outil ed-large", el("span", { class: "ed-a", "aria-hidden": "true" }, "A", trait), icone("chevron", 16));
+    suivre(bouton, (e) => {
+      trait.style.setProperty("--couleur", e.marques.couleur ?? "");
+      trait.classList.toggle("ed-couleur", Boolean(e.marques.couleur));
+      return { inactif: sansTexte(e) };
+    });
+    return menu(bouton, {
+      nom: "Couleur du texte",
+      classe: "ed-couleurs",
+      colonnes: () => 6,
+      choix: () => {
+        const ici = etat().marques.couleur;
+        const pastilles = COULEURS.map(([nom, valeur]) => {
+          const pastille = el("span", { class: "ed-couleur", "aria-hidden": "true" });
+          pastille.style.setProperty("--couleur", valeur);
+          return { nom, valeur, coche: ici === valeur, contenu: pastille };
+        });
+        return [...pastilles, { nom: "Automatique", valeur: null, coche: !ici, classe: "ed-toute" }];
+      },
+      auChoix: (valeur, auClavier) => {
+        apresMenu(auClavier);
+        marquer("couleur", valeur, (e) => signes.styliser(e, "color", valeur));
+      },
+    });
+  }
+  function menuCasse() {
+    const bouton = boutonNu("Modifier la casse (Maj+F3 : la suivante)", "ed-outil ed-large", el("span", { "aria-hidden": "true" }, "Aa"), icone("chevron", 16));
+    suivre(bouton, (e) => ({ inactif: sansTexte(e) }));
+    return menu(bouton, {
+      nom: "Modifier la casse",
+      choix: () => CASSES.map(([valeur, nom]) => ({ nom, valeur })),
+      auChoix: (casse, auClavier) => {
+        apresMenu(auClavier);
+        agir((doc) => gestes.ecrireCasse(doc, casse), (e) => signes.ecrireCasse(e, casse));
+      },
+    });
+  }
+  function menuTableau() {
+    const cote = () => (forme === "etroit" ? 6 : 8);
+    const nom = (colonnes, lignes) => `${pluriel(colonnes, "colonne")} × ${pluriel(lignes, "ligne")}`;
+    const bouton = boutonNu("Tableau", "ed-outil grand", icone("tableau"), el("span", { "aria-hidden": "true" }, "Tableau"));
+    suivre(bouton, (e) => ({ inactif: vue === "markdown" && e.tableau }));
+    return menu(bouton, {
+      nom: "Taille du tableau : flèches pour choisir, Entrée pour insérer",
+      classe: "ed-tailles",
+      colonnes: cote,
+      depart: () => 2 * cote() + 2,
+      choix: () => Array.from({ length: cote() ** 2 }, (_, i) => [(i % cote()) + 1, Math.floor(i / cote()) + 1]).map((valeur) => ({ nom: nom(...valeur), valeur, contenu: "" })),
+      survol: (boite, entrees, rang) => {
+        const n = cote();
+        entrees.forEach((e, i) => e.classList.toggle("pris", i % n <= rang % n && Math.floor(i / n) <= Math.floor(rang / n)));
+        boite.dataset.taille = nom((rang % n) + 1, Math.floor(rang / n) + 1);
+      },
+      auChoix: ([colonnes, lignes], auClavier) => {
+        apresMenu(auClavier);
+        agir((doc) => gestes.insererTableau(doc, lignes, colonnes), (e) => signes.inserer(e, signes.tableau(lignes, colonnes)));
+        dire(`Tableau inséré : ${nom(colonnes, Math.max(2, lignes))}.`);
+      },
+    });
+  }
+
+  const groupe = (nom, ...rangees) => el("div", { class: "ed-groupe", role: "group", "aria-label": nom }, el("div", { class: "ed-rangees" }, ...rangees.map((r) => el("div", { class: "ed-rangee" }, ...r))), el("span", { class: "ed-nom", "aria-hidden": "true" }, nom));
+
+  const ONGLETS = {
+    accueil: [
+      "Accueil",
+      groupe("Historique", [outil("annuler"), outil("retablir")]),
+      groupe("Style", [menuStyle()]),
+      groupe("Police", [menuTaille(), outil("plus"), outil("moins"), menuCouleur(), menuCasse()], Object.keys(MARQUES).map((cle) => outil(cle))),
+      groupe("Paragraphe", Object.keys(LISTES).map((cle) => outil(cle)), Object.keys(ALIGNEMENTS).map((cle) => outil(cle))),
+    ],
+    insertion: ["Insertion", groupe("Blocs", [menuTableau()]), groupe("Autres", [outil("ligne", { grand: true })])],
+    tableau: ["Tableau", groupe("Lignes et colonnes", Object.keys(TABLEAU).map((cle) => outil(cle)))],
+  };
+  let onglet = "accueil";
+  const onglets = {};
+  const volets = {};
+  for (const [cle, [nom, ...groupes]] of Object.entries(ONGLETS)) {
+    onglets[cle] = el("button", { type: "button", role: "tab", id: `ed-onglet-${cle}`, "aria-controls": `ed-volet-${cle}`, onclick: () => choisirOnglet(cle) }, nom);
+    const barre = el("div", { class: "ed-outils", role: "toolbar", "aria-label": nom }, ...groupes);
+    volets[cle] = el("div", { id: `ed-volet-${cle}`, role: "tabpanel", "aria-labelledby": `ed-onglet-${cle}` }, barre);
+  }
+  const listeOnglets = el("div", { class: "ed-onglets", role: "tablist", "aria-label": "Ruban" }, ...Object.values(onglets));
+  const boutonMarkdown = el("button", { type: "button", class: "ed-outil ed-vue", "aria-pressed": "false", onclick: ({ detail }) => basculerVue(detail === 0) }, "Afficher le Markdown");
+
+  // La barre courte des fenêtres étroites : l'essentiel, puis « Mise en forme » pour tout le ruban, et « Affichage ».
+  const boutonForme = boutonNu("Mise en forme", "ed-outil ed-pousse", icone("annotation"));
+  boutonForme.setAttribute("aria-expanded", "false");
+  boutonForme.setAttribute("aria-controls", "ed-ruban-entier");
+  boutonForme.addEventListener("click", () => ouvrirVolet(boutonForme.getAttribute("aria-expanded") !== "true"));
+  const entreesDesPanneaux = () => [
+    { nom: "Plan", valeur: "plan", coche: panneaux.plan, sorte: "menuitemcheckbox" },
+    { nom: `Passages · ${PASSAGES.length}`, valeur: "passages", coche: panneaux.passages, sorte: "menuitemcheckbox" },
+  ];
+  const menuAffichage = (classe, avecMarkdown) =>
+    menu(boutonNu("Affichage", `ed-outil ${classe}`, icone("affichage")), {
+      nom: "Affichage",
+      choix: () => [...(avecMarkdown ? [{ nom: "Afficher le Markdown", valeur: "markdown", coche: vue === "markdown", sorte: "menuitemcheckbox" }] : []), ...entreesDesPanneaux()],
+      auChoix: (valeur, auClavier) => (valeur === "markdown" ? basculerVue(auClavier) : ouvrirPanneau(valeur)),
+    });
+  const seulement = (bouton, classe) => {
+    bouton.classList.add(classe);
+    return bouton;
+  };
+  const barreCourte = el(
+    "div",
+    { class: "ed-courte", role: "toolbar", "aria-label": "Mise en forme rapide" },
+    outil("annuler"),
+    seulement(outil("retablir"), "ed-si-520"),
+    menuStyle(true),
+    outil("gras"),
+    outil("italique"),
+    seulement(outil("puces"), "ed-si-450"),
+    boutonForme,
+    menuAffichage("", true),
+  );
+  const rubanEntier = el("div", { class: "ed-entier", id: "ed-ruban-entier" }, el("div", { class: "ed-tete" }, listeOnglets, boutonMarkdown), ...Object.values(volets));
+  const ruban = el("div", { class: "ed-ruban" }, barreCourte, rubanEntier);
+  const entrerCourte = barreAuClavier(barreCourte);
+  const entrerOnglets = barreAuClavier(listeOnglets, { auChoix: (bouton) => bouton.click() });
+  const entrerVolets = Object.values(volets).map((volet) => barreAuClavier(volet.firstElementChild));
+  // Un clic sur un outil ne prend pas la main à la feuille : la sélection y reste.
+  ruban.addEventListener("mousedown", (evenement) => evenement.preventDefault());
+
+  function choisirOnglet(cle) {
+    onglet = cle;
+    for (const [nom, bouton] of Object.entries(onglets)) {
+      bouton.setAttribute("aria-selected", String(nom === cle));
+      bouton.tabIndex = nom === cle ? 0 : -1;
+      volets[nom].hidden = nom !== cle;
+    }
+    for (const entrer of entrerVolets) entrer();
+  }
+  function ouvrirVolet(ouvert) {
+    boutonForme.setAttribute("aria-expanded", String(ouvert));
+    ruban.classList.toggle("ouvert", ouvert);
+    if (sansClavier()) document.activeElement?.blur();
+    choisirOnglet(onglet);
+  }
+
+  // --- La barre de la fiche --------------------------------------------------
+
+  const enregistrement = el("span", { class: "ed-enregistrement", role: "status" });
+  let minuterie = 0;
+  function direEnregistrement(nom, cle) {
+    enregistrement.replaceChildren(icone(cle, 20), el("span", { class: "cache" }, nom));
+    enregistrement.title = nom;
+    enregistrement.dataset.etat = cle;
+  }
+  function signalerModifie() {
+    if (enregistrement.dataset.etat !== "modifie") direEnregistrement("Modifié", "modifie");
+    clearTimeout(minuterie);
+    minuterie = setTimeout(() => direEnregistrement("Enregistré", "enregistre"), 1200);
+  }
+  const boutonPanneau = (cle, nom) => el("button", { type: "button", class: "ed-panneau-bouton", "aria-pressed": "false", onclick: () => ouvrirPanneau(cle) }, nom);
+  const boutonsPanneaux = { plan: boutonPanneau("plan", "Plan"), passages: boutonPanneau("passages", `Passages · ${PASSAGES.length}`) };
+  const modes = Object.fromEntries(
+    [["lire", "Lire"], ["reviser", "Réviser"], ["ecrire", "Écrire"]].map(([cle, nom]) => [cle, el("button", { type: "button", "aria-pressed": "false", onclick: () => choisirMode(cle) }, icone(cle, 18), nom)]),
+  );
+  const affichageDeLecture = menuAffichage("", false);
+  affichageDeLecture.classList.add("ed-lecture");
+  const barre = el("div", { class: "ed-barre" }, enregistrement, affichageDeLecture, ...Object.values(boutonsPanneaux), el("div", { class: "ed-modes", role: "group", "aria-label": "Mode de la fiche" }, ...Object.values(modes)));
+
+  // --- Le plan, les passages, la feuille -------------------------------------
+
+  const plan = el("section", { class: "ed-panneau", "aria-label": "Plan" });
+  const passages = el("section", { class: "ed-panneau ed-passages", "aria-label": "Passages" });
+  const feuille = el("div", { class: "ed-texte", contenteditable: "true", role: "textbox", "aria-multiline": "true", "aria-label": "Texte de la fiche", spellcheck: "false" });
+  const source = el("textarea", { class: "ed-source", "aria-label": "Texte Markdown de la fiche", "aria-describedby": "ed-markdown-aide", spellcheck: "false", autocomplete: "off", autocapitalize: "off", rows: "20" });
+  const aide = el("p", { class: "ed-aide", id: "ed-markdown-aide" }, "Le Markdown est un texte ordinaire où quelques signes notent la mise en forme : ", el("code", {}, "**"), " autour d'un mot en gras, ", el("code", {}, "#"), " devant un titre.");
+  const lecture = el("div", { class: "ed-texte ed-lue" });
+  const centre = el("div", { class: "ed-centre" }, el("div", { class: "ed-page" }, feuille, source), lecture);
+  const consigne = el("div", { class: "ed-consigne" });
+  const compte = el("p", { role: "status" });
+  const boutonsTrous = el("div", { class: "ed-consigne-boutons" }, el("button", { type: "button", class: "ed-outil", onclick: () => toutMontrer(true) }, "Tout afficher"), el("button", { type: "button", class: "ed-outil", onclick: () => toutMontrer(false) }, "Remasquer"));
+  const conseil = el("p", { class: "ed-conseil" });
+  consigne.append(el("div", {}, compte, conseil), boutonsTrous);
+  const suite = el("p", { role: "status" });
+  const versReviser = el("button", { type: "button", class: "bouton petit", onclick: () => choisirMode("reviser", true) }, "Réviser cette fiche");
+  const pied = el("div", { class: "ed-pied" }, suite, versReviser);
+  const annonce = el("p", { class: "cache", role: "status" });
+  const travail = el("div", { class: "ed-travail" }, plan, centre, passages);
+  atelier.replaceChildren(barre, ruban, aide, consigne, travail, pied, annonce);
+
+  function dire(message) {
+    annonce.textContent = "";
+    requestAnimationFrame(() => (annonce.textContent = message));
+  }
+  centre.addEventListener("pointerdown", () => {
+    if (sansClavier()) ouvrirVolet(false);
+  });
+  const etat = () => gestes.etat({ unites, sel }, attente);
+
+  /** Les mots à retrouver : les passages surlignés, et le gras qui n'est pas dedans ; pas les titres, qui sont les indices. */
+  function trous() {
+    const surlignes = PASSAGES.filter((p) => !p.terme).map((p) => ({ ...gestes.trouver(unites, p.extrait), passage: true }));
+    const comptes = new Map();
+    return gestes.endroits(unites).flatMap((endroit) => {
+      if (["titre", "brut"].includes(unites[endroit.u].genre)) return [];
+      const morceaux = gestes.contenu(unites, endroit);
+      const ici = surlignes.filter((s) => s.endroit && gestes.memeEndroit(s.endroit, endroit));
+      const enGras = gras(morceaux).filter((g) => !ici.some((s) => s.de < g.a && g.de < s.a));
+      return [...ici, ...enGras]
+        .sort((a, b) => a.de - b.de)
+        .map(({ de, a, passage }) => {
+          const mots = texteDe(gestes.trancher(morceaux, de, a));
+          comptes.set(mots, (comptes.get(mots) ?? 0) + 1);
+          return { endroit, de, a, passage, texte: mots, cle: `${mots} ${comptes.get(mots)}` };
+        });
+    });
+  }
+
+  /** La feuille d'après les données, puis le curseur, amené à l'écran. */
+  function montrerFeuille({ defiler = true } = {}) {
+    fondre(feuille, dessiner(unites, { ecriture: true }));
+    if (document.activeElement === feuille || feuille.contains(document.activeElement)) {
+      poserSelection(feuille, sel);
+      if (defiler) amener();
+    }
+    rafraichir();
+  }
+  function amener(rectangle = rectangleDe(feuille, sel.a), marge = 24) {
+    if (forme === "etroit") {
+      const bas = (window.visualViewport?.height ?? innerHeight) - marge;
+      const haut = ruban.getBoundingClientRect().bottom + 8;
+      if (rectangle.bottom > bas) scrollBy({ top: rectangle.bottom - bas, behavior: "instant" });
+      else if (rectangle.top < haut) scrollBy({ top: rectangle.top - haut, behavior: "instant" });
+      return;
+    }
+    const cadre = centre.getBoundingClientRect();
+    if (rectangle.bottom > cadre.bottom - marge) centre.scrollTop += rectangle.bottom - cadre.bottom + marge;
+    else if (rectangle.top < cadre.top + marge) centre.scrollTop += rectangle.top - cadre.top - marge;
+  }
+  /** La hauteur du texte Markdown suit ses lignes, là où le navigateur ne le fait pas seul. */
+  function ajusterSource() {
+    if (CSS.supports("field-sizing", "content")) return;
+    source.style.height = "auto";
+    source.style.height = `${source.scrollHeight}px`;
+  }
+
+  function rafraichir() {
+    const e = etat();
+    for (const [bouton, regard] of suivis) {
+      const { allume, inactif } = regard(e);
+      if (allume !== undefined) bouton.setAttribute("aria-pressed", String(allume));
+      if (inactif) bouton.setAttribute("aria-disabled", "true");
+      else bouton.removeAttribute("aria-disabled");
+    }
+    const dansTableau = e.tableau && vue === "feuille";
+    onglets.tableau.hidden = !dansTableau;
+    if (!dansTableau && onglet === "tableau") choisirOnglet("accueil");
+    dessinerPlan();
+    dessinerPassages();
+    const nombre = trous().length;
+    const dit = nombre === 0 ? "Mettez un mot en gras : il deviendra un trou à retrouver en révision." : `${pluriel(nombre, "trou")} à retrouver en révision : vos mots en gras, et ce qui est surligné.`;
+    if (suite.textContent !== dit) suite.textContent = dit;
+    versReviser.hidden = nombre === 0;
+  }
+
+  function dessinerPlan() {
+    const titres = gestes.plan(unites);
+    const courant = mode === "ecrire" ? titres.findLast((t) => t.u <= sel.de.u) : null;
+    const entrees = titres.map((t) => el("li", { class: `niveau-${Math.min(t.niveau, 4)}` }, el("button", { type: "button", "aria-current": t === courant ? "true" : null, "data-u": t.u }, t.texte)));
+    fondre(plan, [el("h3", {}, "Plan"), titres.length > 0 ? el("ul", {}, ...entrees) : el("p", {}, "Les titres de la fiche paraissent ici.")]);
+  }
+  plan.addEventListener("click", ({ target }) => {
+    const bouton = target.closest("[data-u]");
+    if (bouton) montrerEndroit({ endroit: { u: Number(bouton.dataset.u) }, de: 0, a: 0 });
+  });
+
+  function dessinerPassages() {
+    const caches = mode === "reviser" ? trous().filter((t) => !vus.has(t.cle)) : [];
+    const cartes = PASSAGES.map((passage, rang) => {
+      const la = gestes.trouver(unites, passage.extrait);
+      const cache = la && caches.some((t) => gestes.memeEndroit(t.endroit, la.endroit) && t.de <= la.de && la.a <= t.a);
+      const nom = cache ? (passage.terme ? "Terme à retrouver" : "Passage à retrouver") : (passage.terme ?? passage.extrait);
+      const tete = la && vue === "feuille" ? el("button", { type: "button", "data-passage": rang }, nom) : el("span", {}, nom);
+      return el("li", { class: passage.terme ? "terme" : "extrait" }, tete, cache ? null : el("p", {}, la ? passage.note : "Ce texte n'est plus dans la fiche."));
+    });
+    fondre(passages, [el("h3", {}, `Passages · ${PASSAGES.length}`), el("ul", {}, ...cartes)]);
+  }
+  passages.addEventListener("click", ({ target }) => {
+    const bouton = target.closest("[data-passage]");
+    const la = bouton && gestes.trouver(unites, PASSAGES[bouton.dataset.passage].extrait);
+    if (la) montrerEndroit(la);
+  });
+
+  /** Depuis le plan ou les passages : la fiche y va, et en écriture le curseur aussi. */
+  function montrerEndroit({ endroit, de, a }) {
+    if (forme === "etroit") for (const cle of Object.keys(panneaux)) panneaux[cle] = false;
+    montrerPanneaux();
+    if (mode === "ecrire" && vue === "markdown") {
+      const debut = versMarkdown({ unites, sel: gestes.curseur({ ...endroit, o: de }) }, texte).de;
+      source.focus({ preventScroll: true });
+      source.setSelectionRange(debut, debut);
+      const haut = source.value.slice(0, debut).split("\n").length / source.value.split("\n").length;
+      centre.scrollTop = haut * source.offsetHeight - 80;
+      return;
+    }
+    const cible = elementDe(mode === "ecrire" ? feuille : lecture, endroit);
+    if (mode === "ecrire") {
+      feuille.focus({ preventScroll: true });
+      sel = { de: { ...endroit, o: de }, a: { ...endroit, o: a } };
+      attente = null;
+      poserSelection(feuille, sel);
+      rafraichir();
+    }
+    const { top } = cible.getBoundingClientRect();
+    if (forme === "etroit") scrollBy({ top: top - ruban.getBoundingClientRect().bottom - (mode === "ecrire" ? 24 : 96), behavior: "instant" });
+    else centre.scrollTop += top - centre.getBoundingClientRect().top - 24;
+  }
+
+  // --- Lire, Réviser, Écrire -------------------------------------------------
+
+  /** Le texte coupé aux passages et aux trous ; un trou pas encore vu est un bouton. */
+  const enLecture = (reviser) => (endroit, morceaux) => {
+    const marques = [
+      ...(["titre", "brut"].includes(unites[endroit.u].genre) ? [] : PASSAGES.map((p) => ({ ...gestes.trouver(unites, p.extrait), terme: p.terme, note: p.note, fond: true }))),
+      ...(reviser ? trous() : []),
+    ].filter((m) => m.endroit && gestes.memeEndroit(m.endroit, endroit));
+    const bords = [...new Set([0, texteDe(morceaux).length, ...marques.flatMap((m) => [m.de, m.a])])].sort((a, b) => a - b);
+    const elements = [];
+    for (let i = 0; i < bords.length - 1; i++) {
+      const [de, a] = [bords[i], bords[i + 1]];
+      const ici = marques.filter((m) => m.de <= de && a <= m.a);
+      const trou = ici.find((m) => m.cle);
+      if (trou && !vus.has(trou.cle)) {
+        if (trou.de === de) elements.push(enTrou(trou));
+        continue;
+      }
+      const contenus = gestes.trancher(morceaux, de, a).map(enElement);
+      const fond = ici.find((m) => m.fond);
+      const mis = fond ? [el("mark", { class: fond.terme ? "ed-terme" : "ed-extrait", title: fond.note }, ...contenus)] : contenus;
+      elements.push(...(trou ? [el("span", { class: "ed-vu", "data-vu": trou.cle, tabindex: "-1" }, ...mis)] : mis));
+    }
+    // La ponctuation reste contre son trou : elle ne commence pas une ligne.
+    return elements.flatMap((element, i) => {
+      const suite = elements[i - 1]?.dataset?.trou && typeof element === "string" ? /^\u00a0?[.,;:!?)»]+/.exec(element) : null;
+      const collee = element.dataset?.trou && typeof elements[i + 1] === "string" ? /^\u00a0?[.,;:!?)»]+/.exec(elements[i + 1]) : null;
+      return collee ? [el("span", { class: "ed-lie" }, element, collee[0])] : suite ? [element.slice(suite[0].length)] : [element];
+    });
+  };
+  function enTrou(trou) {
+    const tous = trous();
+    const rang = tous.findIndex((t) => t.cle === trou.cle) + 1;
+    const neuf = !trou.passage && !deDepart.has(trou.texte);
+    const bouton = el("button", { type: "button", class: `trou${trou.passage ? " passage" : ""}${neuf ? " ed-neuf" : ""}`, "data-trou": trou.cle, "aria-label": `Trou ${rang} sur ${tous.length}${neuf ? ", que vous venez d'écrire" : ""} : afficher`, title: "Afficher" });
+    bouton.style.width = `${Math.min(18, Math.max(trou.texte.length * 0.54 + 1, 3.5))}em`;
+    return bouton;
+  }
+  lecture.addEventListener("click", ({ target }) => {
+    const bouton = target.closest("[data-trou]");
+    if (!bouton) return;
+    const { trou } = bouton.dataset;
+    vus.add(trou);
+    const montre = trous().find((t) => t.cle === trou);
+    montrerLecture();
+    dire(`Réponse : ${montre.texte}.`);
+    // La main passe au trou suivant ; au dernier, elle reste sur la réponse.
+    const boutons = [...lecture.querySelectorAll("[data-trou], [data-vu]")];
+    const ici = boutons.findIndex((b) => b.dataset.vu === trou);
+    (boutons.slice(ici).find((b) => b.dataset.trou) ?? lecture.querySelector("[data-trou]") ?? boutons[ici]).focus({ preventScroll: true });
+  });
+  function toutMontrer(oui) {
+    vus = new Set(oui ? trous().map((t) => t.cle) : []);
+    montrerLecture();
+  }
+  function montrerLecture() {
+    const reviser = mode === "reviser";
+    const jour = new Intl.DateTimeFormat("fr", { day: "numeric", month: "long", year: "numeric" }).format(new Date());
+    const derniers = unites.findLastIndex((u) => u.genre !== "texte" || u.morceaux.length > 0) + 1;
+    lecture.replaceChildren(el("p", { class: "ed-infos" }, `Histoire · #histoire · créée le ${jour.replace(/^1 /, "1er ")}`), ...dessiner(unites.slice(0, derniers), { interieur: enLecture(reviser) }));
+    consigne.hidden = !reviser;
+    if (reviser) {
+      const tous = trous();
+      const affiches = tous.filter((t) => vus.has(t.cle)).length;
+      const neufs = tous.filter((t) => !t.passage && !deDepart.has(t.texte)).length;
+      compte.textContent = `Texte à trous : ${affiches} sur ${tous.length} ${affiches > 1 ? "affichés" : "affiché"}.`;
+      conseil.textContent = tous.length === 0 ? "Rien à cacher : dans Écrire, mettez un mot en gras." : neufs > 0 ? `Dont ${neufs > 1 ? `${neufs} que vous venez de mettre` : "un que vous venez de mettre"} en gras. Cliquez sur un trou pour l'afficher.` : "Retrouvez le mot, puis cliquez sur le trou, ou Entrée, pour l'afficher.";
+      boutonsTrous.hidden = tous.length === 0;
+    }
+    dessinerPassages();
+    dessinerPlan();
+  }
+
+  function choisirMode(voulu, amenerEnHaut = false) {
+    if (voulu === mode) return;
+    mode = voulu;
+    vus = new Set();
+    centre.scrollTop = 0;
+    montrerMode();
+    if (amenerEnHaut) {
+      modes[mode].focus({ preventScroll: true });
+      if (atelier.getBoundingClientRect().top < 0) atelier.scrollIntoView({ block: "start", behavior: "instant" });
+    }
+  }
+  function montrerMode() {
+    const ecrit = mode === "ecrire";
+    atelier.dataset.mode = mode;
+    for (const [cle, bouton] of Object.entries(modes)) bouton.setAttribute("aria-pressed", String(cle === mode));
+    enregistrement.hidden = !ecrit;
+    affichageDeLecture.hidden = ecrit || forme !== "etroit";
+    ruban.hidden = !ecrit;
+    pied.hidden = !ecrit;
+    centre.firstElementChild.hidden = !ecrit;
+    lecture.hidden = ecrit;
+    consigne.hidden = mode !== "reviser";
+    montrerVue();
+    if (ecrit) rafraichir();
+    else montrerLecture();
+  }
+
+  function basculerVue(auClavier) {
+    if (vue === "feuille") {
+      vue = "markdown";
+      source.value = texte;
+      const { de, a } = versMarkdown({ unites, sel }, texte);
+      montrerVue();
+      source.setSelectionRange(de, a);
+      suivreSource();
+      ajusterSource();
     } else {
-      const debut = value.lastIndexOf("\n", de - 1) + 1;
-      const finLigne = value.indexOf("\n", a);
-      const fin = finLigne < 0 ? value.length : finLigne;
-      const signe = format === "titre" ? "## " : "- ";
-      const lignes = value.slice(debut, fin).split("\n");
-      const dejaFait = lignes.every((ligne) => ligne.startsWith(signe));
-      const texte = lignes.map((ligne) => (dejaFait ? ligne.slice(signe.length) : signe + ligne.replace(/^(#{1,3}|[-*]) /, ""))).join("\n");
-      remplacer(debut, fin, texte, debut, debut + texte.length);
+      suivreSource();
+      vue = "feuille";
+      attente = null;
+      montrerVue();
+      montrerFeuille();
     }
-    duMarkdown();
+    centre.scrollTop = 0;
+    if (!auClavier || forme === "etroit") {
+      reprendre();
+      if (vue === "feuille") poserSelection(feuille, sel);
+    }
+    rafraichir();
+    dire(vue === "markdown" ? "Le texte Markdown est affiché." : "La feuille mise en forme est affichée.");
+  }
+  function montrerVue() {
+    feuille.hidden = vue === "markdown";
+    source.hidden = vue === "feuille";
+    aide.hidden = vue === "feuille" || mode !== "ecrire";
+    boutonMarkdown.setAttribute("aria-pressed", String(vue === "markdown"));
   }
 
-  const former = (format) => (dernier === source ? formerSource(format) : formerFeuille(format));
-
-  function dessinerBoutons() {
-    const ici = dernier === feuille && plage !== null;
-    const actifs = { gras: ici && etat("bold"), italique: ici && etat("italic"), liste: ici && etat("insertUnorderedList"), titre: ici && dansUnTitre() };
-    if (actifs.titre) actifs.gras = false;
-    for (const bouton of boutons) bouton.setAttribute("aria-pressed", String(Boolean(actifs[bouton.dataset.format])));
+  function ouvrirPanneau(cle) {
+    panneaux[cle] = !panneaux[cle];
+    // Sans la place pour deux, l'un ferme l'autre.
+    if (panneaux[cle] && forme !== "large") panneaux[cle === "plan" ? "passages" : "plan"] = false;
+    montrerPanneaux();
+  }
+  function montrerPanneaux() {
+    plan.hidden = !panneaux.plan;
+    passages.hidden = !panneaux.passages;
+    for (const [cle, bouton] of Object.entries(boutonsPanneaux)) bouton.setAttribute("aria-pressed", String(panneaux[cle]));
   }
 
-  for (const bouton of boutons) {
-    bouton.addEventListener("pointerdown", (evenement) => evenement.preventDefault());
-    bouton.addEventListener("mousedown", (evenement) => evenement.preventDefault());
-    bouton.addEventListener("click", () => former(bouton.dataset.format));
+  function mesurer() {
+    const largeur = atelier.clientWidth;
+    const voulue = largeur < ETROIT ? "etroit" : largeur < LARGE ? "moyen" : "large";
+    atelier.classList.toggle("ed-sans-520", largeur < 520);
+    atelier.classList.toggle("ed-sans-450", largeur < 450);
+    if (voulue === forme || largeur === 0) return;
+    forme = voulue;
+    atelier.dataset.forme = forme;
+    panneaux.plan = panneaux.passages = forme === "large";
+    ouvrirVolet(false);
+    montrerPanneaux();
+    affichageDeLecture.hidden = mode === "ecrire" || forme !== "etroit";
+    entrerCourte();
+    entrerOnglets();
   }
+
+  // --- Écrire dans la feuille ------------------------------------------------
+
+  let compose = false;
+  let laisse = false;
+
   document.addEventListener("selectionchange", () => {
-    const selection = document.getSelection();
-    if (!selection.rangeCount || !feuille.contains(selection.anchorNode)) return;
-    plage = selection.getRangeAt(0).cloneRange();
-    dessinerBoutons();
+    if (compose || mode !== "ecrire") return;
+    if (document.activeElement === source) {
+      suivreSource();
+      rafraichir();
+      return;
+    }
+    const lue = vue === "feuille" ? lireSelection(feuille) : null;
+    if (!lue || JSON.stringify(lue) === JSON.stringify(sel)) return;
+    sel = lue;
+    attente = null;
+    historique.marquer(tel());
+    rafraichir();
   });
-  feuille.addEventListener("focus", () => {
-    dernier = feuille;
-    commande("defaultParagraphSeparator", "p");
-    commande("styleWithCSS", false);
+
+  const segments = new Intl.Segmenter("fr", { granularity: "grapheme" });
+  /** Jusqu'où efface une touche, sans sélection : un caractère, un mot ou la ligne. */
+  function etendueEffacee(type) {
+    const ligne = texteDe(gestes.contenu(unites, sel.de));
+    const arriere = type.includes("Backward");
+    const cote = arriere ? ligne.slice(0, sel.de.o) : ligne.slice(sel.de.o);
+    let n = cote.length;
+    if (type.includes("Word")) n = (arriere ? /[\p{L}\p{N}\p{M}]*[^\p{L}\p{N}]*$/u : /^[^\p{L}\p{N}]*[\p{L}\p{N}\p{M}]*/u).exec(cote)[0].length;
+    else if (!type.includes("Line")) {
+      const lettres = [...segments.segment(cote)];
+      n = (arriere ? lettres.at(-1) : lettres[0])?.segment.length ?? 0;
+    }
+    const autre = { ...sel.de, o: sel.de.o + (arriere ? -n : n) };
+    return n === 0 ? null : arriere ? { de: autre, a: sel.de } : { de: sel.de, a: autre };
+  }
+  function supprimer(type) {
+    const doc = { unites, sel };
+    if (!gestes.estVide(sel)) return appliquer(gestes.effacer(doc));
+    const etendue = etendueEffacee(type);
+    if (etendue) appliquer(gestes.effacer({ unites, sel: etendue }), { suite: "efface" });
+    else appliquer(type.includes("Backward") ? gestes.joindreAvant(doc) : gestes.joindreApres(doc));
+  }
+  function taper(mis) {
+    const garde = attente;
+    appliquer(gestes.ecrireTexte({ unites, sel }, mis, garde), { suite: "frappe" });
+    // « ## » puis Espace : un geste à part, que Ctrl+Z défait seul.
+    const regle = mis === " " ? gestes.regleDeSaisie({ unites, sel }) : null;
+    if (regle) appliquer(regle);
+  }
+
+  feuille.addEventListener("beforeinput", (evenement) => {
+    const { inputType: type } = evenement;
+    // La saisie composée (accents, claviers tactiles) se fait dans la page ; la fiche la relit ensuite.
+    laisse = evenement.isComposing || type === "insertCompositionText" || !evenement.cancelable;
+    if (laisse) return;
+    evenement.preventDefault();
+    if (type === "insertText" || type === "insertReplacementText") {
+      const mis = evenement.data ?? evenement.dataTransfer?.getData("text/plain") ?? "";
+      const [cible] = type === "insertReplacementText" ? evenement.getTargetRanges() : [];
+      if (cible) {
+        document.getSelection().setBaseAndExtent(cible.startContainer, cible.startOffset, cible.endContainer, cible.endOffset);
+        sel = lireSelection(feuille) ?? sel;
+      }
+      if (mis) taper(mis);
+    } else if (type === "insertParagraph") appliquer(gestes.couper({ unites, sel }));
+    else if (type === "insertLineBreak") appliquer(gestes.sautDeLigne({ unites, sel }));
+    else if (type.startsWith("delete") && type !== "deleteByDrag") supprimer(type);
+    else if (type === "historyUndo") revenir(-1);
+    else if (type === "historyRedo") revenir(1);
+    else if (type === "formatBold") ACTIONS.gras();
+    else if (type === "formatItalic") ACTIONS.italique();
+    else if (type === "formatUnderline") ACTIONS.souligne();
   });
-  source.addEventListener("focus", () => {
-    dernier = source;
-    dessinerBoutons();
+
+  /** Ce que le navigateur a écrit lui-même : la différence, reportée dans la fiche. */
+  function relire() {
+    const place = elementDe(feuille, sel.de);
+    if (!place) return;
+    const avant = texteDe(gestes.contenu(unites, sel.de));
+    const apres = place.textContent;
+    if (avant === apres) return;
+    let debut = 0;
+    while (debut < avant.length && avant[debut] === apres[debut]) debut++;
+    let fin = 0;
+    while (fin < avant.length - debut && fin < apres.length - debut && avant.at(-1 - fin) === apres.at(-1 - fin)) fin++;
+    const etendue = { de: { ...sel.de, o: debut }, a: { ...sel.de, o: avant.length - fin } };
+    const mis = apres.slice(debut, apres.length - fin);
+    const doc = { unites, sel: etendue };
+    ({ unites } = mis ? gestes.ecrireTexte(doc, mis, attente) : gestes.effacer(doc));
+    sel = lireSelection(feuille) ?? gestes.curseur({ ...sel.de, o: debut + mis.length });
+    texte = ecrire(unites);
+    historique.noter(tel(), { suite: "frappe" });
+    signalerModifie();
+  }
+  feuille.addEventListener("compositionstart", () => {
+    // Une sélection sur plusieurs blocs s'efface d'abord : la composition, elle, n'en touche qu'un.
+    if (!gestes.memeEndroit(sel.de, sel.a)) appliquer(gestes.effacer({ unites, sel }));
+    compose = true;
   });
-  feuille.addEventListener("input", deLaFeuille);
-  source.addEventListener("input", duMarkdown);
-  // Collé ou déposé : le texte seul, jamais la mise en forme d'une autre page.
+  feuille.addEventListener("input", () => {
+    if (!laisse) return;
+    relire();
+    if (compose) rafraichir();
+    else montrerFeuille();
+  });
+  feuille.addEventListener("compositionend", () => {
+    compose = false;
+    relire();
+    attente = null;
+    montrerFeuille();
+  });
+
   feuille.addEventListener("paste", (evenement) => {
     evenement.preventDefault();
-    commande("insertText", evenement.clipboardData.getData("text/plain"));
+    const colle = evenement.clipboardData.getData("text/plain");
+    if (colle) appliquer(gestes.coller({ unites, sel }, colle));
   });
-  feuille.addEventListener("drop", (evenement) => evenement.preventDefault());
-  source.addEventListener("keydown", (evenement) => {
-    const format = { b: "gras", i: "italique" }[evenement.key.toLowerCase()];
-    if (!format || !(evenement.ctrlKey || evenement.metaKey) || evenement.altKey || evenement.shiftKey) return;
-    evenement.preventDefault();
-    formerSource(format);
+  for (const type of ["dragstart", "dragover", "drop"]) feuille.addEventListener(type, (evenement) => evenement.preventDefault());
+  feuille.addEventListener("click", ({ target }) => {
+    const coche = target.closest("[data-case]");
+    if (!coche) return;
+    const u = Number(coche.dataset.case);
+    appliquer(gestes.cocher({ unites, sel }, u));
+    dire(unites[u].faite ? "Tâche faite." : "Tâche à faire.");
   });
 
-  duMarkdown();
+  /** Les raccourcis communs à la feuille et au Markdown. */
+  function raccourci(evenement) {
+    const { key, shiftKey, altKey } = evenement;
+    if (key === "F3" && shiftKey) {
+      evenement.preventDefault();
+      agir((doc) => gestes.ecrireCasse(doc), (e) => signes.ecrireCasse(e));
+      return true;
+    }
+    if (!(evenement.ctrlKey || evenement.metaKey) || altKey) return false;
+    const touche = key.toLowerCase();
+    const cle = touche === "z" ? (shiftKey ? "retablir" : "annuler") : shiftKey ? undefined : { b: "gras", i: "italique", u: "souligne", y: "retablir" }[touche];
+    if (!cle) return false;
+    evenement.preventDefault();
+    if (MARQUES[cle] && etat().brut) return true;
+    ACTIONS[cle]();
+    if (MARQUES[cle]) dire(`${NOM_COURT(MARQUES[cle])} : ${etat().marques[cle] ? "oui" : "non"}.`);
+    return true;
+  }
+  feuille.addEventListener("keydown", (evenement) => {
+    if (evenement.isComposing || evenement.target !== feuille || raccourci(evenement)) return;
+    if (evenement.key === "Enter" && (evenement.ctrlKey || evenement.metaKey)) {
+      evenement.preventDefault();
+      appliquer(gestes.sautDeLigne({ unites, sel }));
+    } else if (evenement.key === "Tab" && etat().tableau) {
+      // Au bout du tableau, Tab continue dans la page : le clavier n'y reste pas pris.
+      const voisine = gestes.caseVoisine({ unites, sel }, evenement.shiftKey ? -1 : 1);
+      if (!voisine) return;
+      evenement.preventDefault();
+      sel = voisine;
+      poserSelection(feuille, sel);
+      amener();
+      rafraichir();
+    }
+  });
+  feuille.addEventListener("focus", () => {
+    if (!lireSelection(feuille) && mode === "ecrire") poserSelection(feuille, sel);
+  });
+
+  source.addEventListener("keydown", raccourci);
+  source.addEventListener("beforeinput", (evenement) => {
+    if (evenement.inputType === "historyUndo" || evenement.inputType === "historyRedo") {
+      evenement.preventDefault();
+      revenir(evenement.inputType === "historyUndo" ? -1 : 1);
+    }
+  });
+  source.addEventListener("input", ({ inputType }) => appliquerSource(selectionSource(), { ecrit: true, suite: inputType?.startsWith("delete") ? "efface" : inputType === "insertText" ? "frappe" : null }));
+
+  // --- Le départ -------------------------------------------------------------
+
+  direEnregistrement("Enregistré", "enregistre");
+  choisirOnglet("accueil");
+  mesurer();
+  montrerMode();
+  montrerFeuille();
+  new ResizeObserver(mesurer).observe(atelier);
 }
