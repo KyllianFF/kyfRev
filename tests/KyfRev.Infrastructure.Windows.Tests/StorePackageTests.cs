@@ -8,7 +8,7 @@ namespace KyfRev.Infrastructure.Windows.Tests;
 
 /// <summary>
 /// kyfRev venu du Microsoft Store, sans paquet réel : l'identité, le lancement avec la session, et ce que le manifeste
-/// (<c>installer/store/AppxManifest.xml</c>) doit dire comme le code. Rien n'est demandé à Windows.
+/// (<c>installer/store/AppxManifest.xml</c>) doit dire comme le code. Rien n'est demandé à Windows, sauf de garder un texte.
 /// </summary>
 [TestClass]
 public sealed class StorePackageTests
@@ -125,6 +125,16 @@ public sealed class StorePackageTests
         Assert.IsFalse(new PackagedStartup(() => throw new TimeoutException()).Apply(() => false), "sans journal, l'échec se rend quand même");
         // Une erreur de kyfRev, elle, n'est pas avalée.
         Assert.ThrowsExactly<NullReferenceException>(() => new PackagedStartup(() => null!).Apply(() => true));
+    }
+
+    [TestMethod]
+    [DataRow("Révision du 24 décembre", DisplayName = "un texte accentué")]
+    [DataRow("", DisplayName = "rien : Windows rend une chaîne nulle")]
+    public void A_text_given_to_windows_comes_back_unchanged(string text)
+    {
+        using var given = new WindowsRuntime.HString(text);
+
+        Assert.AreEqual(text, WindowsRuntime.HString.Read(given.Handle));
     }
 
     private static string Repository()
