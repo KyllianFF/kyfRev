@@ -123,6 +123,9 @@ Il vous faut **Windows 11 en 64 bits**. L'installateur accepte aussi Windows 10,
 d'autre à préparer : WebView2, le composant de Microsoft qui affiche l'éditeur, est déjà dans Windows 11, et
 l'installateur l'ajoute s'il manque.
 
+Le plus simple est le **[Microsoft Store](https://apps.microsoft.com/detail/9P73XBQM8N6J)** : Microsoft y signe kyfRev, et le
+Store le met à jour. Avec winget : `winget install 9P73XBQM8N6J --source msstore`. Sinon :
+
 1. Ouvrez la [page des versions](https://github.com/KyllianFF/kyfRev/releases) et prenez l'un des deux fichiers de
    la plus récente :
 
@@ -137,8 +140,9 @@ l'installateur l'ajoute s'il manque.
 3. À l'accueil, « **Essayer avec un coffre d'exemple** » ouvre dix fiches inventées, déjà en cours de révision, dans un
    dossier à part. « Créer mon coffre » commence le vôtre.
 
-**Mettre à jour** : Paramètres › À propos › « Rechercher une mise à jour ». Installé, kyfRev télécharge la nouvelle version,
-vérifie que c'est bien celle annoncée et l'installe quand vous le décidez. La version portable ouvre la page où la prendre.
+**Mettre à jour**, hors du Store : Paramètres › À propos › « Rechercher une mise à jour ». Installé, kyfRev télécharge la
+nouvelle version, vérifie que c'est bien celle annoncée et l'installe quand vous le décidez. La version portable ouvre la
+page où la prendre.
 Depuis la 1.1.0-beta.5 ou une version plus ancienne, installez la nouvelle par-dessus, à la main, une seule fois : elles
 cherchent encore à l'ancienne adresse du dépôt.
 
