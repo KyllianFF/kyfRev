@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using static KyfRev.Infrastructure.Windows.WindowsRuntime;
 
 namespace KyfRev.Infrastructure.Windows;
 
@@ -10,7 +11,7 @@ namespace KyfRev.Infrastructure.Windows;
 /// dizaines de mégaoctets de plus dans l'installateur pour trois appels).
 /// La version portable n'a pas de raccourci, et ne doit rien écrire hors de son dossier : elle garde la bulle de l'icône.
 /// </summary>
-public sealed partial class WindowsToasts : IDisposable
+public sealed class WindowsToasts : IDisposable
 {
     /// <summary>L'identité de kyfRev chez Windows : celle du raccourci du menu Démarrer (<c>installer/kyfRev.iss</c>).</summary>
     public const string AppId = "KyllianFF.kyfRev";
@@ -35,6 +36,13 @@ public sealed partial class WindowsToasts : IDisposable
         : this(AppId, HasStartShortcut, AllowedByWindows)
     {
     }
+
+    /// <summary>
+    /// Les notifications de kyfRev venu du Microsoft Store : Windows connaît son paquet, et donc son identité, sans
+    /// raccourci posé par un installateur.
+    /// </summary>
+    /// <param name="packageFamily">Le nom de famille du paquet (<see cref="PackageIdentity.FamilyName"/>).</param>
+    public static WindowsToasts ForPackage(string packageFamily) => new(PackageIdentity.AppIdOf(packageFamily), () => true);
 
     internal WindowsToasts(string appId, Func<bool> hasShortcut, Func<string, bool>? allowed = null)
     {
@@ -187,7 +195,7 @@ public sealed partial class WindowsToasts : IDisposable
         }
         finally
         {
-            _ = WindowsDeleteString(arguments);
+            Free(arguments);
         }
     }
 
@@ -220,78 +228,6 @@ public sealed partial class WindowsToasts : IDisposable
             }
             return _notifier;
         }
-    }
-
-    private static object Factory(string className, Guid iid)
-    {
-        using var name = new HString(className);
-        Marshal.ThrowExceptionForHR(RoGetActivationFactory(name.Handle, iid, out var factory));
-        try
-        {
-            return Marshal.GetObjectForIUnknown(factory);
-        }
-        finally
-        {
-            Marshal.Release(factory);
-        }
-    }
-
-    private static object Activate(string className)
-    {
-        using var name = new HString(className);
-        Marshal.ThrowExceptionForHR(RoActivateInstance(name.Handle, out var instance));
-        try
-        {
-            return Marshal.GetObjectForIUnknown(instance);
-        }
-        finally
-        {
-            Marshal.Release(instance);
-        }
-    }
-
-    [LibraryImport("combase.dll")]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    private static partial int RoGetActivationFactory(nint activatableClassId, in Guid iid, out nint factory);
-
-    [LibraryImport("combase.dll")]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    private static partial int RoActivateInstance(nint activatableClassId, out nint instance);
-
-    [LibraryImport("combase.dll", StringMarshalling = StringMarshalling.Utf16)]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    private static partial int WindowsCreateString(string sourceString, int length, out nint hstring);
-
-    [LibraryImport("combase.dll")]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    private static partial int WindowsDeleteString(nint hstring);
-
-    [LibraryImport("combase.dll")]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    private static unsafe partial char* WindowsGetStringRawBuffer(nint hstring, out uint length);
-
-    /// <summary>Une chaîne de Windows Runtime (HSTRING), le temps d'un appel.</summary>
-    private readonly struct HString : IDisposable
-    {
-        public HString(string text)
-        {
-            Marshal.ThrowExceptionForHR(WindowsCreateString(text, text.Length, out var handle));
-            Handle = handle;
-        }
-
-        public nint Handle { get; }
-
-        public static unsafe string Read(nint handle)
-        {
-            if (handle == 0)
-            {
-                return string.Empty;
-            }
-            var buffer = WindowsGetStringRawBuffer(handle, out var length);
-            return new string(buffer, 0, (int)length);
-        }
-
-        public void Dispose() => _ = WindowsDeleteString(Handle);
     }
 
     /// <summary>Ce qui reçoit un clic sur la notification : TypedEventHandler&lt;ToastNotification, Object&gt;.</summary>

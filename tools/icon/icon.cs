@@ -8,6 +8,8 @@
 // Usage, à la racine du dépôt : dotnet run tools/icon/icon.cs
 // Écrit assets/icon/kyfrev.ico (16 à 256 px) et, dans installer/images, les images de l'assistant
 // pour chaque échelle d'affichage de 100 à 250 %.
+// Avec un dossier (dotnet run tools/icon/icon.cs -- <racine> <dossier>), n'écrit que là, les images du paquet du
+// Microsoft Store : tools/store.ps1 les y met à chaque construction, elles ne sont pas versionnées.
 using System.Globalization;
 using System.IO;
 using System.Windows;
@@ -15,7 +17,18 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Xml.Linq;
 
-var thread = new Thread(() => Generate(args.Length > 0 ? args[0] : "."));
+var root = args.Length > 0 ? args[0] : ".";
+var thread = new Thread(() =>
+{
+    if (args.Length > 1)
+    {
+        GenerateStore(root, args[1]);
+    }
+    else
+    {
+        Generate(root);
+    }
+});
 thread.SetApartmentState(ApartmentState.STA);
 thread.Start();
 thread.Join();
@@ -34,6 +47,33 @@ static void Generate(string root)
     foreach (var (width, height) in Sizes.Large)
     {
         Save(Render(width, height, dc => DrawPanel(dc, svg, width, height)), Path.Combine(images, $"assistant-{width}.png"));
+    }
+}
+
+// Les images que nomme installer/store/AppxManifest.xml, sous les noms que makepri comprend. L'icône de la barre des
+// tâches est toujours prise sans fond (« unplated »), en thème sombre comme en clair.
+static void GenerateStore(string root, string folder)
+{
+    var svg = XDocument.Load(Path.Combine(root, "assets", "icon", "kyfrev.svg")).Root!;
+    Directory.CreateDirectory(folder);
+    void Write(string name, int size, double part)
+    {
+        var drawn = size * part;
+        Save(Render(size, size, dc => DrawIcon(dc, svg, (int)drawn, (size - drawn) / 2, (size - drawn) / 2, drawn)), Path.Combine(folder, name + ".png"));
+    }
+    foreach (var scale in Sizes.StoreScales)
+    {
+        // La tuile du menu Démarrer laisse de l'air autour de l'icône ; les petites images la remplissent.
+        Write($"Square150x150Logo.scale-{scale}", 150 * scale / 100, 0.66);
+        Write($"Square44x44Logo.scale-{scale}", 44 * scale / 100, 1);
+        Write($"StoreLogo.scale-{scale}", 50 * scale / 100, 1);
+    }
+    foreach (var size in Sizes.StoreTargets)
+    {
+        foreach (var form in new[] { "", "_altform-unplated", "_altform-lightunplated" })
+        {
+            Write($"Square44x44Logo.targetsize-{size}{form}", size, 1);
+        }
     }
 }
 
@@ -245,6 +285,11 @@ static byte[] Encoded(BitmapSource image, int size)
 internal static class Sizes
 {
     public static readonly int[] Icon = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256];
+
+    // Le paquet du Microsoft Store : les échelles, et les tailles exactes de la barre des tâches et de l'Explorateur.
+    public static readonly int[] StoreScales = [100, 200, 400];
+
+    public static readonly int[] StoreTargets = [16, 24, 32, 48, 256];
 
     // Les zones d'image de l'assistant moderne d'Inno Setup, de 100 à 250 %.
     public static readonly int[] Small = [58, 77, 97, 116, 124, 143, 159];

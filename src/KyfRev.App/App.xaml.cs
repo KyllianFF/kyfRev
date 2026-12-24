@@ -54,11 +54,14 @@ internal sealed partial class App : System.Windows.Application
         // Une mise à jour s'installe : ouvert maintenant, kyfRev retiendrait des fichiers qu'elle remplace. Il se referme
         // aussitôt, sans rien ouvrir ; la mise à jour finie, il s'ouvre normalement. L'installateur qui l'ouvre lui-même à
         // la fin tient encore son mutex : il le dit par une option, ses fichiers étant déjà en place.
-        if (SilentInstaller.StepsAside(e.Args))
+        // Venu du Microsoft Store, il n'est pas concerné : l'installateur ne remplace que la version installée.
+        if (PackageIdentity.FamilyName is null && SilentInstaller.StepsAside(e.Args))
         {
             Shutdown();
             return;
         }
+        var locations = Locations ?? VaultLocations.Detect();
+        var packaged = locations.PackageFamily is not null;
         var gallery = e.Args.Contains("--galerie", StringComparer.Ordinal);
         // Un fichier .md ouvert d'un double clic, d'« Ouvrir avec » ou glissé sur l'icône (rangée 35C).
         var files = gallery ? [] : OutsideFileArguments.Of(e.Args);
@@ -72,7 +75,7 @@ internal sealed partial class App : System.Windows.Application
             {
                 // Les fichiers passent à celui qui tourne, qui les ouvre en se montrant.
                 _instance.Hand(files);
-                if (files.Count > 0 || !e.Args.Contains(SessionStartup.InTrayArgument, StringComparer.Ordinal))
+                if (files.Count > 0 || !SessionStartup.StaysInTray(e.Args, packaged, () => new MachinePreferencesFile(locations.LocalData).Load().StartInTray))
                 {
                     _instance.WakeFirst();
                 }
@@ -82,8 +85,8 @@ internal sealed partial class App : System.Windows.Application
                 return;
             }
         }
-        _services = Composition.Build(Time, Locations);
-        _services.GetRequiredService<OpenMarker>();
+        _services = Composition.Build(Time, locations);
+        _services.GetService<OpenMarker>();
         _log = _services.GetRequiredService<ILoggerFactory>().CreateLogger("kyfRev");
         WatchUnexpectedErrors(_log);
         Resources.MergedDictionaries.Add(_services.GetRequiredService<AppearanceController>().Resources);
@@ -109,7 +112,7 @@ internal sealed partial class App : System.Windows.Application
         window.SourceInitialized += (_, _) => hello.Owner = new System.Windows.Interop.WindowInteropHelper(window).Handle;
         var machine = _services.GetRequiredService<MachineSettings>();
         // Lancé par Windows avec la session, réglé pour rester discret : kyfRev reste dans la barre d'état.
-        var inTray = !gallery && files.Count == 0 && e.Args.Contains(SessionStartup.InTrayArgument, StringComparer.Ordinal);
+        var inTray = !gallery && files.Count == 0 && SessionStartup.StaysInTray(e.Args, packaged, () => machine.Current.StartInTray);
         // Posée avant que la fenêtre ne paraisse, elle en est la première image : longue la toute première fois, sur
         // l'accueil, plus courte ensuite. La galerie des composants, elle, s'ouvre telle quelle.
         if (PlaysOpening && !gallery && !inTray)
@@ -120,7 +123,7 @@ internal sealed partial class App : System.Windows.Application
         _tray = TrayFor(window, shell, palette, machine);
         if (!gallery)
         {
-            FollowDailyReminder(window, shell, machine, _tray);
+            FollowDailyReminder(window, shell, machine, _tray, locations.PackageFamily);
             FollowTodayFile(window, machine);
         }
         if (inTray)
@@ -159,7 +162,14 @@ internal sealed partial class App : System.Windows.Application
         }));
         // Le message de la fermeture ramène la fenêtre, même cachée dans la barre d'état (« Quitter » depuis son icône).
         shell.Leaving?.Summon = () => Dispatcher.BeginInvoke(() => Bring(window));
-        FollowSessionStartup(machine);
+        if (packaged)
+        {
+            FollowPackagedStartup(machine, _log);
+        }
+        else
+        {
+            FollowSessionStartup(machine);
+        }
         // Le coffre chiffré se verrouille de lui-même après un temps d'inactivité, ou quand Windows se verrouille.
         _services.GetRequiredService<AutoLock>().Start();
         // La mise à jour dit ce qu'est devenue la dernière, puis en cherche une si on l'a choisi ; « Redémarrer
@@ -172,7 +182,12 @@ internal sealed partial class App : System.Windows.Application
         // par la bande, la fenêtre montrée ou encore cachée dans la barre d'état. Une erreur imprévue y remonte au fil de
         // l'interface : un arrêt inattendu, consigné.
         shell.Leftovers?.Start();
-        _updates = _services.GetRequiredService<UpdateFlow>();
+        // Venu du Microsoft Store, c'est lui qui met kyfRev à jour : il n'y a rien à chercher.
+        _updates = _services.GetService<UpdateFlow>();
+        if (_updates is null)
+        {
+            return;
+        }
         // « Redémarrer maintenant » : la fermeture dit, une fois finie, si kyfRev se ferme ou s'il reste ouvert.
         _updates.CloseApplication = window.QuitAsync;
         _ = _updates.StartAsync(_services.GetRequiredService<MachineSettings>().Current.CheckUpdatesAtStartup);
@@ -324,18 +339,19 @@ internal sealed partial class App : System.Windows.Application
     /// Le rappel du jour (rangée 32E) : relu à chaque minute tant que kyfRev tourne, et dès le lancement ; à l'heure choisie,
     /// une fois par jour au plus, une notification de Windows (« Commencer », « Voir Aujourd'hui ») ou, à défaut, la bulle de l'icône dit combien de révisions attendent.
     /// </summary>
-    private void FollowDailyReminder(ShellWindow window, ShellViewModel shell, MachineSettings machine, TrayIcon tray)
+    private void FollowDailyReminder(ShellWindow window, ShellViewModel shell, MachineSettings machine, TrayIcon tray, string? packageFamily)
     {
         var services = _services!;
         var vaults = services.GetRequiredService<VaultUseCases>();
         var reminders = services.GetRequiredService<ReminderUseCases>();
         var reminder = new DailyReminder(machine, Time, () => DayOf(vaults, reminders));
-        // Installé, kyfRev a son raccourci au menu Démarrer, et donc son identité chez Windows : une vraie notification, avec
-        // ses boutons. La version portable n'écrit rien hors de son dossier, n'a pas de raccourci, et garde la bulle.
+        // Installé, kyfRev a son raccourci au menu Démarrer (ou son paquet, venu du Microsoft Store), et donc son identité chez
+        // Windows : une vraie notification, avec ses boutons. La version portable n'écrit rien hors de son dossier, n'a pas de
+        // raccourci, et garde la bulle.
         if (vaults.State().Mode == KyfRev.Application.Model.AppMode.Installed)
         {
             var log = services.GetRequiredService<ILoggerFactory>().CreateLogger("kyfRev");
-            _toasts = ToastsFor(log);
+            _toasts = ToastsFor(log, packageFamily);
         }
         var toasts = _toasts;
         async Task CheckAsync()
@@ -358,7 +374,12 @@ internal sealed partial class App : System.Windows.Application
     }
 
     /// <summary>Les notifications de Windows de kyfRev installé ; ce qui les empêche va au journal.</summary>
-    private static WindowsToasts ToastsFor(ILogger log) => new() { Trouble = reason => DiagnosticLog.ToastTrouble(log, reason) };
+    private static WindowsToasts ToastsFor(ILogger log, string? packageFamily)
+    {
+        var toasts = packageFamily is null ? new WindowsToasts() : WindowsToasts.ForPackage(packageFamily);
+        toasts.Trouble = reason => DiagnosticLog.ToastTrouble(log, reason);
+        return toasts;
+    }
 
     /// <summary>
     /// Un clic sur la notification du rappel : « Commencer » ouvre la séance des révisions du jour, « Voir Aujourd'hui » et le
@@ -450,6 +471,31 @@ internal sealed partial class App : System.Windows.Application
         void Apply() => startup.Apply(machine.Current.StartWithSession, machine.Current.StartInTray);
         Apply();
         machine.Changed += (_, _) => Apply();
+    }
+
+    /// <summary>
+    /// Venu du Microsoft Store, le lancement avec la session est une tâche de son paquet, demandée à Windows hors du fil de
+    /// l'interface : si le réglage est allumé, puis quand il change. Éteint, rien n'est demandé au lancement : la tâche que la
+    /// personne aurait allumée dans les Paramètres de Windows reste la sienne.
+    /// </summary>
+    private static void FollowPackagedStartup(MachineSettings machine, ILogger log)
+    {
+        var startup = new PackagedStartup { Trouble = reason => DiagnosticLog.StartupTrouble(log, reason) };
+        void Apply() => _ = Task.Run(() => startup.Apply(() => machine.Current.StartWithSession));
+        var wasOn = machine.Current.StartWithSession;
+        if (wasOn)
+        {
+            Apply();
+        }
+        machine.Changed += (_, _) =>
+        {
+            var on = machine.Current.StartWithSession;
+            if (on != wasOn)
+            {
+                wasOn = on;
+                Apply();
+            }
+        };
     }
 
     /// <inheritdoc/>

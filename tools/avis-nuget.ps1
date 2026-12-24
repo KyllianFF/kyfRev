@@ -9,7 +9,7 @@
     livre pas sa licence, le texte rangé dans installer/licences-nuget. Un paquet sans texte de licence arrête le script.
 
     Résultat : licences\THIRD-PARTY-NOTICES-nuget.md dans la publication, que l'installateur reprend avec le reste.
-    Lancé par tools/installer.ps1, après la publication : les paquets doivent être restaurés.
+    Lancé par tools/publier-application.ps1, après la publication : les paquets doivent être restaurés.
 
 .PARAMETER Publication
     Dossier de l'application publiée.

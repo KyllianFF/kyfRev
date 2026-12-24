@@ -126,6 +126,31 @@ public sealed class CompositionTests
         Assert.StartsWith("1.1.0", state.Version);
     }
 
+    [STATestMethod]
+    public void From_the_store_nothing_updates_nor_registers_itself()
+    {
+        var folder = Directory.CreateTempSubdirectory("kyfrev-store-").FullName;
+        try
+        {
+            using var services = KyfRev.App.Composition.Build(locations: VaultLocations.From(folder, new ProfileFolders(folder, folder, folder), "Essai.kyfRev_abcdefghjkmnp"));
+
+            // Le Microsoft Store met kyfRev à jour, et l'installateur ne concerne pas ce kyfRev-là.
+            Assert.IsNull(services.GetService<UpdateFlow>());
+            Assert.IsNull(services.GetService<KyfRev.Extensions.Host.UpdateChecker>(), "rien ne peut chercher de mise à jour");
+            Assert.IsNull(services.GetService<OpenMarker>());
+            Assert.IsNull(services.GetService<IFileAssociation>(), "le manifeste du paquet déclare les fichiers .md");
+            var about = services.GetRequiredService<AboutSettingsViewModel>();
+            Assert.IsFalse(about.CanCheckUpdates || about.CanCheckAtStartup);
+            about.OnNavigatedTo();
+            Assert.AreEqual("installé depuis le Microsoft Store", about.Mode);
+            Assert.IsNull(services.GetRequiredService<ShellViewModel>().Updates);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
     [TestMethod]
     public void The_folders_of_the_conversions_are_noted_in_the_settings_of_this_computer()
     {

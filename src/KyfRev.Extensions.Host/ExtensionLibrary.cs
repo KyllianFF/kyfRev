@@ -348,10 +348,11 @@ public sealed class ExtensionLibrary
     }
 
     /// <summary>
-    /// Au premier lancement, reprend les extensions de la 0.x et leur état, sans rien modifier chez elle. Ne fait rien si ce poste
-    /// a déjà un dossier d'extensions ; une extension qui ne se copie pas reste à réinstaller.
+    /// Au premier lancement, reprend les extensions d'un kyfRev d'avant et leur état, sans rien modifier chez lui : la 0.x, ou la
+    /// version installée quand kyfRev vient du Microsoft Store. Une permission que l'utilisateur y avait retirée le reste. Ne fait
+    /// rien si ce poste a déjà un dossier d'extensions ; une extension qui ne se copie pas reste à réinstaller.
     /// </summary>
-    /// <param name="legacy">Le dossier des extensions de la 0.x.</param>
+    /// <param name="legacy">Le dossier des extensions du kyfRev d'avant.</param>
     public void Import(string legacy)
     {
         ArgumentException.ThrowIfNullOrEmpty(legacy);
@@ -378,7 +379,8 @@ public sealed class ExtensionLibrary
         try
         {
             Directory.CreateDirectory(_folder);
-            WriteActive(_folder, [.. ReadActive(legacy).Where(imported.Contains)]);
+            var withdrawn = ReadState(legacy).Withdrawn?.Where(entry => imported.Contains(entry.Key)).ToDictionary(StringComparer.Ordinal);
+            WriteState(_folder, new ExtensionState([.. ReadActive(legacy).Where(imported.Contains)], Without(withdrawn, null)));
         }
         catch (Exception exception) when (IsFileProblem(exception))
         {

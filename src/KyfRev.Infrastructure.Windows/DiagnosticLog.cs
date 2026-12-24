@@ -226,6 +226,10 @@ public sealed partial class DiagnosticLog : ILoggerFactory
     [LoggerMessage(Level = LogLevel.Warning, Message = "Notification de Windows : {Reason}.")]
     public static partial void ToastTrouble(ILogger logger, string reason);
 
+    /// <summary>Consigne pourquoi Windows ne suit pas le réglage du lancement avec la session (Microsoft Store).</summary>
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Lancement avec la session : {Reason}.")]
+    public static partial void StartupTrouble(ILogger logger, string reason);
+
     /// <summary>Consigne l'erreur d'une tâche de fond dont personne n'a observé l'issue.</summary>
     [LoggerMessage(Level = LogLevel.Error, Message = "Erreur d'une tâche de fond non observée.")]
     public static partial void UnobservedTask(ILogger logger, Exception exception);

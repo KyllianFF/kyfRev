@@ -43,6 +43,9 @@ public sealed partial class AboutSettingsViewModel : ObservableObject, INavigati
     [ObservableProperty]
     public partial string Version { get; private set; } = string.Empty;
 
+    /// <summary>kyfRev vient du Microsoft Store, et le mode le dit.</summary>
+    public bool FromStore { get; init; }
+
     /// <summary>« installé (le programme dans Program Files, vos données dans votre profil) ».</summary>
     [ObservableProperty]
     public partial string Mode { get; private set; } = string.Empty;
@@ -102,7 +105,7 @@ public sealed partial class AboutSettingsViewModel : ObservableObject, INavigati
         Mode = state.Mode switch
         {
             AppMode.Portable => SettingsHubText.ModePortable,
-            AppMode.Installed => SettingsHubText.ModeInstalled,
+            AppMode.Installed => FromStore ? SettingsHubText.ModeStore : SettingsHubText.ModeInstalled,
             _ => SettingsHubText.ModeDevelopment,
         };
         Vault = state.Vault ?? string.Empty;

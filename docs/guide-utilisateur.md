@@ -35,6 +35,9 @@ Avec « Rechercher une mise à jour au démarrage », coupé au départ, kyfRev 
 « Mettre à jour » ou « Retarder à la prochaine ouverture » ; rien ne se télécharge sans votre accord. La version portable,
 elle, ne se met pas à jour seule : kyfRev ouvre la page de la nouvelle version.
 
+Installé depuis le Microsoft Store, kyfRev est mis à jour par le Store : cette recherche n'y paraît pas, et l'outil
+`kyfrev-coffre` n'est pas livré avec lui.
+
 kyfRev retient sur cet ordinateur la dernière annonce qu'il a prise (`annonce-vue.json`, parmi ses données). Une annonce signée
 plus ancienne, qui pourrait être une copie d'avant servie pour cacher une mise à jour, est refusée : la recherche le dit, avec
 les deux versions, et kyfRev continue comme avant. Réessayez plus tard.

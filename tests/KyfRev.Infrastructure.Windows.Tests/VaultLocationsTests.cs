@@ -230,10 +230,72 @@ public sealed class VaultLocationsTests
     }
 
     [TestMethod]
+    public void From_the_store_everything_lives_in_the_folder_of_the_package()
+    {
+        using var test = new TestFolder();
+        var program = test.Folder("WindowsApps", "kyfRev");
+        // Rien n'est lu à côté de l'exécutable : ces fichiers diraient un autre mode.
+        File.WriteAllText(Path.Combine(program, "portable.json"), """{"coffre":"../Coffre"}""");
+        File.WriteAllText(Path.Combine(program, "installation.json"), """{"coffre":"donnees"}""");
+
+        var locations = VaultLocations.From(program, test.Profile, "Essai.kyfRev_abcdefghjkmnp");
+
+        Assert.AreEqual(AppMode.Installed, locations.Mode);
+        Assert.AreEqual("Essai.kyfRev_abcdefghjkmnp", locations.PackageFamily);
+        var own = test.PathOf("Local", "Packages", "Essai.kyfRev_abcdefghjkmnp", "LocalState", "v1");
+        Assert.AreEqual(own, locations.LocalData);
+        Assert.AreEqual(test.PathOf("Local", "kyfRev", "v1"), locations.LegacyLocalData);
+        Assert.AreEqual(test.PathOf("Documents", "kyfRev", "Coffre"), locations.VaultToCreate());
+        Assert.AreEqual(test.PathOf("Documents", "kyfRev", "Coffre"), locations.VaultToOpen());
+        Assert.IsNull(VaultLocations.From(program, test.Profile).PackageFamily, "hors d'un paquet, rien ne change");
+        Assert.AreEqual(AppMode.Portable, VaultLocations.From(program, test.Profile).Mode);
+    }
+
+    [TestMethod]
+    public void From_the_store_the_vault_of_the_installed_version_is_reopened_and_each_keeps_its_own_data()
+    {
+        using var test = new TestFolder();
+        var program = test.Folder("Program Files", "kyfRev");
+        File.WriteAllText(Path.Combine(program, "installation.json"), """{"coffre":"documents"}""");
+        var installed = VaultLocations.From(program, test.Profile);
+        Assert.IsTrue(installed.Remember(@"D:\Cours\Coffre"));
+        var before = File.ReadAllBytes(Path.Combine(installed.LocalData, "config-locale.json"));
+
+        var store = VaultLocations.From(test.Folder("WindowsApps", "kyfRev"), test.Profile, "Essai.kyfRev_abcdefghjkmnp");
+        Assert.AreEqual(@"D:\Cours\Coffre", store.VaultToOpen(), "les mêmes fiches, sans rien demander");
+
+        Assert.IsTrue(store.Remember(@"E:\Autre coffre"));
+        Assert.AreEqual(@"E:\Autre coffre", store.VaultToOpen());
+        Assert.AreEqual(@"D:\Cours\Coffre", installed.VaultToOpen(), "l'autre n'en sait rien");
+        CollectionAssert.AreEqual(before, File.ReadAllBytes(Path.Combine(installed.LocalData, "config-locale.json")));
+        Assert.HasCount(1, Directory.GetFileSystemEntries(test.PathOf("Local", "kyfRev"), "*", SearchOption.TopDirectoryOnly));
+    }
+
+    [TestMethod]
+    [DataRow("Roaming", DisplayName = "données d'application, au choix de l'installateur")]
+    [DataRow("Local")]
+    public void From_the_store_a_vault_kept_in_the_application_data_is_not_reopened_by_itself(string data)
+    {
+        // Windows garderait à part, puis effacerait avec le paquet, les fiches créées là depuis le Microsoft Store.
+        using var test = new TestFolder();
+        var program = test.Folder("Program Files", "kyfRev");
+        File.WriteAllText(Path.Combine(program, "installation.json"), """{"coffre":"donnees"}""");
+        var installed = VaultLocations.From(program, test.Profile);
+        var vault = test.PathOf(data, "kyfRev", "Coffre");
+        Assert.IsTrue(installed.Remember(vault.ToUpperInvariant()));
+
+        var store = VaultLocations.From(program, test.Profile, "Essai.kyfRev_abcdefghjkmnp");
+
+        Assert.AreEqual(test.PathOf("Documents", "kyfRev", "Coffre"), store.VaultToOpen());
+        Assert.AreEqual(vault.ToUpperInvariant(), installed.VaultToOpen(), "la version installée, elle, y écrit pour de bon");
+    }
+
+    [TestMethod]
     public void The_running_program_is_in_development_mode()
     {
-        // Ni portable.json ni installation.json à côté des essais.
+        // Ni portable.json ni installation.json à côté des essais, qui ne viennent pas d'un paquet.
         Assert.AreEqual(AppMode.Development, VaultLocations.Detect().Mode);
+        Assert.IsNull(PackageIdentity.FamilyName);
     }
 
     /// <summary>Dossier d'essai jetable, avec un profil fictif (Local, Documents, Roaming).</summary>
