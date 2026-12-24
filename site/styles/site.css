@@ -263,13 +263,6 @@ html:not(.est-hors-windows) .hors-windows {
 .methode-texte p {
   margin-top: 1rem;
 }
-.bientot {
-  color: var(--texte-2);
-  font-size: 0.9375rem;
-}
-.methode-texte .bientot {
-  margin-top: 0.25rem;
-}
 .mention {
   color: var(--texte-2);
   font-size: 0.9375rem;

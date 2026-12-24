@@ -23,8 +23,8 @@ et en français, et vos fiches restent des fichiers ordinaires, rangés sur votr
 </picture></p>
 
 > [!NOTE]
-> kyfRev est en **préversion** : la dernière version publiée est la **1.1.0-beta.7**, du 16 décembre 2026, et il n'y a pas
-> encore de version stable.
+> kyfRev est en **bêta ouverte** : tout le monde peut l'essayer, et il évolue encore. La dernière version publiée est la
+> **1.1.0-beta.8**, du 24 décembre 2026 ; il n'y a pas encore de version stable.
 
 ## Ce que fait kyfRev
 
@@ -32,7 +32,8 @@ et en français, et vos fiches restent des fichiers ordinaires, rangés sur votr
 
 La méthode des J consiste à revoir un cours à intervalles de plus en plus longs : le jour même (J0), puis 1, 3, 7, 14 et
 30 jours après la révision précédente. kyfRev tient ce calendrier pour vous, à partir du jour où vous avez vraiment
-révisé. Une fiche arrivée au bout est archivée, puis rappelée de temps en temps.
+révisé. Une fiche arrivée au bout est archivée, puis rappelée de temps en temps ; si vous avez donné la date d'un examen,
+elle revient aussi la veille.
 
 - « Aujourd'hui » liste ce qui est à revoir ; « Commencer » enchaîne le tout.
 - Les mots en gras, les passages surlignés et des zones d'une image peuvent être masqués : vous cherchez la réponse avant
