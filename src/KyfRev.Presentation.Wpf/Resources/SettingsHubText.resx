@@ -117,6 +117,9 @@
   <data name="ModePortable" xml:space="preserve">
     <value>portable (tout reste dans le dossier MesRévisions)</value>
   </data>
+  <data name="ModeStore" xml:space="preserve">
+    <value>installé depuis le Microsoft Store</value>
+  </data>
   <data name="NoBackup" xml:space="preserve">
     <value>Aucune sauvegarde pour l'instant.</value>
   </data>

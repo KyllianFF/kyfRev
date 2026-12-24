@@ -127,6 +127,11 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 - kyfRev retient 100 dossiers au plus : au-delà, le plus ancien est oublié. Un dossier injoignable depuis plus de
   30 jours (sur une clé jamais rebranchée) l'est aussi.
 - Les conversions de l'outil `kyfrev-coffre` ne sont pas notées : un dossier qu'il laisse n'est pas signalé.
+- kyfRev peut être livré en paquet pour le Microsoft Store. Installé ainsi, il est mis à jour par le Store, se lance avec
+  Windows si vous le voulez, et propose d'ouvrir vos fichiers .md. Il reprend le dernier coffre et les extensions d'une
+  version déjà installée. Un coffre rangé dans les données d'application n'y est ni repris, ni ouvert, ni créé, et aucune
+  sauvegarde n'y va : Windows garderait à part ce que le paquet y écrit, puis l'effacerait avec lui. L'outil
+  `kyfrev-coffre` n'est pas dans ce paquet. Les versions installée et portable ne changent pas.
 
 ### Corrigé
 - Charge à venir : les étapes projetées ne dépassent plus la veille d'un examen, comme les vraies échéances.

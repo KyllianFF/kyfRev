@@ -15,12 +15,17 @@ namespace KyfRev.Infrastructure.Windows;
 /// <item><description><b>installé</b> (<c>installation.json</c>, écrit par l'installateur) : chaque
 /// utilisateur a ses données dans son profil ; le coffre prévu est dans ses Documents ou ses
 /// données d'application, au choix fait à l'installation ;</description></item>
+/// <item><description><b>installé depuis le Microsoft Store</b> (un paquet de Windows) : comme installé, sans fichier à
+/// côté de l'exécutable. Ses données sont dans le dossier que Windows réserve au paquet, son coffre prévu dans les
+/// Documents ;</description></item>
 /// <item><description><b>développement</b> (ni l'un ni l'autre) : le dernier coffre est retenu à côté
 /// de l'exécutable.</description></item>
 /// </list>
 /// En mode installé, le dernier coffre est retenu dans <c>%LOCALAPPDATA%\kyfRev\v1</c>. Celui de la
 /// 0.x (<c>%LOCALAPPDATA%\kyfRev</c>) est lu, jamais modifié : le premier lancement reprend le
-/// coffre qu'elle avait ouvert. Les fichiers sont lus comme par la 0.x : un fichier absent,
+/// coffre qu'elle avait ouvert. De même, kyfRev venu du Microsoft Store reprend le dernier coffre de la version installée
+/// (<c>%LOCALAPPDATA%\kyfRev\v1</c>) sans rien y écrire : les deux peuvent rester installés, sur les mêmes fiches, chacun avec
+/// ses données. Les fichiers sont lus comme par la 0.x : un fichier absent,
 /// illisible ou mal formé est ignoré.
 /// </summary>
 public sealed class VaultLocations : IVaultLocations
@@ -51,24 +56,40 @@ public sealed class VaultLocations : IVaultLocations
     private readonly string? _legacyLocalData;
     private readonly string? _planned;
 
-    private VaultLocations(AppMode mode, string localData, string? legacyLocalData, string? planned)
+    /// <summary>
+    /// Les dossiers où Windows détourne ce qu'un paquet crée, vers un dossier à lui, retiré avec lui : un coffre y serait coupé
+    /// en deux, ses nouvelles fiches invisibles de la version installée puis perdues à la désinstallation. Le dossier du paquet
+    /// lui-même (<c>LocalState</c>), effacé de même, est dedans. Rien hors d'un paquet.
+    /// </summary>
+    private string[] Diverted { get; init; } = [];
+
+    private VaultLocations(AppMode mode, string localData, string? legacyLocalData, string? planned, string? packageFamily = null)
     {
         Mode = mode;
         _localData = localData;
         _legacyLocalData = legacyLocalData;
         _planned = planned;
+        PackageFamily = packageFamily;
     }
 
     /// <inheritdoc/>
     public AppMode Mode { get; }
 
+    /// <summary>Le nom de famille du paquet du Microsoft Store d'où vient kyfRev ; rien s'il n'en vient pas.</summary>
+    public string? PackageFamily { get; }
+
     /// <summary>
     /// Dossier des données propres à ce poste (journal de diagnostic, dernier coffre) : à côté de
-    /// l'exécutable en mode portable ou en développement, <c>%LOCALAPPDATA%\kyfRev\v1</c> installé.
+    /// l'exécutable en mode portable ou en développement, <c>%LOCALAPPDATA%\kyfRev\v1</c> installé,
+    /// <c>%LOCALAPPDATA%\Packages\…\LocalState\v1</c> depuis le Microsoft Store.
     /// </summary>
     public string LocalData => _localData;
 
-    /// <summary>Dossier de la 0.x (<c>%LOCALAPPDATA%\kyfRev</c>) en mode installé, lu sans jamais être modifié ; rien sinon.</summary>
+    /// <summary>
+    /// Dossier du kyfRev d'avant, lu sans jamais être modifié : celui de la 0.x (<c>%LOCALAPPDATA%\kyfRev</c>) en mode installé,
+    /// celui de la version installée (<c>%LOCALAPPDATA%\kyfRev\v1</c>) depuis le Microsoft Store ; rien sinon. Le dernier coffre
+    /// et les extensions s'y lisent pareil.
+    /// </summary>
     public string? LegacyLocalData => _legacyLocalData;
 
     /// <summary>Les emplacements de l'exécutable en cours, pour l'utilisateur en cours.</summary>
@@ -78,12 +99,27 @@ public sealed class VaultLocations : IVaultLocations
         return From(AppContext.BaseDirectory, new ProfileFolders(
             local.Length > 0 ? local : Path.GetTempPath(),
             Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)));
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)), PackageIdentity.FamilyName);
     }
 
-    /// <summary>Mode et emplacements pour un exécutable rangé dans <paramref name="applicationFolder"/>.</summary>
-    internal static VaultLocations From(string applicationFolder, ProfileFolders profile)
+    /// <summary>
+    /// Mode et emplacements pour un exécutable rangé dans <paramref name="applicationFolder"/>, ou venu du paquet
+    /// <paramref name="packageFamily"/> : rien n'est alors lu à côté de lui.
+    /// </summary>
+    internal static VaultLocations From(string applicationFolder, ProfileFolders profile, string? packageFamily = null)
     {
+        if (packageFamily is not null)
+        {
+            return new VaultLocations(
+                AppMode.Installed,
+                Path.Combine(profile.LocalData, "Packages", packageFamily, "LocalState", OwnFolder),
+                Path.Combine(profile.LocalData, ProfileFolder, OwnFolder),
+                PlannedIn(profile.Documents),
+                packageFamily)
+            {
+                Diverted = DivertedOf(profile),
+            };
+        }
         var folder = Path.TrimEndingDirectorySeparator(applicationFolder);
         if (ReadText(Path.Combine(folder, "portable.json"), "coffre") is { } relative && RelativeOn(folder, relative) is { } portableVault)
         {
@@ -99,8 +135,7 @@ public sealed class VaultLocations : IVaultLocations
         if (parent is not null)
         {
             var local = Path.Combine(profile.LocalData, ProfileFolder);
-            var planned = parent.Length > 0 ? Path.Combine(parent, ProfileFolder, "Coffre") : null;
-            return new VaultLocations(AppMode.Installed, Path.Combine(local, OwnFolder), local, planned);
+            return new VaultLocations(AppMode.Installed, Path.Combine(local, OwnFolder), local, PlannedIn(parent));
         }
         return new VaultLocations(AppMode.Development, folder, null, null);
     }
@@ -109,7 +144,7 @@ public sealed class VaultLocations : IVaultLocations
     public string? VaultToOpen() =>
         Mode == AppMode.Portable
             ? _planned
-            : ReadLastVault(_localData) ?? (_legacyLocalData is { } legacy ? ReadLastVault(legacy) : null) ?? _planned;
+            : ReadLastVault(_localData) ?? LegacyVault() ?? _planned;
 
     /// <inheritdoc/>
     public string? VaultToCreate() =>
@@ -148,6 +183,29 @@ public sealed class VaultLocations : IVaultLocations
     }
 
     /// <summary>
+    /// Vrai pour un dossier des données d'application, depuis le Microsoft Store seulement ; tel qu'il est écrit, ou là où il
+    /// mène (jonction, lien, nom court) : l'un ou l'autre suffit.
+    /// </summary>
+    public bool IsDiverted(string folder)
+    {
+        ArgumentNullException.ThrowIfNull(folder);
+        if (Diverted.Length == 0)
+        {
+            return false;
+        }
+        try
+        {
+            string[] paths = [RealFolder.Written(folder), RealFolder.Of(folder)];
+            return Diverted.Any(diverted => paths.Any(path => IsWithin(path, diverted)));
+        }
+        catch (Exception exception) when (exception is ArgumentException or NotSupportedException or IOException)
+        {
+            // Ce n'est pas un chemin : aucun coffre ne s'y ouvre, et l'ouverture dira pourquoi.
+            return false;
+        }
+    }
+
+    /// <summary>
     /// <paramref name="relative"/> résolu depuis <paramref name="folder"/>, à condition d'être
     /// réellement relatif (« ../Coffre ») : un chemin absolu casserait la portabilité.
     /// </summary>
@@ -171,6 +229,29 @@ public sealed class VaultLocations : IVaultLocations
         }
         return result;
     }
+
+    /// <summary>Le coffre prévu dans <paramref name="parent"/> ; rien si ce dossier n'existe pas (son chemin est vide).</summary>
+    private static string? PlannedIn(string parent) => parent.Length > 0 ? Path.Combine(parent, ProfileFolder, "Coffre") : null;
+
+    /// <summary>Le dernier coffre du kyfRev d'avant, sauf s'il est là où un paquet ne peut pas écrire pour de bon.</summary>
+    private string? LegacyVault() =>
+        _legacyLocalData is { } legacy && ReadLastVault(legacy) is { } vault && !IsDiverted(vault) ? vault : null;
+
+    /// <summary>
+    /// Les données d'application de <paramref name="profile"/>, telles qu'elles sont écrites et là où elles mènent ; tout le
+    /// dossier <c>AppData</c> quand elles sont à leur place habituelle (il contient aussi <c>LocalLow</c>).
+    /// </summary>
+    private static string[] DivertedOf(ProfileFolders profile)
+    {
+        var parent = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(profile.LocalData));
+        var folders = new[] { profile.LocalData, profile.RoamingData, string.Equals(Path.GetFileName(parent), "AppData", StringComparison.OrdinalIgnoreCase) ? parent! : string.Empty };
+        return [.. folders.Where(folder => folder.Length > 0).SelectMany(folder => new[] { RealFolder.Written(folder), RealFolder.Of(folder) }).Distinct(StringComparer.OrdinalIgnoreCase)];
+    }
+
+    /// <summary>Vrai si <paramref name="path"/> est <paramref name="folder"/>, ou dedans.</summary>
+    private static bool IsWithin(string path, string folder) =>
+        string.Equals(path, folder, StringComparison.OrdinalIgnoreCase)
+        || path.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
 
     private static string? ReadLastVault(string folder) => ReadText(Path.Combine(folder, LocalConfig), LastVault);
 

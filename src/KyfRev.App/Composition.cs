@@ -52,14 +52,20 @@ internal static class Composition
     public static ServiceProvider Build(TimeProvider? time = null, VaultLocations? locations = null)
     {
         var clock = time ?? TimeProvider.System;
+        locations ??= VaultLocations.Detect();
+        // Venu du Microsoft Store : c'est lui qui met kyfRev à jour, et le manifeste du paquet qui déclare les fichiers .md.
+        var packaged = locations.PackageFamily is not null;
         var services = new ServiceCollection();
-        // Signalé ouvert à l'installateur tant que les services vivent.
-        services.AddSingleton<OpenMarker>();
+        if (!packaged)
+        {
+            // Signalé ouvert à l'installateur tant que les services vivent.
+            services.AddSingleton<OpenMarker>();
+        }
         services.AddSingleton<ISystemAppearance, WindowsAppearance>();
         services.AddSingleton<IWindowChrome, WindowChrome>();
         services.AddSingleton<IExternalLinks, ShellLinks>();
         services.AddSingleton<ILegacyInstallation, LegacyInstallation>();
-        services.AddSingleton(_ => locations ?? VaultLocations.Detect());
+        services.AddSingleton(locations);
         services.AddSingleton<IVaultLocations>(provider => provider.GetRequiredService<VaultLocations>());
         services.AddSingleton<IStudySessionStore>(provider => new StudySessionFile(provider.GetRequiredService<VaultLocations>().LocalData));
         services.AddSingleton<ILoggerFactory>(provider =>
@@ -293,30 +299,21 @@ internal static class Composition
             provider.GetRequiredService<ActiveModules>().Load,
             provider.GetRequiredService<ExtensionSettingsViewModel>()));
         services.AddSingleton<GeneralSettingsViewModel>();
-        // La dernière annonce prise est retenue sur ce poste : une annonce signée plus ancienne, rejouée, est refusée.
-        services.AddSingleton(provider => new UpdateChecker(
-            provider.GetRequiredService<IOnlineReader>(),
-            ExtensionCatalogue.KnownKeys,
-            Version,
-            Path.Combine(provider.GetRequiredService<VaultLocations>().LocalData, UpdateChecker.SeenFileName)));
-        services.AddSingleton(_ => new FileDownloader(Version));
-        // Seule une copie installée se met à jour d'ici : la portable et celle du développement ouvrent la page de la version.
-        services.AddSingleton(provider => new UpdateFlow(
-            provider.GetRequiredService<UpdateChecker>(),
-            provider.GetRequiredService<VaultLocations>() is { Mode: AppMode.Installed } installed
-                ? new UpdatePackages(provider.GetRequiredService<FileDownloader>(), new SilentInstaller(), Path.Combine(installed.LocalData, "mises-a-jour"))
-                : null,
-            provider.GetRequiredService<IExternalLinks>()));
+        if (!packaged)
+        {
+            AddUpdates(services);
+        }
         services.AddSingleton<IFilePicker, FilePicker>();
         services.AddSingleton(provider => new AboutSettingsViewModel(
             provider.GetRequiredService<VaultUseCases>(),
-            provider.GetRequiredService<UpdateFlow>(),
+            provider.GetService<UpdateFlow>(),
             provider.GetRequiredService<MachineSettings>(),
             provider.GetRequiredService<ILegacyInstallation>(),
             ReleasedOn)
         {
             // « Réglages de cet ordinateur » : exportés et importés par un fichier choisi.
             Files = provider.GetRequiredService<IFilePicker>(),
+            FromStore = packaged,
         });
         services.AddSingleton<SheetsSettingsViewModel>();
         // Le menu se lit dans la coquille, qui n'existe qu'après les vues : on la demande au moment de montrer l'onglet.
@@ -335,7 +332,7 @@ internal static class Composition
             provider.GetRequiredService<IConversionNotes>(),
             provider.GetRequiredService<IConversionLeftovers>(),
             provider.GetRequiredService<ILoggerFactory>().CreateLogger<ConversionLeftoverUseCases>()));
-        if (Environment.ProcessPath is { } executable && string.Equals(Path.GetFileName(executable), "kyfRev.exe", StringComparison.OrdinalIgnoreCase))
+        if (!packaged && Environment.ProcessPath is { } executable && string.Equals(Path.GetFileName(executable), "kyfRev.exe", StringComparison.OrdinalIgnoreCase))
         {
             services.AddSingleton<IFileAssociation>(_ => MarkdownAssociation.ForCurrentUser(executable));
         }
@@ -373,8 +370,8 @@ internal static class Composition
             // La capture rapide range une note dans la boîte de réception du coffre ouvert.
             shell.Capture = text => provider.GetRequiredService<EditingUseCases>().Capture(text);
             // Le dialogue de la mise à jour se pose sur toutes les vues ; retenue par un texte, elle le dit par un avis.
-            shell.Updates = provider.GetRequiredService<UpdateFlow>();
-            shell.Updates.Tell = text => shell.Notice = text;
+            shell.Updates = provider.GetService<UpdateFlow>();
+            shell.Updates?.Tell = text => shell.Notice = text;
             // La fermeture attend ce qui s'écrit, sur la page affichée et dans les vues qui gardent un brouillon ; un enregistrement
             // pris derrière une longue opération sur le coffre le dit. Ses délais sont des durées : l'horloge du système, même quand
             // la date est simulée. Demandée pendant un verrouillage, elle attend sa fin. Son journal est pris ici : à la fin de la
@@ -589,6 +586,25 @@ internal static class Composition
                 () => provider.GetRequiredService<VaultLocking>().LockAsync());
         });
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
+    }
+
+    /// <summary>La mise à jour de kyfRev par lui-même : sa recherche, son téléchargement, son installation.</summary>
+    private static void AddUpdates(ServiceCollection services)
+    {
+        // La dernière annonce prise est retenue sur ce poste : une annonce signée plus ancienne, rejouée, est refusée.
+        services.AddSingleton(provider => new UpdateChecker(
+            provider.GetRequiredService<IOnlineReader>(),
+            ExtensionCatalogue.KnownKeys,
+            Version,
+            Path.Combine(provider.GetRequiredService<VaultLocations>().LocalData, UpdateChecker.SeenFileName)));
+        services.AddSingleton(_ => new FileDownloader(Version));
+        // Seule une copie installée se met à jour d'ici : la portable et celle du développement ouvrent la page de la version.
+        services.AddSingleton(provider => new UpdateFlow(
+            provider.GetRequiredService<UpdateChecker>(),
+            provider.GetRequiredService<VaultLocations>() is { Mode: AppMode.Installed } installed
+                ? new UpdatePackages(provider.GetRequiredService<FileDownloader>(), new SilentInstaller(), Path.Combine(installed.LocalData, "mises-a-jour"))
+                : null,
+            provider.GetRequiredService<IExternalLinks>()));
     }
 
     /// <summary>
@@ -856,6 +872,11 @@ internal static class Composition
             {
                 if (SampleVault.CanCreateIn(root))
                 {
+                    // Il s'écrit sans passer par les cas d'usage du coffre : le refus se demande avant.
+                    if (vaults.RefusalToCreate(root) is { } refusal)
+                    {
+                        return Outcome.Refused<AppState>(refusal);
+                    }
                     var created = SampleVault.Create(root, DateOnly.FromDateTime(time.GetLocalNow().DateTime));
                     if (!created.Succeeded)
                     {

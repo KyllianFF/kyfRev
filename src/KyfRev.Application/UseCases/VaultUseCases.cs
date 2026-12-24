@@ -199,6 +199,12 @@ public sealed partial class VaultUseCases(
     [ZeroXCommand("creer_coffre")]
     public AppState Create(string root) => OpenOrCreate(root, create: true);
 
+    /// <summary>Pourquoi aucun coffre ne se crée dans <paramref name="root"/>, avant d'y écrire quoi que ce soit ; rien sinon.</summary>
+    public string? RefusalToCreate(string root) => locations.RefusalOf(root, DivertedFolders.NewVault);
+
+    /// <summary>Pourquoi <paramref name="folder"/> ne peut pas être choisi pour les sauvegardes ; rien s'il le peut.</summary>
+    public string? RefusalToBackUpIn(string folder) => locations.RefusalOf(folder, DivertedFolders.Backups);
+
     /// <summary>
     /// Ouvre le coffre chiffré de <paramref name="root"/> avec son mot de passe ou sa clé de récupération ; il remplace
     /// celui qui était ouvert, comme <see cref="Open"/>. Retenue, sa clé l'ouvrira ensuite sans rien demander sur ce
@@ -215,6 +221,10 @@ public sealed partial class VaultUseCases(
         if (host.IsOpen(root, store.SameLocation))
         {
             return State();
+        }
+        if (locations.RefusalOf(root, DivertedFolders.Vault) is { } refusal)
+        {
+            return LockedState(root, refusal);
         }
         var present = Present.Of(time);
         if (HeldBy(root, present) is { } held)
@@ -268,6 +278,10 @@ public sealed partial class VaultUseCases(
         {
             return State();
         }
+        if (locations.RefusalOf(root, DivertedFolders.Vault) is { } refusal)
+        {
+            return LockedState(root, refusal);
+        }
         var present = Present.Of(time);
         // Un autre poste l'a ouvert : la question vient avant le geste, qui ne se demande qu'une fois.
         if (HeldBy(root, present) is { } held)
@@ -301,6 +315,10 @@ public sealed partial class VaultUseCases(
         if (!create && host.IsOpen(root, store.SameLocation))
         {
             return State();
+        }
+        if ((create ? RefusalToCreate(root) : locations.RefusalOf(root, DivertedFolders.Vault)) is { } refusal)
+        {
+            return StateWith(refusal);
         }
         var present = Present.Of(time);
         if (!create && HeldBy(root, present) is { } held)
@@ -500,6 +518,7 @@ public sealed partial class VaultUseCases(
         }
         try
         {
+            locations.Refuse(folder, DivertedFolders.Backups);
             var backup = vault.Backup(folder, present.Local);
             LogBackupDone(logger, backup.FileCount);
         }

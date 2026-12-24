@@ -334,6 +334,13 @@ public sealed class NewSettingsTests
         vaults.Picker.Answers.Enqueue(Path.Combine(root, "fiches"));
         Pump(page.ChangeFolderCommand.ExecuteAsync(null));
         Assert.AreEqual(NewSettingsText.FolderInsideVault, page.Error);
+        // Depuis le Microsoft Store, les données d'application aussi : le choix ne change pas.
+        vaults.Locations.Diverted = vaults.PathOf("AppData");
+        vaults.Picker.Answers.Enqueue(vaults.Folder(@"AppData\Copies"));
+        Pump(page.ChangeFolderCommand.ExecuteAsync(null));
+        Assert.AreEqual(app.Vaults.RefusalToBackUpIn(vaults.PathOf(@"AppData\Copies")), page.Error);
+        Assert.IsNotNull(page.Error);
+        Assert.IsNull(machine.Current.BackupFolders.Of(root));
         var elsewhere = vaults.Folder("Disque");
         vaults.Picker.Answers.Enqueue(elsewhere);
         Pump(page.ChangeFolderCommand.ExecuteAsync(null));

@@ -97,7 +97,7 @@ public sealed class MaintenanceUseCases(VaultHost host, IBackupFiles backups, Ti
 /// dans un nouveau dossier, jamais par-dessus le coffre ouvert. La rotation est la seule
 /// suppression automatique.
 /// </summary>
-public sealed class BackupUseCases(VaultHost host, IBackupFiles backups, TimeProvider time)
+public sealed class BackupUseCases(VaultHost host, IBackupFiles backups, IVaultLocations locations, TimeProvider time)
 {
     /// <summary>Les sauvegardes du coffre, de la plus récente à la plus ancienne.</summary>
     [ZeroXCommand("sauvegardes")]
@@ -146,6 +146,7 @@ public sealed class BackupUseCases(VaultHost host, IBackupFiles backups, TimePro
         return host.Use(vault =>
         {
             var folder = host.BackupFolderOf(vault.Root);
+            locations.Refuse(folder, DivertedFolders.Backups);
             var backup = vault.Backup(folder, local);
             if (vault.Preferences.BackupRotation)
             {
@@ -165,6 +166,7 @@ public sealed class BackupUseCases(VaultHost host, IBackupFiles backups, TimePro
             var backup = Named(host, backups, vault, name);
             var parent = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(vault.Root))
                 ?? throw new RefusedException("Le coffre n'a pas de dossier parent.");
+            locations.Refuse(parent, DivertedFolders.Vault);
             return backups.Restore(backup, parent, day);
         });
     }

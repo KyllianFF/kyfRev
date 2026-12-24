@@ -218,6 +218,9 @@ public static class SettingsHubText
     /// <summary>« portable (tout reste dans le dossier MesRévisions) ».</summary>
     public static string ModePortable => Text(nameof(ModePortable));
 
+    /// <summary>« installé depuis le Microsoft Store ».</summary>
+    public static string ModeStore => Text(nameof(ModeStore));
+
     /// <summary>« Aucune sauvegarde pour l'instant. ».</summary>
     public static string NoBackup => Text(nameof(NoBackup));
 
