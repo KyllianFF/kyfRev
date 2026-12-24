@@ -49,8 +49,13 @@ public sealed partial class VaultSession
                 ApplyTo(kind, id, (tracking, _) => tracking.Postpone(now, move.To));
             }
         }
-        return new SpreadPlan(result.Kept, result.Moves.Length, result.LastDay);
+        var (first, last) = request.PauseFrom is { } start ? (start, request.PauseTo ?? start) : (DateOnly.MinValue, now.Day);
+        return new SpreadPlan(result.Kept, result.Moves.Length, result.LastDay) { OnlyEves = result.Moves.IsEmpty && HasEveBetween(first, last, now.Day) };
     }
+
+    /// <summary>Une fiche terminée est à revoir pour une veille d'examen qui tombe entre ces deux jours, compris.</summary>
+    private bool HasEveBetween(DateOnly from, DateOnly to, DateOnly day) =>
+        _sheets.Values.Any(entry => EveOf(entry, day, [.. ExamsOf(entry).Where(exam => exam.Day > from && exam.Day.AddDays(-1) <= to)]) is not null);
 
     /// <summary>
     /// Ce qui tombe déjà chaque jour, pour le lissage ; rien si l'option est coupée, et l'échéance reste alors exacte.

@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text;
-using KyfRev.Domain.Reviews;
 
 namespace KyfRev.Infrastructure.Vault;
 
@@ -63,25 +62,29 @@ public sealed partial class VaultSession
         var byDay = new SortedDictionary<DateOnly, List<string>>();
         foreach (var entry in SheetsByTitle().Where(entry => entry.Presence != FilePresence.Missing))
         {
-            void Add(Cycle cycle, string name)
+            void Add(DateOnly dueDate, string step, string name)
             {
-                var due = cycle.DueDate < day ? day : cycle.DueDate;
+                var due = dueDate < day ? day : dueDate;
                 if (!byDay.TryGetValue(due, out var names))
                 {
                     byDay[due] = names = [];
                 }
-                names.Add($"{cycle.StepLabel} · {name}");
+                names.Add($"{step} · {name}");
             }
             if (entry.Sheet.Tracking.DueCycle is { } cycle)
             {
-                Add(cycle, entry.Sheet.Title);
+                Add(cycle.DueDate, cycle.StepLabel, entry.Sheet.Title);
+            }
+            else if (EveOf(entry.Sheet.Id, day) is { } eve)
+            {
+                Add(eve.Day, Domain.Reviews.ExamEve.Label, entry.Sheet.Title);
             }
             foreach (var annotation in VisibleAnnotations(entry.Sheet.Id))
             {
                 if (annotation.Tracking.DueCycle is { } passageCycle)
                 {
                     // Le passage lui-même n'est pas écrit : ce serait donner la réponse, et sortir plus du coffre qu'il ne faut.
-                    Add(passageCycle, annotation.Definition is { } definition ? $"{entry.Sheet.Title} (définition : {definition.Term})" : $"{entry.Sheet.Title} (passage)");
+                    Add(passageCycle.DueDate, passageCycle.StepLabel, annotation.Definition is { } definition ? $"{entry.Sheet.Title} (définition : {definition.Term})" : $"{entry.Sheet.Title} (passage)");
                 }
             }
         }

@@ -1,4 +1,5 @@
 using KyfRev.Domain.Calendar;
+using KyfRev.Infrastructure.Vault.Adapters;
 using KyfRev.Infrastructure.Vault.Format;
 using KyfRev.Infrastructure.Vault.Tests.Support;
 
@@ -45,6 +46,36 @@ public sealed class SeveralComputersTests
         var later = On(new DateOnly(2026, 11, 6));
         here.ApplyReview(id, tracking => tracking.ValidateReview(later, null, here.Settings.Reminders));
         Assert.AreEqual(2, here.Dashboard(later.Day).RecentReviews.Sum(day => day.Reviews));
+    }
+
+    [TestMethod]
+    public void The_eve_of_an_exam_done_on_the_other_computer_is_refused_here()
+    {
+        var eve = new DateOnly(2027, 1, 14);
+        using var pair = new Pair();
+        var id = pair.Before(vault =>
+        {
+            var sheet = vault.CreateSheet("Biologie", "Mitose", "# Mitose\n", Morning);
+            while (vault.Sheet(sheet).Sheet.Tracking.Cycle is { } cycle)
+            {
+                vault.ApplyReview(sheet, tracking => tracking.ValidateReview(On(cycle.DueDate), null, vault.Settings.Reminders));
+            }
+            vault.DefineExam("Biologie", "Partiel de biologie", eve.AddDays(1));
+            return sheet;
+        });
+        using var here = new VaultStore().Open(pair.Here.Root, Morning);
+        Assert.AreEqual(id, here.Dashboard(eve).Today.Single().Id);
+
+        pair.OnTheOther(vault => vault.ApplyReview(id, tracking => tracking.ValidateEve(On(eve), null, eve)));
+        pair.Sync($"{VaultLayout.SheetTracking}/{id}.json");
+        var synced = pair.Here.ReadText($"{VaultLayout.SheetTracking}/{id}.json");
+
+        // Le tableau montre encore la fiche ; la validation, elle, se décide sur le suivi relu.
+        var refused = Assert.ThrowsExactly<VaultException>(() => here.ValidateReview(ItemKind.Sheet, id, On(eve)));
+
+        Assert.AreEqual("Une révision est déjà enregistrée le 2027-01-14.", refused.Message);
+        Assert.AreEqual(synced, pair.Here.ReadText($"{VaultLayout.SheetTracking}/{id}.json"), "rien n'est réécrit");
+        Assert.IsEmpty(here.Dashboard(eve).Today);
     }
 
     [TestMethod]

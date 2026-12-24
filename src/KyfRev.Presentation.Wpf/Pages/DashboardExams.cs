@@ -60,7 +60,9 @@ public sealed class ExamRow
         {
             Detail = ExamText.WithIncludingOf(items);
             AfterExam = Dates.Plural(exam.AfterExam, ExamText.AfterOneOf, ExamText.AfterManyOf);
-            ArchivedNote = exam.Archived > 0 ? Dates.Plural(exam.Archived, ExamText.ArchivedOneOf, ExamText.ArchivedManyOf) : string.Empty;
+            var others = exam.Archived - exam.EveReviews;
+            ArchivedNote = (exam.EveReviews > 0 ? Dates.Plural(exam.EveReviews, ExamText.EveOneOf, ExamText.EveManyOf) : string.Empty)
+                + (others > 0 ? Dates.Plural(others, ExamText.ArchivedOneOf, ExamText.ArchivedManyOf) : string.Empty);
         }
         else
         {
@@ -91,8 +93,14 @@ public sealed class ExamRow
     /// <summary>« 3 prévus après l'examen » ; vide une fois l'examen arrivé.</summary>
     public string AfterExam { get; }
 
-    /// <summary>«  · 3 fiches archivées » : hors des révisions, elles ne seront pas revues avant l'examen ; vide sans elles.</summary>
+    /// <summary>
+    /// «  · 5 fiches terminées, à revoir la veille · 3 fiches archivées » : les secondes, hors des révisions, ne seront pas
+    /// revues avant l'examen ; vide sans elles.
+    /// </summary>
     public string ArchivedNote { get; }
+
+    /// <summary>Des fiches terminées reviendront la veille ; plus aucune une fois l'examen arrivé.</summary>
+    public bool HasEves => Exam.DaysLeft > 0 && Exam.EveReviews > 0;
 
     /// <summary>Des échéances tombent après la veille de l'examen : c'est à signaler.</summary>
     public bool HasAlert => Exam.DaysLeft > 0 && Exam.AfterExam > 0;
@@ -217,7 +225,7 @@ public sealed partial class DashboardExams : ObservableObject
     {
         (ExamConfirmation.Tighten, { Exam.AfterExam: 0 } row) => ExamText.TightenNoneMessageOf(row.Name, row.DayLabel),
         (ExamConfirmation.Tighten, { } row) => ExamText.TightenMessageOf(Dates.Plural(row.Exam.AfterExam, ExamText.TightenFallsOneOf, ExamText.TightenFallsManyOf), row.Name, row.DayLabel),
-        (ExamConfirmation.Withdraw, { } row) => ExamText.WithdrawMessageOf(row.Name),
+        (ExamConfirmation.Withdraw, { } row) => row.HasEves ? $"{ExamText.WithdrawMessageOf(row.Name)} {ExamText.WithdrawEves}" : ExamText.WithdrawMessageOf(row.Name),
         _ => string.Empty,
     };
 

@@ -140,7 +140,7 @@ public sealed record StepMark(string Label, bool IsDone, bool IsCurrent, bool Wa
                     _ => ReviewText.StepDoneOf(step.Label, Dates.Short(done)),
                 })
                 : index == current
-                    ? new StepMark(step.Label, false, true, false, state.Status == ReviewStatus.Active && state.DueDate is { } due ? ReviewText.StepExpectedOnOf(step.Label, Dates.Short(due)) : ReviewText.StepExpectedOf(step.Label))
+                    ? new StepMark(step.Label, false, true, false, state.DueDate is { } due ? ReviewText.StepExpectedOnOf(step.Label, Dates.Short(due)) : ReviewText.StepExpectedOf(step.Label))
                     : new StepMark(step.Label, false, false, false, ReviewText.StepUpcomingOf(step.Label))),
         ];
     }
@@ -202,10 +202,11 @@ public sealed partial class ReviewBarViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsActive), nameof(IsArchived), nameof(IsEarly), nameof(StepLabel), nameof(DueText), nameof(IsLate), nameof(CanValidate),
         nameof(ValidateLabel), nameof(ArchivedStatus), nameof(Steps), nameof(ReminderToggleLabel), nameof(ShowsReviewedToday),
-        nameof(IsReminder), nameof(ShowsArchivedActions), nameof(ShowsSteps), nameof(ShowsReminderChoices), nameof(ReminderIntro), nameof(CanAntedate), nameof(EarliestDay), nameof(LatestDay),
+        nameof(IsReminder), nameof(ShowsArchivedActions), nameof(ShowsActions), nameof(ShowsSteps), nameof(ShowsReminderChoices), nameof(ReminderIntro), nameof(CanAntedate), nameof(EarliestDay), nameof(LatestDay),
         nameof(CanForget), nameof(IsSuspended), nameof(ShowsActiveActions), nameof(SuspendedText), nameof(IsNote), nameof(ShowsResume), nameof(ShowsCycle),
         nameof(JustValidated), nameof(StatusTitle), nameof(StatusDetail), nameof(CompactStep), nameof(CompactDue), nameof(ValidateShortLabel), nameof(ShowsToast), nameof(KeepsForgotPlace), nameof(ForgotShown), nameof(ValidateShown),
-        nameof(ShowsNextButton), nameof(ShowsDoneText), nameof(OffersTip))]
+        nameof(ShowsNextButton), nameof(ShowsDoneText), nameof(OffersTip),
+        nameof(IsEveDue), nameof(ShowsCycleActions), nameof(ShowsMakeNote), nameof(ShowsArchive), nameof(ForgotHelp))]
     [NotifyCanExecuteChangedFor(nameof(ValidateCommand), nameof(ForgotCommand))]
     public partial ReviewState State { get; private set; }
 
@@ -224,11 +225,45 @@ public sealed partial class ReviewBarViewModel : ObservableObject
     /// <summary>Suspendu et à reprendre : une note, elle, n'attend rien.</summary>
     public bool ShowsResume => IsSuspended && !IsNote;
 
-    /// <summary>L'étape attendue et son échéance se montrent : un cycle est en cours, et ce n'est pas une note.</summary>
-    public bool ShowsCycle => IsActive && !IsNote;
+    /// <summary>
+    /// La fiche est archivée, son cycle terminé, et la veille d'un examen est arrivée : elle est à réviser une dernière fois,
+    /// tout en restant archivée.
+    /// </summary>
+    public bool IsEveDue => State.IsEveDue;
 
-    /// <summary>Reporter, valider et les autres actions d'un élément en révision ; suspendu, il n'a que « Reprendre ».</summary>
-    public bool ShowsActiveActions => IsActive && !IsSuspended;
+    /// <summary>L'étape attendue et son échéance se montrent : un cycle est en cours, et ce n'est pas une note ; ou la veille d'un examen est arrivée ; ou la séance dit ce qui vient d'être fait.</summary>
+    public bool ShowsCycle => (IsActive && !IsNote) || IsEveDue || LeadsOnArchived;
+
+    /// <summary>Valider et les autres actions d'un élément à réviser ; suspendu, il n'a que « Reprendre ».</summary>
+    public bool ShowsActiveActions => ShowsCycleActions || IsEveDue;
+
+    /// <summary>
+    /// En séance, la révision qui vient d'être faite ici laisse l'élément archivé (la dernière étape, la veille d'un examen) :
+    /// la bande dit ce qui est fait et la suite prend la place de « Valider », comme après toute autre révision. Ni l'état de
+    /// l'archive ni la remise en révision ne s'y montrent : la bande grandirait, et la suite ne serait plus sous le clic.
+    /// </summary>
+    private bool LeadsOnArchived => InSession && DoneTitle is not null && IsAtRest;
+
+    /// <summary>« Reporter » s'efface en gardant sa place : il était là avant la dernière étape, et rien ne doit glisser.</summary>
+    public bool KeepsPostponePlace => LeadsOnArchived && !_afterEve;
+
+    /// <summary>La dernière action a été faite la veille d'un examen, sur une fiche déjà archivée.</summary>
+    private bool _afterEve;
+
+    /// <summary>La rangée de « Valider » se montre : pour réviser, puis, en séance, pour mener à la suite.</summary>
+    public bool ShowsActions => ShowsActiveActions || LeadsOnArchived;
+
+    /// <summary>
+    /// Reporter, suspendre, archiver et passer en note : ce qui touche au cycle. La veille d'un examen n'en a pas (la fiche est
+    /// déjà archivée, et sa date est celle de l'examen).
+    /// </summary>
+    public bool ShowsCycleActions => IsActive && !IsSuspended;
+
+    /// <summary>« Simple note » est proposé.</summary>
+    public bool ShowsMakeNote => IsSheet && ShowsCycleActions;
+
+    /// <summary>« Archiver… » est proposé.</summary>
+    public bool ShowsArchive => IsSheet && ShowsCycleActions;
 
     /// <summary>« Suspendue depuis le lundi 12 octobre : elle ne se présente plus à réviser. ».</summary>
     public string SuspendedText => State.SuspendedOn is { } since ? ReviewText.SuspendedSinceOf(Dates.Long(since)) : string.Empty;
@@ -260,9 +295,15 @@ public sealed partial class ReviewBarViewModel : ObservableObject
 
     /// <summary>
     /// La révision peut être antidatée : valider se fait au plus tard aujourd'hui et après la dernière révision, une
-    /// seule par jour. Il faut donc au moins un jour libre avant aujourd'hui.
+    /// seule par jour. Il faut donc au moins un jour libre avant aujourd'hui. La veille d'un examen, elle, ne se date pas plus tôt.
     /// </summary>
-    public bool CanAntedate => CanValidate && State.LastReview is { } last && last < Today.AddDays(-1);
+    public bool CanAntedate => CanValidate && EarliestReview is { } earliest && earliest < Today;
+
+    /// <summary>
+    /// Le premier jour où la révision peut être datée : le lendemain de la dernière, ou la veille de l'examen. (La fiche
+    /// revient seulement si elle n'a pas été vue depuis cette veille : la dernière révision est donc toujours avant.)
+    /// </summary>
+    private DateOnly? EarliestReview => IsEveDue ? State.Eve!.Day : State.LastReview?.AddDays(1);
 
     /// <summary>Quel jour la barre demande de choisir.</summary>
     [ObservableProperty]
@@ -284,10 +325,10 @@ public sealed partial class ReviewBarViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(ConfirmDayCommand))]
     public partial DateOnly? ChosenDay { get; set; }
 
-    /// <summary>Le premier jour permis : le lendemain de la dernière révision, ou demain pour un report.</summary>
+    /// <summary>Le premier jour permis : le lendemain de la dernière révision (ou la veille de l'examen), ou demain pour un report.</summary>
     public DateOnly? EarliestDay => DayChoice switch
     {
-        ReviewDayChoice.Validate => State.LastReview?.AddDays(1),
+        ReviewDayChoice.Validate => EarliestReview,
         ReviewDayChoice.Postpone => Today.AddDays(1),
         _ => null,
     };
@@ -299,10 +340,12 @@ public sealed partial class ReviewBarViewModel : ObservableObject
     public bool ShowsReviewedToday => ShowsActiveActions && State.ReviewedToday;
 
     /// <summary>« Valider la révision J3 » ; juste après la validation, caché sous ce qui le remplace, il garde son libellé et sa largeur.</summary>
-    public string ValidateLabel => JustValidated && _labelBefore is { } before ? before : ReviewText.ValidateOf(State.Step ?? string.Empty);
+    public string ValidateLabel => JustValidated && _labelBefore is { } before ? before
+        : IsEveDue ? ReviewText.EveValidate : ReviewText.ValidateOf(State.Step ?? string.Empty);
 
     /// <summary>« Valider J3 » : le même bouton dans la bande étroite, où tout tient sur une ligne (rangée 41C).</summary>
-    public string ValidateShortLabel => JustValidated && _shortLabelBefore is { } before ? before : ReviewText.ValidateShortOf(State.Step ?? string.Empty);
+    public string ValidateShortLabel => JustValidated && _shortLabelBefore is { } before ? before
+        : IsEveDue ? ReviewText.EveValidateShort : ReviewText.ValidateShortOf(State.Step ?? string.Empty);
 
     /// <summary>Le libellé court de « Valider » au moment de l'action : caché sous ce qui le remplace, il garde sa largeur.</summary>
     private string? _shortLabelBefore;
@@ -325,22 +368,37 @@ public sealed partial class ReviewBarViewModel : ObservableObject
     /// Elle le dit à la place de l'étape attendue : plus de bulle, et rien ne change de place (rangée 27A).
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(JustValidated), nameof(StatusTitle), nameof(StatusDetail), nameof(CompactStep), nameof(CompactDue), nameof(ValidateShortLabel), nameof(ShowsToast), nameof(KeepsForgotPlace), nameof(ForgotShown), nameof(ValidateShown))]
+    [NotifyPropertyChangedFor(nameof(JustValidated), nameof(StatusTitle), nameof(StatusDetail), nameof(CompactStep), nameof(CompactDue), nameof(ValidateShortLabel), nameof(ShowsToast), nameof(KeepsForgotPlace), nameof(ForgotShown), nameof(ValidateShown),
+        nameof(ShowsActions), nameof(ShowsArchivedActions), nameof(ShowsNextButton), nameof(ShowsCycle))]
     public partial string? DoneTitle { get; private set; }
 
     /// <summary>La révision vient d'être faite, ici même.</summary>
-    public bool JustValidated => DoneTitle is not null && ShowsReviewedToday;
+    public bool JustValidated => (DoneTitle is not null && ShowsReviewedToday) || LeadsOnArchived;
 
-    /// <summary>« Étape attendue : J3 », ou, juste après, « J3 validée ».</summary>
-    public string StatusTitle => JustValidated ? DoneTitle! : $"{StepLabel} : {State.Step}";
+    /// <summary>« Étape attendue : J3 », « Veille d'examen » ou, juste après, « J3 validée ».</summary>
+    public string StatusTitle => JustValidated ? DoneTitle!
+        : IsEveDue ? ReviewText.EveTitle
+        : $"{StepLabel} : {State.Step}";
+
+    /// <summary>Ce que « J'avais oublié » fait : l'étape recule ; la veille d'un examen, l'oubli est seulement noté.</summary>
+    public string ForgotHelp => IsEveDue ? ReviewText.EveForgotHelp : ReviewText.ForgotHelp;
 
     /// <summary>
     /// « prévue aujourd'hui », ou, juste après, « prochaine : J7, lundi 30 novembre » ; après un oubli, « revient à J3, lun. 30
-    /// nov. », et, en séance, « · et une fois en fin de séance » quand l'élément y revient (rangée 32C).
+    /// nov. », et, en séance, « · et une fois en fin de séance » quand l'élément y revient (rangée 32C). La veille d'un examen,
+    /// « prévue aujourd'hui · Concours blanc » : l'échéance d'abord, le nom se coupe s'il est long.
     /// </summary>
-    public string StatusDetail => !JustValidated || State.DueDate is not { } due ? DueText
+    public string StatusDetail => LeadsOnArchived ? ArchivedDetail
+        : IsEveDue ? ReviewText.EveDetailOf(DueText, State.Eve!.ExamName)
+        : !JustValidated || State.DueDate is not { } due ? DueText
         : WasForgotten ? RelearnText.ComesBackOf(State.Step ?? string.Empty, Dates.Short(due), RelearnLater)
         : ReviewText.NextOnOf(State.Step ?? string.Empty, Dates.Long(due));
+
+    /// <summary>Ce qu'il advient de l'élément archivé, après sa dernière étape ou la veille d'un examen.</summary>
+    private string ArchivedDetail => _afterEve ? ReviewText.EveStaysArchived
+        : !IsSheet ? ReviewText.CycleEndedPassage
+        : State.Eve is { } eve ? ReviewText.EveComesBackOf(Dates.Short(eve.Day))
+        : ReviewText.CycleEndedSheet;
 
     /// <summary>La dernière révision faite ici était un oubli (« J'avais oublié »).</summary>
     [ObservableProperty]
@@ -390,6 +448,12 @@ public sealed partial class ReviewBarViewModel : ObservableObject
     /// <summary>Le message de la dernière action paraît en pastille ; celui d'une validation est déjà dans la bande.</summary>
     public bool ShowsToast => HasMessage && !JustValidated;
 
+    /// <summary>
+    /// Hors séance, la remise en révision paraît là où était « Valider » : le second clic d'un double-clic, tombé sur elle juste
+    /// après la révision, ne fait rien. <paramref name="clicks"/> : combien de clics se suivent, selon la souris.
+    /// </summary>
+    internal bool IgnoresClick(int clicks) => clicks > 1 && DoneTitle is not null;
+
     /// <summary>« J'avais oublié » était proposé au moment de valider.</summary>
     private bool _forgotOffered;
 
@@ -403,7 +467,7 @@ public sealed partial class ReviewBarViewModel : ObservableObject
     public bool? ValidateShown => CanValidate ? true : JustValidated ? false : null;
 
     /// <summary>La révision du jour faite, en séance : « Fiche suivante » prend la place de « Valider ».</summary>
-    public bool ShowsNextButton => ShowsReviewedToday && InSession;
+    public bool ShowsNextButton => (ShowsReviewedToday && InSession) || LeadsOnArchived;
 
     /// <summary>La révision du jour faite, hors séance : « Révisée aujourd'hui » prend la place de « Valider ».</summary>
     public bool ShowsDoneText => ShowsReviewedToday && !InSession;
@@ -413,7 +477,8 @@ public sealed partial class ReviewBarViewModel : ObservableObject
     /// validation, le bouton de « Valider » y mène, au même endroit.
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(InSession), nameof(DoneLabel), nameof(ShowsNextButton), nameof(ShowsDoneText))]
+    [NotifyPropertyChangedFor(nameof(InSession), nameof(DoneLabel), nameof(ShowsNextButton), nameof(ShowsDoneText),
+        nameof(ShowsActions), nameof(ShowsArchivedActions), nameof(JustValidated), nameof(ShowsToast), nameof(ShowsCycle), nameof(StatusTitle), nameof(StatusDetail))]
     public partial System.Windows.Input.ICommand? GoNext { get; set; }
 
     /// <summary>« Fiche suivante » ou « Voir le bilan » : où mène <see cref="GoNext"/>.</summary>
@@ -447,6 +512,7 @@ public sealed partial class ReviewBarViewModel : ObservableObject
             {
                 var reminder = !State.IncludedInReminders ? ReviewText.ExcludedFromReminders
                     : State.ReminderPending ? ReviewText.ReminderPending
+                    : State.Eve is { } eve ? ReviewText.EveOnOf(Dates.Long(eve.Day))
                     : State.EligibleOn is { } eligible ? ReviewText.EligibleOnOf(Dates.Long(eligible))
                     : null;
                 if (reminder is not null)
@@ -464,8 +530,13 @@ public sealed partial class ReviewBarViewModel : ObservableObject
     /// <summary>Un rappel de consolidation attend sa réponse.</summary>
     public bool IsReminder => IsArchived && IsSheet && State.ReminderPending;
 
-    /// <summary>Archivé sans rappel en attente : l'état des rappels et la remise en révision.</summary>
-    public bool ShowsArchivedActions => IsArchived && !IsReminder;
+    /// <summary>Archivé, sans rappel ni veille d'examen à faire.</summary>
+    private bool IsAtRest => IsArchived && !IsReminder && !IsEveDue;
+
+    /// <summary>
+    /// L'état de l'archive, les rappels et la remise en révision se montrent ; pas quand la séance mène à la suite, à la même place.
+    /// </summary>
+    public bool ShowsArchivedActions => IsAtRest && !LeadsOnArchived;
 
     /// <summary>La frise montre où en est la révision ; un rappel porte sur toute la fiche.</summary>
     public bool ShowsSteps => !IsReminder && !IsNote;
@@ -551,7 +622,14 @@ public sealed partial class ReviewBarViewModel : ObservableObject
     public string ConfirmMessage => Confirmation switch
     {
         ReviewConfirmation.Early => EarlyMessage(),
-        ReviewConfirmation.Restart => IsSheet ? ReviewText.RestartSheetMessage : ReviewText.RestartPassageMessage,
+        // Archivée, elle n'a pas de cycle à interrompre.
+        ReviewConfirmation.Restart => (IsArchived, IsSheet) switch
+        {
+            (true, true) => ReviewText.EntirelyMessage,
+            (true, false) => ReviewText.RestartEndedPassageMessage,
+            (false, true) => ReviewText.RestartSheetMessage,
+            (false, false) => ReviewText.RestartPassageMessage,
+        },
         ReviewConfirmation.Archive => ReviewText.ArchiveMessage,
         ReviewConfirmation.ReviewEntirely => ReviewText.EntirelyMessage,
         ReviewConfirmation.NoPassageMarked => ReviewText.NoMarkMessage,
@@ -586,10 +664,11 @@ public sealed partial class ReviewBarViewModel : ObservableObject
     private Task ForgotAsync()
     {
         var step = State.Step ?? string.Empty;
+        var eve = IsEveDue;
         return ActAsync(
             ReviewAction.Validated,
             () => _reviews.Validate(Kind, Id, null, ReviewRecall.Forgotten, Confidence),
-            next => ReviewText.ForgotDoneOf(step, next.Step ?? string.Empty, next.DueDate is { } due ? Dates.Long(due) : string.Empty),
+            next => eve ? ReviewText.EveForgotDone : ReviewText.ForgotDoneOf(step, next.Step ?? string.Empty, next.DueDate is { } due ? Dates.Long(due) : string.Empty),
             ReviewText.ForgottenTitleOf(step),
             forgotten: true);
     }
@@ -710,15 +789,18 @@ public sealed partial class ReviewBarViewModel : ObservableObject
     private async Task ToggleRemindersAsync()
     {
         var include = !State.IncludedInReminders;
-        var state = State;
         await ActAsync(
             ReviewAction.RemindersChanged,
             () =>
             {
                 var outcome = _reminders.Include(Id, include);
-                return outcome.Succeeded
-                    ? Outcome.Of(state with { IncludedInReminders = include, ReminderPending = include && state.ReminderPending })
-                    : Outcome.Refused<ReviewState>(outcome.Error!);
+                if (!outcome.Succeeded)
+                {
+                    return Outcome.Refused<ReviewState>(outcome.Error!);
+                }
+                // Relue : la veille d'un examen part avec les rappels, et revient avec eux.
+                var opened = _sheets.Open(Id);
+                return opened.Succeeded ? Outcome.Of(opened.Value.Review) : Outcome.Refused<ReviewState>(opened.Error!);
             },
             _ => include ? ReviewText.Included : ReviewText.Excluded).ConfigureAwait(true);
     }
@@ -848,16 +930,22 @@ public sealed partial class ReviewBarViewModel : ObservableObject
     {
         var step = State.Step ?? string.Empty;
         var antedated = day is { } chosen && chosen != Today;
+        var eve = IsEveDue;
         return ActAsync(
             ReviewAction.Validated,
             () => _reviews.Validate(Kind, Id, day, ReviewRecall.Remembered, antedated ? null : Confidence),
-            next => next.Status == ReviewStatus.Archived
-                ? IsSheet ? ReviewText.ValidatedLastSheetOf(step) : ReviewText.ValidatedLastPassageOf(step)
+            next => eve ? ReviewText.EveDone
+                : next.Status == ReviewStatus.Archived ? LastStepMessage(step, next)
                 : antedated
-                    ? ReviewText.ValidatedOnDayOf(step, Dates.Long(day!.Value), next.Step ?? string.Empty, next.DueDate is { } due ? Dates.Long(due) : string.Empty)
-                    : ReviewText.ValidatedOf(step, next.Step ?? string.Empty, next.DueDate is { } dueDate ? Dates.Long(dueDate) : string.Empty),
+                ? ReviewText.ValidatedOnDayOf(step, Dates.Long(day!.Value), next.Step ?? string.Empty, next.DueDate is { } due ? Dates.Long(due) : string.Empty)
+                : ReviewText.ValidatedOf(step, next.Step ?? string.Empty, next.DueDate is { } dueDate ? Dates.Long(dueDate) : string.Empty),
             ReviewText.ValidatedTitleOf(step));
     }
+
+    /// <summary>La dernière étape validée : l'élément est archivé ; une fiche dit quand elle revient.</summary>
+    private string LastStepMessage(string step, ReviewState next) => !IsSheet ? ReviewText.ValidatedLastPassageOf(step)
+        : next.Eve is { } eve ? ReviewText.ValidatedLastSheetEveOf(step, Dates.Long(eve.Day))
+        : ReviewText.ValidatedLastSheetOf(step);
 
     private Task PostponeAsync(DateOnly day)
     {
@@ -879,6 +967,7 @@ public sealed partial class ReviewBarViewModel : ObservableObject
         var forgotOffered = CanForget;
         var labelBefore = ValidateLabel;
         var shortLabelBefore = ValidateShortLabel;
+        var eve = IsEveDue;
         try
         {
             var outcome = await Task.Run(action).ConfigureAwait(true);
@@ -887,6 +976,7 @@ public sealed partial class ReviewBarViewModel : ObservableObject
                 _forgotOffered = forgotOffered;
                 _labelBefore = labelBefore;
                 _shortLabelBefore = shortLabelBefore;
+                _afterEve = eve;
                 WasForgotten = forgotten;
                 DoneTitle = done;
                 State = outcome.Value;

@@ -476,7 +476,7 @@ public sealed partial class WorkloadPageViewModel : ObservableObject, INavigatio
 
     /// <summary>Le menu de la fiche d'une échéance : « Réviser » la révise comme un clic sur la ligne.</summary>
     internal IReadOnlyList<System.Windows.Controls.Control> SheetMenuOf(DueItemRow row) => row.Item.Kind == ItemKind.Sheet
-        ? SheetMenu.Items(new SheetTarget(row.Item.SheetId, row.Item.Title) { Folder = row.Item.Folder }, new SharedSheetMenu(SheetActions, _opener, revise: _ => Open(row)))
+        ? SheetMenu.Items(row.TargetOn(_dashboard?.Day), new SharedSheetMenu(SheetActions, _opener, revise: _ => Open(row)))
         : [];
 
     /// <summary>« Déplacer… » : le choix d'un jour paraît, sur le jour le moins chargé alentour.</summary>

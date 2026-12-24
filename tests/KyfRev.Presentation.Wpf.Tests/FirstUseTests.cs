@@ -569,7 +569,7 @@ public sealed class FirstUseTests
 /// <summary>Ce que la bande de révision lit, sans cas d'usage : « Valider » est proposé, rien d'autre ne se montre.</summary>
 public sealed record ValidatingBar(
     bool CanValidate = true,
-    bool ShowsActiveActions = true,
+    bool ShowsActions = true,
     bool? ValidateShown = true,
     bool? ForgotShown = true,
     bool ShowsCycle = true,

@@ -61,6 +61,10 @@ public sealed partial class ShellWindow : Window
     private WindowState _lastState;
     private ResizeMode _windowedResize = ResizeMode.CanResize;
 
+    /// <summary>Les entrées du menu de ce résultat de la recherche ; aucune si ce n'est pas une fiche.</summary>
+    internal static IReadOnlyList<Control> ResultMenuItems(object? result, SheetActionsViewModel? actions) =>
+        result is PaletteEntry { Sheet: { } sheet } && actions is not null ? SheetMenu.Items(actions.Today(sheet), actions) : [];
+
     /// <summary>La fenêtre de la coquille <paramref name="shell"/>.</summary>
     public ShellWindow(ShellViewModel shell)
     {
@@ -71,7 +75,7 @@ public sealed partial class ShellWindow : Window
         PaletteResults.ContextMenu = new ContextMenu();
         PaletteResults.ContextMenuOpening += (_, e) => ActionMenus.Fill(
             PaletteResults.ContextMenu,
-            (e.OriginalSource as FrameworkElement)?.DataContext is PaletteEntry { Sheet: { } sheet } && _shell.SheetActions is { } actions ? SheetMenu.Items(sheet, actions) : [],
+            ResultMenuItems((e.OriginalSource as FrameworkElement)?.DataContext, _shell.SheetActions),
             e);
         // Les raccourcis marqués prennent les touches choisies dans les paramètres.
         KyfRev.Presentation.Wpf.Shell.ShortcutMap.Follow(this);

@@ -27,6 +27,9 @@
   <data name="Cycle" xml:space="preserve">
     <value>cycle {0}</value>
   </data>
+  <data name="ExamEve" xml:space="preserve">
+    <value>veille de l'examen « {0} »</value>
+  </data>
   <data name="DaysLate" xml:space="preserve">
     <value>{0} j de retard</value>
   </data>

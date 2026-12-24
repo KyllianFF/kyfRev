@@ -28,7 +28,7 @@
     <value>Modifier l'examen</value>
   </data>
   <data name="EditorHelp" xml:space="preserve">
-    <value>Le tableau de bord compte les jours qui restent et signale les révisions qui tomberaient après l'examen.</value>
+    <value>Le tableau de bord compte les jours qui restent, signale les révisions qui tomberaient après l'examen et fait revenir les fiches terminées la veille.</value>
   </data>
   <data name="NameLabel" xml:space="preserve">
     <value>Nom</value>
@@ -102,6 +102,12 @@
   <data name="MoreActions" xml:space="preserve">
     <value>Autres actions de l'examen {0}</value>
   </data>
+  <data name="EveOne" xml:space="preserve">
+    <value> · {0} fiche terminée, à revoir la veille</value>
+  </data>
+  <data name="EveMany" xml:space="preserve">
+    <value> · {0} fiches terminées, à revoir la veille</value>
+  </data>
   <data name="ArchivedOne" xml:space="preserve">
     <value> · {0} fiche archivée</value>
   </data>
@@ -115,7 +121,7 @@
     <value>Remettre aussi en révision les {0} fiches archivées du dossier</value>
   </data>
   <data name="IncludeArchivedHelp" xml:space="preserve">
-    <value>Elles repartent de J0 aujourd'hui, et leurs étapes ne dépasseront pas la veille de l'examen.</value>
+    <value>Elles repartent de J0 aujourd'hui, et leurs étapes ne dépasseront pas la veille de l'examen. Sans cela, les fiches terminées reviennent une seule fois, la veille.</value>
   </data>
   <data name="TightenNoneMessage" xml:space="preserve">
     <value>Aucune échéance ne tombe après la veille de « {0} » ({1}).</value>
@@ -155,6 +161,9 @@
   </data>
   <data name="WithdrawMessage" xml:space="preserve">
     <value>« {0} » ne sera plus affiché. Les calendriers de révision ne changent pas.</value>
+  </data>
+  <data name="WithdrawEves" xml:space="preserve">
+    <value>Ses fiches terminées ne reviendront pas la veille de cet examen.</value>
   </data>
   <data name="WithdrawConfirm" xml:space="preserve">
     <value>Retirer</value>

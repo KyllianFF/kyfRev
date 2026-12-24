@@ -23,6 +23,9 @@ public static class DashboardText
     /// <summary>« cycle … ».</summary>
     public static string CycleOf(object cycle) => Format("Cycle", cycle);
 
+    /// <summary>« veille de l'examen « … » » : à la place du cycle, pour une fiche archivée qui y revient.</summary>
+    public static string ExamEveOf(object exam) => Format("ExamEve", exam);
+
     /// <summary>« … j de retard ».</summary>
     public static string DaysLateOf(object days) => Format("DaysLate", days);
 

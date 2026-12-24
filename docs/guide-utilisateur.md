@@ -187,7 +187,10 @@ main. Paramètres › Coffre et chiffrement permet d'en ouvrir ou d'en créer un
   ferme pour de bon ; « Ne plus montrer d'aide » coupe toutes les aides de la première fois.
 - **Examens** : sur Aujourd'hui, « Examen… » fixe une date pour un dossier. « Resserrer… » ramène les échéances avant la veille,
   et peut remettre en révision les fiches archivées du dossier. Tant que l'examen n'est pas passé, une révision ne place
-  jamais l'étape suivante après sa veille.
+  jamais l'étape suivante après sa veille. Une fiche terminée revient une dernière fois la veille de l'examen, à l'étape
+  « Veille », même si elle était archivée avant que vous fixiez la date. La ligne de l'examen dit combien de fiches déjà
+  terminées reviendront. Validée ou oubliée, la fiche reste archivée ; non faite, elle disparaît après l'examen. Les fiches
+  archivées à la main ou exclues des rappels ne reviennent pas.
 - **Dossier ou étiquette** : sur Aujourd'hui, la liste à côté de « Tout / Fiches / Passages » restreint ce qui est à réviser,
   et la séance avec.
 - **Suspendre** (dans « ⋯ » de la barre de révision) met une fiche ou un passage de côté sans rien perdre : il ne se présente
@@ -220,11 +223,11 @@ main. Paramètres › Coffre et chiffrement permet d'en ouvrir ou d'en créer un
   tard » repose la question à l'ouverture suivante : rien n'est compté sans votre accord, et le fichier n'est pas réécrit
   tant qu'elle attend. Si la synchronisation laisse une copie de conflit, ses cases sont lues aussi ; aucune copie n'est
   effacée. Un coffre chiffré refuse l'option : le fichier serait en clair, lisible sans votre mot de passe.
-- **Ce qui reste à chaque étape** : dans Statistiques, pour J1, J3, J7, J14, J30 et les rappels, la part validée et la part
-  « J'avais oublié », pour tout le coffre, un dossier ou une étiquette, sur 4, 12 ou 52 semaines. Une phrase dit l'étape la
-  plus fragile. Sous 20 révisions, une étape n'a pas de chiffre. En dessous, tous les dossiers d'un coup : un clic sur une
-  ligne la choisit en haut. Pour les rappels, « Fiche connue » compte comme validée, le reste comme un oubli. Tout vient de
-  l'historique : rien n'est enregistré.
+- **Ce qui reste à chaque étape** : dans Statistiques, pour J1, J3, J7, J14, J30, la Veille et les rappels, la part
+  validée et la part « J'avais oublié », pour tout le coffre, un dossier ou une étiquette, sur 4, 12 ou 52 semaines. Une
+  phrase dit l'étape la plus fragile. Sous 20 révisions, une étape n'a pas de chiffre. En dessous, tous les dossiers d'un
+  coup : un clic sur une ligne la choisit en haut. Pour les rappels, « Fiche connue » compte comme validée, le reste comme
+  un oubli. Tout vient de l'historique : rien n'est enregistré.
 - **Qui résistent** : dans Statistiques, les fiches, passages et définitions oubliés au moins 4 fois depuis leur création,
   avec ce qu'on en sait (longue, sans commentaire, oubliée le même jour qu'une autre) et des pistes : « Découper la fiche… »
   (chaque partie cochée devient une fiche du même dossier, qui garde l'étape ; une partie qui porte un passage annoté ou

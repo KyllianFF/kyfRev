@@ -51,6 +51,17 @@ public sealed class Tracking
     /// <summary>Informations d'archivage, si l'élément est archivé.</summary>
     public ArchiveInfo? Archive => (State as ArchivedState)?.Archive;
 
+    /// <summary>
+    /// Le dernier jour où l'élément a été vu : sa dernière révision, ou son dernier rappel traité. L'historique réuni de deux
+    /// postes peut finir par une révision antidatée : c'est le jour le plus tardif qui compte.
+    /// </summary>
+    public DateOnly LastSeen => History.Max(item => item switch
+    {
+        ReviewEvent review => review.Day,
+        ReminderEvent reminder => reminder.Day,
+        _ => DateOnly.MinValue,
+    });
+
     /// <summary>Ouvre le suivi d'une fiche ou d'un passage. Le jour même vaut J0 (D3).</summary>
     public static TrackingResult Start(Moment now, ReviewSequence sequence, StartOrigin origin)
     {
@@ -112,7 +123,10 @@ public sealed class Tracking
         }
         if (State is not ActiveState { Cycle: var cycle })
         {
-            return ReviewResult.Failure(TrackingError.NotActive());
+            // Sa veille d'examen est déjà faite, ici ou sur un autre poste : c'est ce qu'il faut dire.
+            return ReviewResult.Failure(History.OfType<ReviewEvent>().LastOrDefault() is { StepLabel: ExamEve.Label } done
+                ? TrackingError.AlreadyReviewed(done.Day)
+                : TrackingError.NotActive());
         }
         if (cycle.SuspendedOn is not null)
         {
@@ -179,6 +193,70 @@ public sealed class Tracking
             Counters,
             History.Add(review));
         return ReviewResult.Success(advanced, new NextStepScheduled(cycle.Sequence.Label(next), dueDate));
+    }
+
+    /// <summary>
+    /// La veille d'examen où la fiche revient une dernière fois ; rien si elle ne revient pas. Son cycle est terminé (archivée
+    /// à la main, elle ne revient pas), elle est incluse dans les rappels, aucun rappel ne l'attend, et elle n'a pas été vue
+    /// depuis cette veille. C'est ici, et nulle part ailleurs, que cela se décide.
+    /// </summary>
+    /// <param name="today">Aujourd'hui : un examen passé ne compte plus.</param>
+    /// <param name="exams">Les examens qui couvrent la fiche.</param>
+    public ExamEve? EveFor(DateOnly today, IReadOnlyList<ExamDate> exams)
+    {
+        ArgumentNullException.ThrowIfNull(exams);
+        return Archive is { Reason: ArchiveReason.EndOfCycle, IncludedInReminders: true, ReminderDrawnOn: null }
+            ? ExamEve.First(exams, LastSeen, today)
+            : null;
+    }
+
+    /// <summary>
+    /// Valide la révision d'une veille d'examen (voir <see cref="EveFor"/>). Elle s'ajoute à l'historique ; la fiche reste
+    /// archivée, et ni ses compteurs ni son repos ne changent. Oubliée, elle ne recommence pas de cycle : J1 tomberait le jour
+    /// de l'examen.
+    /// </summary>
+    /// <param name="now">Moment présent.</param>
+    /// <param name="reviewDate">Date de la révision, au plus tôt la veille ; aujourd'hui par défaut.</param>
+    /// <param name="eve">La veille de l'examen.</param>
+    /// <param name="recall">Ce que l'utilisateur dit de sa mémoire.</param>
+    /// <param name="confidence">Sûr ou hésitant, dit avant de voir ; rien s'il ne l'a pas dit.</param>
+    public ReviewResult ValidateEve(Moment now, DateOnly? reviewDate, DateOnly eve, ReviewRecall recall = ReviewRecall.Remembered, ReviewConfidence? confidence = null)
+    {
+        var day = reviewDate ?? now.Day;
+        if (day > now.Day)
+        {
+            return ReviewResult.Failure(TrackingError.FutureDate(day));
+        }
+        if (State is not ArchivedState)
+        {
+            return ReviewResult.Failure(TrackingError.NotArchived());
+        }
+        var seen = LastSeen;
+        if (day == seen)
+        {
+            return ReviewResult.Failure(TrackingError.AlreadyReviewed(day));
+        }
+        if (day < seen)
+        {
+            return ReviewResult.Failure(TrackingError.BeforeLastReview(day, seen));
+        }
+        if (day < eve)
+        {
+            return ReviewResult.Failure(TrackingError.BeforeExamEve(eve));
+        }
+        var review = new ReviewEvent(
+            now.Instant,
+            day,
+            Counters.Started,
+            ExamEve.Label,
+            eve,
+            CivilCalendar.DaysBetween(eve, day),
+            Origin: null,
+            Forgotten: recall == ReviewRecall.Forgotten)
+        {
+            Confidence = confidence,
+        };
+        return ReviewResult.Success(new Tracking(State, Counters, History.Add(review)), new EveReviewed(day));
     }
 
     /// <summary>Déplace l'échéance de l'étape attendue. Ne compte pas comme une révision.</summary>
@@ -555,7 +633,7 @@ public sealed class Tracking
         load is null ? exact : DueSmoothing.Choose(exact, interval, load);
 
     /// <summary>Ramène une échéance à la limite, si la révision la précède ; l'échéance reste après la révision.</summary>
-    private static DateOnly Capped(DateOnly dueDate, DateOnly reviewed, DateOnly? notAfter) =>
+    internal static DateOnly Capped(DateOnly dueDate, DateOnly reviewed, DateOnly? notAfter) =>
         notAfter is { } limit && limit > reviewed && dueDate > limit ? limit : dueDate;
 
     private static ReviewEvent StartReview(Moment now, Cycle cycle, StartOrigin origin) =>
