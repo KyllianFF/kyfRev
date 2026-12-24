@@ -6,12 +6,23 @@ Signalez toute vulnérabilité en privé, avec [le formulaire de signalement du 
 sans la décrire dans une issue. Indiquez la version concernée, les étapes pour reproduire et
 l'impact estimé.
 
+Ce qui se passe ensuite :
+
+1. Je réponds dans le signalement, qui reste privé entre vous et moi. Je tiens ce projet seul, sur mon temps libre : je ne
+   promets pas de délai, mais une faille passe avant le reste.
+2. Si elle est confirmée, je prépare le correctif, puis je publie une version et un avis de sécurité.
+3. Votre nom ou votre pseudonyme figure dans l'avis, si vous le voulez.
+
+Merci de ne rien rendre public avant la version corrigée. N'essayez que sur vos propres données, avec un coffre inventé.
+
+Un défaut sans conséquence pour la sécurité se signale par [une issue](https://github.com/KyllianFF/kyfRev/issues/new/choose).
+
 ## Versions suivies
 
 | Version | Correctifs de sécurité |
 |---|---|
 | 1.x (préversions, la dernière seulement) | Oui |
-| 0.x (application Tauri, dépôt `kyfRev`) | Jusqu'à la sortie de la 1.0.0 |
+| 0.x (ancienne application) | Jusqu'à la sortie de la 1.0.0 |
 
 ## Principes appliqués
 

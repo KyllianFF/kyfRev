@@ -1,9 +1,10 @@
 # Contribuer à kyfRev
 
-Merci de vouloir aider. Vous pouvez signaler un défaut, proposer une idée, corriger la documentation ou modifier le code.
-Le projet est en français : l'interface, la documentation et les messages de commit.
+Merci de vouloir aider. Vous pouvez signaler une anomalie, demander une fonctionnalité, corriger la documentation ou modifier le code.
+Le projet est en français : l'interface, la documentation et les messages de commit. Le [code de conduite](CODE_OF_CONDUCT.md)
+s'applique à tous les échanges.
 
-- [Signaler un défaut ou proposer une idée](#signaler-un-défaut-ou-proposer-une-idée)
+- [Signaler une anomalie ou demander une fonctionnalité](#signaler-une-anomalie-ou-demander-une-fonctionnalité)
 - [Signaler une faille de sécurité](#signaler-une-faille-de-sécurité)
 - [Préparer votre poste](#préparer-votre-poste)
 - [Proposer une modification](#proposer-une-modification)
@@ -12,7 +13,7 @@ Le projet est en français : l'interface, la documentation et les messages de co
 - [Licence de vos contributions](#licence-de-vos-contributions)
 - [Pour le mainteneur](#pour-le-mainteneur)
 
-## Signaler un défaut ou proposer une idée
+## Signaler une anomalie ou demander une fonctionnalité
 
 [Ouvrez une issue](https://github.com/KyllianFF/kyfRev/issues/new/choose) : un modèle vous guide pour chaque cas.
 Les issues sont publiques : n'y joignez ni votre coffre, ni une fiche personnelle.

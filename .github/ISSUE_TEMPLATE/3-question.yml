@@ -1,0 +1,34 @@
+name: "Poser une question"
+description: "Vous ne savez pas comment faire quelque chose dans kyfRev."
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Le [guide de l'utilisateur](https://github.com/KyllianFF/kyfRev/blob/main/docs/guide-utilisateur.md) répond peut-être
+        déjà ; il est aussi dans kyfRev, avec F1. Cette page est **publique** : n'y mettez aucune donnée personnelle.
+
+  - type: textarea
+    id: question
+    attributes:
+      label: "Votre question"
+      description: "Ce que vous voulez faire, et ce que vous avez déjà essayé."
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: "Version de kyfRev"
+      description: "Elle est dans Paramètres › À propos."
+      placeholder: "1.1.0-beta.7"
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: confidentialite
+    attributes:
+      label: "Avant d'envoyer"
+      options:
+        - label: "Je n'ai joint ni mon coffre ni données personnelles."
+          required: true

@@ -1,6 +1,6 @@
-name: "Signaler un défaut"
+name: "Signaler une anomalie"
 description: "Quelque chose ne marche pas comme prévu dans kyfRev."
-labels: ["bug"]
+labels: ["anomalie", "à trier"]
 body:
   - type: markdown
     attributes:
@@ -10,6 +10,14 @@ body:
 
         Si c'est une faille de sécurité, n'écrivez rien ici : passez par le
         [signalement privé](https://github.com/KyllianFF/kyfRev/security/advisories/new).
+
+  - type: checkboxes
+    id: recherche
+    attributes:
+      label: "Déjà signalée ?"
+      options:
+        - label: "J'ai cherché dans les [issues existantes](https://github.com/KyllianFF/kyfRev/issues?q=is%3Aissue) et je n'ai pas trouvé la même."
+          required: true
 
   - type: textarea
     id: constat
@@ -28,6 +36,19 @@ body:
         1. J'ouvre une fiche en « Écrire »
         2. Je clique sur…
         3. …
+    validations:
+      required: true
+
+  - type: dropdown
+    id: gravite
+    attributes:
+      label: "Ce que cela vous coûte"
+      options:
+        - "J'ai perdu du texte, une fiche ou une date de révision"
+        - "kyfRev se ferme ou ne s'ouvre plus"
+        - "Je ne peux pas faire ce que je voulais"
+        - "Je peux le faire autrement"
+        - "C'est un détail d'affichage ou de texte"
     validations:
       required: true
 
@@ -63,8 +84,8 @@ body:
   - type: textarea
     id: complements
     attributes:
-      label: "Captures et compléments"
-      description: "Le thème et la taille de la fenêtre aident, si le défaut se voit. Relisez chaque capture avant de la joindre."
+      label: "Captures, journal et compléments"
+      description: "Si cela se voit, le thème et la taille de la fenêtre aident. Si kyfRev s'est fermé, les dernières lignes de `%LOCALAPPDATA%\\kyfRev\\v1\\kyfRev.log` aussi. Relisez tout avant de le joindre."
     validations:
       required: false
 
