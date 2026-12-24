@@ -92,3 +92,17 @@ Le Store n'accepte que des numéros à quatre parties, dont la dernière est à 
 
 Toute autre forme est refusée. Un numéro envoyé ne se reprend pas : pour corriger un paquet déjà publié, il faut une nouvelle
 version.
+
+## 6. winget
+
+Une application publique du Microsoft Store se trouve aussi avec winget, par la source `msstore`. Pour que
+`winget install KyllianFF.kyfRev` prenne l'installateur de GitHub, la version doit être proposée au dépôt
+[microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) :
+
+1. L'annonce fusionnée dans main (étape 3), écrire et contrôler les trois fiches, sans rien installer ni envoyer :
+   `pwsh tools/winget.ps1`. L'empreinte vient de l'annonce signée.
+2. Copier `artifacts/winget/manifests` dans une copie du dépôt de Microsoft, et y ouvrir une demande de fusion : une seule
+   version par demande. La première fois, Microsoft demande d'accepter son accord de contribution, en personne.
+3. N'écrire la commande dans le README et sur le site qu'une fois la demande acceptée.
+
+L'identifiant reste le même pour les bêtas et les versions stables : winget range `1.1.0-beta.8` avant `1.1.0`.
