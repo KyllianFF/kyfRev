@@ -7,6 +7,21 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 
 ## [Non publié]
 
+## [1.1.0-beta.8] - 2026-12-24
+
+### En bref
+- Examens : une fiche déjà terminée revient une dernière fois la veille de l'examen, à l'étape « Veille ».
+- Fermer kyfRev, quitter une fiche, verrouiller le coffre ou arrêter Windows enregistre d'abord ce que vous écrivez. Si
+  c'est impossible, le texte est gardé à part et revient à la prochaine ouverture, ou une fenêtre vous dit pourquoi.
+- Arrêter Windows ne coupe plus une conversion du coffre en plein travail. Si une coupure de courant laisse un dossier
+  temporaire, kyfRev le signale au lancement suivant et propose de le retirer.
+- Écrire : un enregistrement qui avait échoué est retenté quand vous revenez à la lecture, imprimez ou verrouillez, et
+  kyfRev n'attend plus que deux secondes un éditeur figé.
+- Définitions, citations et commentaires : une saisie en cours n'est plus perdue sans rien dire à la fermeture ou au
+  verrouillage.
+- Assistant : « Signaler » ouvre le formulaire d'anomalie pour un contenu qu'il a écrit.
+- Sécurité : un fichier piégé ne ferme plus kyfRev à son ouverture, et le journal de diagnostic ne nomme plus votre coffre.
+
 ### Ajouté
 - Examens : une fiche dont le cycle est terminé revient une dernière fois la veille de l'examen, à l'étape « Veille ».
   Jusqu'à présent, rien n'était plus prévu après J30, même si l'examen tombait des mois plus tard. Cela vaut aussi pour
@@ -207,8 +222,6 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 ### Sécurité
 - Un fichier dont l'en-tête se cite lui-même fermait kyfRev d'un coup à son ouverture. La bibliothèque qui lit ces
   en-têtes, YamlDotNet, passe en 18.1.2 ([GHSA-r5w3-c3gf-w53h](https://github.com/advisories/GHSA-r5w3-c3gf-w53h)).
-
-### Sécurité
 - Journal de diagnostic (`kyfRev.log`) : il ne nomme plus le coffre. Le chiffrement, le déchiffrement, le renouvellement
   des clés, le verrouillage et la sauvegarde du jour y écrivaient le chemin du coffre, avec son nom : seul le dossier de
   votre profil Windows était masqué. Une conversion y note maintenant son sens, son issue et le nombre de fichiers.
@@ -2471,7 +2484,8 @@ Préparée ce jour-là, jamais publiée, donc sans étiquette : ses changements 
 - Le texte d'un champ de plusieurs lignes ne colle plus au bord haut.
 - Le libellé long d'une case à cocher était coupé : il passe maintenant à la ligne, en face de sa case.
 
-[Non publié]: https://github.com/KyllianFF/kyfRev/compare/v1.1.0-beta.7...HEAD
+[Non publié]: https://github.com/KyllianFF/kyfRev/compare/v1.1.0-beta.8...HEAD
+[1.1.0-beta.8]: https://github.com/KyllianFF/kyfRev/compare/v1.1.0-beta.7...v1.1.0-beta.8
 [1.1.0-beta.7]: https://github.com/KyllianFF/kyfRev/compare/v1.1.0-beta.5...v1.1.0-beta.7
 [1.1.0-beta.6]: https://github.com/KyllianFF/kyfRev/compare/v1.1.0-beta.5...2fc487210730fb1811d46c702d7f6fe6ffede0c8
 [1.1.0-beta.5]: https://github.com/KyllianFF/kyfRev/compare/v1.1.0-beta.4...v1.1.0-beta.5
