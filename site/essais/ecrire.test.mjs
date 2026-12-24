@@ -122,6 +122,25 @@ test("coller lit le Markdown, et rien d'autre", () => {
   assert.equal(texte(feuille.coller(ouvrir("| a |\n| --- |\n| b |", c(0, 1, 0, 1)), "c\nd")), "| a |\n| --- |\n| bc d |");
 });
 
+test("coller sans mise en forme garde le texte à la lettre, une ligne par paragraphe", () => {
+  const colle = (doc, mis) => feuille.collerBrut(doc, mis);
+  const doc = colle(ouvrir("ab", p(0, 1)), "**c**\r\n\r\n# T");
+  assert.deepEqual(neuves(doc.unites).map((u) => u.morceaux.map((m) => m.texte).join("")), ["a**c**", "# Tb"]);
+  assert.deepEqual(neuves(lire(texte(doc))).map((u) => [u.genre, u.morceaux.map((m) => m.texte).join("")]), [["texte", "a**c**"], ["texte", "# Tb"]]);
+  assert.equal(texte(colle(ouvrir("- a", p(0, 1)), "b\nc")), "- ab\n- c");
+  assert.equal(texte(colle(ouvrir("| a |\n| --- |\n| b |", c(0, 1, 0, 1)), "c\nd")), "| a |\n| --- |\n| bc d |");
+});
+
+test("effacer la mise en forme garde les mots et leur lien ; retirer le lien garde le reste", () => {
+  const doc = ouvrir("**un** *deux* [**trois**](https://exemple.fr) fin", p(0, 0));
+  const tout = { ...doc, sel: { de: { u: 0, o: 0 }, a: { u: 0, o: 13 } } };
+  assert.equal(texte(feuille.effacerForme(tout)), "un deux [trois](https://exemple.fr) fin");
+  const dedans = { ...doc, sel: feuille.curseur({ u: 0, o: 10 }) };
+  assert.equal(feuille.lienIci(dedans)?.lien, "https://exemple.fr");
+  assert.equal(feuille.lienIci(doc), null);
+  assert.equal(texte(feuille.retirerLien(dedans)), "**un** *deux* **trois** fin");
+});
+
 test("un tableau s'insère, grandit, s'aligne et s'en va", () => {
   let doc = feuille.insererTableau(ouvrir("Un", p(0, 1)), 2, 2);
   assert.equal(texte(doc), "Un\n\n|  |  |\n| --- | --- |\n|  |  |");

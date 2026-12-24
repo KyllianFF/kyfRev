@@ -1,9 +1,12 @@
 // Les menus du ruban, et les barres qui se parcourent aux flèches avec une seule tabulation.
+import { griser } from "./ecrire-bulle.js";
 import { el } from "./outils.js";
+
+const visible = (element) => element.offsetParent !== null && getComputedStyle(element).visibility !== "hidden";
 
 /** Une barre : Tab y entre une fois, les flèches vont d'un bouton à l'autre, Début et Fin aux deux bouts. */
 export function barreAuClavier(barre, { auChoix } = {}) {
-  const boutons = () => [...barre.querySelectorAll("button:not([role^=menuitem])")].filter((b) => b.offsetParent !== null);
+  const boutons = () => [...barre.querySelectorAll("button:not([role^=menuitem])")].filter(visible);
   const garder = (bouton) => {
     for (const b of barre.querySelectorAll("button:not([role^=menuitem])")) b.tabIndex = b === bouton ? 0 : -1;
   };
@@ -29,7 +32,8 @@ export function barreAuClavier(barre, { auChoix } = {}) {
 }
 
 /**
- * Un menu sous son bouton. `choix()` donne les entrées à l'ouverture : { nom, valeur, coche?, contenu?, classe?, sorte? }.
+ * Un menu sous son bouton. `choix()` donne les entrées à l'ouverture : { nom, valeur, coche?, contenu?, classe?, sorte?,
+ * app? } ; « app » pour ce que seule l'application fait.
  * `colonnes` les range en grille, que les flèches parcourent dans les deux sens. Échap, Tab ou un clic ailleurs ferment.
  */
 export function menu(bouton, { nom, choix, colonnes = () => 1, classe = "", depart = null, survol = null, auChoix }) {
@@ -44,11 +48,32 @@ export function menu(bouton, { nom, choix, colonnes = () => 1, classe = "", depa
     ouvert = null;
     bouton.setAttribute("aria-expanded", "false");
     document.removeEventListener("pointerdown", ailleurs, true);
+    removeEventListener("scroll", defile, true);
+    removeEventListener("resize", surRetaille);
     if (rendre) bouton.focus({ preventScroll: true });
   };
   const ailleurs = ({ target }) => {
     if (!boite.contains(target)) fermer(false);
   };
+  // Le menu flotte au-dessus du ruban, qui peut défiler : il suit son bouton, et se ferme quand celui-ci sort de la vue.
+  function defile({ target }) {
+    if (target === ouvert) return;
+    const la = bouton.getBoundingClientRect();
+    const cadre = bouton.closest(".ed-volets")?.getBoundingClientRect() ?? { top: 0, bottom: innerHeight };
+    if (la.bottom <= Math.max(0, cadre.top) || la.top >= Math.min(innerHeight, cadre.bottom)) fermer(false);
+    else placer();
+  }
+  const surRetaille = () => fermer(false);
+  function placer() {
+    const la = bouton.getBoundingClientRect();
+    const editeur = boite.closest("[data-ecrire]").getBoundingClientRect();
+    const [dessous, dessus] = [innerHeight - la.bottom - 12, la.top - 12];
+    const { width, height } = ouvert.getBoundingClientRect();
+    const enBas = height <= dessous || dessous >= dessus;
+    ouvert.style.maxHeight = `${Math.min(320, enBas ? dessous : dessus)}px`;
+    ouvert.style.left = `${Math.round(Math.max(8, Math.min(la.left, editeur.right - 8 - width)))}px`;
+    ouvert.style.top = `${Math.round(enBas ? la.bottom + 4 : la.top - 4 - Math.min(height, dessus))}px`;
+  }
   const entrees = () => [...ouvert.querySelectorAll("[role^=menuitem]")];
   const aller = (rang) => {
     const liste = entrees();
@@ -79,7 +104,9 @@ export function menu(bouton, { nom, choix, colonnes = () => 1, classe = "", depa
             title: entree.contenu === undefined ? null : entree.nom,
             tabindex: "-1",
             onpointerenter: () => survol?.(ouvert, entrees(), rang),
+            ...(entree.app ? griser() : {}),
             onclick: ({ detail }) => {
+              if (entree.app) return;
               fermer(detail === 0);
               auChoix(entree.valeur, detail === 0);
             },
@@ -90,11 +117,11 @@ export function menu(bouton, { nom, choix, colonnes = () => 1, classe = "", depa
     );
     ouvert.style.setProperty("--colonnes", n);
     boite.append(ouvert);
-    // Il s'ouvre vers la droite ; près du bord, il recule juste assez pour rester dans l'éditeur.
-    const bord = boite.closest("[data-ecrire]").getBoundingClientRect().right - 8;
-    ouvert.style.insetInlineStart = `${Math.min(0, Math.round(bord - ouvert.getBoundingClientRect().right))}px`;
+    placer();
     bouton.setAttribute("aria-expanded", "true");
     document.addEventListener("pointerdown", ailleurs, true);
+    addEventListener("scroll", defile, true);
+    addEventListener("resize", surRetaille);
     const coche = liste.findIndex((e) => e.coche && e.sorte !== "menuitemcheckbox");
     aller(depart?.() ?? Math.max(0, coche));
     if (!auClavier && depart === null) ouvert.classList.add("a-la-souris");

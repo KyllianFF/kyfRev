@@ -56,6 +56,15 @@
   --police: "Atkinson Hyperlegible Next", "Segoe UI", system-ui, sans-serif;
   --chasse: "Atkinson Hyperlegible Mono", Consolas, ui-monospace, monospace;
   --allure: cubic-bezier(0.2, 0, 0, 1);
+  /* Les thèmes de tableau de l'application : l'en-tête, puis la bande. */
+  --foret: light-dark(#2e6a4e, #86c7a1);
+  --foret-bande: light-dark(#eef5ef, #28322b);
+  --ambre: light-dark(#93540f, #eba458);
+  --ambre-bande: light-dark(#fbf3e6, #30291e);
+  --ardoise: light-dark(#1f5f99, #8fbce8);
+  --ardoise-bande: light-dark(#ecf2f8, #232a31);
+  --prune: light-dark(#6a3f9e, #c4a8ea);
+  --prune-bande: light-dark(#f4eefa, #2b2533);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -253,6 +262,13 @@ html:not(.est-hors-windows) .hors-windows {
 .intro p,
 .methode-texte p {
   margin-top: 1rem;
+}
+.bientot {
+  color: var(--texte-2);
+  font-size: 0.9375rem;
+}
+.methode-texte .bientot {
+  margin-top: 0.25rem;
 }
 .mention {
   color: var(--texte-2);
@@ -900,6 +916,11 @@ ins {
   font-family: var(--chasse);
   text-align: center;
 }
+.jeton.mot {
+  font-family: var(--police);
+  font-size: 0.9375rem;
+  line-height: 1.7;
+}
 .quand span {
   display: block;
   line-height: 1.35;
@@ -952,6 +973,19 @@ ins {
 .jour .mois {
   font-family: var(--police);
 }
+.jour .annee {
+  display: block;
+}
+.semaines-vides {
+  grid-column: 1 / -1;
+  padding: 0.625rem 0.75rem;
+  background: var(--surface-2);
+  color: var(--texte-2);
+  font-size: 0.9375rem;
+  line-height: 1.35;
+  text-align: center;
+  text-wrap: balance;
+}
 .jour.dehors {
   background: var(--fond);
 }
@@ -979,9 +1013,13 @@ ins {
 .jour.examen .numero {
   color: inherit;
 }
+.jour .mot,
 .jour.examen b {
+  margin-inline: -0.25rem;
+  white-space: nowrap;
   font-family: var(--police);
-  font-size: clamp(0.625rem, 2.6vw, 1rem);
+  font-size: clamp(0.625rem, 3.1vw, 1rem);
+  letter-spacing: -0.01em;
 }
 
 /* Écrire : la vue de kyfRev. Les tailles viennent de l'éditeur lui-même (data-forme), comme dans l'application. */
@@ -1068,6 +1106,7 @@ ins {
   display: flex;
 }
 .ed-onglets button {
+  white-space: nowrap;
   position: relative;
   min-height: 2.75rem;
   padding: 0 0.875rem;
@@ -1093,16 +1132,36 @@ ins {
   background: var(--principale);
   content: "";
 }
+.ed-actions {
+  display: flex;
+}
+/* Les onglets se partagent la même place : le ruban a la hauteur du plus grand, quel que soit celui qu'on regarde. */
+.ed-volets {
+  position: relative;
+  display: grid;
+}
+.ed-volets > [role="tabpanel"] {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.ed-cache {
+  visibility: hidden;
+}
 .ed-outils {
   display: flex;
-  flex-wrap: wrap;
+  height: 100%;
   padding: 0.125rem 0 0.375rem;
+}
+.ed-replier {
+  position: absolute;
+  right: 0.25rem;
+  bottom: 0.25rem;
 }
 .ed-groupe {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 0 0.5rem;
+  padding: 0 0.375rem;
   border-right: 1px solid var(--trait);
 }
 .ed-rangees {
@@ -1117,7 +1176,12 @@ ins {
   align-items: center;
   gap: 1px;
 }
+.ed-large #ed-volet-page .ed-rangees {
+  flex-direction: row;
+  align-items: center;
+}
 .ed-nom {
+  white-space: nowrap;
   margin-top: 0.125rem;
   color: var(--texte-2);
   font-size: 0.8125rem;
@@ -1136,16 +1200,17 @@ ins {
   background: none;
   line-height: 1;
 }
-.ed-outil:hover,
+.ed-outil:not([aria-disabled="true"]):hover,
 .ed-outil[aria-expanded="true"] {
   background: var(--surface);
 }
-.ed-outil[aria-disabled="true"] {
-  background: none;
+.editeur [aria-disabled="true"] {
   cursor: default;
 }
-.ed-outil[aria-disabled="true"] > * {
-  opacity: 0.4;
+.ed-outil[aria-disabled="true"] > *,
+.ed-menu [aria-disabled="true"],
+.ed-contexte [aria-disabled="true"] > * {
+  opacity: 0.5;
 }
 .ed-outil.grand {
   flex-direction: column;
@@ -1153,6 +1218,86 @@ ins {
   min-width: 4rem;
   height: 3.75rem;
   font-size: 0.9375rem;
+}
+.editeur:not(.ed-large) .ed-outil.grand {
+  min-width: 3rem;
+  padding: 0 0.25rem;
+  font-size: 0.8125rem;
+}
+.ed-outil.grand > span:has(svg) {
+  display: flex;
+  align-items: center;
+}
+.ed-outil.grand > span svg {
+  margin: -1px -0.25rem -1px 0;
+}
+.ed-mots {
+  padding: 0 0.625rem;
+  font-size: 0.9375rem;
+}
+.ed-champ {
+  width: 3rem;
+  border-color: var(--contour);
+  font-family: var(--chasse);
+}
+.ed-glyphe {
+  display: grid;
+  margin: 0 0.25rem;
+  opacity: 0.5;
+}
+.ed-unite {
+  margin-left: 0.25rem;
+  color: var(--texte-2);
+  font-size: 0.9375rem;
+}
+.ed-filet {
+  align-self: stretch;
+  width: 1px;
+  margin: 0.25rem;
+  background: var(--trait);
+}
+.ed-theme {
+  --tete: var(--trait);
+  --bande: var(--fond);
+  width: 1.5rem;
+  height: 1rem;
+  border: 1px solid var(--contour);
+  border-radius: 3px;
+  background: linear-gradient(var(--tete) 6px, var(--surface) 6px 9px, var(--bande) 9px 12px, var(--surface) 12px);
+}
+.ed-theme.foret {
+  --tete: var(--foret);
+  --bande: var(--foret-bande);
+}
+.ed-theme.ambre {
+  --tete: var(--ambre);
+  --bande: var(--ambre-bande);
+}
+.ed-theme.ardoise {
+  --tete: var(--ardoise);
+  --bande: var(--ardoise-bande);
+}
+.ed-theme.prune {
+  --tete: var(--prune);
+  --bande: var(--prune-bande);
+}
+.ed-theme.encre {
+  --tete: var(--texte);
+  --bande: var(--surface-2);
+}
+/* À l'étroit entre 760 et 1 000 pixels : des outils un peu plus serrés, et l'Assistant en icône. */
+[data-forme="moyen"][data-ruban="entier"] .ed-groupe {
+  padding: 0 0.25rem;
+}
+[data-forme="moyen"][data-ruban="entier"] .ed-rangees .ed-outil:not(.grand, .ed-style, .ed-large, .ed-mots, .ed-champ) {
+  min-width: 2rem;
+  padding: 0 0.25rem;
+}
+[data-forme="moyen"] :is(.ed-vue, .ed-onglets button) {
+  padding: 0 0.5rem;
+}
+[data-forme="moyen"] .ed-mot-assistant {
+  display: none;
 }
 .ed-style {
   justify-content: space-between;
@@ -1163,6 +1308,7 @@ ins {
   min-width: 2.875rem;
 }
 .ed-vue {
+  white-space: nowrap;
   height: 2.25rem;
   padding: 0 0.75rem;
 }
@@ -1197,10 +1343,8 @@ ins {
   flex: none;
 }
 .ed-menu {
-  position: absolute;
+  position: fixed;
   z-index: 5;
-  top: calc(100% + 0.25rem);
-  left: 0;
   display: grid;
   grid-template-columns: repeat(var(--colonnes), auto);
   width: max-content;
@@ -1282,16 +1426,109 @@ ins {
   background: var(--choisi);
 }
 
+/* Le menu du clic droit, et la bulle de ce qui est grisé */
+.ed-contexte {
+  position: fixed;
+  z-index: 30;
+  min-width: 14rem;
+  max-width: calc(100vw - 1rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.25rem;
+  border: 1px solid var(--trait);
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: var(--ombre);
+  line-height: 1.25;
+}
+.ed-contexte:not(.ed-contexte ~ .ed-contexte) {
+  min-width: min(20rem, 100vw - 1rem);
+}
+.ed-contexte:focus,
+.ed-contexte.a-la-souris button {
+  outline: 0;
+}
+.ed-contexte button {
+  display: flex;
+  align-items: center;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: none;
+  font-size: 0.9375rem;
+  text-align: left;
+}
+.ed-contexte button:is(:focus, [aria-expanded="true"]) {
+  background: var(--surface-2);
+}
+.ed-contexte button[aria-checked="true"] {
+  border-color: var(--principale);
+  background: var(--choisi);
+}
+.ed-rapides,
+.ed-petits {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+}
+.ed-rapides button {
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 4.5rem;
+  padding: 0.375rem 0.5rem;
+  text-align: center;
+}
+.ed-petits button {
+  justify-content: center;
+  height: 2.25rem;
+}
+.ed-contexte .ed-entree {
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0.25rem 0.75rem;
+}
+.ed-entree > svg:first-child {
+  margin-right: calc(1.9375rem - 18px);
+}
+.avec-icone > .ed-entree > .nom:first-child {
+  padding-left: 1.9375rem;
+}
+.ed-entree > .geste {
+  margin-left: auto;
+  padding-left: 1.5rem;
+  color: var(--texte-2);
+}
+.ed-entree > svg:last-child {
+  margin-left: auto;
+}
+.ed-entree > .geste + svg:last-child {
+  margin-left: 0.75rem;
+}
+.ed-contexte [role="separator"] {
+  height: 1px;
+  margin: 0.25rem 0;
+  background: var(--trait);
+}
+.ed-bulle {
+  position: fixed;
+  z-index: 40;
+  max-width: min(20rem, calc(100vw - 1rem));
+  padding: 0.375rem 0.75rem;
+  border: 1px solid var(--contour);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--ombre);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  white-space: pre-line;
+  pointer-events: none;
+}
+
 /* Le plan, la feuille, les passages */
-.ed-aide,
 .ed-consigne {
   margin-top: 0.75rem;
   padding: 0 0.5rem;
   color: var(--texte-2);
   font-size: 0.9375rem;
-}
-.ed-aide {
-  text-align: right;
 }
 .ed-consigne {
   display: flex;
@@ -1390,6 +1627,11 @@ ins {
   border-radius: 4px;
   background: var(--passage-fond);
   color: var(--passage-texte);
+}
+.ed-passages .montre {
+  border-radius: 6px;
+  outline: 2px solid var(--principale);
+  outline-offset: 0.25rem;
 }
 .ed-centre {
   position: relative;
@@ -1632,6 +1874,15 @@ ins {
   font-size: 0.9375rem;
 }
 
+.ed-pile {
+  display: grid;
+  flex: 1 1 16rem;
+  align-items: center;
+}
+.ed-pile > * {
+  grid-area: 1 / 1;
+}
+
 /* Large et moyen : la fiche défile dans son cadre, entre le ruban et le pied. */
 .editeur:not([data-forme="etroit"]) .ed-travail {
   height: 34rem;
@@ -1667,40 +1918,67 @@ ins {
   top: 4.25rem;
   margin-top: 0.5rem;
 }
-[data-forme="etroit"] .ed-courte {
+/* Sous 760 pixels, comme dans l'application : la barre courte, et le ruban dans un volet qui défile, toujours aussi haut. */
+[data-ruban="court"] .ed-courte {
   display: flex;
   gap: 1px;
   padding: 1px;
 }
-[data-forme="etroit"] .ed-pousse {
+[data-ruban="court"] .ed-pousse,
+.ed-sans-450 .ed-pousse + .ed-outil {
   margin-left: auto;
+}
+[data-ruban="court"] .ed-volets {
+  align-content: start;
+  height: 12.5rem;
+  overflow-y: auto;
+  /* L'ombre du bas dit qu'il y a une suite ; arrivé au bout, le fond la recouvre. */
+  background:
+    linear-gradient(transparent, var(--surface-2) 60%) 0 100% / 100% 2.5rem no-repeat local,
+    linear-gradient(transparent, var(--trait)) 0 100% / 100% 1rem no-repeat;
+  overscroll-behavior: contain;
+}
+[data-ruban="court"] .ed-volets > .ed-cache,
+[data-ruban="court"] :is(.ed-actions, .ed-replier) {
+  display: none;
+}
+[data-ruban="court"] .ed-outils {
+  flex-wrap: wrap;
+  height: auto;
+  row-gap: 0.5rem;
+}
+[data-ruban="court"] .ed-onglets {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+[data-ruban="court"] .ed-onglets button {
+  flex: none;
 }
 .ed-sans-520 .ed-si-520,
 .ed-sans-450 .ed-si-450 {
   display: none;
 }
-[data-forme="etroit"] .ed-ruban:not(.ouvert) .ed-entier,
-[data-forme="etroit"] .ed-vue {
+[data-ruban="court"] .ed-ruban:not(.ouvert) .ed-entier {
   display: none;
 }
-[data-forme="etroit"] .ed-entier {
+[data-ruban="court"] .ed-entier {
   border-top: 1px solid var(--trait);
 }
-[data-forme="etroit"] .ed-groupe {
+[data-ruban="court"] .ed-groupe {
   flex: 1 1 auto;
   padding-inline: 0.125rem;
   border-right: 0;
 }
-[data-forme="etroit"] .ed-courte .ed-menu-place:has(.ed-style) {
+[data-ruban="court"] .ed-courte .ed-menu-place:has(.ed-style) {
   flex: 0 1 8.75rem;
   min-width: 0;
 }
-[data-forme="etroit"] .ed-courte .ed-style {
+[data-ruban="court"] .ed-courte .ed-style {
   width: 100%;
   min-width: 0;
 }
-[data-forme="etroit"] .ed-outil,
-[data-forme="etroit"] .ed-menu button {
+[data-ruban="court"] .ed-outil,
+[data-ruban="court"] .ed-menu button {
   min-width: 2.75rem;
   min-height: 2.75rem;
 }
@@ -1756,6 +2034,17 @@ ins {
   .ed-menu button {
     min-width: 2.75rem;
     min-height: 2.75rem;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ed-contexte {
+    animation: ouvrir 120ms var(--allure);
+  }
+}
+@keyframes ouvrir {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
   }
 }
 .ecrire > .mention {
@@ -2339,7 +2628,10 @@ html[data-canal="stable"] .si-preversion {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
     grid-template-rows: auto 1fr;
   }
+  /* Plus court que la colonne de gauche, il reste en vue pendant qu'on y change les dates. */
   .calendrier {
+    position: sticky;
+    top: 6rem;
     grid-row: 1 / span 2;
     grid-column: 2;
   }
@@ -2442,6 +2734,15 @@ html[data-canal="stable"] .si-preversion {
     border-color: Highlight;
     background: Highlight;
   }
+  .editeur [aria-disabled="true"] > *,
+  .ed-menu [aria-disabled="true"] {
+    color: GrayText;
+    opacity: 1 !important;
+  }
+  .ed-contexte button:focus {
+    outline: 2px solid Highlight;
+  }
+  .ed-theme,
   .ed-couleurs span,
   .ed-trait {
     forced-color-adjust: none;

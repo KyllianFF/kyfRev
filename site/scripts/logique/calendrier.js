@@ -31,6 +31,38 @@ export const nomDuMois = format({ month: "long" });
 export const jourDeSemaine = (jour) => (((jour + 3) % 7) + 7) % 7;
 export const quantieme = (jour) => new Date(jour * MS).getUTCDate();
 
+export const annee = (jour) => new Date(jour * MS).getUTCFullYear();
+
+/** Une date (« court » ou « long »), avec son année quand ce n'est pas celle en cours. */
+export const dater = (forme, jour, enCours = annee(aujourdhui())) => (annee(jour) === enCours ? forme(jour) : `${forme(jour)} ${annee(jour)}`);
+
+const lundi = (jour) => jour - jourDeSemaine(jour);
+
+/**
+ * Les semaines du calendrier, du premier jour au dernier. Celles où tombe un jour de `marques` restent entières :
+ * { lundi }. Au moins deux semaines de suite sans rien se replient : { de, a, semaines }.
+ */
+export function semaines(premier, dernier, marques) {
+  const pleines = new Set(marques.map(lundi));
+  const liste = [];
+  for (let jour = lundi(premier); jour <= dernier; jour += 7) {
+    const vide = !pleines.has(jour);
+    const repli = liste.at(-1);
+    if (vide && repli?.vide) Object.assign(repli, { a: jour + 6, semaines: repli.semaines + 1 });
+    else liste.push({ vide, de: jour, a: jour + 6, semaines: 1 });
+  }
+  return liste.flatMap(({ vide, ...suite }) => (vide && suite.semaines > 1 ? [suite] : [{ lundi: suite.de }]));
+}
+
+/** « 11 semaines sans révision, de mars à mai » ; l'année quand il en faut une. */
+export function direRepli({ de, a, semaines: nombre }, enCours = annee(aujourdhui())) {
+  const [debut, fin] = [nomDuMois(de), nomDuMois(a)];
+  const [anDebut, anFin] = [annee(de), annee(a)];
+  const apres = anFin === enCours && anDebut === enCours ? "" : ` ${anFin}`;
+  const depuis = (/^[ao]/.test(debut) ? "d'" : "de ") + debut + (anDebut === anFin ? "" : ` ${anDebut}`);
+  return `${nombre} semaines sans révision, ${debut === fin && anDebut === anFin ? `en ${fin}` : `${depuis} à ${fin}`}${apres}`;
+}
+
 export const libelle = (etape) => `J${SEQUENCE[etape]}`;
 
 /** Le jour de la création vaut J0 : J1 est attendu le lendemain. */
@@ -54,7 +86,7 @@ export function valider(cycle, jour, { oubli = false, examen = null } = {}) {
 }
 
 /**
- * Les six étapes d'une fiche commencée ce jour-là. `retards` donne, par étape, le nombre de jours où la révision a été
+ * Les étapes d'une fiche commencée ce jour-là : six, et « Veille » si l'examen tombe assez loin après la dernière. `retards` donne, par étape, le nombre de jours où la révision a été
  * repoussée ; `sansRetard` est la date qui serait tombée si aucune ne l'avait été.
  */
 export function etapes(debut, { retards = [], examen = null } = {}) {
@@ -70,7 +102,7 @@ export function etapes(debut, { retards = [], examen = null } = {}) {
     }
   };
   const sansRetard = suivre(false);
-  return suivre(true).map((date, etape) => ({
+  const liste = suivre(true).map((date, etape) => ({
     etape,
     libelle: libelle(etape),
     echeance: date.prevue,
@@ -80,4 +112,8 @@ export function etapes(debut, { retards = [], examen = null } = {}) {
     sansRetard: sansRetard[etape].faite,
     apresExamen: examen !== null && date.faite >= examen,
   }));
+  // J30 validé, la fiche est terminée ; elle revient une dernière fois la veille de l'examen, si ce jour est encore à venir.
+  const veille = examen === null ? null : examen - 1;
+  if (veille === null || veille <= liste[DERNIERE].jour) return liste;
+  return [...liste, { etape: DERNIERE + 1, libelle: "Veille", echeance: veille, jour: veille, retard: 0, ramenee: false, sansRetard: veille, apresExamen: false }];
 }

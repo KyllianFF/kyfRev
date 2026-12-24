@@ -1,6 +1,8 @@
 // La simulation « Écrire » : la barre de la fiche, le ruban, la feuille, le plan et les passages de kyfRev, sur une vraie
 // petite fiche. Le navigateur ne met rien en forme lui-même : chaque geste change des données (logique/mise-en-forme.js), et
 // la feuille se redessine d'après elles. Rien n'est enregistré, rien ne quitte la page.
+import { creerBulle, griser } from "./ecrire-bulle.js";
+import { creerContexte } from "./ecrire-contexte.js";
 import { dessiner, elementDe, enElement, fondre, lireSelection, poserSelection, rectangleDe } from "./ecrire-feuille.js";
 import { icone } from "./ecrire-icones.js";
 import { barreAuClavier, menu } from "./ecrire-menus.js";
@@ -8,6 +10,7 @@ import { CASSES } from "./logique/casse.js";
 import { FICHE, PASSAGES } from "./logique/fiche-exemple.js";
 import { creerHistorique } from "./logique/historique.js";
 import { ecrire, gras, lire, texteDe } from "./logique/markdown.js";
+import { menuFeuille, menuLecture, menuMarkdown, menuPassage } from "./logique/menus-fiche.js";
 import * as gestes from "./logique/mise-en-forme.js";
 import * as signes from "./logique/signes.js";
 import { versFeuille, versMarkdown } from "./logique/vues.js";
@@ -40,11 +43,15 @@ const TABLEAU = {
   "colonne-moins": "Retirer la colonne",
   "tableau-moins": "Retirer le tableau",
 };
+/** La touche des raccourcis : ⌘ sur un Mac. */
+const TOUCHE = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+";
 const NOM_COURT = (nom) => nom.replace(/ \(.*\)$/, "");
 
 /** Les largeurs, en pixels, où l'éditeur change de forme : comme dans l'application, c'est la sienne qui compte. */
 const ETROIT = 600;
+const RUBAN = 760;
 const LARGE = 1000;
+const UNE_RANGEE = 1160;
 
 export function monterEcrire(atelier) {
   let unites = gestes.finir(lire(FICHE));
@@ -55,10 +62,14 @@ export function monterEcrire(atelier) {
   let mode = "ecrire";
   let forme = "";
   let vus = new Set();
+  /** Le passage que le clic droit vient d'afficher. */
+  let montre = null;
   const panneaux = { plan: false, passages: false };
   const deDepart = new Set(trous().map((t) => t.texte));
   const historique = creerHistorique(tel());
   const suivis = [];
+  const bulle = creerBulle(atelier);
+  const contexte = creerContexte(atelier);
 
   function tel() {
     return { unites, sel, texte, source: null };
@@ -145,13 +156,20 @@ export function monterEcrire(atelier) {
   for (const cle of ["puces", "numeros", "taches"]) ACTIONS[cle] = () => agir((doc) => gestes.lister(doc, cle), (e) => signes.lister(e, cle));
   for (const [cle, [valeur]] of Object.entries(ALIGNEMENTS)) ACTIONS[cle] = () => agir((doc) => gestes.aligner(doc, valeur), (e) => signes.aligner(e, valeur));
   for (const cle of Object.keys(TABLEAU)) ACTIONS[cle] = () => agir((doc) => gestes.changerTableau(doc, cle), (e) => e);
+  ACTIONS["lien-moins"] = () => appliquer(gestes.retirerLien({ unites, sel }));
+  ACTIONS["bloc-moins"] = () => appliquer(gestes.retirerBloc({ unites, sel }));
+  ACTIONS["forme-moins"] = () => {
+    if (!gestes.estVide(sel)) return appliquer(gestes.effacerForme({ unites, sel }));
+    attente = gestes.nettoyer(attente ?? gestes.marquesIci({ unites, sel }));
+    rafraichir();
+  };
 
   /** Après un bouton cliqué, on continue d'écrire ; choisi au clavier, le bouton garde la main. */
   const reprendre = () => {
     if (!sansClavier()) (vue === "markdown" ? source : feuille).focus({ preventScroll: true });
   };
   /** Au doigt, le volet ouvert prend la place du clavier de l'écran : la feuille le retrouve quand on la touche. */
-  const sansClavier = () => forme === "etroit" && ruban.classList.contains("ouvert") && matchMedia("(pointer: coarse)").matches;
+  const sansClavier = () => atelier.dataset.ruban === "court" && ruban.classList.contains("ouvert") && matchMedia("(pointer: coarse)").matches;
   function lancer(cle, auClavier, bouton) {
     if (bouton?.getAttribute("aria-disabled") === "true") return;
     if (!auClavier) reprendre();
@@ -170,8 +188,8 @@ export function monterEcrire(atelier) {
   const boutonNu = (nom, classe, ...contenu) => el("button", { type: "button", class: classe, "aria-label": nom, title: nom }, ...contenu);
 
   /** Un outil : une icône, un nom, et ce qui l'allume ou l'éteint. */
-  function outil(cle, { grand = false } = {}) {
-    const nom = MARQUES[cle] ?? LISTES[cle] ?? ALIGNEMENTS[cle]?.[1] ?? TABLEAU[cle] ?? { annuler: "Annuler (Ctrl+Z)", retablir: "Rétablir (Ctrl+Y)", plus: "Agrandir le texte", moins: "Réduire le texte", ligne: "Ligne" }[cle];
+  function outil(cle, { grand = false, nom: nomme } = {}) {
+    const nom = nomme ?? MARQUES[cle] ?? LISTES[cle] ?? ALIGNEMENTS[cle]?.[1] ?? TABLEAU[cle] ?? { annuler: "Annuler (Ctrl+Z)", retablir: "Rétablir (Ctrl+Y)", plus: "Agrandir le texte", moins: "Réduire le texte", ligne: "Ligne" }[cle];
     const lettres = { plus: "A+", moins: "A−" }[cle];
     const dessin = lettres ? el("span", { "aria-hidden": "true" }, lettres) : icone(cle);
     const bouton = boutonNu(nom, grand ? "ed-outil grand" : "ed-outil", dessin, grand ? el("span", { "aria-hidden": "true" }, nom) : null);
@@ -186,6 +204,18 @@ export function monterEcrire(atelier) {
       return {};
     });
   }
+
+  /**
+   * Un outil que seule l'application fait marcher : il se lit, grisé, et sa bulle le dit. `allume` : le réglage de départ.
+   * `inactif(etat)` : l'application le grise aussi, ici.
+   */
+  function outilApp(nom, contenu, { classe = "ed-outil", allume, inactif = () => false } = {}) {
+    const bouton = el("button", { type: "button", class: classe, "aria-label": nom }, ...[contenu].flat().map((c) => (typeof c === "string" ? el("span", {}, c) : c)));
+    return suivre(bouton, (e) => ({ allume, inactif: inactif(e), app: nom }));
+  }
+  const grandApp = (nom, dessin, aide = nom, menu = false) =>
+    outilApp(aide, [icone(dessin), el("span", { "aria-hidden": "true" }, nom, menu ? icone("chevron", 14) : null)], { classe: "ed-outil grand" });
+  const petitApp = (nom, dessin, options) => outilApp(nom, icone(dessin), options);
 
   const apresMenu = (auClavier) => {
     reprendre();
@@ -246,7 +276,7 @@ export function monterEcrire(atelier) {
           pastille.style.setProperty("--couleur", valeur);
           return { nom, valeur, coche: ici === valeur, contenu: pastille };
         });
-        return [...pastilles, { nom: "Automatique", valeur: null, coche: !ici, classe: "ed-toute" }];
+        return [...pastilles, { nom: "Automatique", valeur: null, coche: !ici, classe: "ed-toute" }, { nom: "Autre couleur (#rrggbb)", app: true, classe: "ed-toute" }];
       },
       auChoix: (valeur, auClavier) => {
         apresMenu(auClavier);
@@ -290,6 +320,10 @@ export function monterEcrire(atelier) {
     });
   }
 
+  const vignette = (theme) => el("span", { class: `ed-theme ${theme}`, "aria-hidden": "true" });
+  const enFeuille = { inactif: () => true };
+  const trait = () => el("span", { class: "ed-filet", "aria-hidden": "true" });
+
   const groupe = (nom, ...rangees) => el("div", { class: "ed-groupe", role: "group", "aria-label": nom }, el("div", { class: "ed-rangees" }, ...rangees.map((r) => el("div", { class: "ed-rangee" }, ...r))), el("span", { class: "ed-nom", "aria-hidden": "true" }, nom));
 
   const ONGLETS = {
@@ -298,10 +332,72 @@ export function monterEcrire(atelier) {
       groupe("Historique", [outil("annuler"), outil("retablir")]),
       groupe("Style", [menuStyle()]),
       groupe("Police", [menuTaille(), outil("plus"), outil("moins"), menuCouleur(), menuCasse()], Object.keys(MARQUES).map((cle) => outil(cle))),
-      groupe("Paragraphe", Object.keys(LISTES).map((cle) => outil(cle)), Object.keys(ALIGNEMENTS).map((cle) => outil(cle))),
+      groupe(
+        "Paragraphe",
+        [
+          outil("puces"),
+          outil("numeros"),
+          petitApp("À réviser dans l'ordre : en révision, la liste numérotée se retrouve élément par élément, celui d'avant en vue", "dans-l-ordre", { inactif: (e) => !e.numeros }),
+          outil("taches"),
+          outil("citation"),
+        ],         Object.keys(ALIGNEMENTS).map((cle) => outil(cle)),
+      ),
     ],
-    insertion: ["Insertion", groupe("Blocs", [menuTableau()]), groupe("Autres", [outil("ligne", { grand: true })])],
-    tableau: ["Tableau", groupe("Lignes et colonnes", Object.keys(TABLEAU).map((cle) => outil(cle)))],
+    insertion: [
+      "Insertion",
+      groupe("Blocs", [menuTableau(), grandApp("Code", "code")]),
+      groupe("Illustrations", [grandApp("Schéma", "schema"), grandApp("Graphique", "graphique"), grandApp("Réseau", "reseau"), grandApp("Diagramme", "diagramme")]),
+      groupe("Liens et médias", [grandApp("Lien", "lien"), grandApp("Images", "images")]),
+      groupe("Autres", [grandApp("Formule", "formule"), outil("ligne", { grand: true })]),
+      groupe("Révision", [grandApp("Exercice", "exercice", "Insérer un exercice : un énoncé neuf à chaque révision", true)]),
+    ],
+    page: [
+      "Mise en page",
+      groupe("Feuille", [petitApp("Feuille sans fin", "sans-fin", { allume: true }), petitApp("A4 (21 × 29,7 cm)", "a4", { allume: false })], [petitApp("A5 (14,8 × 21 cm)", "a5", { allume: false }), petitApp("A6 (10,5 × 14,8 cm)", "a6", { allume: false })]),
+      groupe("Orientation", [petitApp("Portrait", "portrait", enFeuille)], [petitApp("Paysage", "paysage", enFeuille)]),
+      groupe(
+        "Marges",
+        [petitApp("Marges étroites (1,27 cm)", "marges-etroites", enFeuille), petitApp("Marges normales (2 cm)", "marges-normales", enFeuille), petitApp("Marges larges (3 cm)", "marges-larges", enFeuille)],
+        [
+          el("span", { class: "ed-glyphe" }, icone("marges-choisies")),
+          outilApp("Réduire les marges", el("span", { "aria-hidden": "true" }, "−"), enFeuille),
+          outilApp("Marges sur mesure : 2 centimètres", el("span", { "aria-hidden": "true" }, "2"), { classe: "ed-outil ed-champ", ...enFeuille }),
+          outilApp("Agrandir les marges", el("span", { "aria-hidden": "true" }, "+"), enFeuille),
+          el("span", { class: "ed-unite", "aria-hidden": "true" }, "cm"),
+        ],
+      ),
+      groupe(
+        "Papier",
+        [petitApp("Montrer le papier", "papier", { allume: false }), trait(), petitApp("Papier uni", "papier-uni", { allume: true }), petitApp("Petits carreaux (5 mm)", "petits-carreaux", { allume: false }), petitApp("Grands carreaux (réglure Seyès)", "grands-carreaux", { allume: false })],
+        [petitApp("Lignes (cahier)", "papier-lignes", { allume: false }), petitApp("Points (5 mm)", "papier-points", { allume: false }), petitApp("Millimétré", "millimetre", { allume: false })],
+      ),
+      groupe("S'applique", [outilApp("À cette fiche", "À cette fiche", { classe: "ed-outil ed-mots", allume: true })], [outilApp("À toutes les fiches", "À toutes les fiches", { classe: "ed-outil ed-mots", allume: false })]),
+    ],
+    tableau: [
+      "Tableau",
+      groupe("En-têtes", [petitApp("Première ligne", "tete-ligne", { allume: true }), petitApp("Première colonne", "tete-colonne", { allume: false })], [petitApp("Dernière ligne", "tete-fin", { allume: false })]),
+      groupe("Bandes", [petitApp("Aucune", "bandes-aucune", { allume: true }), petitApp("Lignes", "bandes-lignes", { allume: false })], [petitApp("Colonnes", "bandes-colonnes", { allume: false })]),
+      groupe(
+        "Traits",
+        [petitApp("Tous", "traits-tous", { allume: true }), petitApp("Horizontaux", "traits-horizontaux", { allume: false }), petitApp("Verticaux", "traits-verticaux", { allume: false })],
+        [petitApp("Contour", "traits-contour", { allume: false }), petitApp("Sous l'en-tête", "traits-tete", { allume: false }), petitApp("Aucun", "traits-aucun", { allume: false })],
+      ),
+      groupe(
+        "Thème",
+        ...[["Sobre", "Forêt", "Ambre"], ["Ardoise", "Prune", "Encre"]].map((noms) => noms.map((nom) => outilApp(nom, vignette(nom.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()), { allume: nom === "Sobre" }))),
+      ),
+      groupe(
+        "Colonne",
+        [outil("gauche", { nom: "Aligner la colonne à gauche" }), outil("centrer", { nom: "Centrer la colonne" }), outil("droite", { nom: "Aligner la colonne à droite" })],
+        [petitApp("Cacher en révision", "colonne-cachee", { allume: false }), petitApp("Trier A → Z", "trier")],
+      ),
+      groupe(
+        "Lignes et colonnes",
+        ["ligne-avant", "ligne-apres", "ligne-moins", "colonne-avant"].map((cle) => outil(cle)),
+        ["colonne-apres", "colonne-moins", "tableau-moins"].map((cle) => outil(cle)),
+      ),
+      groupe("Largeur", [petitApp("Pleine page", "largeur-page", { allume: true })], [petitApp("Ajustée", "largeur-ajustee", { allume: false })]),
+    ],
   };
   let onglet = "accueil";
   const onglets = {};
@@ -313,9 +409,13 @@ export function monterEcrire(atelier) {
   }
   const listeOnglets = el("div", { class: "ed-onglets", role: "tablist", "aria-label": "Ruban" }, ...Object.values(onglets));
   const boutonMarkdown = el("button", { type: "button", class: "ed-outil ed-vue", "aria-pressed": "false", onclick: ({ detail }) => basculerVue(detail === 0) }, "Afficher le Markdown");
+  const enTete = (nom, ...contenu) => outilApp(nom, contenu, { classe: "ed-outil ed-vue" });
+  const boutonApercu = enTete("Aperçu", "Aperçu");
+  const actionsDeTete = el("div", { class: "ed-actions", role: "toolbar", "aria-label": "Affichage de la fiche" }, enTete("Assistant", icone("assistant", 18), el("span", { class: "ed-mot-assistant" }, "Assistant")), enTete("Historique", "Historique"), boutonApercu, boutonMarkdown);
+  const affichageDuRuban = outilApp("Affichage du ruban", icone("chevron", 16), { classe: "ed-outil ed-replier" });
 
   // La barre courte des fenêtres étroites : l'essentiel, puis « Mise en forme » pour tout le ruban, et « Affichage ».
-  const boutonForme = boutonNu("Mise en forme", "ed-outil ed-pousse", icone("annotation"));
+  const boutonForme = boutonNu("Mise en forme", "ed-outil", icone("annotation"));
   boutonForme.setAttribute("aria-expanded", "false");
   boutonForme.setAttribute("aria-controls", "ed-ruban-entier");
   boutonForme.addEventListener("click", () => ouvrirVolet(boutonForme.getAttribute("aria-expanded") !== "true"));
@@ -326,13 +426,27 @@ export function monterEcrire(atelier) {
   const menuAffichage = (classe, avecMarkdown) =>
     menu(boutonNu("Affichage", `ed-outil ${classe}`, icone("affichage")), {
       nom: "Affichage",
-      choix: () => [...(avecMarkdown ? [{ nom: "Afficher le Markdown", valeur: "markdown", coche: vue === "markdown", sorte: "menuitemcheckbox" }] : []), ...entreesDesPanneaux()],
+      choix: () => [
+        ...(avecMarkdown
+          ? [
+              { nom: "Historique", app: true },
+              { nom: "Afficher le Markdown", valeur: "markdown", coche: vue === "markdown", sorte: "menuitemcheckbox" },
+              ...(vue === "markdown" ? [{ nom: "Aperçu", app: true }] : []),
+            ]
+          : []),
+        ...(forme === "etroit" ? entreesDesPanneaux() : []),
+      ],
       auChoix: (valeur, auClavier) => (valeur === "markdown" ? basculerVue(auClavier) : ouvrirPanneau(valeur)),
     });
   const seulement = (bouton, classe) => {
     bouton.classList.add(classe);
     return bouton;
   };
+  const boutonTableau = boutonNu("Outils du tableau", "ed-outil ed-pousse", icone("tableau"));
+  boutonTableau.addEventListener("click", () => {
+    onglet = "tableau";
+    ouvrirVolet(true);
+  });
   const barreCourte = el(
     "div",
     { class: "ed-courte", role: "toolbar", "aria-label": "Mise en forme rapide" },
@@ -342,12 +456,15 @@ export function monterEcrire(atelier) {
     outil("gras"),
     outil("italique"),
     seulement(outil("puces"), "ed-si-450"),
+    seulement(petitApp("Lien", "lien"), "ed-si-520"),
+    seulement(boutonTableau, "ed-si-450"),
     boutonForme,
     menuAffichage("", true),
   );
-  const rubanEntier = el("div", { class: "ed-entier", id: "ed-ruban-entier" }, el("div", { class: "ed-tete" }, listeOnglets, boutonMarkdown), ...Object.values(volets));
+  const rubanEntier = el("div", { class: "ed-entier", id: "ed-ruban-entier" }, el("div", { class: "ed-tete" }, listeOnglets, actionsDeTete), el("div", { class: "ed-volets" }, ...Object.values(volets), affichageDuRuban));
   const ruban = el("div", { class: "ed-ruban" }, barreCourte, rubanEntier);
   const entrerCourte = barreAuClavier(barreCourte);
+  const entrerActions = barreAuClavier(actionsDeTete);
   const entrerOnglets = barreAuClavier(listeOnglets, { auChoix: (bouton) => bouton.click() });
   const entrerVolets = Object.values(volets).map((volet) => barreAuClavier(volet.firstElementChild));
   // Un clic sur un outil ne prend pas la main à la feuille : la sélection y reste.
@@ -358,8 +475,12 @@ export function monterEcrire(atelier) {
     for (const [nom, bouton] of Object.entries(onglets)) {
       bouton.setAttribute("aria-selected", String(nom === cle));
       bouton.tabIndex = nom === cle ? 0 : -1;
-      volets[nom].hidden = nom !== cle;
+      volets[nom].classList.toggle("ed-cache", nom !== cle);
     }
+    // Sur une barre trop courte pour les quatre, l'onglet choisi vient en vue.
+    const { offsetLeft: debut, offsetWidth: large } = onglets[cle];
+    listeOnglets.scrollLeft = Math.min(Math.max(listeOnglets.scrollLeft, debut + large - listeOnglets.clientWidth), debut);
+    onglets[cle].closest(".ed-entier").querySelector(".ed-volets").scrollTop = 0;
     for (const entrer of entrerVolets) entrer();
   }
   function ouvrirVolet(ouvert) {
@@ -398,7 +519,7 @@ export function monterEcrire(atelier) {
   const passages = el("section", { class: "ed-panneau ed-passages", "aria-label": "Passages" });
   const feuille = el("div", { class: "ed-texte", contenteditable: "true", role: "textbox", "aria-multiline": "true", "aria-label": "Texte de la fiche", spellcheck: "false" });
   const source = el("textarea", { class: "ed-source", "aria-label": "Texte Markdown de la fiche", "aria-describedby": "ed-markdown-aide", spellcheck: "false", autocomplete: "off", autocapitalize: "off", rows: "20" });
-  const aide = el("p", { class: "ed-aide", id: "ed-markdown-aide" }, "Le Markdown est un texte ordinaire où quelques signes notent la mise en forme : ", el("code", {}, "**"), " autour d'un mot en gras, ", el("code", {}, "#"), " devant un titre.");
+  const aide = el("p", { id: "ed-markdown-aide" }, "Le Markdown est un texte ordinaire où quelques signes notent la mise en forme : ", el("code", {}, "**"), " autour d'un mot en gras, ", el("code", {}, "#"), " devant un titre.");
   const lecture = el("div", { class: "ed-texte ed-lue" });
   const centre = el("div", { class: "ed-centre" }, el("div", { class: "ed-page" }, feuille, source), lecture);
   const consigne = el("div", { class: "ed-consigne" });
@@ -408,10 +529,11 @@ export function monterEcrire(atelier) {
   consigne.append(el("div", {}, compte, conseil), boutonsTrous);
   const suite = el("p", { role: "status" });
   const versReviser = el("button", { type: "button", class: "bouton petit", onclick: () => choisirMode("reviser", true) }, "Réviser cette fiche");
-  const pied = el("div", { class: "ed-pied" }, suite, versReviser);
+  // La phrase du Markdown et le compte des trous se partagent une place : rien ne bouge quand l'une remplace l'autre.
+  const pied = el("div", { class: "ed-pied" }, el("div", { class: "ed-pile" }, suite, aide), versReviser);
   const annonce = el("p", { class: "cache", role: "status" });
   const travail = el("div", { class: "ed-travail" }, plan, centre, passages);
-  atelier.replaceChildren(barre, ruban, aide, consigne, travail, pied, annonce);
+  atelier.replaceChildren(barre, ruban, consigne, travail, pied, annonce, ...bulle.elements);
 
   function dire(message) {
     annonce.textContent = "";
@@ -472,12 +594,18 @@ export function monterEcrire(atelier) {
   function rafraichir() {
     const e = etat();
     for (const [bouton, regard] of suivis) {
-      const { allume, inactif } = regard(e);
+      const { allume, inactif, app } = regard(e);
       if (allume !== undefined) bouton.setAttribute("aria-pressed", String(allume));
-      if (inactif) bouton.setAttribute("aria-disabled", "true");
-      else bouton.removeAttribute("aria-disabled");
+      const gris = inactif ? { "aria-disabled": "true" } : app ? griser(app) : {};
+      for (const nom of ["aria-disabled", "aria-describedby", "data-app"]) {
+        if (gris[nom] === undefined) bouton.removeAttribute(nom);
+        else if (bouton.getAttribute(nom) !== gris[nom]) bouton.setAttribute(nom, gris[nom]);
+      }
+      // Sans bulle, le nom se lit au survol.
+      if (app) bouton.title = inactif ? app : "";
     }
     const dansTableau = e.tableau && vue === "feuille";
+    boutonTableau.classList.toggle("ed-cache", !dansTableau);
     onglets.tableau.hidden = !dansTableau;
     if (!dansTableau && onglet === "tableau") choisirOnglet("accueil");
     dessinerPlan();
@@ -506,7 +634,7 @@ export function monterEcrire(atelier) {
       const cache = la && caches.some((t) => gestes.memeEndroit(t.endroit, la.endroit) && t.de <= la.de && la.a <= t.a);
       const nom = cache ? (passage.terme ? "Terme à retrouver" : "Passage à retrouver") : (passage.terme ?? passage.extrait);
       const tete = la && vue === "feuille" ? el("button", { type: "button", "data-passage": rang }, nom) : el("span", {}, nom);
-      return el("li", { class: passage.terme ? "terme" : "extrait" }, tete, cache ? null : el("p", {}, la ? passage.note : "Ce texte n'est plus dans la fiche."));
+      return el("li", { class: `${passage.terme ? "terme" : "extrait"}${rang === montre ? " montre" : ""}`, "data-note": rang }, tete, cache ? null : el("p", {}, la ? passage.note : "Ce texte n'est plus dans la fiche."));
     });
     fondre(passages, [el("h3", {}, `Passages · ${PASSAGES.length}`), el("ul", {}, ...cartes)]);
   }
@@ -546,7 +674,7 @@ export function monterEcrire(atelier) {
   /** Le texte coupé aux passages et aux trous ; un trou pas encore vu est un bouton. */
   const enLecture = (reviser) => (endroit, morceaux) => {
     const marques = [
-      ...(["titre", "brut"].includes(unites[endroit.u].genre) ? [] : PASSAGES.map((p) => ({ ...gestes.trouver(unites, p.extrait), terme: p.terme, note: p.note, fond: true }))),
+      ...(["titre", "brut"].includes(unites[endroit.u].genre) ? [] : PASSAGES.map((p, rang) => ({ ...gestes.trouver(unites, p.extrait), terme: p.terme, note: p.note, rang, fond: true }))),
       ...(reviser ? trous() : []),
     ].filter((m) => m.endroit && gestes.memeEndroit(m.endroit, endroit));
     const bords = [...new Set([0, texteDe(morceaux).length, ...marques.flatMap((m) => [m.de, m.a])])].sort((a, b) => a - b);
@@ -561,7 +689,7 @@ export function monterEcrire(atelier) {
       }
       const contenus = gestes.trancher(morceaux, de, a).map(enElement);
       const fond = ici.find((m) => m.fond);
-      const mis = fond ? [el("mark", { class: fond.terme ? "ed-terme" : "ed-extrait", title: fond.note }, ...contenus)] : contenus;
+      const mis = fond ? [el("mark", { class: fond.terme ? "ed-terme" : "ed-extrait", title: fond.note, "data-note": fond.rang }, ...contenus)] : contenus;
       elements.push(...(trou ? [el("span", { class: "ed-vu", "data-vu": trou.cle, tabindex: "-1" }, ...mis)] : mis));
     }
     // La ponctuation reste contre son trou : elle ne commence pas une ligne.
@@ -617,6 +745,7 @@ export function monterEcrire(atelier) {
   function choisirMode(voulu, amenerEnHaut = false) {
     if (voulu === mode) return;
     mode = voulu;
+    montre = null;
     vus = new Set();
     centre.scrollTop = 0;
     montrerMode();
@@ -668,7 +797,9 @@ export function monterEcrire(atelier) {
   function montrerVue() {
     feuille.hidden = vue === "markdown";
     source.hidden = vue === "feuille";
-    aide.hidden = vue === "feuille" || mode !== "ecrire";
+    aide.classList.toggle("ed-cache", vue === "feuille");
+    suite.classList.toggle("ed-cache", vue === "markdown");
+    boutonApercu.hidden = vue === "feuille";
     boutonMarkdown.setAttribute("aria-pressed", String(vue === "markdown"));
   }
 
@@ -689,21 +820,29 @@ export function monterEcrire(atelier) {
     const voulue = largeur < ETROIT ? "etroit" : largeur < LARGE ? "moyen" : "large";
     atelier.classList.toggle("ed-sans-520", largeur < 520);
     atelier.classList.toggle("ed-sans-450", largeur < 450);
-    if (voulue === forme || largeur === 0) return;
+    if (largeur === 0) return;
+    atelier.classList.toggle("ed-large", largeur >= UNE_RANGEE);
+    const entier = largeur < RUBAN ? "court" : "entier";
+    if (atelier.dataset.ruban !== entier) {
+      atelier.dataset.ruban = entier;
+      ouvrirVolet(false);
+      entrerCourte();
+      entrerOnglets();
+      entrerActions();
+    }
+    if (voulue === forme) return;
     forme = voulue;
     atelier.dataset.forme = forme;
     panneaux.plan = panneaux.passages = forme === "large";
-    ouvrirVolet(false);
     montrerPanneaux();
     affichageDeLecture.hidden = mode === "ecrire" || forme !== "etroit";
-    entrerCourte();
-    entrerOnglets();
   }
 
   // --- Écrire dans la feuille ------------------------------------------------
 
   let compose = false;
   let laisse = false;
+  let collageBrut = false;
 
   document.addEventListener("selectionchange", () => {
     if (compose || mode !== "ecrire") return;
@@ -814,9 +953,18 @@ export function monterEcrire(atelier) {
 
   feuille.addEventListener("paste", (evenement) => {
     evenement.preventDefault();
-    const colle = evenement.clipboardData.getData("text/plain");
-    if (colle) appliquer(gestes.coller({ unites, sel }, colle));
+    poserColle(evenement.clipboardData.getData("text/plain"), collageBrut);
+    collageBrut = false;
   });
+  /** Un texte collé, par Ctrl+V ou par le menu : le même chemin, qui n'y lit que du Markdown, ou rien du tout. */
+  function poserColle(colle, brut) {
+    if (!colle) return;
+    if (vue === "markdown") {
+      const { texte: avant, de, a } = selectionSource();
+      const la = de + colle.replaceAll("\r\n", "\n").length;
+      appliquerSource({ texte: avant.slice(0, de) + colle.replaceAll("\r\n", "\n") + avant.slice(a), de: la, a: la });
+    } else appliquer((brut ? gestes.collerBrut : gestes.coller)({ unites, sel }, colle));
+  }
   for (const type of ["dragstart", "dragover", "drop"]) feuille.addEventListener(type, (evenement) => evenement.preventDefault());
   feuille.addEventListener("click", ({ target }) => {
     const coche = target.closest("[data-case]");
@@ -845,6 +993,8 @@ export function monterEcrire(atelier) {
     return true;
   }
   feuille.addEventListener("keydown", (evenement) => {
+    // Ctrl+Maj+V : le navigateur colle ensuite, sans dire que c'était sans mise en forme.
+    collageBrut = (evenement.ctrlKey || evenement.metaKey) && evenement.shiftKey && evenement.key.toLowerCase() === "v";
     if (evenement.isComposing || evenement.target !== feuille || raccourci(evenement)) return;
     if (evenement.key === "Enter" && (evenement.ctrlKey || evenement.metaKey)) {
       evenement.preventDefault();
@@ -872,6 +1022,178 @@ export function monterEcrire(atelier) {
     }
   });
   source.addEventListener("input", ({ inputType }) => appliquerSource(selectionSource(), { ecrit: true, suite: inputType?.startsWith("delete") ? "efface" : inputType === "insertText" ? "frappe" : null }));
+
+  // --- Le clic droit ---------------------------------------------------------
+
+  // Au doigt, l'appui long garde le menu du système ; avec Maj, le clic droit garde celui du navigateur.
+  let pointeur = null;
+  atelier.addEventListener("pointerdown", ({ pointerType }) => (pointeur = pointerType), true);
+  atelier.addEventListener("keydown", () => (pointeur = null), true);
+  const auNavigateur = (evenement) => pointeur === "touch" || (pointeur !== null && evenement.shiftKey);
+
+  /** Un clic droit hors de la sélection y amène le curseur ; dedans, il la garde. */
+  function placerCurseur(x, y) {
+    const selection = document.getSelection();
+    const garde =
+      selection.rangeCount > 0 &&
+      !selection.isCollapsed &&
+      feuille.contains(selection.anchorNode) &&
+      [...selection.getRangeAt(0).getClientRects()].some((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom);
+    if (!garde) {
+      const la = document.caretPositionFromPoint?.(x, y) ?? document.caretRangeFromPoint?.(x, y);
+      const [noeud, rang] = [la?.offsetNode ?? la?.startContainer, la?.offset ?? la?.startOffset];
+      if (noeud && feuille.contains(noeud)) selection.collapse(noeud, rang);
+      attente = null;
+    }
+    sel = lireSelection(feuille) ?? sel;
+    historique.marquer(tel());
+    rafraichir();
+  }
+  const aLEndroit = (evenement, element) => {
+    if (pointeur !== null) return { x: evenement.clientX, y: evenement.clientY };
+    const la = element.getBoundingClientRect();
+    return { x: la.left + 16, y: Math.min(la.bottom, la.top + 40) };
+  };
+
+  function menuEnEcriture(evenement) {
+    if (vue === "markdown") {
+      const { texte: tout, de, a } = selectionSource();
+      const fin = tout.indexOf("\n", a);
+      const point = pointeur === null && (evenement.clientX || evenement.clientY) ? { x: evenement.clientX, y: evenement.clientY } : aLEndroit(evenement, source);
+      ouvrirMenu(menuMarkdown({ choisi: tout.slice(de, a), paragraphe: tout.slice(tout.lastIndexOf("\n", de - 1) + 1, fin < 0 ? undefined : fin) }), "Texte Markdown", point, () => {
+        source.focus({ preventScroll: true });
+        source.setSelectionRange(de, a);
+      });
+      return;
+    }
+    let point = { x: evenement.clientX, y: evenement.clientY };
+    if (pointeur === null) {
+      const la = rectangleDe(feuille, sel.a);
+      point = { x: la.left, y: la.bottom + 4 };
+    } else placerCurseur(point.x, point.y);
+    const e = etat();
+    const brut = e.brut && unites[sel.de.u];
+    const entrees = menuFeuille({
+      marques: e.marques,
+      brut: Boolean(brut),
+      code: Boolean(brut) && /^\s*(```|~~~)/.test(brut.texte),
+      tableau: e.tableau,
+      lien: gestes.lienIci({ unites, sel }) !== null,
+      choisi: gestes.estVide(sel) ? "" : gestes.texteChoisi({ unites, sel }),
+      paragraphe: ecrire(unites.slice(sel.de.u, sel.a.u + 1)),
+    });
+    ouvrirMenu(entrees, "Texte de la fiche", point, () => {
+      feuille.focus({ preventScroll: true });
+      poserSelection(feuille, sel);
+    });
+  }
+
+  function menuEnLecture(evenement) {
+    const { target } = evenement;
+    const selection = document.getSelection();
+    const plage = selection.rangeCount > 0 && !selection.isCollapsed && lecture.contains(selection.anchorNode) ? selection.getRangeAt(0).cloneRange() : null;
+    const cache = target.closest?.("[data-trou]");
+    const trou = cache && trous().find((t) => t.cle === cache.dataset.trou && t.passage);
+    const rang = trou ? PASSAGES.findIndex((p) => p.extrait.toLowerCase() === trou.texte.toLowerCase()) : Number(target.closest?.("[data-note]")?.dataset.note ?? -1);
+    const tableau = target.closest?.("table");
+    const main = document.activeElement;
+    ouvrirMenu(
+      menuLecture({ mode, choisi: plage !== null, passage: rang >= 0 ? { terme: Boolean(PASSAGES[rang].terme) } : null, tableau: Boolean(tableau) }),
+      "Fiche",
+      aLEndroit(evenement, target === centre ? lecture : target),
+      () => {
+        if (main && main !== document.body) main.focus({ preventScroll: true });
+        else document.activeElement?.blur();
+        if (!plage) return;
+        selection.removeAllRanges();
+        selection.addRange(plage);
+      },
+      { rang, tableau },
+    );
+  }
+
+  function ouvrirMenu(entrees, nom, point, rendre, { rang, tableau } = {}) {
+    contexte.ouvrir(entrees, {
+      ...point,
+      nom,
+      clavier: pointeur === null,
+      rendre,
+      faire: (cle) => {
+        if (cle === "copier") copier(point);
+        else if (cle === "couper") copier(point) && enlever();
+        else if (cle === "coller" || cle === "coller-brut") collerDuMenu(cle === "coller-brut", point);
+        else if (cle === "copier-tableau") copierTableau(tableau, point);
+        else if (cle === "tout") document.getSelection().selectAllChildren(lecture);
+        else if (cle === "passage") afficherPassage(rang);
+        else if (cle.startsWith("mode-")) {
+          choisirMode(cle.slice(5));
+          modes[mode].focus({ preventScroll: true });
+        } else ACTIONS[cle]();
+      },
+    });
+  }
+  function prevenir(message, point) {
+    bulle.dire(message, point);
+    dire(message);
+  }
+  function copier(point) {
+    const vide = mode !== "ecrire" ? document.getSelection().isCollapsed : vue === "markdown" ? source.selectionStart === source.selectionEnd : gestes.estVide(sel);
+    if (vide) prevenir("Sélectionnez d'abord du texte.", point);
+    else if (document.execCommand("copy")) return true;
+    else prevenir(`Le navigateur n'a pas copié : faites ${TOUCHE}C.`, point);
+    return false;
+  }
+  function enlever() {
+    if (vue !== "markdown") return appliquer(gestes.effacer({ unites, sel }));
+    const { texte: avant, de, a } = selectionSource();
+    appliquerSource({ texte: avant.slice(0, de) + avant.slice(a), de, a: de });
+  }
+  async function collerDuMenu(brut, point) {
+    let colle;
+    try {
+      colle = await navigator.clipboard.readText();
+    } catch {
+      prevenir(`Le navigateur garde le presse-papiers : faites ${TOUCHE}${brut ? "Maj+" : ""}V.`, point);
+      return;
+    }
+    if (colle) poserColle(colle, brut);
+    else prevenir("Le presse-papiers ne contient pas de texte.", point);
+  }
+  async function copierTableau(tableau, point) {
+    const lignes = [...tableau.rows].map((rangee) => [...rangee.cells].map((c) => c.textContent.replaceAll(/\s+/g, " ").trim()).join("\t"));
+    try {
+      await navigator.clipboard.writeText(lignes.join("\n"));
+      prevenir("Tableau copié.", point);
+    } catch {
+      prevenir(`Le navigateur n'a pas copié : sélectionnez le tableau, puis ${TOUCHE}C.`, point);
+    }
+  }
+  /** « Afficher le passage » : le découvrir s'il est caché, et montrer sa note. */
+  function afficherPassage(rang) {
+    const la = gestes.trouver(unites, PASSAGES[rang].extrait);
+    if (mode === "ecrire") return montrerEndroit(la);
+    for (const trou of trous()) if (gestes.memeEndroit(trou.endroit, la.endroit) && trou.de < la.a && la.de < trou.a) vus.add(trou.cle);
+    montre = rang;
+    if (!panneaux.passages) ouvrirPanneau("passages");
+    montrerLecture();
+    dire(`${PASSAGES[rang].terme ?? PASSAGES[rang].extrait} : ${PASSAGES[rang].note}`);
+  }
+
+  centre.addEventListener("contextmenu", (evenement) => {
+    if (auNavigateur(evenement)) return;
+    evenement.preventDefault();
+    if (mode === "ecrire") menuEnEcriture(evenement);
+    else menuEnLecture(evenement);
+  });
+  passages.addEventListener("contextmenu", (evenement) => {
+    const carte = evenement.target.closest("[data-note]");
+    if (!carte || auNavigateur(evenement)) return;
+    evenement.preventDefault();
+    const rang = Number(carte.dataset.note);
+    const main = document.activeElement;
+    const perdu = !gestes.trouver(unites, PASSAGES[rang].extrait);
+    ouvrirMenu(menuPassage({ terme: Boolean(PASSAGES[rang].terme), perdu }), "Passage", aLEndroit(evenement, carte), () => main?.focus({ preventScroll: true }), { rang });
+  });
 
   // --- Le départ -------------------------------------------------------------
 

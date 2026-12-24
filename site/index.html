@@ -150,6 +150,9 @@
         <h2 id="methode-titre">La méthode des&nbsp;J, date par date</h2>
         <p>On revoit un cours à intervalles de plus en plus longs&nbsp;: le jour même (J0), puis 1, 3, 7, 14 et 30&nbsp;jours après la révision précédente. kyfRev tient ce calendrier pour vous.</p>
         <p>Il compte à partir du jour où vous avez vraiment révisé. Si vous manquez un jour, la suite se décale et rien ne recommence.</p>
+        <p>Si votre examen est plus loin, la fiche terminée revient une dernière fois la veille.</p>
+        <!-- À retirer quand la version publiée le fait. -->
+        <p class="bientot">La révision de la veille arrive dans la prochaine version.</p>
         <form class="reglages avec-js" data-methode-reglages>
           <label class="champ">Jour du cours<input type="date" name="debut" required></label>
           <div class="champ">
@@ -159,7 +162,7 @@
         </form>
       </div>
       <div class="planning avec-js">
-        <ol class="echeances" data-echeances aria-label="Les six étapes et leurs dates"></ol>
+        <ol class="echeances" data-echeances aria-label="Les étapes et leurs dates"></ol>
         <p class="planning-note" data-methode-note role="status"></p>
         <button class="lien" type="button" data-geste="a-l-heure" hidden>Remettre toutes les révisions à l'heure</button>
       </div>
@@ -186,7 +189,7 @@
         <img src="images/ecrire-clair-1600.webp" srcset="images/ecrire-clair-800.webp 800w, images/ecrire-clair-1600.webp 1600w" sizes="(min-width: 80rem) 76rem, 92vw" width="1600" height="1000" loading="lazy" decoding="async" alt="Une fiche en écriture : le ruban au-dessus d'une page avec des titres, du gras, une liste et un tableau">
         <figcaption>«&nbsp;Écrire&nbsp;», dans l'application.</figcaption>
       </figure>
-      <p class="mention"><span class="avec-js">Ici, rien n'est enregistré&nbsp;: votre texte disparaît quand vous quittez la page. </span>Dans l'application, le ruban a plus de boutons&nbsp;: images, liens, formules, diagrammes, blocs de code, mise en page A4 ou A5. L'enregistrement est automatique et les versions précédentes sont gardées.</p>
+      <p class="mention"><span class="avec-js">Le ruban et le clic droit sont ceux de l'application. Ce qui est grisé marche dans l'application, pas sur cette page. Ici, rien n'est enregistré&nbsp;: votre texte disparaît quand vous quittez la page. </span>Dans l'application, l'enregistrement est automatique et les versions précédentes sont gardées.</p>
     </section>
 
     <section class="cadre partie vues" id="application" aria-labelledby="vues-titre">
@@ -211,7 +214,7 @@
     <section class="cadre partie aussi" aria-labelledby="aussi-titre">
       <h2 id="aussi-titre">Et pour le reste de l'année</h2>
       <dl>
-        <div><dt>Préparer un examen</dt><dd>Donnez sa date&nbsp;: les révisions du dossier sont ramenées à la veille au plus tard. Le bouton s'appelle «&nbsp;Resserrer…&nbsp;».</dd></div>
+        <div><dt>Préparer un examen</dt><dd>Donnez sa date&nbsp;: les révisions du dossier sont ramenées à la veille au plus tard. Le bouton s'appelle «&nbsp;Resserrer…&nbsp;». Les fiches terminées reviennent la veille.</dd></div>
         <div><dt>Revenir après une absence</dt><dd>Le retard se répartit sur les jours suivants, sans dépasser le nombre par jour que vous donnez. Le bouton s'appelle «&nbsp;Étaler…&nbsp;».</dd></div>
         <div><dt>Échanger</dt><dd>Partagez une fiche en PDF, en page web ou en Markdown. Importez un dossier de notes, d'Obsidian par exemple. Exportez vers Anki ou vers un agenda.</dd></div>
         <div><dt>Ajouter des extensions</dt><dd>Quiz, chronologie, vocabulaire et bilan de vos fiches, ou <a href="https://github.com/KyllianFF/kyfRev/blob/main/docs/extensions/guide.md">la vôtre</a>.</dd></div>

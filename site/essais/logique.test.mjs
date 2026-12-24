@@ -2,7 +2,7 @@
 // ForgottenReviewTests). À lancer par : node --test site/essais/
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { court, etapes, iso, jourDe, jourDeSemaine, lireIso, long, ouvrir, valider } from "../scripts/logique/calendrier.js";
+import { court, dater, direRepli, etapes, iso, jourDe, jourDeSemaine, lireIso, long, ouvrir, semaines, valider } from "../scripts/logique/calendrier.js";
 import { ecrit, indice, lettresMontrees } from "../scripts/logique/indice.js";
 import { ecrire, lire, trous } from "../scripts/logique/markdown.js";
 import { comparer, phrase, phraseLue } from "../scripts/logique/reponse.js";
@@ -40,6 +40,39 @@ test("une étape ne tombe pas après la veille d'un examen à venir", () => {
   assert.deepEqual(liste.map((e) => e.apresExamen), [false, false, false, false, false, true]);
   assert.deepEqual(liste.map((e) => e.ramenee), [false, false, false, false, true, false]);
   assert.deepEqual(dates(etapes(J, { examen: J - 3 })), dates(etapes(J)));
+});
+
+test("la fiche terminée revient la veille de l'examen, si ce jour suit J30", () => {
+  const veille = (options) => etapes(J, options).slice(6).map((e) => [e.libelle, e.jour - J, e.apresExamen]);
+  assert.deepEqual(veille({ examen: J + 100 }), [["Veille", 99, false]]);
+  assert.deepEqual(veille({ examen: J + 57 }), [["Veille", 56, false]]);
+  assert.deepEqual(veille({ examen: J + 56 }), []);
+  assert.deepEqual(veille({ examen: J + 20 }), []);
+  assert.deepEqual(veille({}), []);
+  assert.deepEqual(veille({ examen: J + 60, retards: [0, 0, 0, 0, 0, 3] }), [["Veille", 59, false]]);
+  assert.deepEqual(veille({ examen: J + 60, retards: [0, 0, 0, 0, 0, 4] }), []);
+  assert.deepEqual(veille({ examen: J + 60, retards: [0, 0, 0, 0, 0, 9] }), []);
+});
+
+test("les semaines sans rien se replient dès deux, et le disent", () => {
+  const vues = (jours) => semaines(J, Math.max(...jours.map((j) => J + j)), jours.map((j) => J + j)).map((s) => s.semaines ?? iso(s.lundi));
+  assert.deepEqual(vues([0, 1]), ["2026-12-21"]);
+  assert.deepEqual(vues([0, 14]), ["2026-12-21", "2026-12-28", "2027-01-04"]);
+  assert.deepEqual(vues([0, 21]), ["2026-12-21", 2, "2027-01-11"]);
+  for (const ecart of [20, 150, 485, 1826]) {
+    const liste = etapes(J, { examen: J + ecart }).map((e) => e.jour - J);
+    assert.ok(vues([...liste, ecart]).length <= 11, String(ecart));
+  }
+  const repli = (de, a) => direRepli({ de: jourDe(...de), a: jourDe(...a), semaines: 11 }, 2027);
+  assert.equal(repli([2027, 3, 1], [2027, 5, 16]), "11 semaines sans révision, de mars à mai");
+  assert.equal(repli([2027, 4, 5], [2027, 4, 25]), "11 semaines sans révision, en avril");
+  assert.equal(repli([2028, 8, 7], [2028, 10, 22]), "11 semaines sans révision, d'août à octobre 2028");
+  assert.equal(repli([2027, 10, 4], [2028, 1, 2]), "11 semaines sans révision, d'octobre 2027 à janvier 2028");
+});
+
+test("l'année s'écrit quand ce n'est pas celle en cours", () => {
+  assert.equal(dater(long, J, 2026), "jeudi 24 décembre");
+  assert.equal(dater(court, J + 30, 2026), "sam. 23 janv. 2027");
 });
 
 test("valider avance, oublier recule d'un cran, jamais sous J1", () => {

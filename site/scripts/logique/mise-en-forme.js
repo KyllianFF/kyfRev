@@ -182,6 +182,32 @@ export function ecrireCasse(doc, casse) {
   return { ...doc, unites: apres };
 }
 
+const FORMES = ["couleur", "taille", "gras", "italique", "souligne", "barre", "exposant", "indice", "code"];
+/** « Effacer la mise en forme » : les mots restent, leurs marques s'en vont ; un lien, lui, demeure. */
+export const nettoyer = (marques) => Object.fromEntries(Object.entries(marques).filter(([cle]) => !FORMES.includes(cle)));
+export const effacerForme = (doc) => surEtendues(doc, (morceaux) => morceaux.map(nettoyer));
+
+/** Le lien sous le curseur, ou sous toute la sélection : { endroit, de, a, lien }. */
+export function lienIci({ unites, sel }) {
+  if (!memeEndroit(sel.de, sel.a)) return null;
+  const liens = [];
+  let o = 0;
+  for (const { lien, texte } of contenu(unites, sel.de)) {
+    const dernier = liens.at(-1);
+    if (lien && dernier?.lien === lien && dernier.a === o) dernier.a += texte.length;
+    else if (lien) liens.push({ endroit: sel.de, de: o, a: o + texte.length, lien });
+    o += texte.length;
+  }
+  return liens.find(({ de, a }) => de <= sel.de.o && sel.a.o <= a) ?? null;
+}
+export function retirerLien(doc) {
+  const la = lienIci(doc);
+  if (!la) return doc;
+  const { endroit, de, a } = la;
+  const { unites } = marquer({ ...doc, sel: { de: { ...endroit, o: de }, a: { ...endroit, o: a } } }, "lien", null);
+  return { ...doc, unites };
+}
+
 // --- Les paragraphes ---------------------------------------------------------
 
 function surUnites(doc, changer) {
@@ -345,12 +371,24 @@ export function regleDeSaisie(doc) {
   return lister(sans, "puces");
 }
 
+const nettoyerTexte = (texte) => texte.replaceAll(/\r\n?/g, "\n").replaceAll(/\p{Cc}/gu, (c) => (c === "\n" || c === "\t" ? c : ""));
+
+/** « Coller sans mise en forme » : le texte à la lettre, sans rien y lire ; chaque ligne fait un paragraphe. */
+export function collerBrut(doc, texte) {
+  const { u, l } = doc.sel.de;
+  const net = nettoyerTexte(texte);
+  if (doc.unites[u].genre === "brut") return ecrireTexte(doc, net, {});
+  const lignes = net.split("\n").filter((ligne) => ligne.trim());
+  if (l !== undefined) return ecrireTexte(doc, lignes.join(" "), {});
+  return lignes.reduce((la, ligne, i) => ecrireTexte(i === 0 ? la : couper(la), ligne, {}), effacer(doc));
+}
+
 /** Un texte collé est lu comme du Markdown, comme dans kyfRev : ses mots gardent leur mise en forme. */
 export function coller(doc, texte) {
   const la = effacer(doc);
   const { u, l, o } = la.sel.de;
   const unite = la.unites[u];
-  const net = texte.replaceAll(/\r\n?/g, "\n").replaceAll(/\p{Cc}/gu, (c) => (c === "\n" || c === "\t" ? c : ""));
+  const net = nettoyerTexte(texte);
   const collees = lire(net);
   if (l !== undefined || unite.genre === "brut" || collees.length === 0) return ecrireTexte(la, l === undefined ? net : net.trim().replaceAll(/\s+/g, " "));
   const morceaux = contenu(la.unites, la.sel.de);
@@ -411,6 +449,12 @@ export function changerTableau(doc, geste) {
   }
   if (geste === "ligne-moins" && t.lignes.length > 1) return aller({ lignes: oter(t.lignes, l) }, Math.min(l, t.lignes.length - 2), k);
   if (geste === "colonne-moins" && t.colonnes.length > 1) return aller({ colonnes: oter(t.colonnes, k), lignes: t.lignes.map((ligne) => oter(ligne, k)) }, l, Math.min(k, t.colonnes.length - 2));
+  return retirerBloc(doc);
+}
+
+/** Retire un bloc entier, celui du curseur. */
+export function retirerBloc(doc) {
+  const { u } = doc.sel.de;
   const reste = remplacer(doc.unites, u);
   if (reste[u]?.morceaux) return { unites: reste, sel: curseur({ u, o: 0 }) };
   return { unites: remplacer(doc.unites, u, neuf()), sel: curseur({ u, o: 0 }) };
