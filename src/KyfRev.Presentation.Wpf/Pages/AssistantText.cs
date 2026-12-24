@@ -386,6 +386,18 @@ public static class AssistantText
     /// <summary>Écarte toutes les cartes.</summary>
     public const string RefuseAll = "Tout refuser";
 
+    /// <summary>Le lien au pied du volet : signaler ce que l'assistant a écrit (règle 11.16 du Microsoft Store).</summary>
+    public const string Report = "Signaler";
+
+    /// <summary>Le nom du lien, pour le lecteur d'écran.</summary>
+    public const string ReportName = "Signaler un contenu écrit par l'assistant";
+
+    /// <summary>Ce que fait le lien, et ce qu'il n'envoie pas.</summary>
+    public const string ReportHelp = "Signaler un contenu écrit par l'assistant. Ouvre le formulaire d'anomalie dans votre navigateur ; rien de votre fiche n'est joint.";
+
+    /// <summary>Le formulaire d'anomalie, la même adresse pour tous : ni la fiche, ni la proposition, ni le poste n'y sont.</summary>
+    public const string ReportAddress = "https://github.com/KyllianFF/kyfRev/issues/new?template=1-anomalie.yml&title=Assistant%20%3A%20";
+
     /// <summary>Accepte une reformulation.</summary>
     public const string Accept = "Accepter";
 

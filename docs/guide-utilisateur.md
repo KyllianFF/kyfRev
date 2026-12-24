@@ -873,4 +873,7 @@ annotations, des réglages) restent à comparer dans l'Explorateur.
 Le journal `kyfRev.log` garde la trace des derniers démarrages : dans `%LOCALAPPDATA%\kyfRev\v1` pour une version installée, à côté
 de `kyfRev.exe` pour la version portable. Il ne contient pas le texte de vos fiches.
 
+**Un contenu écrit par l'assistant** : « Signaler », au pied de son volet (une icône en haut du volet dans une fenêtre
+étroite), ouvre le formulaire d'anomalie dans votre navigateur. Rien de votre fiche n'y est joint ; la page est publique.
+
 L'outil `kyfrev-coffre verifier <dossier>`, livré avec l'application, analyse un coffre sans rien y écrire.

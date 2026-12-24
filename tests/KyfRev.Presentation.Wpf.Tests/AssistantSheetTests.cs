@@ -76,6 +76,7 @@ public sealed class AssistantSheetTests
                     Applied.Add((groups, folder));
                     return Task.FromResult(ApplyError);
                 }),
+                OpenAddress = Addresses.Add,
             };
             SplitSource = split;
             Model = new AssistantSheetViewModel(Machine, Engine, target, settings);
@@ -92,6 +93,8 @@ public sealed class AssistantSheetTests
         public List<(IReadOnlyList<SheetSplitGroup> Groups, string? Folder)> Applied { get; } = [];
 
         public string? ApplyError { get; set; }
+
+        public List<string> Addresses { get; } = [];
 
         public string? Text { get; set; } = Sheet;
 
@@ -713,6 +716,87 @@ public sealed class AssistantSheetTests
         Assert.IsTrue(model.IsConfirming);
         Assert.AreEqual((true, "2 noms"), (model.ConfirmHasFolders, model.ConfirmFolders));
         StringAssert.Contains(model.ConfirmExact, "- Network/6 - Dépannage", StringComparison.Ordinal);
+    }
+
+    /// <summary>L'adresse écrite en toutes lettres : rien de la fiche, de la réponse ni du poste ne doit pouvoir s'y glisser.</summary>
+    internal const string ReportAddress = "https://github.com/KyllianFF/kyfRev/issues/new?template=1-anomalie.yml&title=Assistant%20%3A%20";
+
+    [TestMethod]
+    public void What_the_assistant_wrote_can_be_reported_wherever_the_pane_shows_it()
+    {
+        using var scene = new Scene(split: Source);
+        var model = scene.Model;
+        var told = new List<string?>();
+        model.PropertyChanged += (_, e) => told.Add(e.PropertyName);
+        (bool Foot, bool Icon) Shown() => (model.HasFoot, model.HasReportIcon);
+        void ShowsIt(string where)
+        {
+            Assert.AreEqual((true, false), Shown(), where + " : le pied, en volet");
+            told.Clear();
+            model.IsNarrow = true;
+            Assert.AreEqual((false, true), Shown(), where + " : l'icône de l'en-tête, en tiroir");
+            CollectionAssert.IsSubsetOf(new[] { nameof(model.HasFoot), nameof(model.HasReportIcon) }, told);
+            model.IsNarrow = false;
+        }
+
+        model.IsOpen = true;
+        Assert.AreEqual((false, false), Shown(), "les choix ne sont pas de l'assistant");
+        model.ProposeCommand.Execute(null);
+        Assert.AreEqual((false, false), Shown(), "rien n'est encore écrit");
+        told.Clear();
+        scene.Engine.Answers(AssistantAnswer.Of(Answer));
+        CollectionAssert.IsSubsetOf(new[] { nameof(model.HasFoot), nameof(model.HasReportIcon) }, told);
+        ShowsIt("propositions");
+
+        model.ChooseAgainCommand.Execute(null);
+        model.SplitCommand.Execute(null);
+        scene.Engine.Answers(AssistantAnswer.Of(SplitAnswer));
+        Assert.IsTrue(model.IsSplitting && !model.IsProposing);
+        ShowsIt("découper et ranger");
+
+        model.CancelSplitCommand.Execute(null);
+        model.RewriteCommand.Execute(null);
+        scene.Engine.Answers(AssistantAnswer.Of(RewriteAnswer));
+        Assert.AreEqual((true, false, false), (model.IsComparing, model.HasFoot, model.HasReportIcon), "la comparaison a sa propre vue");
+        model.ValidateRewriteCommand.Execute(null);
+        Assert.IsTrue(model.IsRewritten && !model.IsProposing);
+        ShowsIt("fiche récrite");
+
+        Assert.IsEmpty(scene.Addresses, "rien ne s'ouvre sans un clic");
+        var text = scene.Text;
+        model.ReportCommand.Execute(null);
+        Assert.AreEqual(ReportAddress, scene.Addresses.Single());
+        Assert.AreEqual((text, true), (scene.Text, model.IsRewritten), "signaler ne change ni la fiche ni le volet");
+
+        model.ChooseAgainCommand.Execute(null);
+        model.ProposeCommand.Execute(null);
+        scene.Engine.Answers(AssistantAnswer.Failed(AssistantFailure.Offline));
+        Assert.AreEqual((true, false, false), (model.IsFailed, model.HasFoot, model.HasReportIcon), "une panne n'est pas un texte de l'assistant");
+    }
+
+    [STATestMethod]
+    public void Reporting_goes_through_the_links_of_the_sheet_and_a_refusal_is_said_like_theirs()
+    {
+        using var ui = new UiThread();
+        using var vault = new ReadingVault(Sheet, passage: false);
+        var test = new TestShell();
+        var machine = new MachineSettings(new MemoryMachinePreferences { Stored = new MachinePreferences { AssistantEnabled = true, AssistantVaults = NamedValues.None.With(vault.Root, AssistantAccess.Silent) } });
+        var navigation = new ReviewNavigation(vault.App.Sheets, vault.App.Annotations, vault.App.Reviews, vault.App.Reminders, vault.App.Vaults, new MemorySessions(), TimeProvider.System, vault.Links, vault.App.Editing, FakeEnvironment.Markdown(), machine: machine, assistant: new FakeAssistantEngine());
+        navigation.Attach(test.Shell);
+        test.Shell.ShowWorkspace();
+        navigation.OpenSheet(vault.SheetId);
+        var page = (SheetPageViewModel)test.Shell.Current.Page;
+        UiThread.Until(() => !page.IsLoading);
+        using var assistant = page.Assistant!;
+
+        assistant.ReportCommand.Execute(null);
+
+        Assert.AreEqual(ReportAddress, vault.Links.Opened.Single());
+        Assert.IsFalse(page.HasProblem);
+
+        vault.Links.Works = false;
+        assistant.ReportCommand.Execute(null);
+        Assert.AreEqual(ReadingText.CannotOpenAddress, page.Problem);
     }
 
     [TestMethod]

@@ -54,6 +54,9 @@ public sealed record AssistantSheetTarget(Func<string?> Root, Func<string> Title
 
     /// <summary>Découper et ranger la fiche par le coffre ; rien : le choix n'est pas offert.</summary>
     public AssistantSplitTarget? Split { get; init; }
+
+    /// <summary>Ouvre une adresse dans le navigateur, comme un lien de la fiche : un refus se dit au même endroit.</summary>
+    public Action<string> OpenAddress { get; init; } = _ => { };
 }
 
 /// <summary>Un filtre du volet : toutes les cartes, ou une famille.</summary>
@@ -202,6 +205,7 @@ public sealed partial class AssistantSheetViewModel : ObservableObject, IDisposa
     [NotifyPropertyChangedFor(nameof(IsAsking))]
     [NotifyPropertyChangedFor(nameof(IsProposing))]
     [NotifyPropertyChangedFor(nameof(HasFoot))]
+    [NotifyPropertyChangedFor(nameof(HasReportIcon))]
     [NotifyPropertyChangedFor(nameof(CanAskAgain))]
     [NotifyPropertyChangedFor(nameof(IsChoosing))]
     [NotifyPropertyChangedFor(nameof(IsComparing))]
@@ -521,6 +525,10 @@ public sealed partial class AssistantSheetViewModel : ObservableObject, IDisposa
         Show();
     }
 
+    /// <summary>Ouvre le formulaire d'anomalie dans le navigateur ; rien de la fiche ni de la réponse ne part avec lui.</summary>
+    [RelayCommand]
+    private void Report() => _sheet.OpenAddress(AssistantText.ReportAddress);
+
     /// <summary>Ouvre ou referme le texte proposé d'une carte.</summary>
     [RelayCommand]
     private static void Edit(AssistantCard? card)
@@ -564,12 +572,19 @@ public sealed partial class AssistantSheetViewModel : ObservableObject, IDisposa
         }
     }
 
-    /// <summary>Le pied du volet (le moteur, « Tout refuser ») ; en tiroir, la place va à la carte.</summary>
-    public bool HasFoot => IsProposing && !IsNarrow;
+    /// <summary>Le pied du volet (le moteur, « Signaler », « Tout refuser » pour les propositions) ; en tiroir, la place va à la carte.</summary>
+    public bool HasFoot => ShowsWriting && !IsNarrow;
+
+    /// <summary>En tiroir, « Signaler » est une icône de l'en-tête : il ne prend pas de hauteur à la carte.</summary>
+    public bool HasReportIcon => ShowsWriting && IsNarrow;
+
+    /// <summary>Le volet montre ce que l'assistant a écrit, ou vient de l'écrire dans la fiche.</summary>
+    private bool ShowsWriting => IsProposing || IsSplitting || IsRewritten;
 
     partial void OnIsNarrowChanged(bool value)
     {
         OnPropertyChanged(nameof(HasFoot));
+        OnPropertyChanged(nameof(HasReportIcon));
         OnPropertyChanged(nameof(CanInsertBelow));
         Show();
     }

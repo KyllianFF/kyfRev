@@ -147,6 +147,9 @@ public static class Icons
     /// <summary>Boîte : une fiche archivée.</summary>
     public static string Archive { get; } = Glyph(0xE7B8);
 
+    /// <summary>Drapeau : signaler un contenu.</summary>
+    public static string Flag { get; } = Glyph(0xE7C1);
+
     /// <summary>Triangle : un avertissement.</summary>
     public static string Warning { get; } = Glyph(0xE7BA);
 

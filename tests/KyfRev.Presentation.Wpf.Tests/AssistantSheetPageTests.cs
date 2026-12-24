@@ -10,6 +10,7 @@ using KyfRev.DesignSystem.Tokens;
 using KyfRev.Presentation.Wpf.Editing;
 using KyfRev.Presentation.Wpf.Pages;
 using KyfRev.Presentation.Wpf.Shell;
+using KyfRev.Rendering;
 
 namespace KyfRev.Presentation.Wpf.Tests;
 
@@ -51,6 +52,7 @@ public sealed class AssistantSheetPageTests
                     () => page()?.Editor?.UndoCommand.Execute(null))
                 {
                     Split = splits ? AssistantSplitting.Target(page, Vault.App.Sheets, Vault.App.Folders) : null,
+                    OpenAddress = address => page()?.OpenLinkCommand.Execute(new ExternalLink(address)),
                 }));
             Page.LoadCommand.Execute(null);
             UiThread.Until(() => !Page.IsLoading);
@@ -384,6 +386,98 @@ public sealed class AssistantSheetPageTests
         Assert.DoesNotContain("show vlan", rest);
         CollectionAssert.Contains(scene.Vault.App.Folders.Folders().Value.ToList(), "Réseau/Dépannage", "le dossier à créer l'a été");
         scene.Capture(name + "-fait");
+    }
+
+    /// <summary>La largeur que le texte prendrait sans rien pour le serrer : au-dessous, il est coupé.</summary>
+    private static double Natural(TextBlock line, string text)
+    {
+        var alone = new TextBlock { Text = text, FontFamily = line.FontFamily, FontSize = line.FontSize, FontWeight = line.FontWeight };
+        alone.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        return alone.DesiredSize.Width;
+    }
+
+    private static double LeftOf(FrameworkElement element, UIElement pane) => element.TranslatePoint(default, pane).X;
+
+    [STATestMethod]
+    [DataRow(1280, ThemeKind.Light)]
+    [DataRow(1280, ThemeKind.Slate)]
+    [DataRow(1280, ThemeKind.HighContrast)]
+    [DataRow(470, ThemeKind.Light)]
+    [DataRow(470, ThemeKind.Slate)]
+    [DataRow(470, ThemeKind.HighContrast)]
+    public void What_the_assistant_wrote_can_be_reported_from_the_foot_or_from_the_header_of_the_drawer(int width, ThemeKind theme)
+    {
+        using var scene = new Scene(width, theme, sheet: Wide, splits: true);
+        var narrow = width < 880;
+        var pane = narrow ? scene.SheetPage.AssistantDrawer : scene.SheetPage.AssistantSide;
+        var name = "signaler-" + width + "-" + theme switch { ThemeKind.Slate => "ardoise", ThemeKind.HighContrast => "contraste", _ => "clair" };
+
+        void ShowsTheLink(bool refuses)
+        {
+            TestShell.Flush();
+            Assert.AreEqual((!narrow, narrow, refuses && !narrow), (pane.Foot.IsVisible, pane.ReportIcon.IsVisible, pane.RefuseAllButton.IsVisible));
+            if (narrow)
+            {
+                Assert.IsGreaterThanOrEqualTo(LeftOf(pane.HeaderLine, pane) + Natural(pane.HeaderLine, pane.HeaderLine.Text), LeftOf(pane.ReportIcon, pane), "l'icône ne coupe pas le titre");
+                return;
+            }
+            Assert.IsGreaterThanOrEqualTo(Natural(pane.EngineLine, AssistantText.ClaudeCode) - 0.5, pane.EngineLine.ActualWidth, "le moteur est entier");
+            Assert.IsGreaterThanOrEqualTo(Natural(pane.ReportLine, AssistantText.Report) - 0.5, pane.ReportLine.ActualWidth, "le lien est entier");
+            Assert.AreEqual(LeftOf(pane.EngineLine, pane) + pane.EngineLine.ActualWidth + 12, LeftOf(pane.ReportLine, pane), 1, "le lien suit le moteur");
+            Assert.AreEqual(LeftOf(pane.Foot, pane) + pane.Foot.ActualWidth, LeftOf(pane.ReportLine, pane) + pane.ReportLine.ActualWidth + (refuses ? pane.RefuseAllButton.ActualWidth : 0), 1, "« Tout refuser » reste à droite");
+        }
+
+        scene.Assistant.IsOpen = true;
+        TestShell.Flush();
+        Assert.IsFalse(pane.Foot.IsVisible || pane.ReportIcon.IsVisible, "les choix ne sont pas de l'assistant");
+        scene.Assistant.ProposeCommand.Execute(null);
+        UiThread.Until(() => scene.Engine.Asked.Count == 1);
+        scene.Engine.Answers(AssistantAnswer.Of("""{"propositions":[{"famille":"reformulation","extrait":"Un seul port.","propose":"Un port unique.","raison":"Plus court."},{"famille":"masquer","extrait":"Trunk absent.","propose":"**Trunk** absent.","raison":"Un terme à retrouver."}]}"""));
+        UiThread.Until(() => scene.Assistant.IsProposing);
+        ShowsTheLink(refuses: true);
+        scene.Capture(name + "-propositions");
+
+        Assert.AreEqual((AssistantText.ReportName, AssistantText.ReportHelp, true), (System.Windows.Automation.AutomationProperties.GetName(pane.ReportLink), pane.ReportLink.ToolTip, pane.ReportLink.Focusable));
+        Assert.AreEqual((AssistantText.ReportName, AssistantText.ReportHelp, true), (System.Windows.Automation.AutomationProperties.GetName(pane.ReportIcon), pane.ReportIcon.ToolTip, pane.ReportIcon.Focusable));
+        Assert.AreEqual(((SolidColorBrush)pane.FindResource("Kyf.Brush.Link")).Color, ((SolidColorBrush)pane.ReportLink.Foreground).Color, "le lien a la couleur des liens");
+        void Report()
+        {
+            if (narrow)
+            {
+                pane.ReportIcon.Command.Execute(null);
+            }
+            else
+            {
+                pane.ReportLink.DoClick();
+            }
+            TestShell.Flush();
+        }
+        Report();
+        Assert.AreEqual(AssistantSheetTests.ReportAddress, scene.Vault.Links.Opened.Single());
+        Assert.IsFalse(scene.Page.HasProblem);
+
+        scene.Assistant.ChooseAgainCommand.Execute(null);
+        scene.Assistant.SplitCommand.Execute(null);
+        UiThread.Until(() => scene.Engine.Asked.Count == 2);
+        scene.Engine.Answers(AssistantAnswer.Of("""{"fiches":[{"titre":"Dépanner le routage","parties":[2,3],"dossier":"Réseau/Dépannage"}],"dossier":"Réseau"}"""));
+        UiThread.Until(() => scene.Assistant.IsSplitting);
+        ShowsTheLink(refuses: false);
+        scene.Capture(name + "-decouper");
+
+        scene.Assistant.CancelSplitCommand.Execute(null);
+        scene.Assistant.RewriteCommand.Execute(null);
+        UiThread.Until(() => scene.Engine.Asked.Count == 3);
+        scene.Engine.Answers(AssistantAnswer.Of(JsonSerializer.Serialize(new { fiche = Wide.Replace("Un seul port.", "Un port unique du routeur.", StringComparison.Ordinal) })));
+        UiThread.Until(() => scene.Assistant.IsComparing);
+        scene.Assistant.ValidateRewriteCommand.Execute(null);
+        UiThread.Until(() => scene.Assistant.IsRewritten);
+        ShowsTheLink(refuses: false);
+        scene.Capture(name + "-recrite");
+
+        scene.Vault.Links.Works = false;
+        Report();
+        Assert.AreEqual(ReadingText.CannotOpenAddress, scene.Page.Problem, "un refus se dit comme pour un lien de la fiche");
+        scene.Capture(name + "-refus");
     }
 
     [STATestMethod]
