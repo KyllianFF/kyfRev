@@ -8,14 +8,15 @@ Tout se passe sur votre ordinateur. kyfRev ne se connecte que si vous le lui dem
 
 ## Installer
 
-Deux possibilités, sans droits administrateur :
+Trois possibilités, sans droits administrateur :
 
+- **Le [Microsoft Store](https://apps.microsoft.com/detail/9P73XBQM8N6J)**. Microsoft y signe kyfRev, et le Store le met à jour.
 - **L'installateur**, `kyfRev-<version>-installation.exe`. Installez pour vous seul : c'est le choix proposé. Vos fiches vont
   dans `Documents\kyfRev`, ou dans vos données d'application si vous préférez.
 - **La version portable**, `kyfRev-<version>-portable.zip`. Décompressez le dossier `MesRévisions` où vous voulez, clé USB
   comprise, et ouvrez `Application\kyfRev.exe`. Vos fiches sont dans `MesRévisions\Coffre`. kyfRev n'écrit rien dans votre profil.
 
-Ces fichiers ne sont pas signés : Windows peut afficher un avertissement SmartScreen. Choisissez alors « Informations
+Ces deux fichiers ne sont pas signés : Windows peut afficher un avertissement SmartScreen. Choisissez alors « Informations
 complémentaires », puis « Exécuter quand même ».
 
 WebView2, le moteur du texte mis en forme, est déjà présent sur Windows 11. S'il manque, l'installateur l'ajoute ; sans lui,
