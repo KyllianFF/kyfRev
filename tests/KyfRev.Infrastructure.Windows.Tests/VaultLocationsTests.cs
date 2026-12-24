@@ -238,11 +238,11 @@ public sealed class VaultLocationsTests
         File.WriteAllText(Path.Combine(program, "portable.json"), """{"coffre":"../Coffre"}""");
         File.WriteAllText(Path.Combine(program, "installation.json"), """{"coffre":"donnees"}""");
 
-        var locations = VaultLocations.From(program, test.Profile, "Essai.kyfRev_abcdefghjkmnp");
+        var locations = VaultLocations.From(program, test.Profile, "KyllianFF.kyfRev_abcdefghjkmnp");
 
         Assert.AreEqual(AppMode.Installed, locations.Mode);
-        Assert.AreEqual("Essai.kyfRev_abcdefghjkmnp", locations.PackageFamily);
-        var own = test.PathOf("Local", "Packages", "Essai.kyfRev_abcdefghjkmnp", "LocalState", "v1");
+        Assert.AreEqual("KyllianFF.kyfRev_abcdefghjkmnp", locations.PackageFamily);
+        var own = test.PathOf("Local", "Packages", "KyllianFF.kyfRev_abcdefghjkmnp", "LocalState", "v1");
         Assert.AreEqual(own, locations.LocalData);
         Assert.AreEqual(test.PathOf("Local", "kyfRev", "v1"), locations.LegacyLocalData);
         Assert.AreEqual(test.PathOf("Documents", "kyfRev", "Coffre"), locations.VaultToCreate());
@@ -261,7 +261,7 @@ public sealed class VaultLocationsTests
         Assert.IsTrue(installed.Remember(@"D:\Cours\Coffre"));
         var before = File.ReadAllBytes(Path.Combine(installed.LocalData, "config-locale.json"));
 
-        var store = VaultLocations.From(test.Folder("WindowsApps", "kyfRev"), test.Profile, "Essai.kyfRev_abcdefghjkmnp");
+        var store = VaultLocations.From(test.Folder("WindowsApps", "kyfRev"), test.Profile, "KyllianFF.kyfRev_abcdefghjkmnp");
         Assert.AreEqual(@"D:\Cours\Coffre", store.VaultToOpen(), "les mêmes fiches, sans rien demander");
 
         Assert.IsTrue(store.Remember(@"E:\Autre coffre"));
@@ -284,7 +284,7 @@ public sealed class VaultLocationsTests
         var vault = test.PathOf(data, "kyfRev", "Coffre");
         Assert.IsTrue(installed.Remember(vault.ToUpperInvariant()));
 
-        var store = VaultLocations.From(program, test.Profile, "Essai.kyfRev_abcdefghjkmnp");
+        var store = VaultLocations.From(program, test.Profile, "KyllianFF.kyfRev_abcdefghjkmnp");
 
         Assert.AreEqual(test.PathOf("Documents", "kyfRev", "Coffre"), store.VaultToOpen());
         Assert.AreEqual(vault.ToUpperInvariant(), installed.VaultToOpen(), "la version installée, elle, y écrit pour de bon");

@@ -58,7 +58,8 @@ public sealed class VaultLocations : IVaultLocations
 
     /// <summary>
     /// Les dossiers où Windows détourne ce qu'un paquet crée, vers un dossier à lui, retiré avec lui : un coffre y serait coupé
-    /// en deux, ses nouvelles fiches invisibles de la version installée puis perdues à la désinstallation. Rien hors d'un paquet.
+    /// en deux, ses nouvelles fiches invisibles de la version installée puis perdues à la désinstallation. Le dossier du paquet
+    /// lui-même (<c>LocalState</c>), effacé de même, est dedans. Rien hors d'un paquet.
     /// </summary>
     private string[] Diverted { get; init; } = [];
 
@@ -116,7 +117,7 @@ public sealed class VaultLocations : IVaultLocations
                 PlannedIn(profile.Documents),
                 packageFamily)
             {
-                Diverted = [profile.LocalData, profile.RoamingData],
+                Diverted = DivertedOf(profile),
             };
         }
         var folder = Path.TrimEndingDirectorySeparator(applicationFolder);
@@ -182,6 +183,29 @@ public sealed class VaultLocations : IVaultLocations
     }
 
     /// <summary>
+    /// Vrai pour un dossier des données d'application, depuis le Microsoft Store seulement ; tel qu'il est écrit, ou là où il
+    /// mène (jonction, lien, nom court) : l'un ou l'autre suffit.
+    /// </summary>
+    public bool IsDiverted(string folder)
+    {
+        ArgumentNullException.ThrowIfNull(folder);
+        if (Diverted.Length == 0)
+        {
+            return false;
+        }
+        try
+        {
+            string[] paths = [RealFolder.Written(folder), RealFolder.Of(folder)];
+            return Diverted.Any(diverted => paths.Any(path => IsWithin(path, diverted)));
+        }
+        catch (Exception exception) when (exception is ArgumentException or NotSupportedException or IOException)
+        {
+            // Ce n'est pas un chemin : aucun coffre ne s'y ouvre, et l'ouverture dira pourquoi.
+            return false;
+        }
+    }
+
+    /// <summary>
     /// <paramref name="relative"/> résolu depuis <paramref name="folder"/>, à condition d'être
     /// réellement relatif (« ../Coffre ») : un chemin absolu casserait la portabilité.
     /// </summary>
@@ -211,10 +235,23 @@ public sealed class VaultLocations : IVaultLocations
 
     /// <summary>Le dernier coffre du kyfRev d'avant, sauf s'il est là où un paquet ne peut pas écrire pour de bon.</summary>
     private string? LegacyVault() =>
-        _legacyLocalData is { } legacy && ReadLastVault(legacy) is { } vault && !Diverted.Any(folder => IsWithin(vault, folder)) ? vault : null;
+        _legacyLocalData is { } legacy && ReadLastVault(legacy) is { } vault && !IsDiverted(vault) ? vault : null;
 
+    /// <summary>
+    /// Les données d'application de <paramref name="profile"/>, telles qu'elles sont écrites et là où elles mènent ; tout le
+    /// dossier <c>AppData</c> quand elles sont à leur place habituelle (il contient aussi <c>LocalLow</c>).
+    /// </summary>
+    private static string[] DivertedOf(ProfileFolders profile)
+    {
+        var parent = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(profile.LocalData));
+        var folders = new[] { profile.LocalData, profile.RoamingData, string.Equals(Path.GetFileName(parent), "AppData", StringComparison.OrdinalIgnoreCase) ? parent! : string.Empty };
+        return [.. folders.Where(folder => folder.Length > 0).SelectMany(folder => new[] { RealFolder.Written(folder), RealFolder.Of(folder) }).Distinct(StringComparer.OrdinalIgnoreCase)];
+    }
+
+    /// <summary>Vrai si <paramref name="path"/> est <paramref name="folder"/>, ou dedans.</summary>
     private static bool IsWithin(string path, string folder) =>
-        folder.Length > 0 && path.StartsWith(Path.TrimEndingDirectorySeparator(folder) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        string.Equals(path, folder, StringComparison.OrdinalIgnoreCase)
+        || path.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
 
     private static string? ReadLastVault(string folder) => ReadText(Path.Combine(folder, LocalConfig), LastVault);
 

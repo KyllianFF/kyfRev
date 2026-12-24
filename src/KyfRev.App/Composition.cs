@@ -872,6 +872,11 @@ internal static class Composition
             {
                 if (SampleVault.CanCreateIn(root))
                 {
+                    // Il s'écrit sans passer par les cas d'usage du coffre : le refus se demande avant.
+                    if (vaults.RefusalToCreate(root) is { } refusal)
+                    {
+                        return Outcome.Refused<AppState>(refusal);
+                    }
                     var created = SampleVault.Create(root, DateOnly.FromDateTime(time.GetLocalNow().DateTime));
                     if (!created.Succeeded)
                     {

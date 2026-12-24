@@ -94,6 +94,11 @@ internal sealed class VaultLocations : IVaultLocations
     /// <summary>La mémoire ne peut pas être écrite.</summary>
     public bool Unwritable { get; set; }
 
+    /// <summary>Le dossier que Windows détourne, comme pour kyfRev venu du Microsoft Store ; rien : aucun.</summary>
+    public string? Diverted { get; set; }
+
+    public bool IsDiverted(string folder) => Diverted is { } diverted && (folder + Path.DirectorySeparatorChar).StartsWith(diverted + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+
     public string? VaultToOpen() => Mode == AppMode.Portable ? Planned : Remembered.LastOrDefault() ?? Planned;
 
     public string? VaultToCreate() => PlannedExists ? null : Planned;

@@ -124,9 +124,9 @@ respecte le [versionnement sémantique](https://semver.org/lang/fr/spec/v2.0.0.h
 - Les conversions de l'outil `kyfrev-coffre` ne sont pas notées : un dossier qu'il laisse n'est pas signalé.
 - kyfRev peut être livré en paquet pour le Microsoft Store. Installé ainsi, il est mis à jour par le Store, se lance avec
   Windows si vous le voulez, et propose d'ouvrir vos fichiers .md. Il reprend le dernier coffre et les extensions d'une
-  version déjà installée. Un coffre rangé dans les données d'application n'est pas repris : Windows garderait à part les
-  fiches que le paquet y crée. L'outil `kyfrev-coffre` n'est pas dans ce paquet. Les versions installée et portable ne
-  changent pas.
+  version déjà installée. Un coffre rangé dans les données d'application n'y est ni repris, ni ouvert, ni créé, et aucune
+  sauvegarde n'y va : Windows garderait à part ce que le paquet y écrit, puis l'effacerait avec lui. L'outil
+  `kyfrev-coffre` n'est pas dans ce paquet. Les versions installée et portable ne changent pas.
 
 ### Corrigé
 - Écrire : si l'éditeur ne répond pas quand vous demandez le Markdown, ou s'il s'arrête, un message le dit, et dit si vos

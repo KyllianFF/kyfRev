@@ -38,7 +38,7 @@ public sealed class KyfRevApplication : IDisposable
         Settings = new SettingsUseCases(_host);
         Templates = new TemplateUseCases(_host);
         Maintenance = new MaintenanceUseCases(_host, backups, time);
-        Backups = new BackupUseCases(_host, backups, time);
+        Backups = new BackupUseCases(_host, backups, locations, time);
         Exports = new ExportUseCases(_host, time);
         Search = new SearchUseCases(_host);
         Confusables = new ConfusableUseCases(_host, time);

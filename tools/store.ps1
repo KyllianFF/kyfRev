@@ -45,6 +45,9 @@ $identite = Get-Content -Raw -Encoding utf8 (Join-Path $modeles 'identite.json')
 if (-not $Nom) { $Nom = $identite.nom }
 if (-not $Editeur) { $Editeur = $identite.editeur }
 if (-not $NomEditeur) { $NomEditeur = $identite.nomEditeur }
+# Sous un autre nom, kyfRev ne se saurait pas venu du Store, et écrirait à côté de son exécutable.
+$attendu = Get-Content -Raw -Encoding utf8 (Join-Path $racine 'src\KyfRev.Infrastructure.Windows\PackageIdentity.cs')
+if (-not $attendu.Contains("PackageName = `"$Nom`";")) { throw "Le nom « $Nom » n'est pas celui que kyfRev attend : changez aussi PackageIdentity.PackageName." }
 
 # Le SDK de Windows le plus récent de ce poste.
 $sdk = Get-ChildItem (Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin') -Directory -Filter '10.*' -ErrorAction SilentlyContinue |

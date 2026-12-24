@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using System.Xml.Linq;
 
 namespace KyfRev.Infrastructure.Windows.Tests;
@@ -15,19 +16,32 @@ public sealed class StorePackageTests
     [TestMethod]
     public void The_package_is_the_one_windows_names_and_nothing_outside_a_package()
     {
-        Assert.AreEqual("Essai.kyfRev_abcdefghjkmnp", PackageIdentity.Read((ref length, name) =>
+        Assert.AreEqual("KyllianFF.kyfRev_abcdefghjkmnp", Named("KyllianFF.kyfRev_abcdefghjkmnp"));
+        // Lancé par une application venue d'un autre paquet, un terminal par exemple, il peut en porter l'identité.
+        Assert.IsNull(Named("Microsoft.WindowsTerminal_8wekyb3d8bbwe"));
+        Assert.IsNull(Named("KyllianFF.kyfRevAutre_abcdefghjkmnp"));
+        Assert.IsNull(Named("KyllianFF.kyfRev"));
+        Assert.IsNull(PackageIdentity.Read((ref _, _) => 15700), "APPMODEL_ERROR_NO_PACKAGE");
+        var failure = Assert.ThrowsExactly<Win32Exception>(() => PackageIdentity.Read((ref _, _) => 122));
+        Assert.AreEqual(122, failure.NativeErrorCode, "une autre erreur ne passe pas pour « pas de paquet »");
+
+        static string? Named(string family) => PackageIdentity.Read((ref length, name) =>
         {
             // Windows compte le zéro qui finit le texte.
-            const string family = "Essai.kyfRev_abcdefghjkmnp";
             Assert.AreEqual(65u, length, "la plus longue famille, et son zéro");
             family.CopyTo(name);
             name[family.Length] = '\0';
             length = (uint)family.Length + 1;
             return 0;
-        }));
-        Assert.IsNull(PackageIdentity.Read((ref _, _) => 15700), "APPMODEL_ERROR_NO_PACKAGE");
-        var failure = Assert.ThrowsExactly<Win32Exception>(() => PackageIdentity.Read((ref _, _) => 122));
-        Assert.AreEqual(122, failure.NativeErrorCode, "une autre erreur ne passe pas pour « pas de paquet »");
+        });
+    }
+
+    [TestMethod]
+    public void The_package_is_built_with_the_name_the_code_expects()
+    {
+        // Le nom réservé dans l'Espace partenaires peut changer : les deux changent ensemble, ou kyfRev ne se sait plus du Store.
+        using var identity = JsonDocument.Parse(File.ReadAllText(Path.Combine(Repository(), "installer", "store", "identite.json")));
+        Assert.AreEqual(PackageIdentity.PackageName, identity.RootElement.GetProperty("nom").GetString());
     }
 
     [TestMethod]

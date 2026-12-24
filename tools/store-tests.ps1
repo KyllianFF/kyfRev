@@ -105,8 +105,15 @@ $signee = Join-Path $essais 'kyfRev-signe-pour-essai.msix'
 $reserve = Join-Path $env:LOCALAPPDATA 'kyfRev'
 $installe = $null
 $certificat = $null
+$journal = $null
+
+# Le journal de kyfRev, tant que le paquet est là : sa désinstallation l'efface.
+function Copy-Journal {
+    if ($journal -and (Test-Path $journal)) { Copy-Item $journal (Join-Path $essais 'kyfRev-journal.txt') -Force }
+}
 
 try {
+    if (-not $sdk) { throw 'Le SDK de Windows (signtool.exe) est introuvable.' }
     # Signé avec un certificat qui ne vit que le temps de l'essai, et approuvé sur cette machine seulement.
     Copy-Item $Paquet $signee -Force
     $certificat = New-SelfSignedCertificate -Type Custom -Subject $identite.Publisher -KeyUsage DigitalSignature `
@@ -130,22 +137,24 @@ try {
     # Lancé avec la session, réglé d'avance : la tâche du paquet doit s'allumer.
     $paquetage = Join-Path $env:LOCALAPPDATA "Packages\$famille"
     $donnees = Join-Path $paquetage 'LocalState\v1'
+    $journal = Join-Path $donnees 'kyfRev.log'
     New-Item -ItemType Directory -Force $donnees | Out-Null
     [IO.File]::WriteAllText((Join-Path $donnees 'preferences.json'), '{ "lancementSession": true, "lancementReduit": false }')
 
-    function Get-Contenu { @(Get-ChildItem -LiteralPath $dossier -Recurse -File -Force | ForEach-Object { "$($_.FullName)|$($_.Length)|$($_.LastWriteTimeUtc.Ticks)" } | Sort-Object) }
+    # PowerShell déroule ce qu'une fonction rend : @(…) autour de chaque appel, sinon un seul élément n'est plus une liste, et aucun
+    # n'est rien.
+    function Get-Contenu { Get-ChildItem -LiteralPath $dossier -Recurse -File -Force | ForEach-Object { "$($_.FullName)|$($_.Length)|$($_.LastWriteTimeUtc.Ticks)" } | Sort-Object }
     $avant = $null
-    try { $avant = Get-Contenu } catch { Write-Host "Dossier d'installation illisible : $($_.Exception.Message)" }
+    try { $avant = @(Get-Contenu) } catch { Write-Host "Dossier d'installation illisible : $($_.Exception.Message)" }
 
-    function Get-KyfRev { @(Get-Process kyfRev -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($dossier, [StringComparison]::OrdinalIgnoreCase) }) }
-    $journal = Join-Path $donnees 'kyfRev.log'
+    function Get-KyfRev { Get-Process kyfRev -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($dossier, [StringComparison]::OrdinalIgnoreCase) } }
     Start-Process "shell:AppsFolder\$famille!kyfRev"
     $demarre = Wait-Vrai { (Test-Path $journal) -and (Select-String -LiteralPath $journal -SimpleMatch 'Démarrage de kyfRev' -Quiet) }
     Test-Controle 'kyfRev démarre, et son journal est dans LocalState\v1' $demarre
     Test-Controle 'il se sait installé' ($demarre -and (Select-String -LiteralPath $journal -SimpleMatch '(installée)' -Quiet))
     Test-Controle 'sa fenêtre paraît' (Wait-Vrai { @(Get-KyfRev | Where-Object MainWindowHandle -NE 0).Count -gt 0 })
     Start-Sleep -Seconds 15
-    Test-Controle 'il tourne encore après quinze secondes' ((Get-KyfRev).Count -eq 1)
+    Test-Controle 'il tourne encore après quinze secondes' (@(Get-KyfRev).Count -eq 1)
     Test-Controle 'aucun arrêt inattendu au journal' ($demarre -and -not (Select-String -LiteralPath $journal -SimpleMatch 'Arrêt inattendu' -Quiet))
 
     # Windows range l'état des tâches de démarrage ici ; 2 : allumée.
@@ -158,7 +167,7 @@ try {
 
     if ($null -eq $avant) { Add-Controle 'rien n''est écrit dans le dossier d''installation' 'non vérifié' 'dossier illisible' }
     else {
-        $ecarts = @(Compare-Object $avant (Get-Contenu))
+        $ecarts = @(Compare-Object $avant @(Get-Contenu))
         Test-Controle 'rien n''est écrit dans le dossier d''installation' ($avant.Count -gt 0 -and $ecarts.Count -eq 0) "$($avant.Count) fichiers, $($ecarts.Count) écarts"
     }
     # Un paquet qui écrit dans AppData écrit en fait dans LocalCache : regarder seulement le vrai dossier ne dirait rien.
@@ -169,11 +178,11 @@ try {
     Add-Controle 'une notification et ses boutons' 'non vérifié' 'à regarder à l''écran'
     Add-Controle 'un fichier .md ouvert d''un double clic' 'non vérifié' 'à essayer à la main'
 
-    foreach ($processus in Get-KyfRev) {
+    foreach ($processus in @(Get-KyfRev)) {
         $null = $processus.CloseMainWindow()
         if (-not $processus.WaitForExit(20000)) { $processus.Kill(); $processus.WaitForExit() }
     }
-    if (Test-Path $journal) { Copy-Item $journal (Join-Path $essais 'kyfRev-journal.txt') }
+    Copy-Journal
 
     Remove-AppxPackage -Package $installe.PackageFullName
     $installe = $null
@@ -195,11 +204,15 @@ try {
     }
 }
 catch {
-    Add-Controle 'l''essai va jusqu''au bout' 'échoué' $_.Exception.Message
+    Add-Controle 'l''essai va jusqu''au bout' 'échoué' "$($_.Exception.Message) (ligne $($_.InvocationInfo.ScriptLineNumber))"
 }
 finally {
     # Même après un échec : la machine est rendue sans le paquet ni le certificat.
-    if ($installe) { Get-Process kyfRev -ErrorAction SilentlyContinue | Stop-Process -Force; Remove-AppxPackage -Package $installe.PackageFullName }
+    if ($installe) {
+        Get-Process kyfRev -ErrorAction SilentlyContinue | Stop-Process -Force
+        try { Copy-Journal } catch { Write-Host "Journal non gardé : $($_.Exception.Message)" }
+        Remove-AppxPackage -Package $installe.PackageFullName
+    }
     if ($certificat) {
         Remove-Item "Cert:\CurrentUser\My\$($certificat.Thumbprint)" -Force
         Remove-Item "Cert:\LocalMachine\TrustedPeople\$($certificat.Thumbprint)" -Force -ErrorAction SilentlyContinue

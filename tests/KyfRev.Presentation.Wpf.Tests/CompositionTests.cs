@@ -73,6 +73,14 @@ public sealed class CompositionTests
         var refused = offers.CreateSample(other);
         Assert.IsTrue(refused.Succeeded && refused.Value.OpenError is not null, "ce dossier ne s'ouvre pas comme un coffre, et l'état dit pourquoi");
         Assert.HasCount(1, System.IO.Directory.GetFileSystemEntries(other));
+
+        // Un dossier que Windows détourne : rien n'y est écrit, alors que le coffre d'exemple ne passe pas par les cas d'usage.
+        var diverted = System.IO.Path.Combine(test.PathOf("AppData"), "Exemple");
+        test.Locations.Diverted = test.PathOf("AppData");
+        var lost = offers.CreateSample(diverted);
+        Assert.IsFalse(lost.Succeeded);
+        StringAssert.Contains(lost.Error, "Créez votre coffre ailleurs", StringComparison.Ordinal);
+        Assert.IsFalse(System.IO.Directory.Exists(diverted));
     }
 
     [TestMethod]

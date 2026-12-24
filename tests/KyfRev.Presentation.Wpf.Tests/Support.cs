@@ -231,6 +231,11 @@ internal sealed class FakeLocations(AppMode mode, string? planned) : IVaultLocat
 
     public List<string> Remembered { get; } = [];
 
+    /// <summary>Le dossier que Windows détourne, comme pour kyfRev venu du Microsoft Store ; rien : aucun.</summary>
+    public string? Diverted { get; set; }
+
+    public bool IsDiverted(string folder) => Diverted is { } diverted && (folder + Path.DirectorySeparatorChar).StartsWith(diverted + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+
     public string? VaultToOpen() => mode == AppMode.Portable ? planned : Remembered.LastOrDefault() ?? planned;
 
     public string? VaultToCreate() =>

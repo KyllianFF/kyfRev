@@ -71,12 +71,16 @@ signe. Ne l'installez pas sur un poste pour l'essayer, le workflow est là pour 
 
 1. Une fois le nom réservé dans l'Espace partenaires, reporter dans `installer/store/identite.json` ce qu'il donne sous
    « Identité du produit » : `nom` (`KyllianFF.kyfRev` est à confirmer), `editeur` et `nomEditeur`. Une identité qui ne
-   concorde pas est refusée à l'envoi.
-2. Lancer à la main le workflow « Microsoft Store » sur le commit de la version. Il construit le paquet
+   concorde pas est refusée à l'envoi. Si `nom` change, `PackageIdentity.PackageName` change avec lui : un essai et
+   `tools/store.ps1` refusent qu'ils diffèrent.
+2. Une fois la version dans `main`, y lancer à la main le workflow « Microsoft Store » (« Run workflow », branche `main`), et
+   vérifier que l'exécution porte sur le commit de la version. Il construit le paquet
    (`tools/store.ps1`), puis l'installe, le lance et le retire sur la machine de GitHub (`tools/store-tests.ps1`). Son résumé
    dit chaque contrôle « réussi », « échoué » ou « non vérifié » : ce qui n'est pas vérifié reste à regarder.
-3. Reprendre `paquet-store` : `kyfRev-<version>-store.msix` et son empreinte SHA-256. L'envoyer dans l'Espace partenaires, qui
-   demande pourquoi le paquet veut `runFullTrust` : c'est une application de bureau.
+3. Reprendre `paquet-store` de cette exécution-là, jamais d'une exécution lancée par une demande de fusion ni d'une autre
+   branche : `kyfRev-<version>-store.msix` et son empreinte. Comparer les deux avant l'envoi :
+   `(Get-FileHash <paquet>.msix -Algorithm SHA256).Hash` doit donner ce que dit le fichier `.sha256`, à la casse près.
+4. L'envoyer dans l'Espace partenaires, qui demande pourquoi le paquet veut `runFullTrust` : c'est une application de bureau.
 
 Le Store n'accepte que des numéros à quatre parties, dont la dernière est à lui, et qui augmentent toujours
 (`tools/numero-store.ps1`) :

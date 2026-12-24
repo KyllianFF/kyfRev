@@ -36,7 +36,8 @@ Avec « Rechercher une mise à jour au démarrage », coupé au départ, kyfRev 
 elle, ne se met pas à jour seule : kyfRev ouvre la page de la nouvelle version.
 
 Installé depuis le Microsoft Store, kyfRev est mis à jour par le Store : cette recherche n'y paraît pas, et l'outil
-`kyfrev-coffre` n'est pas livré avec lui.
+`kyfrev-coffre` n'est pas livré avec lui. kyfRev refuse alors d'ouvrir ou de créer un coffre, et de ranger des sauvegardes, dans
+les données d'application de Windows (`AppData`) : elles y seraient perdues s'il était désinstallé.
 
 kyfRev retient sur cet ordinateur la dernière annonce qu'il a prise (`annonce-vue.json`, parmi ses données). Une annonce signée
 plus ancienne, qui pourrait être une copie d'avant servie pour cacher une mise à jour, est refusée : la recherche le dit, avec
@@ -55,6 +56,10 @@ retenue d'un coffre chiffré) :
 
 Seuls vos réglages sont concernés : ceux des autres personnes de l'ordinateur restent dans leur profil. Une désinstallation
 sans question (silencieuse) les conserve, sauf avec l'option `/REGLAGES=supprimer`.
+
+Installé depuis le Microsoft Store, kyfRev ne pose pas cette question : Windows efface vos réglages avec lui, et les textes
+qu'il avait mis de côté quand un fichier `.md` ouvert hors du coffre n'a pas pu être enregistré ou a changé ailleurs. Vos
+fiches et vos sauvegardes restent.
 
 Que vous gardiez ou non vos réglages, kyfRev ne se lance plus avec Windows, sauf si c'est une autre copie, portable par
 exemple, qui s'ouvrait ainsi. S'il était installé pour tous, la désinstallation ne retire ce lancement que du compte qui
