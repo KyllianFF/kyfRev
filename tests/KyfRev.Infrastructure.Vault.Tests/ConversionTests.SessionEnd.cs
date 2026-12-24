@@ -88,19 +88,18 @@ public sealed partial class ConversionTests
             using var place = new Place();
             using var sessionEnd = new CancellationTokenSource();
             // La session se termine pendant que la conversion retire son marqueur, juste avant de renommer son dossier.
-            place.Disk.Failure = path =>
+            void Stop(string path)
             {
                 if (Path.GetFileName(path) == VaultConversion.MarkFile)
                 {
                     sessionEnd.Cancel();
                 }
-                return null;
-            };
+            }
             var destination = decrypting ? place.Decrypted : place.Encrypted;
 
-            var result = decrypting
-                ? VaultConversion.Decrypt(source.Encrypted, destination, Password, disk: place.Disk, sessionEnd: sessionEnd.Token)
-                : VaultConversion.Encrypt(vault.Root, destination, Password, PasswordKeys.NewPbkdf2(), disk: place.Disk, sessionEnd: sessionEnd.Token);
+            var result = Hooked(Stop, () => decrypting
+                ? VaultConversion.Decrypt(source.Encrypted, destination, Password, sessionEnd: sessionEnd.Token)
+                : VaultConversion.Encrypt(vault.Root, destination, Password, PasswordKeys.NewPbkdf2(), sessionEnd: sessionEnd.Token));
 
             var what = decrypting ? "déchiffrement" : "chiffrement";
             Assert.IsTrue(sessionEnd.IsCancellationRequested, $"{what} : la session s'est terminée");

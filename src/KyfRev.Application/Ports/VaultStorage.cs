@@ -98,8 +98,8 @@ public abstract class VaultStorage
 
     /// <summary>
     /// Efface pour de bon un fichier, ou un dossier avec tout ce qu'il contient ; rien à faire s'il n'existe pas. Seuls
-    /// l'effacement demandé depuis la corbeille, le dossier temporaire d'une conversion et le texte gardé à part d'une fiche,
-    /// une fois enregistré ou écarté, y recourent.
+    /// l'effacement demandé depuis la corbeille et le texte gardé à part d'une fiche, une fois enregistré ou écarté, y
+    /// recourent.
     /// </summary>
     /// <exception cref="LeftOnDiskException">L'effacement a eu lieu, mais une part est restée sur le disque.</exception>
     public abstract void Purge(string path);

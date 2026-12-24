@@ -127,12 +127,13 @@ public sealed partial class ArchitectureTests
     /// T1 : rien n'est effacé, sauf neuf exceptions : la rotation des copies de sauvegarde (le nom
     /// et le dossier de la copie vérifiés), les deux fichiers temporaires de l'écriture atomique et
     /// de la sauvegarde, le dossier d'une extension téléchargée du catalogue (dans le dossier des
-    /// téléchargements), le dossier temporaire d'une conversion et son marqueur, le dossier temporaire
-    /// qu'une conversion coupée a laissé, retiré à la demande expresse de la personne (le chemin noté,
-    /// un dossier et non un lien, celui que la conversion a créé, son nom, son marqueur et l'absence de
-    /// coffre ouvert vérifiés au moment d'effacer ; chaque dossier tenu par son handle pendant qu'on le vide, listé par ce handle, chaque
-    /// élément ouvert par son nom relativement à lui, sans suivre un lien, et effacé par son propre handle,
-    /// sans récursion ; la bande ne le demande qu'après la confirmation « Retirer »), l'effacement
+    /// téléchargements), le dossier temporaire d'une conversion refusée ou arrêtée et son marqueur (un dossier et non un lien,
+    /// celui que la conversion a créé, son nom vérifié), le dossier temporaire qu'une conversion coupée a laissé, retiré à la
+    /// demande expresse de la personne (le chemin noté, un dossier et non un lien, celui que la conversion a créé, son nom, son
+    /// marqueur et l'absence de coffre ouvert vérifiés au moment d'effacer ; la bande ne le demande qu'après la confirmation
+    /// « Retirer »), ces deux dossiers par la même descente (chaque dossier tenu par son handle pendant qu'on le vide, listé par
+    /// ce handle, chaque élément ouvert par son nom relativement à lui, sans suivre un lien, et effacé par son propre handle,
+    /// sans récursion), l'effacement
     /// demandé depuis la corbeille, et les fichiers des mises à jour (un installateur téléchargé, son
     /// début, la mise à jour retenue : leur nom et leur dossier vérifiés). Trois comptes exacts, fichier par fichier, sur le code seul (les
     /// lignes de commentaire n'effacent rien) : les effacements directs du disque (le disque applique
@@ -151,6 +152,8 @@ public sealed partial class ArchitectureTests
         {
             // La déclaration de l'effacement par handle, et son seul appel.
             ["KyfRev.Conversion/HeldFolders.cs"] = 2,
+            // Le marqueur d'une conversion, ailleurs que sous Windows.
+            ["KyfRev.Conversion/VaultConversion.cs"] = 1,
             ["KyfRev.Infrastructure.Vault/Backups/VaultBackups.cs"] = 1,
             ["KyfRev.Extensions.Host/CatalogueReader.cs"] = 1,
             ["KyfRev.Extensions.Host/UpdatePackages.cs"] = 1,
@@ -161,7 +164,6 @@ public sealed partial class ArchitectureTests
         var purges = new Dictionary<string, int>(StringComparer.Ordinal)
         {
             ["KyfRev.Application/UseCases/ConversionLeftoverUseCases.cs"] = 1,
-            ["KyfRev.Conversion/VaultConversion.cs"] = 3,
             ["KyfRev.Infrastructure.Vault/VaultSession.Trash.cs"] = 1,
             ["KyfRev.Infrastructure.Crypto/EncryptedStorage.cs"] = 1,
             ["KyfRev.Infrastructure.Crypto/EncryptedVault.cs"] = 1,
@@ -213,11 +215,18 @@ public sealed partial class ArchitectureTests
         }
         var conversion = Code("KyfRev.Conversion/VaultConversion.cs");
         Assert.Contains("!IsTemporaryOf(destination, temporary)", conversion, "la conversion n'efface que son dossier temporaire, reconnu à son nom");
-        Assert.Contains("disk.Purge(temporary)", conversion);
-        Assert.Contains("disk.Purge(_path)", conversion, "et son marqueur, juste avant de prendre le nom de la destination");
-        Assert.Contains("disk.Purge(entry.FullName)", conversion, "ce que contient le dossier temporaire, son marqueur excepté, qui part en dernier");
+        var emptied = conversion[conversion.IndexOf("private static string Emptied(", StringComparison.Ordinal)..conversion.IndexOf("private static ConversionMark? TryMark(", StringComparison.Ordinal)];
+        Assert.Contains("folder = HeldFolders.Open(temporary)", emptied, "tenu par son handle, sans suivre un lien");
+        Assert.Contains("if (Replaced(temporary, identity, folder) is { } replaced)", emptied, "et vérifié par ce handle avant tout effacement");
+        Assert.Contains("HeldFolders.List(folder)", emptied, "listé par ce handle");
+        Assert.Contains("erasure.EraseChildren(folder, temporary, contents)", emptied, "vidé par la descente partagée");
+        Assert.Contains("erasure.EraseIn(folder, MarkFile, temporary) ?? erasure.EraseHeld(folder, temporary, string.Empty)", emptied, "son marqueur, puis lui-même, en dernier");
+        var replaced = conversion[conversion.IndexOf("private static string? Replaced(", StringComparison.Ordinal)..conversion.IndexOf("private static string? TargetOf(", StringComparison.Ordinal)];
+        Assert.Contains("if (HeldFolders.IsFolder(folder))", replaced, "un dossier, et non un lien");
+        Assert.Contains("HeldFolders.Identity(folder) == identity", replaced, "et celui que la conversion a créé");
+        Assert.Contains("HeldFolders.Erase(_file)", conversion, "le marqueur s'efface par le handle qui le tient, juste avant que le dossier prenne le nom de la destination");
         var leftovers = Code("KyfRev.Conversion/ConversionLeftovers.cs");
-        var purge = leftovers[leftovers.IndexOf("public LeftoverPurge Purge(", StringComparison.Ordinal)..leftovers.IndexOf("private LeftoverPurge? EraseChildren(", StringComparison.Ordinal)];
+        var purge = leftovers[leftovers.IndexOf("public LeftoverPurge Purge(", StringComparison.Ordinal)..leftovers.IndexOf("private static LeftoverPurge Outcome(", StringComparison.Ordinal)];
         Assert.Contains("return Inspect(leftover) switch", purge, "un dossier resté ne s'efface que vérifié au moment d'effacer");
         Assert.Contains("folder = HeldFolders.Open(leftover.Folder)", purge, "tenu par son handle, sans suivre un lien");
         Assert.Contains("HeldFolders.FolderPath(folder) is not { } held || !HeldFolders.Same(held, HeldFolders.Resolved(leftover.Folder))", purge, "et vérifié par ce handle : un dossier, à l'endroit noté");
@@ -225,13 +234,14 @@ public sealed partial class ArchitectureTests
         Assert.Contains("mark = HoldMark(MarkOf(leftover))", purge, "son marqueur tenu pendant tout le reste");
         Assert.Contains("VaultConversion.IsOpenElsewhere(leftover.Folder)", purge, "aucun coffre ouvert dedans");
         Assert.Contains("children = HeldFolders.List(folder)", purge, "listé par ce handle");
-        Assert.Contains("() => HeldFolders.Erase(root)", purge, "et effacé par lui, en dernier");
-        var folder = leftovers[leftovers.IndexOf("private LeftoverPurge? EraseFolder(", StringComparison.Ordinal)..leftovers.IndexOf("private LeftoverPurge? EraseIn(", StringComparison.Ordinal)];
+        Assert.Contains("erasure.EraseHeld(folder, leftover.Folder, leftover.Name)", purge, "et effacé par lui, en dernier");
+        var erasure = Code("KyfRev.Conversion/HeldErasure.cs");
+        var folder = erasure[erasure.IndexOf("private ErasureFailure? EraseFolder(", StringComparison.Ordinal)..erasure.IndexOf("private ErasureFailure? Erase(", StringComparison.Ordinal)];
         Assert.Contains("held = HeldFolders.OpenIn(parent, name, toList: true)", folder, "chaque dossier dedans ouvert par le handle de son parent, et tenu pendant qu'on le vide");
         Assert.Contains("if (HeldFolders.IsFolder(held))", folder, "vidé seulement si c'est un dossier, et non un lien");
         Assert.Contains("if (depth > MaximumDepth)", folder, "et pas au-delà de la profondeur que la pile supporte");
         Assert.Contains("contents = HeldFolders.List(held)", folder, "et listé par son handle");
-        var item = leftovers[leftovers.IndexOf("private LeftoverPurge? EraseIn(", StringComparison.Ordinal)..leftovers.IndexOf("private static bool IsPlainFolder(FileAttributes", StringComparison.Ordinal)];
+        var item = erasure[erasure.IndexOf("public ErasureFailure? EraseIn(", StringComparison.Ordinal)..erasure.IndexOf("public ErasureFailure? EraseHeld(", StringComparison.Ordinal)];
         Assert.Contains("using var item = HeldFolders.OpenIn(parent, name, toList: false);", item, "chaque élément ouvert par le handle de son dossier, sans suivre un lien");
         Assert.Contains("HeldFolders.Erase(item);", item, "et effacé par le sien : un lien tel quel, un dossier vide");
         var inspect = leftovers[leftovers.IndexOf("private LeftoverState? Inspect(", StringComparison.Ordinal)..leftovers.IndexOf("private static bool IsPlainFolder(string folder)", StringComparison.Ordinal)];
@@ -243,7 +253,10 @@ public sealed partial class ArchitectureTests
         Assert.Contains("OpenReparsePoint | SynchronousIo", held, "un élément s'ouvre lui-même, jamais la cible d'un lien");
         Assert.Contains("RootDirectory = parent.DangerousGetHandle()", held, "relativement au handle de son dossier, jamais par un chemin rebâti");
         Assert.Contains("SetDisposition(item, DispositionInfoEx, PosixDeletion, sizeof(uint))", held, "effacé par son handle, sans récursion");
-        Assert.DoesNotContain("recursive: true", leftovers, "jamais un effacement récursif, qui suivrait un lien posé pendant le retrait");
+        foreach (var code in new[] { leftovers, erasure, conversion })
+        {
+            Assert.DoesNotContain("recursive: true", code, "jamais un effacement récursif, qui suivrait un lien posé pendant l'effacement");
+        }
         Assert.Contains("leftovers.Purge(leftover, cancellation)", Code("KyfRev.Application/UseCases/ConversionLeftoverUseCases.cs"), "le retrait d'un dossier resté passe par son cas d'usage");
         var removed = Code("KyfRev.Presentation.Wpf/Pages/DataSettingsViewModel.cs");
         Assert.Contains("_annotations.Purge(passage.Id)", removed, "« Éléments supprimés » efface une annotation par son cas d'usage");

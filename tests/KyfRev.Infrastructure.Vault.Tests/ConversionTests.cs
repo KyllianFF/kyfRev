@@ -592,14 +592,21 @@ public sealed partial class ConversionTests
 
     /// <summary>
     /// Une conversion dont l'écriture <paramref name="failAt"/> échoue, une fois puis à partir d'elle (une coupure : plus rien
-    /// ne s'écrit, pas même le nettoyage) : refusée, la source intacte, pas de destination ; la première ne laisse rien.
+    /// ne s'écrit, pas même le nettoyage, qui efface hors de son disque et échoue donc à part) : refusée, la source intacte,
+    /// pas de destination ; la première ne laisse rien.
     /// </summary>
     private static void AssertCut(Place place, int failAt, SortedDictionary<string, string> before, Func<SortedDictionary<string, string>> source, Func<FailingDisk, ConversionResult> convert, string destination)
     {
         foreach (var cut in new[] { false, true })
         {
             var disk = new FailingDisk { FailAt = failAt, Cut = cut };
-            var result = convert(disk);
+            var result = Hooked(_ =>
+            {
+                if (cut && disk.Failures > 0)
+                {
+                    throw new IOException("Coupure simulée : rien ne s'efface.");
+                }
+            }, () => convert(disk));
             var what = $"écriture {failAt}{(cut ? ", coupée net" : string.Empty)}";
             Assert.IsFalse(result.Succeeded, what);
             Assert.IsGreaterThan(0, disk.Failures, what);

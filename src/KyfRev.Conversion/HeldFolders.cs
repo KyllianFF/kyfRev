@@ -42,6 +42,15 @@ internal static partial class HeldFolders
     /// <summary>Tous les partages : la racine d'un volume, lue sans gêner personne, ou un élément qu'on va effacer.</summary>
     private const uint ShareAll = 0x1 | 0x2 | 0x4;
 
+    /// <summary>FILE_SHARE_DELETE seul : personne d'autre ne lit ni n'écrit le fichier tenu.</summary>
+    private const uint ShareDelete = 0x4;
+
+    /// <summary>GENERIC_READ | GENERIC_WRITE | DELETE | SYNCHRONIZE : un fichier tenu, et effacé par ce handle.</summary>
+    private const uint HeldFile = 0x80000000 | 0x40000000 | DeleteRight | Synchronize;
+
+    /// <summary>CREATE_NEW : seulement un fichier qui n'existe pas.</summary>
+    private const uint CreateNewFile = 1;
+
     private const uint OpenExisting = 3;
 
     /// <summary>FILE_FLAG_BACKUP_SEMANTICS : ouvrir un dossier.</summary>
@@ -52,6 +61,12 @@ internal static partial class HeldFolders
 
     /// <summary>FILE_OPEN : seulement un élément qui existe.</summary>
     private const uint FileOpen = 1;
+
+    /// <summary>FILE_OPEN_IF : l'élément, créé s'il manque.</summary>
+    private const uint FileOpenIf = 3;
+
+    /// <summary>FILE_NON_DIRECTORY_FILE : un fichier, jamais un dossier.</summary>
+    private const uint NonDirectoryFile = 0x40;
 
     /// <summary>FILE_SYNCHRONOUS_IO_NONALERT : un handle synchrone, comme ceux de CreateFile.</summary>
     private const uint SynchronousIo = 0x20;
@@ -110,9 +125,30 @@ internal static partial class HeldFolders
     /// Ouvre et tient le dossier <paramref name="path"/>, sans suivre un lien, avec le droit de l'effacer par ce handle une
     /// fois vide.
     /// </summary>
+    /// <param name="path">Le chemin complet du dossier.</param>
+    /// <param name="toErase">
+    /// Faux : sans ce droit, et en partageant tout, pour vider au moins un dossier qu'un autre programme tient sans partager son
+    /// effacement, même s'il a lui-même le droit de l'effacer. Le dossier peut alors se renommer : seul ce handle le désigne.
+    /// </param>
     /// <exception cref="IOException">Le dossier ne s'ouvre pas : le code de Windows est dans l'erreur.</exception>
-    public static SafeFileHandle Open(string path) =>
-        OpenWith(Extended(path), ListDirectory | ReadAttributes | DeleteRight, ShareReadWrite, OpenReparsePoint);
+    public static SafeFileHandle Open(string path, bool toErase = true) =>
+        OpenWith(Extended(path), ListDirectory | ReadAttributes | (toErase ? DeleteRight : 0), toErase ? ShareReadWrite : ShareAll, OpenReparsePoint);
+
+    /// <summary>
+    /// Crée le fichier <paramref name="path"/>, qui ne doit pas exister, et le tient seul, avec le droit de l'effacer par ce
+    /// handle : c'est alors toujours ce fichier-là qui s'efface, même si un autre a pris son nom.
+    /// </summary>
+    /// <exception cref="IOException">Le fichier ne se crée pas : le code de Windows est dans l'erreur.</exception>
+    public static SafeFileHandle CreateNew(string path) =>
+        OpenWith(Extended(path), HeldFile, ShareDelete, OpenReparsePoint, CreateNewFile);
+
+    /// <summary>
+    /// Tient seul le fichier <paramref name="name"/> du dossier <paramref name="parent"/>, comme <see cref="CreateNew"/>, ou le
+    /// crée s'il manque : ouvert par le handle du dossier, sans suivre un lien.
+    /// </summary>
+    /// <exception cref="IOException">Le fichier ne s'ouvre ni ne se crée, ou c'est un dossier : le code de Windows est dans l'erreur.</exception>
+    public static SafeFileHandle HoldIn(SafeFileHandle parent, string name) =>
+        OpenRelative(parent, name, HeldFile, ShareDelete, FileOpenIf, NonDirectoryFile);
 
     /// <summary>
     /// Ouvre l'élément <paramref name="name"/> du dossier tenu <paramref name="parent"/>, par ce handle et sans suivre un lien
@@ -285,9 +321,9 @@ internal static partial class HeldFolders
     /// <summary>L'effacement immédiat, comme POSIX : le nom part aussitôt.</summary>
     private static bool Posix(SafeFileHandle item) => SetDisposition(item, DispositionInfoEx, PosixDeletion, sizeof(uint));
 
-    private static SafeFileHandle OpenWith(string path, uint access, uint share, uint flags)
+    private static SafeFileHandle OpenWith(string path, uint access, uint share, uint flags, uint disposition = OpenExisting)
     {
-        var handle = CreateFile(path, access, share, 0, OpenExisting, BackupSemantics | flags, 0);
+        var handle = CreateFile(path, access, share, 0, disposition, BackupSemantics | flags, 0);
         if (handle.IsInvalid)
         {
             var error = LastError();
@@ -301,7 +337,7 @@ internal static partial class HeldFolders
     /// Ouvre <paramref name="name"/> par <c>NtCreateFile</c>, relativement au handle <paramref name="parent"/>, sans suivre un
     /// lien : Windows ne récrit pas le nom (un point ou un espace final restent), et ne repasse pas par le chemin du parent.
     /// </summary>
-    private static unsafe SafeFileHandle OpenRelative(SafeFileHandle parent, string name, uint access, uint share)
+    private static unsafe SafeFileHandle OpenRelative(SafeFileHandle parent, string name, uint access, uint share, uint disposition = FileOpen, uint options = 0)
     {
         var added = false;
         parent.DangerousAddRef(ref added);
@@ -322,7 +358,7 @@ internal static partial class HeldFolders
                     ObjectName = (nint)(&text),
                     Attributes = CaseInsensitive,
                 };
-                var status = NtCreateFile(out var handle, access, ref attributes, out _, 0, 0, share, FileOpen, OpenReparsePoint | SynchronousIo, 0, 0);
+                var status = NtCreateFile(out var handle, access, ref attributes, out _, 0, 0, share, disposition, OpenReparsePoint | SynchronousIo | options, 0, 0);
                 if (status < 0)
                 {
                     handle.Dispose();
@@ -385,7 +421,7 @@ internal static partial class HeldFolders
     private static IOException LastError() => Failure(Marshal.GetLastPInvokeError());
 
     /// <summary>L'erreur de Windows <paramref name="error"/>, avec son code.</summary>
-    private static IOException Failure(int error) =>
+    public static IOException Failure(int error) =>
         new(Marshal.GetPInvokeErrorMessage(error), unchecked((int)0x80000000) | (Win32Facility << 16) | error);
 
     /// <summary>Pose la demande d'effacement sur le handle : la seule façon dont ce retrait efface.</summary>
