@@ -9,9 +9,13 @@ kyfRev est une application Windows pour écrire ses fiches de révision et les r
 des J. Elle s'adresse aux étudiants et à tous ceux qui préparent un examen ou une certification. Elle est gratuite, libre
 et en français, et vos fiches restent des fichiers ordinaires, rangés sur votre ordinateur.
 
-[Télécharger](https://github.com/KyllianFF/kyfRev/releases) · [Guide](docs/guide-utilisateur.md) ·
-[Journal des modifications](CHANGELOG.md) ·
+**[Site et démonstration](https://kyllianff.github.io/kyfRev/)** · [Télécharger](https://github.com/KyllianFF/kyfRev/releases) ·
+[Guide](docs/guide-utilisateur.md) · [Nouveautés](CHANGELOG.md) ·
+[Signaler une anomalie](https://github.com/KyllianFF/kyfRev/issues/new?template=1-anomalie.yml)
+
 [![État des essais automatiques sur main](https://github.com/KyllianFF/kyfRev/actions/workflows/verification.yml/badge.svg?branch=main)](https://github.com/KyllianFF/kyfRev/actions/workflows/verification.yml)
+[![Dernière version publiée](https://img.shields.io/github/v/release/KyllianFF/kyfRev?include_prereleases&label=version)](https://github.com/KyllianFF/kyfRev/releases)
+[![Licence MIT](https://img.shields.io/github/license/KyllianFF/kyfRev?label=licence)](LICENSE)
 
 <p><picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/captures/readme/aujourdhui-sombre.png">
@@ -192,70 +196,20 @@ demander pour ce coffre ». Les autres fiches, votre suivi et les fichiers de vo
 - [Chiffrement](docs/chiffrement.md) et [politique de sécurité](SECURITY.md)
 - [Plan du projet](docs/plan-de-refonte.md), avec ce qui reste à vérifier avant une version stable
 
-Un défaut, une idée : [ouvrez une issue](https://github.com/KyllianFF/kyfRev/issues). Pour une faille de sécurité,
-passez par [le signalement privé](SECURITY.md).
+## Aide et contributions
 
-## Développer
+| Vous voulez | Allez ici |
+|---|---|
+| Signaler une anomalie | [Formulaire d'anomalie](https://github.com/KyllianFF/kyfRev/issues/new?template=1-anomalie.yml) |
+| Demander une fonctionnalité | [Formulaire de demande](https://github.com/KyllianFF/kyfRev/issues/new?template=2-fonctionnalite.yml) |
+| Poser une question | [Le guide](docs/guide-utilisateur.md) d'abord, puis [une question](https://github.com/KyllianFF/kyfRev/issues/new?template=3-question.yml) |
+| Signaler une faille de sécurité | [En privé](SECURITY.md), jamais dans une issue |
+| Modifier le code | [CONTRIBUTING.md](CONTRIBUTING.md), puis [Développer kyfRev](docs/developper.md) |
 
-kyfRev est écrit en C# avec .NET 10 et WPF. L'éditeur de texte et celui des schémas sont en TypeScript, dans
-[`tools/visual-editor`](tools/visual-editor) et [`tools/schema-editor`](tools/schema-editor) ; leur version construite est
-dans le dépôt, si bien que compiler kyfRev ne demande pas Node.
+Les issues sont publiques : n'y joignez ni votre coffre, ni une fiche personnelle. Le [code de conduite](CODE_OF_CONDUCT.md)
+s'applique à tous les échanges.
 
-Prérequis : Windows 11 (ou Windows 10 22H2), [PowerShell 7](https://learn.microsoft.com/powershell/),
-git, et le SDK .NET indiqué dans [global.json](global.json).
-
-Préparer le poste (crochets git, outils figés et vérifiés). Vos commits gardent votre identité : le script n'y touche pas, et
-dit comment la régler si elle manque. Pour seulement compiler, il n'est pas nécessaire :
-
-```powershell
-pwsh tools/setup.ps1
-```
-
-Compiler, tester, vérifier. Une partie des essais pilote la vraie application : ne touchez ni au clavier ni à la souris
-pendant qu'ils tournent.
-
-```powershell
-dotnet build KyfRev.slnx
-dotnet test --solution KyfRev.slnx
-dotnet format KyfRev.slnx --verify-no-changes
-dotnet slopwatch analyze --no-baseline --fail-on warning
-```
-
-Lancer l'application, ou la galerie des composants du [design system](docs/design-system.md) :
-
-```powershell
-dotnet run --project src/KyfRev.App
-dotnet run --project src/KyfRev.App -- --galerie
-```
-
-Vérifier un coffre existant, sans rien y écrire :
-
-```powershell
-dotnet run --project src/KyfRev.Cli -- verifier "$env:USERPROFILE\Documents\kyfRev\Coffre"
-```
-
-Tests de mutation du domaine (quelques minutes ; aussi disponibles à la demande dans
-l'onglet Actions, workflow « Mutation ») :
-
-```powershell
-pwsh tools/mutation.ps1
-```
-
-Construire l'installateur (avec [Inno Setup 6](https://jrsoftware.org/isinfo.php), la 6.7.3
-comme dans l'intégration continue), puis l'essayer sans droits administrateur : installation,
-mise à jour, retour en arrière refusé, désinstallation, dans un dossier temporaire :
-
-```powershell
-$installateur = pwsh tools/installer.ps1
-pwsh tools/installer-tests.ps1 -Installateur $installateur
-```
-
-Les tests du domaine comparent aussi l'implémentation C# au cœur Rust de la version 0.x, à
-partir de vecteurs de référence versionnés : voir [tools/reference-vectors](tools/reference-vectors/README.md).
-
-**Les contributions sont bienvenues.** [CONTRIBUTING.md](CONTRIBUTING.md) dit comment signaler un défaut, préparer votre copie
-du dépôt et proposer une modification. Pour un changement visible ou important, commencez par
-[une issue](https://github.com/KyllianFF/kyfRev/issues/new/choose).
+kyfRev est écrit en C# avec .NET 10 et WPF ; l'éditeur de texte et celui des schémas sont en TypeScript.
 
 ## Licence
 

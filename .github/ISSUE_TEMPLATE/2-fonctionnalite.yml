@@ -1,11 +1,11 @@
-name: "Proposer une idée"
+name: "Demander une fonctionnalité"
 description: "Une nouvelle fonction, ou une façon de faire plus simple."
-labels: ["enhancement"]
+labels: ["fonctionnalité", "à trier"]
 body:
   - type: markdown
     attributes:
       value: |
-        Merci de votre idée. Si vous comptez la coder vous-même, attendez une réponse ici avant de commencer : l'apparence de
+        Merci de votre idée. Une demande par issue. Si vous comptez la coder vous-même, attendez une réponse ici avant de commencer : l'apparence de
         kyfRev se valide avant d'être codée. Cette page est **publique** : n'y mettez aucune donnée personnelle.
 
   - type: textarea
